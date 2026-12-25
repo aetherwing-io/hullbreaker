@@ -1,6 +1,11 @@
 import { hypot, clamp } from '../core/math.js';
 const NEXT = { R: 'A', A: 'S', S: 'B', B: 'R' };
 
+const RING = .95, SURE = 3;
+// Close enough to read what it would make: from here on it stays what it is, and his
+// shots go straight through it.
+export const settled = (run, c) => hypot(c.x - run.p.x, c.y - run.p.y - .9) < SURE;
+
 // Floating cells. A capsule ("cap") bobs in place and changes element when shot.
 // A dropped cell tumbles, settles, and fades if it's ignored.
 export function dropCell(run, x, y, el, o = {}) {
@@ -27,8 +32,8 @@ export function stepCells(run, dt) {
       if (g && c.y < g.y + .75) { c.y = g.y + .75; c.vy = Math.abs(c.vy) > 5 ? -c.vy * .35 : 0; c.vx *= .9; }
       if (c.t > c.life) c.gone = true;
     }
-    // What he touches, he takes: from boots to helmet, not just around the chest.
-    const near = hypot(c.x - p.x, c.y - (p.y + .9)) < 1.25 || hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + p.h - .1)) < .95;
+    // What he touches, he takes, from boots to helmet: his body against the ring you see (view/shots.js).
+    const near = hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + p.h - .1)) < RING + p.hw;
     if (!c.gone && p.st !== 'down' && !(c.loose && c.t < .35) && near) take(run, c);
   }
   run.pickups = run.pickups.filter(c => !c.gone);
@@ -51,7 +56,7 @@ function take(run, c) {
 // Called by shots. True if the capsule soaked it up.
 export function pokeCell(run, s) {
   for (const c of run.pickups) {
-    if (!c.cap || c.swap > 0 || c.heal) continue;
+    if (!c.cap || c.swap > 0 || c.heal || settled(run, c)) continue;
     if (hypot(c.x - s.x, c.y - s.y) < .75 + (s.r || 0)) {
       c.el = NEXT[c.el]; c.swap = .42;
       run.emit('cycle', { x: c.x, y: c.y, el: c.el });

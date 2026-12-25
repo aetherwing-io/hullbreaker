@@ -223,7 +223,7 @@ const point = (b, B, x, y) => { B.s = damp(B.s, b.lampX + (x - b.lampX) * (b.lam
 function* reach(run, b, T, o = {}) {
   const p = run.p, side = o.side || Math.sign(p.x - b.x) || 1, c = b.claws[side > 0 ? 1 : 0], floor = () => o.deck ? deckAt(b, at) : shade(b, at, p.y)?.y ?? o.y ?? b.Y; let at = p.x;
   const lo = o.deck ? b.x - 10 : b.X(7.8), hi = o.deck ? b.x + 10 : b.X(52.2), m = mark(b, { kind: 'spot', x: at, y: b.Y, r: 1.5, eta: T + .12, deck: !!o.deck });
-  run.emit('tenReach', { x: at, y: floor(), side }); c.mode = 'aim';
+  run.emit('tenReach', { x: at, y: floor(), side }); c.mode = 'aim'; c.holds = false;
   yield* hold(T, k => { if (k < .66) at = clamp(p.x + lead(run), lo, hi); m.k = k; m.eta = T * (1 - k) + .12; m.x = at; m.y = floor(); c.grip = 0; c.hz = 10; c.to = [at - side * 1.4 * (1 - k), m.y + 5.4 + 1.6 * smooth(.2, .8, k), .4]; if (o.keep) o.keep(k); if (o.beam) { o.beam.on = true; o.beam.lock = k; point(b, o.beam, at, m.y); } return o.stop?.(); });
   if (!o.stop?.()) {
     const fx = c.x, fy = c.y; c.mode = 'slam';
@@ -586,7 +586,7 @@ function pose(run, b, dt) {
   for (const c of b.covers) {
     c.t += dt; if (c.sink > 0) { c.sink -= dt; if (c.sink <= 0) { c.hits = 0; c.dent = 0; c.v = 6; } }
     const want = b.phase === 'die' ? -17 : c.sink > 0 ? -6 : c.t < .9 ? 0 : .06 * Math.sin(b.t * 1.5 + c.i * 2) + (p.on === c.top ? -.14 : 0) - (c.hits ? .32 : 0); c.v += ((want - c.off) * 40 - c.v * 6) * dt; if (c.sink > 0) c.v = Math.max(c.v, b.phase === 'die' ? -9 : -5); c.off += c.v * dt; c.dent = damp(c.dent, 0, .5, dt);
-    c.y = Y + 3.05 + c.off; c.live = c.t > .9 && c.off > -1.2; lay(run, c.top, c.live, [c.x0, c.y], [c.x1, c.y]);
+    c.y = Y + 3.05 + c.off + (c.jig || 0); c.live = c.t > .9 && c.off > -1.2; lay(run, c.top, c.live, [c.x0, c.y], [c.x1, c.y]);
   }
   { const B = b.bell; if (B.hopT > 0 && b.phase !== 'die') { B.hopT -= dt; const u = 1 - Math.max(0, B.hopT) / .85; B.x = lerp(B.x0, B.x1, u); B.y = Y + 4.6 * Math.sin(u * Math.PI); B.rot = -.5 - 6.283 * u; if (B.hopT <= 0) { B.y = Y; B.rot = -.5; B.ring = 1; run.emit('tenClonk', { x: B.x, y: Y }); } } }
   // Lighthouse.
@@ -651,8 +651,26 @@ function contact(run, b, dt) {
   p.safe = isle(b, clamp(p.x, X(8), X(52))); if (b.slabs[5].y < -1) p.safe = { x: X(3), y: Y };
   // It's over: a missed step costs nothing, not even time.
   if (b.phase === 'die' && p.y < Y - 2.8) { p.from = { x: p.x, y: p.y }; p.st = 'recover'; p.stT = 0; p.vx = p.vy = 0; p.on = null; run.emit('reel', { x: p.x, y: p.y }); }
-  tend(run, b);
+  perched(run, b, dt); tend(run, b);
 }
+// Up on the wagon it lost, no stab gets at you. So it takes hold of the thing, shakes it
+// for a second, and tips you off: onto the road, and it costs nothing. Next time sooner.
+const GRIP = .95;
+function perched(run, b, dt) {
+  const p = run.p, c = b.phase === 'tram' && b.covers.find(c => c.live && p.x > c.x0 - .4 && p.x < c.x1 + .4 && p.y > c.y - .4 && p.y < c.y + 10 && p.on !== b.back);   // the car that stabs through it makes no difference
+  const patience = Math.max(1.3, 2.5 - .6 * (b.shrugs || 0)), gone = !c || b.tossT > 0;
+  // Hopped off in time? It lets go, and the next warning is a whole one again.
+  for (const q of b.covers) if (q.shrug && (gone || q !== c)) { q.shrug = q.jig = 0; free(q); b.perch = Math.min(b.perch, patience); }
+  if (gone) { b.perch = Math.max(0, (b.perch || 0) - dt * 1.5); return; }
+  b.perch = (b.perch || 0) + dt; const k = (b.perch - patience) / GRIP; if (k <= 0) return;
+  if (!c.shrug) { run.emit('tenBuck', { x: c.c, y: c.y, wagon: true }); const s = Math.sign(c.c - b.x) || 1, w = b.claws[s > 0 ? 1 : 0]; c.edge = c.c + s * (c.x1 - c.x0) * .42; if (w.mode === 'rest') { c.paw = w; w.mode = 'aim'; w.holds = true; } }
+  c.shrug = Math.min(1, k); c.jig = (.03 + .09 * c.shrug) * Math.sin(b.t * 44); run.shake(c.c, c.y, .006 * c.shrug);
+  if (c.paw?.holds) { c.paw.to = [c.edge, c.y + .35 + .6 * c.shrug + c.jig, .7]; c.paw.hz = 13; c.paw.grip = smooth(.1, .5, c.shrug); }
+  if (k < 1) return;
+  const [L, R] = [c.x0 - 1.2, c.x1 + 1.2].map(x => isle(b, x, .5).x); b.toss = p.x - L < R - p.x ? L : R; b.tossT = .9; b.perch = 0; b.shrugs = (b.shrugs || 0) + 1; c.shrug = c.jig = 0; c.v = 7; free(c);
+  p.on = null; p.st = 'air'; p.stT = 0; p.vy = 20; p.vx = Math.sign(b.toss - p.x) * 10; p.cutable = false; p.hurtT = Math.max(p.hurtT, .12); run.emit('tenHeave', { x: p.x, y: p.y, wagon: true }); run.shake(p.x, p.y, .4);
+}
+const free = c => { const w = c.paw; if (w?.holds) { w.holds = false; w.mode = 'rest'; w.to = null; } c.paw = null; };
 // Under the hull when it comes down.
 function squash(run, b) {
   const p = run.p, d = p.x - b.x; if (aboard(b, p) || p.st === 'recover' || p.st === 'down' || Math.abs(d) > HULL.half + .1 || p.y + p.h < b.Y + b.rim - .4 || p.y > b.Y + b.rim + 1.6) return;

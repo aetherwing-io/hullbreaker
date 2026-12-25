@@ -64,9 +64,11 @@ class Pair {
         sh: FINGERS.map(() => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, ...MARK })); s.renderOrder = 4; s.visible = false; G.add(s); return s; }),
       };
     });
-    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3).setUsage(THREE.DynamicDrawUsage)); bg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2)); bg.setIndex([0, 2, 1, 1, 2, 3]);
-    this.beam = new THREE.Mesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, set: { value: 0 }, t: { value: 0 }, since: { value: 0 } }, ...BEAM })); this.beam.frustumCulled = false; this.beam.renderOrder = 3; this.beam.visible = false; G.add(this.beam);
-    this.rings = [0, 1].map(() => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, ...MARK })); s.renderOrder = 4; s.visible = false; G.add(s); return s; });
+    this.beams = [0, 1].map(() => {
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3).setUsage(THREE.DynamicDrawUsage)); bg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2)); bg.setIndex([0, 2, 1, 1, 2, 3]);
+      const m = new THREE.Mesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, set: { value: 0 }, t: { value: 0 }, since: { value: 0 } }, ...BEAM })); m.frustumCulled = false; m.renderOrder = 3; m.visible = false; G.add(m); return m;
+    });
+    this.rings = [0, 1, 2, 3].map(() => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, ...MARK })); s.renderOrder = 4; s.visible = false; G.add(s); return s; });
     G.visible = false;
   }
 }
@@ -74,7 +76,7 @@ class Pair {
 BOSS_VIEWS.hands = {
   make(view, run, b) {
     const H = view.hull, M = H.pair ||= new Pair(view.mats), P = run.path, D0 = view.draw; if (!M.g.parent) H.group.add(M.g);
-    const cut = view.cam.cut, hemi = view.sky.hemi.intensity; let dark = 0, t = 0, rime = 1, hole = 4.4, setAt = 0, was = null; const shelves = run.T.floors.filter(o => !o.hand && o.y0 > b.map.y + 1 && o.x0 > b.map.x0 && o.x1 < b.map.x1 && o.y0 < b.map.y + 20);
+    const cut = view.cam.cut, hemi = view.sky.hemi.intensity; let dark = 0, t = 0, rime = 1, hole = 4.4, sets = new Map(); const shelves = run.T.floors.filter(o => !o.hand && o.y0 > b.map.y + 1 && o.x0 > b.map.x0 && o.x1 < b.map.x1 && o.y0 < b.map.y + 20);
     const head = (x, d) => { const w = clamp(Math.abs(d) * .55, .01, 11); let th = 0; for (const q of P.bends) th += q.a * smooth(q.x - w, q.x + w, x); return th; };
     const at = (x, y, d, out) => { P.at(x, y, 0, out); const th = head(x, d); out.x += Math.sin(th) * d; out.z += Math.cos(th) * d; return out; };
     const turn = (v, th, out) => out.set(v[0] * Math.cos(th) + v[2] * Math.sin(th), v[1], -v[0] * Math.sin(th) + v[2] * Math.cos(th));
@@ -90,7 +92,7 @@ BOSS_VIEWS.hands = {
         M.g.visible = b.phase !== 'arrive' || b.h[0].O[2] < 40;
         dark = damp(dark, b.dark, 5, dt); view.sky.key.intensity *= 1 - .55 * dark; view.sky.hemi.intensity = hemi * (1 - .35 * dark);
         rime = damp(rime, clamp((b.h[0].ice + b.h[1].ice) / 2, .42, 1), 2, dt); RIME.uPalmIce.value = rime;
-        M.beam.visible = !M.warm; for (const r of M.rings) r.visible = !M.warm; M.warm = true;   // drawn once, unlit, before the level starts: a new shader costs a tenth of a second
+        this.hunts = 0; for (const m of M.beams) m.visible = !M.warm; for (const r of M.rings) r.visible = !M.warm; M.warm = true;   // drawn once, unlit, before the level starts: a new shader costs a tenth of a second
         P.at(p.x, p.y + .9, 0, HOLE.uRig.value); hole = damp(hole, b.hp > 0 ? 4.4 : .02, b.hp > 0 ? 8 : 1.6, dt); HOLE.uHole.value = hole;   // whatever stands in front of RIG opens up around RIG. Not once they're holding RIG: then they are whole again
         for (const h of b.h) this.one(run, b, h, M.h[h.i], dt, fx, D);
         if (H.throat) { H.throat.material.uniforms.t.value = t; H.throat.material.uniforms.shut.value = b.eaten ? smooth(.5, 1.9, b.t - b.eaten) : 0; }
@@ -136,13 +138,13 @@ BOSS_VIEWS.hands = {
       shaft(f, T, sh, D, fx, pulse) {
         const q = f.hunt, up = q.y > b.map.y + 1.5, w = Math.min(1, f.warn * 1.7), hot = q.set ? 1 : .55, z = q.set ? 6.4 : 10 - 2.4 * f.warn; P.at(q.x, q.y + .1, .1, sh.position); sh.rotation.set(-PI / 2, 0, P.heading(q.x)); sh.scale.set(z, z * .8, 1); sh.material.uniforms.k.value = q.set ? 1 : .35 + .5 * w;
         for (let n = -3; n <= 3; n++) D.glow(q.x + n * (q.set ? .8 : 1.15), q.y - .3, q.set ? .8 : .6, AMBER, w * hot * (.55 + .45 * pulse), up ? 8 : 2.9);
-        if (q.set && was !== f) { was = f; setAt = t; } else if (!q.set && was === f) was = null;
+        if (q.set) { if (!sets.has(f)) sets.set(f, t); } else sets.delete(f); const setAt = sets.get(f) ?? t, nth = Math.min(1, this.hunts++);
         // As wide as what is coming, all the way down: hanging above the mark is no better than standing on it.
-        const B = M.beam, A = B.geometry.attributes.position, U = B.material.uniforms, d = up ? 5 : -.35, half = 1.75; B.visible = true;
+        const B = M.beams[nth], A = B.geometry.attributes.position, U = B.material.uniforms, d = up ? 5 : -.35, half = 1.75; B.visible = true;
         P.at(q.x, q.y, 0, c); const hx = Math.cos(P.heading(q.x)), hz = -Math.sin(P.heading(q.x));
         A.setXYZ(0, T.x - hx * .9, T.y, T.z - hz * .9); A.setXYZ(1, T.x + hx * .9, T.y, T.z + hz * .9); at(q.x - half, q.y, d, a); A.setXYZ(2, a.x, a.y, a.z); at(q.x + half, q.y, d, a); A.setXYZ(3, a.x, a.y, a.z); A.needsUpdate = true;
         U.k.value = w * (q.set ? .85 + .15 * pulse : .8); U.set.value = q.set ? 1 : 0; U.t.value = t; U.since.value = q.set ? t - setAt : 0;
-        let n = 0; const top = f.J[3][1]; for (const o of shelves) if (n < 2 && o.y0 > q.y + 1 && o.y0 < top - .5 && o.x0 < q.x + 1.2 && o.x1 > q.x - 1.2) { const r = M.rings[n++]; r.visible = true; P.at(q.x, o.y0 + .1, .1, r.position); r.rotation.set(-PI / 2, 0, P.heading(q.x)); r.scale.set(q.set ? 4.6 : 6, q.set ? 3.4 : 4, 1); r.material.uniforms.k.value = q.set ? 1 : .35 + .5 * w; for (let i = -1; i <= 1; i++) D.glow(q.x + i * 1.1, o.y0 - .3, .6, AMBER, w * hot * (.55 + .45 * pulse), 2.9); }
+        let n = 0; const top = f.J[3][1]; for (const o of shelves) if (n < 2 && o.y0 > q.y + 1 && o.y0 < top - .5 && o.x0 < q.x + 1.2 && o.x1 > q.x - 1.2) { const r = M.rings[nth * 2 + n++]; r.visible = true; P.at(q.x, o.y0 + .1, .1, r.position); r.rotation.set(-PI / 2, 0, P.heading(q.x)); r.scale.set(q.set ? 4.6 : 6, q.set ? 3.4 : 4, 1); r.material.uniforms.k.value = q.set ? 1 : .35 + .5 * w; for (let i = -1; i <= 1; i++) D.glow(q.x + i * 1.1, o.y0 - .3, .6, AMBER, w * hot * (.55 + .45 * pulse), 2.9); }
         // And the claw itself gets hot.
         D.world(GLOW, T, q.set ? 3.4 + .6 * pulse : 1.6 + w, q.set ? HOT : AMBER, w * (q.set ? .75 : .3)); if (q.set) D.world(STAR, T, 4.5 * Math.max(0, 1 - (t - setAt) * 4), HOT, .8);
       },

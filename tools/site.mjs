@@ -22,21 +22,50 @@ const page = readFileSync(join(root, 'index.html'), 'utf8'), n = page.split('<he
 // is a blob, and an import map says which is which. Browsers from before import maps load the
 // files one by one.
 //
-// Some connections crawl for as long as they live while the next one flies. A request without
-// credentials gets a connection of its own, so there are two roads: if the program isn't here
-// after two seconds we try the other road alongside, and stay on the faster one (data-road).
-const FETCH = `(async main => { const d = document.documentElement, put = o => document.body.append(Object.assign(document.createElement('script'), o)), now = () => performance.now(), rest = ms => new Promise(r => setTimeout(r, ms));
-  const pull = (n, road) => { const s = { n: 0, at: now(), road, stop: new AbortController() }; s.text = (async () => { const r = await fetch('code.json' + (n ? '?again=' + n : ''), { signal: s.stop.signal, credentials: road ? 'omit' : 'same-origin' }), b = r.body.getReader(), parts = []; if (!r.ok) throw r.status;
-    for (;;) { const c = await b.read(); if (c.done) break; s.n += c.value.length; s.at = now(); parts.push(c.value); } const t = JSON.parse(await new Blob(parts).text()); d.dataset.road = road; return t; })(); s.text.catch(() => {}); return s; };
+// Some connections crawl for as long as they live while the next one flies. Asking again is no
+// help if the new request lands on the same connection, and it nearly always does. A browser only
+// opens another one to the same server for a request it has to keep apart from the rest. In Chrome
+// that makes six roads: 0 the page's own; 1 without credentials; 2 from a sandboxed frame; 3 and 4
+// from a credentialless frame, without and with; 5 from a frame that is both. A second frame of the
+// same kind lands on the first one's connection. Safari puts everything on one: no way out there.
+//
+// ROADS makes hbRoad(k, url, options), which is fetch() by road k; core/net.js uses it as well.
+// The frames are ours, made when they're needed, and only talk through a port we hand them.
+const ROADS = `(() => { const D = document.documentElement.dataset, KIND = 'credentialless' in HTMLIFrameElement.prototype ? ['', '', 's', 'c', 'c', 'sc'] : ['', '', 's'], frames = {}, bad = new Set(); let ids = 0;
+  const inner = () => { onmessage = e => { if (e.source !== parent || !e.ports[0]) return; onmessage = null; const p = e.ports[0], on = {}; p.onmessage = async m => { const [id, url, o] = m.data; if (!url) { if (on[id]) on[id].abort(); return; } const s = on[id] = new AbortController();
+    try { const r = await fetch(url, { ...o, signal: s.signal }), b = r.body.getReader(); p.postMessage([id, 'head', r.status, r.headers.get('content-type') || '']); for (;;) { const c = await b.read(); if (c.done) break; const v = c.value.slice(); p.postMessage([id, 'part', v], [v.buffer]); } p.postMessage([id, 'end']); } catch (x) { p.postMessage([id, 'lost']); } delete on[id]; }; }; };
+  const frame = kind => frames[kind] || (frames[kind] = new Promise((ok, no) => { const f = document.createElement('iframe'), on = {}; if (kind.includes('s')) f.setAttribute('sandbox', 'allow-scripts'); if (kind.includes('c')) f.setAttribute('credentialless', ''); f.style.display = 'none'; f.setAttribute('aria-hidden', 'true');
+    f.srcdoc = '<script>(' + inner + ')()<' + '/script>'; f.addEventListener('load', () => { const c = new MessageChannel(); c.port1.onmessage = m => { const h = on[m.data[0]]; if (h) h(m.data); }; f.contentWindow.postMessage('', '*', [c.port2]); ok({ port: c.port1, on }); }, { once: true }); setTimeout(() => no(new TypeError('no frame')), 3000); document.body.append(f); }));
+  const go = async (k, url, o = {}) => { const { signal, ...rest } = o, omit = k !== 0 && k !== 4; if (k < 2) return fetch(url, { ...o, credentials: omit ? 'omit' : 'same-origin' });
+    const { port, on } = await frame(KIND[k]), id = ++ids; return new Promise((ok, no) => { let out; const body = new ReadableStream({ start(c) { out = c; } }), lose = e => { delete on[id]; no(e); try { out.error(e); } catch (x) { /* it's over already */ } };
+      on[id] = ([, what, v, type]) => { if (what === 'head') ok(new Response(body, { status: v, headers: type ? { 'content-type': type } : {} })); else if (what === 'part') out.enqueue(v); else if (what === 'end') { delete on[id]; out.close(); } else lose(new TypeError('lost ' + url)); };
+      if (signal) signal.addEventListener('abort', () => { if (on[id]) { port.postMessage([id]); lose(new DOMException('stopped', 'AbortError')); } }); port.postMessage([id, new URL(url, document.baseURI).href, { ...rest, credentials: omit ? 'omit' : 'same-origin' }]); }); };
+  // The road for the next try of a file: the one that won, then those it hasn't been on, the ones that crawled last.
+  const order = () => { const w = +(D.road || 0), all = KIND.map((_, k) => k).filter(k => k !== w); return [w, ...all.filter(k => !bad.has(k)), ...all.filter(k => bad.has(k))]; };
+  return Object.assign(go, { bad, count: KIND.length, next: used => { const l = order(); return l.find(k => !used.includes(k)) ?? l[used.length % l.length]; } }); })()`;
+// The program: start on road 0. If it would take much longer, try the next road alongside for a
+// second. Clearly faster: that's our road now. No faster: it crawls as well, on to the next. And if
+// the first gets slower for it, the line is the limit and not the road: then we leave it alone.
+const FETCH = size => `(async main => { const d = document.documentElement, put = o => document.body.append(Object.assign(document.createElement('script'), o)), now = () => performance.now(), SIZE = ${size}, roads = window.hbRoad = ${ROADS};
+  const pull = (n, road) => { const s = { n: 0, road, t: now(), at: now(), log: [], stop: new AbortController() }; s.text = (async () => { const r = await roads(road, 'code.json' + (n ? '?again=' + n : ''), { signal: s.stop.signal }), parts = []; if (!r.ok) throw r.status; const b = r.body.getReader();
+    for (;;) { const c = await b.read(); if (c.done) break; s.n += c.value.length; s.at = now(); s.first = s.first || s.at; parts.push(c.value); } const t = JSON.parse(await new Blob(parts).text()); d.dataset.road = road; roads.speed = s.n / Math.max(1, s.at - s.t); return t; })(); return s; };
   let code;
   if (HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')) { d.dataset.fetching = '1';
-    for (let n = 0; n < 16 && !code; n += 2) { const a = pull(n, 0); let b, a0, t; const w = setInterval(() => { const T = now();
-        if (!b && T - start > 2000) { b = pull(n + 1, 1); a0 = a.n; t = T; go(); }
-        if (b && t && T - t > 2000) { const x = a.n - a0; if (b.n > 2 * x) a.stop.abort(); else if (b.n < 1.3 * x) b.stop.abort(); if (b.n || x) t = 0; }
-        if (T - Math.max(a.at, b ? b.at : 0) > 6000) { a.stop.abort(); if (b) b.stop.abort(); } }, 250), start = now(); let go; const later = new Promise(r => { go = r; });
-      code = await Promise.any([a.text, later.then(() => b.text)].map((p, i) => i ? p : p.catch(e => { if (!b) { b = pull(n + 1, 1); a0 = 0; go(); } throw e; }))).catch(() => null); clearInterval(w); a.stop.abort(); if (b) b.stop.abort(); if (!code) await rest(200 * n); }
+    code = await new Promise(done => { const live = new Set(), T0 = now(), nav = performance.getEntriesByType('navigation')[0]; let asked = 0, k = 0, test = null, line = 0, wait = 0;
+      const end = c => { clearInterval(w); for (const s of live) s.stop.abort(); done(c); }, drop = (s, bad) => { live.delete(s); if (bad) roads.bad.add(s.road); s.stop.abort(); if (test && (test.s === s || test.old === s)) test = null; };
+      const ask = () => { for (let i = 0; i < roads.count && [...live].some(s => s.road === k % roads.count); i++) k++; const s = pull(asked++, k++ % roads.count); live.add(s); s.text.then(end, () => { if (live.has(s)) { drop(s, true); wait = now() + (asked < 2 ? 0 : 200 * asked); look(); } }); return s; };
+      const rate = (s, T) => { const l = s.log.filter(q => q[0] >= T - 1500); return l.length > 1 && T - l[0][0] > 400 ? (s.n - l[0][1]) / (T - l[0][0]) : s.first ? s.n / Math.max(200, T - s.first) : 0; };   // bytes a millisecond
+      const look = () => { const T = now(); for (const s of [...live]) { s.log.push([T, s.n]); if (T - s.at > 6000) drop(s, true); }
+        if (!live.size) { if (T < wait) return; if (asked >= 16) return end(null); ask(); return; }
+        if (test) { const { s, old } = test; if (!test.from && s.first) test.from = [s.first, old.n]; if (test.from ? T - test.from[0] < 1000 : T - s.t < 3000) return;
+          const [t, n] = test.from || [s.t, test.n], x = s.n, y = old.n - n, span = T - t; if (x > 2 * y && x) drop(old, true); else if (x < 1.3 * y || !x || x < 100 * span) { if (test.was && y / span < .7 * test.was) line = T; drop(s, !line); } test = null; return look(); }
+        if (live.size > 1 || asked >= roads.count || (line && T - line < 15000)) return; const [s] = live; if (s.n >= SIZE) return; const r = rate(s, T), left = r ? (SIZE - s.n) / r : Infinity, page = nav ? (nav.responseEnd || T) - nav.responseStart : 0;
+        if (asked > 1 ? left > 3000 : left > 1500 && T - T0 > (page > 700 ? 300 : 2000)) test = { old: s, n: s.n, was: r, s: ask() }; };
+      const w = setInterval(look, 200); ask(); });
     delete d.dataset.fetching; }
   if (!code) return put({ type: 'module', src: main });
+  // The first road crawls? Then so do the pictures the style sheet asked for on it.
+  if (+d.dataset.road) for (const m of document.querySelectorAll('style[data-art]')) m.dataset.art.split(' ').forEach((u, i) => roads(+d.dataset.road, u).then(r => r.blob()).then(b => d.style.setProperty('--art' + i, 'url(' + URL.createObjectURL(b) + ')')).catch(() => {}));
   const imports = {}; for (const k in code) imports['hb/' + k] = URL.createObjectURL(new Blob([code[k], '\\n//# sourceURL=hb/' + k], { type: 'text/javascript' }));
   put({ type: 'importmap', textContent: JSON.stringify({ imports }) }); put({ type: 'module', textContent: 'import ' + JSON.stringify('hb/' + main) }); })`;
 const code = {}, name = (f, to) => 'hb' + new URL(to, 'http://x/' + f).pathname;
@@ -44,10 +73,14 @@ for (const f of all.map(f => relative(root, f)).filter(f => /^(src|vendor)\/.*\.
   .replace(/(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.\.?\/[^'"\n]+\.js)\2/g, (_, a, q, to) => a + q + name(f, to) + q)
   .replace(/\bimport\((\w+)\)/g, (_, v) => `import('hb' + new URL(${v}, 'http://x/${f}').pathname)`);
 for (const [f, c] of Object.entries(code)) for (const [, , k] of c.matchAll(/(\bfrom\s*|\bimport\s*\(?\s*)['"]hb\/([^'"]+)['"]/g)) if (!code[k]) throw new Error(`${f} imports ${k}, which isn't there`);
-writeFileSync(join(out, base, 'code.json'), JSON.stringify(code));
+const packed = JSON.stringify(code); writeFileSync(join(out, base, 'code.json'), packed);
 if (!page.includes('<link rel="stylesheet" href="style.css">')) throw new Error('index.html: style.css not where we expect it');   // inline: a style sheet that gets stuck holds up everything after it
 if (!page.includes('<script type="module" src="src/main.js"></script>')) throw new Error('index.html: main.js not where we expect it');
-writeFileSync(join(out, 'index.html'), page.replace('<head>', `<head><base href="${base}">`).replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => `<style>\n${readFileSync(join(root, f), 'utf8')}</style>`).replace('<script type="module" src="src/main.js"></script>', () => `<script data-release="${id}">\n${FETCH}\n('src/main.js');\n</script>`));
+// In the page itself: the three fonts (11 KB; the game waits for them, and on a crawling road that takes seconds)
+// and the style sheets. The pictures in those get a variable each, so that another road can bring them.
+const ART = [], css = f => readFileSync(join(root, f), 'utf8').replace(/url\((art\/[^)]+\.woff)\)/g, (_, u) => `url(data:font/woff;base64,${readFileSync(join(root, u)).toString('base64')})`).replace(/url\((art\/[^)]+\.webp)\)/g, (u, f) => { if (!ART.includes(f)) ART.push(f); return `var(--art${ART.indexOf(f)},${u})`; });
+const sheets = page.replace(/<link rel="preload" href="[^"]+\.woff"[^>]*>/g, '').replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => `<style>\n${css(f)}</style>`).replace('<style>', () => `<style data-art="${ART.join(' ')}">`);
+writeFileSync(join(out, 'index.html'), sheets.replace('<head>', `<head><base href="${base}">`).replace('<script type="module" src="src/main.js"></script>', () => `<script data-release="${id}">\n${FETCH(Buffer.byteLength(packed))}\n('src/main.js');\n</script>`));
 if (existsSync(join(root, 'art/ui/share.jpg'))) cpSync(join(root, 'art/ui/share.jpg'), join(out, 'share.jpg'));
 writeFileSync(join(out, '404.html'), '<!doctype html><meta charset="utf-8"><title>HULLBREAKER</title><meta http-equiv="refresh" content="0;url=/">');
 writeFileSync(join(out, 'release.json'), JSON.stringify({ id, files: all.length, bytes }) + '\n');

@@ -200,7 +200,7 @@ function arms(H) {
       tiltG.add(m.build(H.mats)); }
     // what holds it together there: the bone, far back, and a few torn lines
     if (holes.length) { const m = free(), C = (x, dy, dz) => { const [, y, z] = skin(x, 0, -R(x)); return [X(x), y + dy, z + dz]; };
-      for (const [h0, h1] of holes) { const S2 = [-3, .18, .5, .82, 3].map(u => Math.abs(u) > 1 ? u < 0 ? h0 - 3 : h1 + 3 : lerp(h0, h1, u)); m.tube('plate_dark', S2.map(x => C(x, 0, -2.4)), u => 1.05 + .5 * Math.abs(u * 2 - 1) ** 3, 12, { tint: 1.1 }); m.tube('bronze', S2.map(x => C(x, 2.3, -3)), .3, 8, { tint: .8 });
+      for (const [h0, h1] of holes) { const S2 = [-3, .18, .5, .82, 3].map(u => Math.abs(u) > 1 ? u < 0 ? h0 - 3 : h1 + 3 : lerp(h0, h1, u)); m.tube('plate_dark', S2.map(x => C(x, -.8, -4.6)), u => .55 + .7 * Math.abs(u * 2 - 1) ** 4, 10, { hue: [.3, .3, .36] }); m.tube('plate_dark', S2.map(x => C(x, 1.2, -5.2)), .2, 7, { hue: [.3, .3, .36] });
         for (let i = 0; i < 3; i++) { const e = i % 2 ? h1 : h0, d = i % 2 ? -1 : 1; m.tube('plate_dark', [C(e - d, -1.5 + i * 1.6, 1 - i), C(e + d * 1.4, -2.2 + i * 1.3, 1.2 - i), C(e + d * (2 + i * .5), -4.6 + i * .8, 1.4 - i)], .16, 6, { tint: 1.2 }); } }
       tiltG.add(m.build(H.mats)); }
     // what moves it: a ram along the flank, its rod sliding with every swing

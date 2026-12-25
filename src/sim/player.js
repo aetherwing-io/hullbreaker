@@ -22,7 +22,7 @@ export const TUNE = {
 export function makePlayer(x, y) {
   return {
     x, y, vx: 0, vy: 0, hw: .36, h: 1.7, dir: 1, st: 'air', on: null, wall: 0,
-    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0, swing: 0, duck: 0, slide: 0, slideT: 0, dip: false, flat: 0, hot: 0, slam: 0, rush: 0, dive: false, diveT: 0,
+    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0, swing: 0, sure: 0, duck: 0, slide: 0, slideT: 0, dip: false, peak: y, flat: 0, hot: 0, slam: 0, rush: 0, dive: false, diveT: 0,
     dashT: 0, dashWait: 0, dx: 1, dy: 0, hp: TUNE.armor, grace: 0, hurtT: 0, stride: 0,
     crouch: false, spin: 0, stT: 0, safe: { x, y }, safeT: 0, held: {}, recoil: 0,
   };
@@ -52,6 +52,7 @@ export function stepPlayer(run, i, dt) {
   if (p.slide > 0 && (p.st !== 'ground' || p.hurtT > 0)) p.slide = 0;
   if (p.st !== 'air' || p.hurtT > 0) p.flat = 0;
   if (p.st !== 'cling') p.rush = 0;
+  p.peak = p.on || p.st !== 'air' ? p.y : Math.max(p.peak, p.y);
   p.recoil = damp(p.recoil, 0, 14, dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt);
 
@@ -158,7 +159,11 @@ function stepAir(run, p, i, ix, iy, dt, release) {
   }
 
   if (p.dive && p.buffer > 0) p.dive = false;
-  if (p.buffer > 0) {
+  // Pressed while he's still pulling himself up: it waits until his feet are there. How
+  // long it was held meanwhile (p.sure) is added on afterwards: a tap is a hop, a hold a leap.
+  if (p.buffer > 0 && p.swing > 0 && !grounded && p.vy > 0 && ix * p.vx > 0) { p.buffer = K.buffer; p.sure = Math.min(0, p.sure) - (i.jump ? dt : 0); }
+  else if (p.buffer > 0) {
+    p.sure = Math.max(0, -p.sure);
     const hot = p.hot > 0 && ix === p.hotX;
     if (p.slide > 0 && !p.low && !(p.slideT < .1 && isFloor(T, p.on))) {
       // Out of a slide: long and flat.
@@ -180,7 +185,9 @@ function stepAir(run, p, i, ix, iy, dt, release) {
       run.emit('spin', { x: p.x, y: p.y });
     }
   }
-  if (release && p.vy > 0 && p.cutable) { p.vy *= K.cut; p.cutable = false; }
+  let off = release;
+  if (p.sure > 0) { off = false; if (!i.jump) { p.sure = Math.max(0, p.sure - dt); off = !p.sure; } }
+  if (off && p.vy > 0 && p.cutable) { p.vy *= K.cut; p.cutable = false; }
 
   const g = p.vy > 0 ? K.gravity : K.gravity * 1.12;
   if (p.dive) { p.diveT += dt; p.vy = -K.dive; if (iy > 0 || p.diveT > 1.1) { p.dive = false; p.vy = -8; } else if (stomp(run, p, dt)) return finish(run, p, dt); }
@@ -333,9 +340,11 @@ function grabs(run, p, ix, iy) {
     }
   }
   // And hands that nearly made it catch the edge and swing him up. Only an edge, not the middle of a floor overhead.
-  if (p.vy < 14 && p.vy > -16 && ix && iy >= 0 && p.lock <= 0) {
-    const lip = T.ground(p.x + ix * .6, p.y + 1.2, 0), h = lip ? lip.y - p.y : 0, o = lip?.o;
-    if (h >= .62 && (p.vy < 3 || p.vy * p.vy / 120 < h - .03) && isFloor(T, o) && (o !== p.dropO || !(p.dropT > 0)) && (ix > 0 ? p.x < o.x0 + o.px + .7 : p.x > o.x1 + o.px - .7) && !T.solid(p.x, lip.y + 1.2) && !T.solid(p.x + ix * .6, lip.y + 1)) {
+  // They reach over his head, and however fast he's falling; but only for an edge that was
+  // at his chest at the top of this jump. So nothing is higher than it looks.
+  if (p.vy < 14 && ix && iy >= 0 && p.lock <= 0 && !p.dive) for (const reach of [1.9, 1.2]) {
+    const lip = T.ground(p.x + ix * .6, p.y + reach, 0), h = lip ? lip.y - p.y : 0, o = lip?.o;
+    if (h >= .62 && isFloor(T, o) && (h <= 1.2 || Math.max(lip.y, (ix > 0 ? o.y0 : o.y1) + o.py) <= p.peak + 1.2) && (p.vy < 3 || p.vy * p.vy / 120 < h - .03) && (o !== p.dropO || !(p.dropT > 0)) && (ix > 0 ? p.x < o.x0 + o.px + .7 : p.x > o.x1 + o.px - .7) && !T.solid(p.x, lip.y + .3) && !T.solid(p.x, lip.y + 1.2) && !T.solid(p.x + ix * .6, lip.y + 1)) {
       p.vy = Math.sqrt(2 * K0.gravity * (h + .12)); p.vx = ix * 7; p.lock = .08; p.coyote = .12; p.cutable = false; p.spin = 0; p.flat = 0; p.swing = .3;
       run.emit('mantle', { x: p.x, y: p.y, hands: lip.y }); return;
     }
@@ -380,7 +389,7 @@ function cling(run, p, ix, iy, dt) {
     const next = T.solid(p.x + side * (p.hw + .1), p.y + .8);
     if (next && !next.slick) p.holdO = next;
     else if (p.vy > 0 && p.y + .7 > top) {
-      set(p, 'air'); p.y = Math.max(p.y, top - .55); p.vy = 9.8; p.vx = side * (p.rush > 0 ? K.sky : 9); p.rush = 0; p.lock = .1; p.dir = side; p.cutable = false; p.coyote = .12;
+      set(p, 'air'); p.y = Math.max(p.y, top - .55); p.vy = 9.8; p.vx = side * (p.rush > 0 ? K.sky : 9); p.rush = 0; p.lock = .1; p.dir = side; p.cutable = false; p.coyote = .12; p.swing = .2;
       run.emit('mantle', { x: p.x, y: p.y }); return finish(run, p, dt);
     } else if (p.vy < 0) { set(p, 'air'); return finish(run, p, dt); }
   }

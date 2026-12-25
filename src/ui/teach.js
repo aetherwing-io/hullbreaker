@@ -200,9 +200,9 @@ export class Teach {
   draw(k, step) {
     const g = a => glyph(this.input, a), touch = this.input.scheme === 'touch', into = this.side > 0 ? 'right' : 'left';
     if (k === 'finger') { // keys, and an arrow along the way up
-      const [act, turn, twice] = step.split(' '); if (touch) this.input.touch?.point(act === 'jump' ? 'jump' : 'right');
-      this.box.innerHTML = `<div>${g(act).repeat(twice ? 2 : 1)}${way(turn)}</div>`;
-      this.box.className = 'teach on' + (act === 'jump' ? '' : ' hold'); return;
+      const [act, turn, twice] = step.split(' '); if (touch) this.input.touch?.point(act.includes('jump') ? 'jump' : 'right');
+      this.box.innerHTML = `<div>${act.split('+').map(g).join('').repeat(twice ? 2 : 1)}${way(turn)}</div>`;
+      this.box.className = 'teach on' + (act.includes('jump') ? '' : ' hold'); return;
     }
     if (k === 'rail') { // where to go instead
       const [turn, word] = step.split(' ');
@@ -278,7 +278,9 @@ function ramp(b) {
 // What to press from here: on it, run for the wrist; under it, jump up through it;
 // anywhere else, go to it. Pressing up does nothing, so it is never asked for.
 function aboard(p, r) {
-  if (p.on?.hand) return `left ${Math.round(-90 + Math.atan2(p.on.y0 - p.on.y1, Math.max(.1, p.on.x1 - p.on.x0)) * 57.3)}`;   // the bulb is always that way, uphill or down
+  // The bulb is always to the left, and never shown as down. From the middle bone running drops him, however it stands: he has to jump.
+  if (p.on?.finger === 0 && p.on.seg === 1) return 'left+jump -45';
+  if (p.on?.hand) return `left ${Math.max(-90, Math.round(-90 + Math.atan2(p.on.y0 - p.on.y1, Math.max(.1, p.on.x1 - p.on.x0)) * 57.3))}`;
   if (p.x > r.tip - .2) return 'left -90';
   if (p.x < r.top) return p.y > r.at(r.top) - 1.5 ? 'left -58' : 'right 90';   // over the back of the Hand already, or still beside it
   return r.at(p.x) - p.y > 3.3 && p.on ? 'jump 0 twice' : 'jump 0';
