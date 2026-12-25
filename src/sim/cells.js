@@ -34,7 +34,7 @@ export function stepCells(run, dt) {
     }
     // What he touches, he takes, from boots to helmet: his body against the ring you see (view/shots.js).
     const near = hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + p.h - .1)) < RING + p.hw;
-    if (!c.gone && p.st !== 'down' && !(c.loose && c.t < .35) && near) take(run, c);
+    if (!c.gone && p.st !== 'down' && !run.out && !(c.loose && c.t < .35) && near) take(run, c);
   }
   run.pickups = run.pickups.filter(c => !c.gone);
 }

@@ -50,7 +50,7 @@ VIEWS.bulwark = {
   },
   update(v, f, o, dt) {
     const p = v.run.p, st = f.st, t = v.t + f.id, air = !f.on, bare = f.shield <= 0;
-    v.place(o.g, f.x, f.y, 0); const s = swing(o.g, o, f.dir, dt, 7, .42);
+    v.place(o.g, f.x, f.y, f.d || 0); if (f.up) o.g.rotateZ(f.up); if (f.big) o.g.scale.setScalar(f.big); const s = swing(o.g, o, f.dir, dt, 7, .42), holds = st === 'hug' || st === 'dangle';
     const brace = st === 'brace' ? Math.min(1, f.stT / .4) : 0, ram = st === 'ram', dug = st === 'spent' || st === 'dazed', shed = st === 'shed';
     const bob = spring(o.bob, brace ? -.16 : air ? .1 : dug ? -.24 : bare ? -.12 : st === 'asleep' ? -.2 + Math.sin(t * 1.6) * .03 : 0, 190, 15, dt), lean = spring(o.lean, brace ? .3 : ram ? -.34 : dug ? -.36 + Math.sin(t * 9) * .02 : shed ? .26 : air ? clamp(f.vy * .02, -.2, .25) : bare ? -.3 : st === 'asleep' ? -.16 + Math.sin(t * 1.6) * .02 : -.06, 170, 15, dt), push = spring(o.push, -f.recoil * .22, 300, 20, dt);
     if (o.stomp) { v.fx.smoke(o.stomp.x, o.stomp.y + .06, 2, DUST, 1.1, { w: .26, op: .4, life: .45 }); o.stomp = null; }
@@ -58,6 +58,7 @@ VIEWS.bulwark = {
     o.body.position.set(bx + jit, by, 0); o.body.rotation.z = lean;
     const a = Math.atan2(p.y + 1 - f.y - 2, (p.x - f.x) * s || .01); o.look = damp(o.look, Math.abs(a) > 1.8 ? 0 : clamp(a, -.4, .7), 8, dt);
     o.H.position.set(.42, .36, 0); o.H.rotation.z = o.look - lean * .7;
+    if (holds) { o.H.position.set(.3, .42, .3); o.H.rotation.z = -.25 + Math.sin(t * 31) * .05 * f.fright; }   // cheek against it
     // The shield: carried upright, hauled up in the brace, buried after.
     if (bare) for (const w of o.W) w.visible = false; o.sh.visible = !bare; o.lift = damp(o.lift, brace ? .42 : dug ? -.1 : 0, 10, dt);
     const turn = f.st === 'turn' ? Math.sin(Math.min(1, f.swing) * Math.PI) : 0, hurt = 1 - f.shield / (f.full || 1);
@@ -73,6 +74,7 @@ VIEWS.bulwark = {
       if (!bare) l.pose(ax, ay, z, o.sh.position.x - .1, o.sh.position.y + (i ? .3 : -.35), z * .8, -1);
       else { const k = shed ? .4 + Math.sin(t * 22) * .15 : 0, w = Math.sin(o.feet.p[i].x * 2.2) * .3; l.pose(ax, ay, z, ax + .5 + w + k * .3, ay - .55 + k, z * 1.1, -1); }
     });
+    if (holds) embrace(o, f, t, bx, by);
     stamp(v, o, f); resist(v, f, 1.7);
     // The lit edge is the part you can't shoot through. Three lengths of it, one to a
     // slab, and each goes out as that slab gives. It dims while the wall swings edge-on.
@@ -88,6 +90,16 @@ VIEWS.bulwark = {
     if (dug && Math.random() < .12) v.fx.smoke(f.x - s * .9, f.y + 1.5, 1, STEAM, .8, { vy: 2, w: .2, op: .4, life: .6 });
   },
 };
+// Both arms and both legs round something thicker than he is (SHOCK). In front of it you see one
+// of each. Under the bridge his feet have lost it: they go on walking.
+function embrace(o, f, t, bx, by) {
+  const k = f.fright, w = f.st === 'dangle', shiver = Math.sin(t * 43) * .02 * k;
+  o.arms.forEach((l, i) => l.pose(bx + .3, by + .2, i ? -.5 : .72, bx + 1.42 + shiver, by + .34 + (i ? .1 : -.08), i ? -1.5 : 2.5, -1));
+  o.legs.forEach((l, i) => {
+    const z = i ? -.36 : .6, hx = bx - .02, hy = by - .34, a = t * 9 + i * Math.PI, fx = w ? hx - .25 + Math.cos(a) * .55 : hx + 1.05 + shiver, fy = w ? hy - 1.15 + Math.max(0, Math.sin(a)) * .4 : hy - .42 - i * .1;
+    l.pose(hx, hy, z, fx, fy + .14, w ? z : i ? -1.3 : 2.1, 1); o.shoes[i].position.set(fx, fy, w ? z : i ? -.9 : 1.5); o.shoes[i].rotation.z = w ? -.5 + Math.sin(a) * .5 : .9;
+  });
+}
 let slab = null;
 BOLT_VIEWS.slab = (v, b) => {
   if (!slab) { slab = new THREE.Group(); const q = new THREE.Group(); q.add(once('bul.frame', v, frame), ...[0, 1, 2].map(i => once('bul.wall' + i, v, wall(i)))); slab.add(q); slab.userData.q = q; }

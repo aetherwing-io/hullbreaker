@@ -5,6 +5,7 @@ import { Hud, capsule, dose } from './hud.js';
 import { Voice } from './voice.js';
 import { Teach, hushed } from './teach.js';
 import { Offer } from './offer.js';
+import { busy } from './room.js';
 import { Cards, GRADES, PLACE, grade } from './cards.js';
 import { Menu, way } from './menu.js';
 import { Touch, TABLET, auto, hops } from './touch.js';
@@ -17,6 +18,7 @@ import { glyph, line, moves, news, picture, press } from './glyphs.js';
 // before its valve goes, and is over when the door opens. KILLER T dies on its feet
 // with a sliver left. And if RIG went down with it, he needs to see that.
 const dying = (run, buried) => {
+  if (run.won) return true;   // he's on his way out: no numbers, no hints, no buttons
   const b = run.boss; if (!b || b === buried || run.over) return false;
   if (b.k === 'hands') return !!b.done || b.phase === 'calm' || b.phase === 'cup' || b.phase === 'gone';   // from the last blow to RIG going down the throat
   return b.k === 'hand' ? !b.done && (b.phase === 'die' || b.phase === 'gone') : b.hp <= 0 || b.f?.st === 'dying';
@@ -63,7 +65,7 @@ export class Ui {
   title(run) {
     this.set('title'); this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
     Object.assign(run.director, { waves: [], lines: [], items: [] }); run.level.ambient = null;   // RIG, rain and the leg, nothing else
-    this.attract.start(run); this.pick = Math.min(save.far, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
+    this.attract.start(run); this.pick = Math.min(save.here, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
     this.body.classList.remove('credits'); if (save.done) { this.past(); run.titan.walk = false; }
     this.titleRows(0); $('#title').classList.remove('go'); kick($('#title'), 'in');
   }
@@ -72,7 +74,7 @@ export class Ui {
   first() { return !save.far && !save.climb; }
   titleRows(i) {
     const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
-    const turn = far ? by => { const n = save.far + 1; this.pick = (this.pick + by + n) % n; sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
+    const turn = far ? by => { const L = save.open(), n = L.length; this.pick = order.indexOf(L[(Math.max(0, L.indexOf(id)) + by + n) % n]); sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
     const levels = { note: `<u>‹</u><span>${name(id)}${save.fresh(id) ? '<i style="padding:.25em .45em .15em;line-height:1;background:var(--orange);color:var(--ink);opacity:1;text-shadow:none">NEW</i>' : ''}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
     const fresh = (save.news & 3) < 3 ? [{ label: 'NEW MOVES', go: () => this.newMoves() }] : [];
     this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, ...fresh, { label: 'OPTIONS', go: () => this.options(true) }] : [
@@ -90,12 +92,12 @@ export class Ui {
     this.leave(); this.restored = C;
     setTimeout(() => this.cutTo(C.level, false, { cells: C.cells, score: C.score, flags: structuredClone(C.flags || {}), seed: C.seed, heat: C.from ? 0 : C.heat || 0, from: C.from || undefined }), 260);
   }
-  leave() { this.set('leaving'); $('#title').classList.remove('in'); $('#title').classList.add('go'); }
+  leave() { this.attract.leap(); this.set('leaving'); $('#title').classList.remove('in'); $('#title').classList.add('go'); }
   climb(id) {
     if (this.state !== 'title') return;
-    this.leave();
+    this.leave(); if (id === this.game.order[0]) save.again();
     // The leg is already standing there: fly in. Anywhere else has to be built first.
-    if (id === this.game.order[0]) setTimeout(() => { this.attract.dive(); this.game.start(id); }, calm() ? 0 : 230);
+    if (id === this.game.order[0]) setTimeout(() => { this.attract.dive(); this.game.start(id); }, calm() ? 0 : 300);
     else setTimeout(() => this.cutTo(id), 260);
   }
   cutTo(id, from, carry) {
@@ -111,7 +113,7 @@ export class Ui {
     if (fresh || this.tally?.id !== L.id) this.tally = back?.tally ? { ...back.tally } : { id: L.id, time: 0, hits: 0, chain: 0, kills: 0, deaths: 0, base: run.score };
     if (fresh) this.carry = back?.carry || { cells: [...run.cells], score: run.score, flags: structuredClone(run.flags || {}) };
     this.hud.root.classList.toggle('live', !(fresh && card)); this.hud.enter(run); this.teach.enter(run); this.near.querySelectorAll('.cap.loose,.empty').forEach(e => e.remove());
-    save.begun(L.id); save.reach(this.game.order.indexOf(L.id)); this.point = run.checkpoint;
+    save.begun(L.id); this.point = run.checkpoint;
     if (this.advance || !fresh) this.keep(run); this.advance = false;
     if (fresh) this.voice.clear();
     if (fresh && card) this.cards.level(L.title, PLACE[L.id] || '', () => { const c = this.game.view.cam; if (!calm()) c.trauma = Math.min(1, c.trauma + .55); });
@@ -122,6 +124,7 @@ export class Ui {
     if (e.type === 'say') this.voice.cue(e.id);
     if (e.type === 'bossDead') this.buried = run.boss;
     if (e.type === 'checkpoint') this.stamp(run, e);
+    if (e.type === 'endShot') this.voice.hush();   // answered
     if (e.type === 'endTitle') this.credits(run);
     if (e.type === 'down') { const t = this.tally; t.deaths++; this.add(run); this.dead = .0001; }
     if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
@@ -132,7 +135,8 @@ export class Ui {
     const t = this.tally, L = run.level, at = run.checkpoint, start = L.start || {}, from = at.i >= 0 || at.x !== start.x || at.y !== start.y ? { x: at.x, y: at.y, i: at.i } : null, live = run.over ? 0 : 1;
     save.hold({ level: L.id, from, cells: run.cells, score: run.score, flags: run.flags, seed: (run.rng.s % 997) + 1, heat: run.heat, carry: this.carry, tally: { ...t, time: t.time + run.time * live, hits: t.hits + run.hits * live, kills: t.kills + run.kills * live } });
   }
-  add(run) { const t = this.tally; t.time += run.time; t.hits += run.hits; t.kills += run.kills; t.score = run.score - t.base; }
+  add(run) { const t = this.tally; t.time += run.time - (run.out?.t || 0);   // the walk out is nobody's time
+    t.hits += run.hits; t.kills += run.kills; t.score = run.score - t.base; }
   // It stopped. The name again, and one word of the tagline changed.
   credits(run) {
     this.voice.hush();
@@ -173,7 +177,7 @@ export class Ui {
   stage(run) {
     const on = !!run && (this.state === 'play' || this.state === 'paused'), last = on && dying(run, this.buried);
     if (last !== this.last) { this.last = this.hud.hold = this.teach.mute = this.voice.solemn = last; this.body.classList.toggle('dying', last); if (!last) this.hud.show('tr', 4); }
-    this.body.classList.toggle('farewell', on && (!!run.flags.still || last && run.boss.k === 'face'));
+    this.body.classList.toggle('farewell', on && (!!run.flags.still || last && run.boss?.k === 'face'));
     return last;
   }
   frame(run, dt) {
@@ -187,14 +191,14 @@ export class Ui {
     this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     // One hint and one message at a time. An order in the corner, or a picture beside RIG, and the hints wait.
     const at = (x, y) => this.screen(run, x, y), H = this.hud, thumbs = input.scheme === 'touch' && !!this.touch.ghosts?.on, pic = !!this.loose?.isConnected || this.rattle > 0; this.teach.busy = H.told() || !!H.later || pic || !!this.flag;
-    this.teach.frame(run, dt, view.shoulder(run), at); this.offer.frame(run, last || hushed(run) || this.teach.busy || thumbs || !!this.teach.k && this.teach.k !== 'cell', at);
+    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.offer.frame(run, last || hushed(run) || this.teach.busy || thumbs || !!this.teach.k && this.teach.k !== 'cell', at, dt, this.rem); this.game.sound.prompt = !!this.teach.k || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
     this.offer.box.classList.toggle('under', !!said && !!this.offer.c && meet(said, this.offer.area(u)));
     if (run.checkpoint !== this.point) { this.point = run.checkpoint; if (!run.over) this.keep(run); }
     if (this.flag) {
       const f = this.flag, q = this.screen(run, f.x, f.y), y = Math.max(90, q.y), off = this.aside(q.x, y) - y; f.off = Math.abs(off) >= Math.abs(f.off || 0) ? off : this.aside(q.x, y + damp(f.off, off, 9, dt)) - y;   // out of the way at once, back gently, and never back through the words
-      f.el.style.transform = `translate(${q.x.toFixed(1)}px,${(y + f.off).toFixed(1)}px)`; if ((f.t -= dt) <= 0) { f.el.remove(); this.flag = null; }
+      f.el.style.transform = `translate(${q.x.toFixed(1)}px,${(y + f.off).toFixed(1)}px)`; f.el.classList.toggle('dim', busy(run, at, { left: q.x - 11 * u, right: q.x + 11 * u, top: y + f.off - 1.5 * u, bottom: y + f.off + 1.5 * u }) > 0); if ((f.t -= dt) <= 0) { f.el.remove(); this.flag = null; }
     }
     if (this.rattle > 0 && (this.rattle -= dt) <= 0) this.near.querySelector('.cap.empty')?.remove();
     if (this.dead) { const was = this.dead; this.dead += dt; if (was < .72 && this.dead >= .72) this.cards.black(true, true); }
@@ -206,15 +210,19 @@ export class Ui {
     $('#pause .menu').classList.toggle('touch', input.scheme === 'touch');
   }
 
+  // The titan is still in the middle of a sentence: it gets to finish it.
+  get talking() { const L = this.voice.line; return !!L && L.cut === undefined && L.t < L.end - .5; }
+
   // ---- Between levels
   results(run) {
     this.set('done'); this.add(run); const { order, level } = this.game, i = order.indexOf(level), last = i === order.length - 1;
     this.voice.hush();
-    if (!last) { save.reach(i + 1); save.hold({ level: order[i + 1], from: null, cells: run.cells, score: run.score, flags: run.flags, seed: (run.rng.s % 997) + 1, heat: run.heat * .6 }); }
+    const next = last ? null : save.after(level); if (next) { save.hold({ level: next, from: null, cells: run.cells, score: run.score, flags: run.flags, seed: (run.rng.s % 997) + 1, heat: run.heat * .6 }); }
     const { s, fit } = this.cards.results(this.tally, run.level); $('#done').replaceChildren(s);
-    $('.on', s).innerHTML = '<span class="okkey"></span><b>CLIMB ON</b>'; this.scheme = null; fit();
-    const from = performance.now();
-    this.next = () => { if (performance.now() - from < 900) return; this.next = null; this.game.sound.ui?.('go'); if (last) this.game.title(); else { this.advance = true; this.cutTo(order[i + 1], 'next'); } };
+    $('.on', s).innerHTML = `<span class="okkey"></span><b>CLIMB ON</b>${last ? '' : `<i>${PLACE[next]}</i>`}`; this.scheme = null; fit();
+    // One press. But not one that was still meant for the game: whoever is hammering a button hears nothing until he pauses, or until it has all been there to read.
+    const from = performance.now(); let was = from;
+    this.next = () => { const t = performance.now(), quiet = t - was; was = t; if (t - from < 900 || quiet < 450 && t - from < 2600) return; this.next = null; this.game.sound.ui?.('go'); if (last) this.game.title(); else { this.advance = true; this.cutTo(next, 'next'); } };
   }
 
   // ---- Pause, and options, which are the same sheet

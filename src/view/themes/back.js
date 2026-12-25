@@ -1,0 +1,318 @@
+import { THREE, U, hook } from '../shared.js';
+import { THEMES } from '../hull.js';
+import { MOODS } from '../sky.js';
+import { Mesher, WARM, RED } from '../mesher.js';
+import { when } from '../events.js';
+import { sweep } from './ribs.js';
+import { Rng, lerp, clamp, smooth, damp } from '../../core/math.js';
+import { LEG, line } from '../../levels/shock.js';
+
+// SHOCK. His back, seen by somebody running down it while it falls. The road is the ridge,
+// plate after plate, and each plate hangs on its own bolts with the flank below it: that's
+// what comes away behind you. Beyond it is only air, and in it the horizon tilts, the clouds
+// go up past you, and there's ground.
+MOODS.back = { sky: 'sky_dawn', near: '#22414d', far: '#cfa06c', glow: '#ffca80', key: '#ffdfa8', keyP: 3.5, hemi: ['#9cc0cc', '#4c3524'], hemiP: 1.35, rim: '#ffe0a8', rain: 0, wet: .1, fog: [34, 190, .86], expo: 1.22 };
+const V3 = THREE.Vector3, R = (a, b) => a + (b - a) * Math.random(), DUST = [.5, .5, .46], WHITE = [.86, .8, .7], AX = new V3(), UP = new V3(0, 1, 0);
+// How it stands with the fall: x how far the sky has rolled, y metres fallen, z how dark and dusty, w how thick the cloud round us is.
+const FALL = { value: new THREE.Vector4(0, 0, 0, 0) }, DEEP = 88;
+const FREE = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) }, free = (k = 1) => { const m = new Mesher(FREE); m.uvk = k; return m; };
+const partAt = (L, x) => (L.parts.findLast(q => x >= q.x0) || L.parts[0]).name;
+
+// ---- pieces ------------------------------------------------------------------
+// Something that can come loose: built where it belongs, turned about its own middle.
+function piece(H, ms, x, y, d, o) {
+  const at = H.path.at(x, y, d, new V3()), g = new THREE.Group(); for (const m of [].concat(ms)) for (const c of [...m.build(H.mats, o).children]) { c.geometry.translate(-at.x, -at.y, -at.z); g.add(c); }
+  g.position.copy(at); H.group.add(g); const s = H.path.span(x); return { g, at, x, y, d, c: s.c, s: s.s, th: s.th, r: Math.abs(Math.sin(x * 12.9898 + y * 4.1) * 43758.5453) % 1 };
+}
+// dx, dy, dd in hull space; turned about the line of sight and about the road.
+const Q = new THREE.Quaternion();
+function pose(q, dx, dy, dd, rz, rx) {
+  q.g.position.set(q.at.x + dx * q.c + dd * q.s, q.at.y + dy, q.at.z - dx * q.s + dd * q.c);
+  q.g.quaternion.setFromAxisAngle(AX.set(q.s, 0, q.c), rz); if (rx) q.g.quaternion.premultiply(Q.setFromAxisAngle(AX.set(q.c, 0, -q.s), rx));
+}
+// t seconds after it let go: first it tips, then it goes.
+function away(q, t) { const k = q.r; q.g.visible = t < 2.6; if (!q.g.visible) return; const u = Math.max(0, t - .12), s = u * u; pose(q, -1.2 * t, -.5 * t - 13 * s, (k > .5 ? 2 : -2.6) * u, (.3 + .35 * k) * Math.min(t, .5) + k * s * .5, k * .7 * u); }
+
+// ---- the road ------------------------------------------------------------------
+// One scale of a hide. rx leans it back.
+function scale(m, r, x, y, d, w, h, rz, rx, k, tint = 1) {
+  m.at(x, y, d, rz, 1, 0, rx); const a = w / 2, b = h / 2, n = Math.min(w, h) * .16;
+  m.plate(k, [[-a + n, -b], [a - n, -b], [a, -b + n], [a, b - n * .4], [a - n * .5, b], [-a + n * .5, b], [-a, b - n * .4], [-a, -b + n]], -.7, 0, .17, { lift: (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7, strips: 6, side: 'plate_dark', tint: tint * r.range(.86, 1.12), du: r.next(), dv: r.next() });
+  if (r.chance(.5)) for (const s of [-1, 1]) m.bolt(s * (a - n - .25), -b + .5, .26, .11); m.at();
+}
+// What you stand on: the same white edge on every part of him.
+function deck(H, m, f, o = {}) {
+  const wide = f.x1 - f.x0, y = x => lerp(f.y0, f.y1, (x - f.x0) / wide), xs = H.cuts(f.x0, f.x1, 2.6), deep = .95, back = o.back ?? -5.2, th = o.th ?? .85, k = o.k || 'plate', du = f.x0 * .137;
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i], b = xs[i + 1], ya = y(a), yb = y(b);
+    m.poly('deck_calm', [[a, ya, deep - .1], [b, yb, deep - .1], [b, yb, back], [a, ya, back]], { shade: [1.35, 1.35, .55, .55], hue: o.hue });
+    m.poly('trim_long', [[a, ya - .09, deep], [b, yb - .09, deep], [b, yb + .005, deep - .12], [a, ya + .005, deep - .12]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 2.6 });
+    m.poly(k, [[a, ya - th, deep - .3], [b, yb - th, deep - .3], [b, yb - .09, deep], [a, ya - .09, deep]], { tint: o.tint ?? 1.05, du });
+    m.poly('plate_dark', [[a, ya - th, back], [b, yb - th, back], [b, yb - th, deep - .3], [a, ya - th, deep - .3]], { shade: [.3, .3, .8, .8] });
+  }
+  for (const [x, s] of [[f.x0, -1], [f.x1, 1]]) { const v = y(x), q = [[x, v - th, back], [x, v - th, deep - .3], [x, v - .02, deep - .05], [x, v, back]]; m.poly('plate_dark', s < 0 ? q : q.reverse(), { tint: 1.1 }); }
+  return y;
+}
+// Where the road breaks off: torn plate, cable ends, and something still burning inside.
+function torn(H, m, x, y, s, r, tall = 13) {
+  if (H.nearBend(x, 2)) return; m.at(x, y, 0);
+  for (let i = 0; i < 7; i++) { const v = -1.2 - r.range(0, tall), l = r.range(.4, 1.8), d = r.range(-3.4, .4), h = r.range(.5, 1.3), p = [[-s * .7, v - h, d], [s * l, v - h * r.range(-.2, .5), d + r.range(-.3, .3)], [-s * .7, v + h, d]]; m.poly(r.chance(.6) ? 'plate_dark' : 'plate', s > 0 ? p : p.reverse(), { tint: r.range(.7, 1.3) }); }
+  for (let i = 0; i < 4; i++) { const v = -1 - r.range(0, tall * .7), d = r.range(-2.6, .5), l = r.range(1.6, 5), e = s * r.range(.4, 1.5); m.tube('bronze', [[-s * .5, v, d], [e * .8, v - .3, d], [e, v - l * .5, d], [e * .8, v - l, d + r.range(-.4, .4)]], r.range(.05, .11), 5); }
+  for (let i = 0; i < 3; i++) { const v = -1.8 - r.range(0, tall * .8); m.lamp(-s * .25, v, r.range(-1.5, -.2), .16, r.range(.4, 1), [1, .42, .12], r.range(2, 5)); }
+  m.at();
+}
+// A knuckle of the spine behind the road. Where the road is broken, it's broken too.
+function knuckle(m, mid, y, sl, wide, h, r, k, dim = 1) {
+  const w = wide * 1.12; m.at(mid, y - .6, -8.4, sl); m.box('plate_dark', -w / 2, -9, -9, w / 2, h - .3, -.6, .5, { tint: .95 * dim });
+  m.plate(k, [[-w * .5, -3], [w * .5, -3], [w * .5, h * .55], [w * .3, h], [-w * .34, h], [-w * .5, h * .6]], -1, .1, .3, { tint: r.range(.6, .8) * dim, du: r.next(), dv: r.next(), side: 'plate_dark' });
+  if (r.chance(.45)) for (let i = 0; i < 4; i++) if (r.chance(.75)) m.lamp(-1 + i * .5, h * .4, .13, .2, .34, WARM, r.range(2, 4)); m.at();
+}
+// A place where the hide is gone: pipes, and light from further in.
+function open(m, r, x, y, w, h, rz) { m.at(x, y, 0, rz); m.box('dark', -w / 2, -h / 2, -2.4, w / 2, h / 2, -1.2, .05); for (let i = 0; i < 5; i++) { const v = lerp(-h * .4, h * .4, i / 4) + r.range(-.2, .2); m.tube(r.chance(.5) ? 'bronze' : 'guts', [[-w * .55, v, -.6], [-w * .2, v + r.range(-.5, .5), -.2 + r.range(-.3, .3)], [w * .2, v + r.range(-.5, .5), -.3], [w * .55, v, -.6]], r.range(.1, .26), 7); } m.lamp(r.range(-1, 1), r.range(-.5, .5), -1.15, w * .5, .3, [1, .4, .1], 2.6); m.at(); }
+
+const DRESS = {
+  // The top of the skull: ivory, the biggest scales he has.
+  crown(H, m, f, r, y, mid, sl, wide) { for (let k = 0; k < 3; k++) scale(m, r, mid + (k % 2 ? 1.2 : -.8), y(mid) - 3.9 - k * 5.2, .5 + k * 1.5, wide * 1.12, 6.6, sl, -.1, r.chance(.7) ? 'enamel' : 'enamel_b', .92 - k * .12); knuckle(m, mid, y(mid), sl, wide, r.range(1.2, 2.2), r, r.chance(.6) ? 'enamel_b' : 'plate'); },
+  // Rust, row over row, with holes in it.
+  neck(H, m, f, r, y, mid, sl, wide) { for (let k = 0; k < 3; k++) { const x = mid + (k % 2 ? .5 : -.4), v = y(mid) - 4.2 - k * 5.2; if (r.chance(.16)) open(m, r, x, v, wide, 5.4, sl); else H.scute(m, x, v, wide * 1.06, 6.4, .6 + k * 1.5, { rot: sl, tint: 1.05 - k * .16 }); } knuckle(m, mid, y(mid), sl, wide, r.range(1.8, 3.6) + 1.2 * Math.sin(mid * .21), r, r.chance(.7) ? 'plate' : 'painted'); },
+  // A town grown into his backbone: buttresses, galleries, tall windows with nobody left behind them.
+  spine(H, m, f, r, y, mid, sl, wide) {
+    const v = y(mid), a = wide / 2; m.at(mid, v, 0, sl * .5); m.box('plate_dark', -a, -13, -4.6, a, -.8, -1.1, .1, { tint: 1.35 });
+    for (const s of [-1, 1]) { m.plate('plate', [[s * a - .55, -13], [s * a + .55, -13], [s * a + .38, -1], [s * a - .38, -1]], -1.4, .55, .16, { tint: 1.05, du: r.next() }); m.box('bronze', s * a - .5, -4.5, -1, s * a + .5, -4.1, .72, .06, { tint: 1.2 }); }
+    const n = Math.max(1, Math.round(wide / 1.7)); for (let i = 0; i < n; i++) { const x = lerp(-a + 1, a - 1, n > 1 ? i / (n - 1) : .5), lit = r.chance(.62), q = r.range(1, 2.4), hue = lit ? [q, q * .56, q * .2] : [.05, .09, .1]; m.poly('glow', [[x - .3, -3.7, -1.05], [x + .3, -3.7, -1.05], [x + .3, -1.9, -1.05], [x, -1.35, -1.05], [x - .3, -1.9, -1.05]], { hue }); m.box('bronze', x - .5, -3.95, -1.1, x + .5, -3.75, -.7, .04, { tint: 1.1 }); }
+    m.box('plate_dark', -a, -5.3, -1.2, a, -4.9, .5, .05, { tint: 1.5 }); for (const h of [.45, .85]) m.tube('bronze', [[-a, -4.9 + h, .42], [a, -4.9 + h, .42]], .035, 5); for (let x = -a + .3; x < a; x += 1.4) m.tube('bronze', [[x, -4.9, .42], [x, -4.05, .42]], .035, 5); if (r.chance(.7)) m.lamp(r.range(-a * .6, a * .6), -5.1, .52, .9, .1, WARM, 4);
+    m.at(); for (let k = 0; k < 2; k++) H.scute(m, mid + (k ? .5 : -.4), v - 8.6 - k * 5, wide * 1.06, 6, .4 + k * 1.4, { rot: sl * .5, tint: .85 - k * .15 });
+    knuckle(m, mid, v, sl * .5, wide, r.range(1.4, 3), r, 'plate', .9);
+  },
+  // Tiles, each as big as a house, laid like a roof: it goes up behind you and down before you.
+  shell(H, m, f, r, y, mid, sl, wide) {
+    const v = y(mid), w = wide * 1.1; let d = .5, h = -.5; [1, 1.22, 1.4, 1.5].forEach((a, k) => { const c = Math.cos(a) * 5, s = Math.sin(a) * 5; scale(m, r, mid + (k % 2 ? 1.6 : -.6), v + h - s / 2, d + c / 2, w, 5.9, sl, a - 1.571, r.chance(.7) ? 'shell' : 'plate', 1.25 - k * .16); d += c * .86; h -= s * .86; });
+    m.at(mid, v, 0, sl); m.box('plate_dark', -w / 2, -1.6, -4.8, w / 2, -.5, .35, .08, { tint: 1.1 }); if (r.chance(.45)) for (let i = 0; i < 5; i++) m.lamp(-1 + i * .5, -1.1, .38, .26, .16, WARM, 4); m.at();
+    [[-6.6, .7, .95], [-10.6, 3.1, .62], [-16.4, 5, .34]].forEach(([q, up, a], k) => scale(m, r, mid + (k % 2 ? -1.6 : 1), v + up, q, w * 1.12, 6.4 + k * 1.2, sl, a - 1.571, r.chance(.75) ? 'shell' : 'plate', .95 - k * .12));
+  },
+  // Ring after ring, thinner and thinner, and a comb of spikes along the top.
+  tail(H, m, f, r, y, mid, sl, wide) {
+    const L = H.level, p = L.parts.at(-1), u = clamp((mid - p.x0) / (L.tip.x - p.x0), 0, 1), rad = lerp(6.6, 2.6, u), v = y(mid); m.at(mid, v - .75 - rad, -2.1, sl); const a = wide / 2;
+    m.lathe('plate_dark', [[rad * .86, -a - .1], [rad * .86, a + .1]], 22, { axis: 'x', tint: 1.2 }); m.lathe(r.chance(.86) ? 'plate' : 'painted', [[rad * .84, -a + .15], [rad, -a + .5], [rad * 1.03, 0], [rad * .98, a - .7], [rad * .84, a - .3]], 22, { axis: 'x', tint: 1.05 }); m.lathe('bronze', [[rad * .86, a - .3], [rad * .93, a - .22], [rad * .93, a + .02], [rad * .86, a + .1]], 22, { axis: 'x', tint: 1.1 });
+    for (let i = 0; i < 6; i++) { const q = .25 + i * .3; m.at(mid - a * .55, v - .75 - rad + Math.cos(q) * rad * 1.01, -2.1 + Math.sin(q) * rad * 1.01, sl, 1, 0, q - 1.571); m.bolt(0, 0, 0, .13); }
+    for (const [q, z] of [[-.3, 1], [.32, .72]]) { const h = lerp(5.6, 2, u) * z; m.at(mid + q * wide, v - .5, -5.4, sl); m.tube('bone_plain', [[0, 0, 0], [-h * .1, h * .4, -.1], [-h * .38, h * .78, -.1], [-h * .85, h, 0]], u2 => lerp(h * .17, .03, u2 ** .8), 9); m.lathe('bronze', [[h * .2, -.1], [h * .24, .1], [h * .17, .5]], 12, { axis: 'y', tint: 1.1 }); m.at(); }
+  },
+};
+// A rib, as the sheet has it: from the backbone up over the top, and down in front in one long
+// sickle. The pale stretch between the clamps is floor. The rest is dark, and falls away steeply.
+function sickle(H, m, f) {
+  const c = free(), walk = [], y = deck(H, m, f, { k: 'bone', th: .5, back: -3.1, hue: [1.3, 1.26, 1.14], tint: 1.5 }), at = (x, h, d, w, t, dim) => ({ p: H.path.at(x, h, d, new V3()), w, h: t, dim }), n = 5;
+  for (let i = 0; i <= n; i++) { const x = lerp(f.x0 + .1, f.x1 - .1, i / n); walk.push(at(x, y(x) - .16, -1.12, 1.9, 1.7, 1)); } walk.forEach(q => { q.up = UP; q.side = new V3(H.path.span(f.x0).s, 0, H.path.span(f.x0).c); }); sweep(c, 'bone', walk, { tint: 1.1, uvk: .8 });
+  const arc = K => { const C = new THREE.CatmullRomCurve3(K.map(k => new V3(k[0], k[1], k[2]))), N = 16; return Array.from({ length: N + 1 }, (_, i) => { const u = i / N, v = C.getPointAt(u), j = u * (K.length - 1), a = K[Math.floor(j)], b = K[Math.min(K.length - 1, Math.floor(j) + 1)], e = j % 1; return at(v.x, v.y, v.z, lerp(a[3], b[3], e), lerp(a[4], b[4], e), 1); }); };
+  const X = f.x0, Y = f.y0, Z = f.x1, W = f.y1;
+  sweep(c, 'bone', arc([[X - 4.2, Y - 27, .4, .08, .1], [X - 7.2, Y - 20, .6, .55, .7], [X - 8.2, Y - 12, .2, 1, 1.3], [X - 6.4, Y - 5, -.5, 1.35, 1.6], [X - 2.4, Y - 1.5, -1, 1.55, 1.7], [X + 1.4, Y - 1, -1.1, 1.6, 1.4]]), { tint: .5, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
+  sweep(c, 'bone', arc([[Z - 1.4, W - 1, -1.2, 1.6, 1.4], [Z + 2.2, W - 1.5, -2.6, 1.5, 1.5], [Z + 5.4, W - 1.6, -6.4, 1.5, 1.6], [Z + 7.4, W - .6, -11.5, 1.7, 1.9]]), { tint: .42, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
+  for (const [x, h] of [[X + .25, y(X) - .1], [Z - .25, y(Z) - .1]]) { m.at(x, h, 0); m.box('bronze', -.26, -1.95, -3.2, .26, .02, 1.04, .1, { tint: 1.3 }); m.bolt(0, -.55, 1.04, .12); m.bolt(0, -1.35, 1.04, .12); m.at(); }
+  return c;
+}
+
+// ---- what stands on it -----------------------------------------------------------
+// A steeple: a stepped shaft, thin ones round its foot, a needle. They stand along the ridge from his crown to his tail.
+function steeple(m, h, r, o = {}) {
+  const w = o.w || h * .062, P = [], n = 5; let y = 0; const shaft = h * .74;
+  m.box('plate_dark', -w * 2, -2.6, -w * 2, w * 2, h * .05, w * 2, .12, { tint: 1.1 }); m.box('bronze', -w * 2.15, h * .05, -w * 2, w * 2.15, h * .05 + .22, w * 2.15, .05, { tint: 1.1 });
+  for (let i = 0; i < n; i++) { const a = w * lerp(1.35, .52, i / n), b = shaft * (.3 - i * .05); P.push([a, y], [a * .9, y + b * .86], [a * 1.14, y + b * .88], [a * 1.14, y + b]); y += b; }
+  const k = shaft / y; m.lathe(o.k || 'plate_dark', P.map(([a, b]) => [a, b * k]), 8, { axis: 'y', tint: 1.55, hue: [1.12, 1, .9] });
+  for (let i = 0, b = 0; i < n; i++) { const t = shaft * (.3 - i * .05) * k, a = w * lerp(1.35, .52, i / n); b += t; m.lathe('bronze', [[a * 1.1, b - t * .12], [a * 1.24, b - t * .1], [a * 1.24, b - t * .03], [a * 1.05, b]], 8, { axis: 'y', tint: 1.15 }); if (i < 4 && r.chance(.85)) for (const x of [-.32, .32]) if (r.chance(.8)) m.lamp(x * a, b - t * .52, a * .97, a * .24, t * .3, WARM, r.range(1.6, 4)); }
+  m.tube('bronze', [[0, shaft - .2, 0], [0, shaft + h * .12, 0], [0, h, 0]], u => lerp(w * .4, .03, u), 6);
+  for (const [x, d, q] of [[-1.7, .9, .46], [1.7, .9, .4], [-1.5, -1.2, .52], [1.5, -1.2, .44]]) { const t = h * q * r.range(.8, 1.15); m.tube('plate_dark', [[x * w, 0, d * w], [x * w, t * .62, d * w], [x * w * .96, t, d * w]], u => lerp(w * .34, .02, u ** 1.4), 6); m.lathe('bronze', [[w * .4, 0], [w * .4, .25]].map(([a, b]) => [a, b + t * .3]), 6, { axis: 'y' }); }
+  for (const y0 of [h * .05 + .7, h * .05 + 1.15]) m.tube('bronze', [[-w * 2.1, y0, w * 2.05], [w * 2.1, y0, w * 2.05]], .035, 5);
+  m.lamp(0, h * .985, w * .1 + .08, .26, .26, RED, o.dim ? 3 : 6);
+}
+// The ones that come down across a hole: a lattice mast. It stands along +y; the side at -x is a gangway, and lying down that's the road.
+function mast(m, h, r) {
+  const W = 2.5, d0 = -2.9, d1 = .75, n = Math.round(h / 2.5), at = i => h * i / n; m.box('deck_calm', -.02, 0, -3.2, .2, h, .85, .04, { tint: 1.25 }); m.box('trim_long', -.06, 0, .74, .16, h, .95, .03, { tint: 2.6 });
+  for (const d of [d0, d1]) m.tube('plate_dark', [[W, 0, d], [W, h, d * .8]], .2, 7); for (const d of [d0, d1]) m.tube('plate_dark', [[.3, 0, d], [.3, h, d]], .2, 7);
+  for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1), s = i % 2; m.tube('bronze', [[s ? .3 : W, a, d1], [s ? W : .3, b, d1]], .13, 6); m.tube('plate_dark', [[s ? W : .3, a, d0], [s ? .3 : W, b, d0]], .13, 6); m.box('plate_dark', .1, b - .18, d0 - .1, W + .25, b + .18, d1 + .14, .05, { tint: 1.4 }); if (i % 3 === 1) { m.box('plate', .45, a + .3, d1 - .6, W - .2, b - .35, d1 + .12, .07, { tint: r.range(.9, 1.15), du: r.next() }); m.lamp(1.2, (a + b) / 2, d1 + .15, .34, .9, WARM, 3.4); } }
+  m.tube('plate_dark', [[1.2, h, -1], [1.3, h + 1.6, -1], [1.35, h + 4.4, -1]], u => lerp(.8, .04, u), 7); for (const x of [.3, W]) m.tube('bronze', [[x, h - .2, .5], [x, h + 2, .5]], u => lerp(.18, .02, u), 6); m.lamp(1.3, h + 1.2, -.1, .34, .34, RED, 6);
+}
+// One of his legs, from the outside: ivory at the knee, rust below it, a wheel to turn on. Ninety metres of it.
+function pillar(H) {
+  const m = free(.6), r = new Rng(5), g = new THREE.Group();
+  m.box('plate_dark', -4.4, -92, -5, 5.6, -6, 2.6, .5, { tint: 1.1 }); for (let i = 0; i < 8; i++) { const a = -8 - i * 10.6, ivory = i % 3 === 0; m.plate(ivory ? 'enamel' : 'plate', [[-6.4, a - 9], [1.4, a - 11.6], [2.4, a - 9], [2.4, a], [-1, a + 2.2], [-6.4, a]], -1, 5, .8, { tint: ivory ? 1.1 : 1, du: r.next(), side: 'plate_dark' }); for (let k = 0; k < 5; k++) if (r.chance(.7)) m.lamp(4.4, a - 1.4 - k * 1.6, 2.7, .8, 1, WARM, 4); }
+  for (let i = 0; i < 4; i++) m.tube('bronze', [[3 + i * .7, -4, 2.6], [3.4 + i * .6, -40, 3], [3 + i * .7, -92, 2.6]], .24, 6); m.at(-1, 2, 1); m.hub('plate', 8.4, { depth: 3.4 }); m.at(); g.add(m.build(H.mats, { cast: false })); g.visible = false; g.scale.setScalar(.72); g.traverse(o => { o.frustumCulled = false; }); H.group.add(g); return g;
+}
+
+// ---- the lungs -----------------------------------------------------------------
+// Fire in cells, as on the sheet. lit: 1 burning, 0 gone. Each goes out on its own.
+function lung(H, x, y, d, a, b, c, seed) {
+  const mb = H.mats.get('membrane'), lit = { value: 1 }, mat = hook(new THREE.MeshStandardMaterial({ map: mb.map, normalMap: mb.normalMap, roughness: .8, metalness: 0, vertexColors: true, color: '#8a4a3a' }), Object.assign(s => {
+    s.uniforms.uLit = lit; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vOut = normalize(normalMatrix * normal);');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float uLit; varying vec3 vAt; varying vec3 vOut;
+      vec2 h2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5); }
+      vec2 cell(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = h2(i + g); o = .5 + .38 * sin(uTime * .8 + 6.28 * o); float d = length(g + o - f); if (d < a) { b = a; a = d; } else b = min(b, d); } return vec2(a, b - a); }
+      void main() {`)
+      .replace('#include <opaque_fragment>', `{ vec2 q = vec2(vAt.x + vAt.z * .6, vAt.y - vAt.z * .35); vec2 k = cell(q * .85), l = cell(q * 2.1 + 4.); float face = pow(clamp(dot(normalize(vOut), normalize(vViewPosition)), 0., 1.), .9), heart = smoothstep(.75, .05, k.x), vein = smoothstep(.0, .13, k.y) * (.7 + .3 * smoothstep(.0, .16, l.y)), pulse = .82 + .18 * sin(uTime * 1.7 + q.x * .25 + q.y * .4);
+        vec3 hot = mix(vec3(.42, .045, .008), mix(vec3(1.35, .26, .025), vec3(2.7, 1.02, .2), heart * heart), vein); outgoingLight = outgoingLight * .35 + hot * face * uLit * pulse; outgoingLight += vec3(.5, .04, .005) * (1. - vein) * face * (1. - uLit) * .35; }\n#include <opaque_fragment>`); }, { key: 'dyingLung' }));
+  const g = new THREE.Group(), m = free(), r = new Rng(seed), P = [], RR = 22, S = 32, f = r.range(0, 6);
+  for (let i = 0; i <= RR; i++) { const v = i / RR * Math.PI - Math.PI / 2, row = []; for (let j = 0; j <= S; j++) { const q = j / S * Math.PI * 2, k = (1 + .07 * Math.sin(q * 4 + f + v * 3) - .09 * Math.abs(Math.sin(v * 3 + f))) * Math.cos(v) ** .8; row.push([Math.cos(q) * a * k, Math.sin(v) * b, -Math.sin(q) * c * k]); } P.push(row); }
+  m.grid('membrane', P, { wrap: true, uv: (i, j) => [j / S * 4, i / RR * 2], shade: () => 1 }); g.add(m.build({ get: () => mat }, { cast: false }));
+  H.path.at(x, y, d, g.position); g.rotation.y = H.path.heading(x); H.group.add(g); return { g, x, y, d, lit, a, on: 1, t: 0 };
+}
+
+// ---- sky -----------------------------------------------------------------------
+function heavens(H) {
+  const sky = H.view.sky, g = new THREE.Group(); H.group.add(g);
+  const u = { a: { value: sky.map('sky_dawn') }, b: { value: sky.map('sky_storm') }, f: FALL, F: { value: new V3(0, 0, -1) }, alt: { value: 900 }, near: U.fogNear, far: U.fogFar, time: U.time, city: { value: -H.path.faceHeading(H.path.faces.length - 1) + .2 } };
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: u,
+    vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
+    fragmentShader: `varying vec3 w; uniform sampler2D a, b; uniform vec4 f; uniform vec3 F, near, far; uniform float alt, time, city;
+      float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+      float ns(vec2 p){ vec2 i = floor(p), q = fract(p); q = q * q * (3. - 2. * q); return mix(mix(h1(i), h1(i + vec2(1., 0.)), q.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1., 1.)), q.x), q.y); }
+      // A plain in the last light: fields, woods, a river, a road with a few lamps on it. And his own footprints, the way he came.
+      vec3 land(vec2 p, float d){
+        float n1 = ns(p * .0036), n2 = ns(p * .013 + 7.), n3 = ns(p * .05), by = exp(-d / 420.); vec2 c = vec2(cos(city), sin(city)), q = vec2(dot(p, vec2(c.y, -c.x)), dot(p, c));
+        vec2 u = q + (vec2(ns(p * .011 + 2.), ns(p * .011 + 9.)) - .5) * 70., v = vec2(u.x * .0125, u.y * .019 + .5 * step(.5, fract(u.x * .00625))), f = floor(v); float k = h1(f), fine = ns(p * .35) * .6 + ns(p * 1.3) * .4;
+        vec3 G = mix(vec3(.115, .094, .040), vec3(.36, .245, .105), k * .55 + n3 * .45); G *= mix(1., .72 + .56 * fine, by); G *= 1. - .14 * by * step(.5, fract(u.y * .16 + k)) * step(.55, k);
+        vec2 e = abs(fract(v) - .5); G *= 1. - .3 * smoothstep(.482, .496, max(e.x, e.y)) * (.4 + .6 * n3);   // hedges
+        float wood = smoothstep(.54, .6, n1 * .55 + n2 * .45); G = mix(G, vec3(.036, .038, .024) * (.7 + .8 * ns(p * .16)), wood);
+        float rv = abs(q.y * .0034 + sin(q.x * .0026) * .9 + sin(q.x * .0091) * .22 - .5); G = mix(G, vec3(1.5, .86, .38) * (.75 + .25 * ns(p * vec2(.4, .08) + time * .2)), smoothstep(.062, .05, rv)); G *= 1. - .5 * smoothstep(.1, .064, rv) * smoothstep(.05, .06, rv);
+        float rd = abs(q.y - 60. - 90. * sin(q.x * .004)); G = mix(G, vec3(.62, .43, .22), smoothstep(5., 2.5, rd) * by); vec2 lp = vec2(q.x * .03, 0.); float wide = max(.9, d * .0045), lamp = step(.45, h1(floor(lp))) * smoothstep(wide, wide * .3, length(vec2((fract(lp.x) - .5) * 33., rd - 8.)));
+        vec2 t = q * .021, tg = floor(t); lamp += step(.955, h1(tg + 5.)) * (1. - wood) * smoothstep(wide, wide * .3, length(fract(t) - .5) * 47.6); G += vec3(2.4, 1.25, .42) * lamp * (.35 + .65 * by);
+        vec2 s = vec2(q.x / 170., q.y); float side = step(.5, fract(s.x * .5)) * 2. - 1.; vec2 o = vec2((fract(s.x) - .5) * 170., q.y + 150. - side * 62.); float h = length(o * vec2(1., 1.25)); G *= 1. - .78 * smoothstep(31., 25., h); G += vec3(.42, .24, .09) * smoothstep(6., 0., abs(h - 31.)) * smoothstep(-20., 24., o.x);
+        return G; }
+      void main(){ vec3 r = normalize(w - cameraPosition); float c = cos(f.x), s = sin(f.x); r = r * c + cross(F, r) * s + F * dot(F, r) * (1. - c);   // the world leans, not you
+        float e = r.y / length(r.xz), az = atan(r.x, -r.z), an = az / 6.2832; vec2 q = vec2(an * 2. + .3, clamp(.402 + (e > 0. ? e * 1.15 : e * .8), .004, .996));
+        vec3 A = texture2D(a, q, -1.).rgb, B = texture2D(b, q, -1.).rgb; B = mix(B, vec3(dot(B, vec3(.4, .5, .1))) * vec3(1.5, 1.02, .62), .72) * 1.1;
+        vec3 C = mix(A, B, f.z); float haze = exp(-abs(e) * 9.); C = mix(C, far * 1.02, haze * mix(.25, .8, f.z));
+        if (f.z > 0.) { float to = mod(az - city + 3.14159, 6.28318) - 3.14159, sun = length(vec2(to - .07, (e - .035) * 1.1)), under = smoothstep(.35, .9, f.z);
+          C += (vec3(1.5, .78, .26) * exp(-sun * 5.5) * .75 + vec3(3., 1.9, .8) * smoothstep(.062, .054, sun)) * under * step(0., e);
+          float col = floor(az * 150.), low = floor(az * 47.), sky1 = exp(-to * to * 60.) * (.3 + .35 * h1(vec2(col, 2.)) + .35 * h1(vec2(low, 9.)) + 1.1 * step(.95, h1(vec2(col, 5.)))) * .019; if (e > 0. && e < sky1) { vec2 wn = vec2(az * 750., e * 1100.); C = mix(C, vec3(.20, .115, .06) + vec3(1.2, .62, .2) * step(.93, h1(floor(wn))) * step(.35, fract(wn.x)) * step(.35, fract(wn.y)), under * .9); }   // the last city. He was walking there
+          if (e < 0.) { float d = alt / max(.003, -r.y); vec3 G = land(cameraPosition.xz + r.xz * d, d); G = mix(G, far * .92, 1. - exp(-d / 2300.)); C = mix(C, G, under); } }
+        C = mix(C, mix(vec3(.86, .80, .70), vec3(.72, .54, .36), f.z), f.w); gl_FragColor = vec4(C, 1.); }` }));
+  dome.renderOrder = -10; dome.frustumCulled = false; g.add(dome);
+  const r = new Rng(41), cards = [], TALL = 230, take = (k, w, h, o) => { const c = sky.card(k, w, h, 0, 0, 0, o); sky.group.remove(c.g); sky.cards.pop(); g.add(c.g); return c; };
+  for (let i = 0; i < 46; i++) { const far = i / 46, D = lerp(300, 40, far ** .8), w = lerp(190, 48, far) * r.range(.8, 1.3), n = 1 + i % 4, asp = [.274, .333, .142, .247][n - 1], c = take('cloud_' + n, w, w * asp * 1.25, { op: lerp(.8, .5, far), haze: .12, tint: '#fff3dc' }); c.g.renderOrder = -9 + far; cards.push(Object.assign(c, { D, a: r.range(-1.2, 1.2), y0: r.range(0, TALL), v: r.range(.4, 1.6), far })); }
+  H.live.push((run, t, dt, cam) => {
+    sky.dome.visible = false; for (const c of sky.cards) c.g.visible = false; const p = cam.c.position, f = FALL.value; dome.position.copy(p);
+    u.F.value.set(-Math.sin(cam.head), 0, -Math.cos(cam.head)); const off = run.level.off || 0; u.alt.value = Math.max(40, 940 - f.y) * lerp(1, .3, smooth(0, LEG.dust, off) ** 1.5);
+    const tilt = (g, a, D, y) => { g.position.set(p.x - Math.sin(a) * D, p.y + y + Math.sin(f.x) * Math.sin(a - cam.head) * -D * .8, p.z - Math.cos(a) * D); g.quaternion.copy(cam.c.quaternion); g.rotateZ(f.x); };
+    for (const c of cards) { // they stand in the air, and we go down past them
+      const y = ((c.y0 + f.y * (.55 + .45 * c.far)) % TALL + TALL) % TALL - TALL / 2; c.a -= c.v * dt * .8 / c.D; const h = cam.head + c.a + (cam.x * -.3 / c.D) % 2.4, a = ((h - cam.head + 1.2) % 2.4 + 2.4) % 2.4 - 1.2 + cam.head;
+      tilt(c.g, a, c.D, y); const edge = Math.min(1, (TALL / 2 - Math.abs(y)) / 26); c.g.material.uniforms.op.value = c.op * edge * lerp(1, .13 + .12 * c.far, f.z); c.g.material.uniforms.haze.value = lerp(.12, .72, f.z); c.g.material.uniforms.tint.value.setRGB(lerp(1, 1.3, f.z), lerp(.95, .8, f.z), lerp(.86, .4, f.z)); c.g.visible = edge > .01;
+    }
+  });
+}
+
+// ----------------------------------------------------------------------------------
+THEMES.back = H => {
+  const L = H.level, r = new Rng(23), roads = [], ridge = [], sp = [], lamps = [], ends = [];
+  heavens(H);
+  L.floors.forEach((f, n) => {
+    if (!f.road) return; const m = H.batch(), k = partAt(L, (f.x0 + f.x1) / 2), mid = (f.x0 + f.x1) / 2, wide = f.x1 - f.x0, sl = Math.atan2(f.y1 - f.y0, wide), ms = [m];
+    if (f.look === 'rib') ms.push(sickle(H, m, f)); else {
+      const y = deck(H, m, f, k === 'crown' ? { k: 'enamel' } : k === 'spine' ? { k: 'trim_long', tint: 1.2 } : {});
+      if (!H.nearBend(mid, 1)) { if (k !== 'shell' && k !== 'tail') { m.at(mid, y(mid) - .5, 0, sl); m.box('plate_dark', -wide / 2 + .1, -1.5, -4.6, wide / 2 - .1, -.3, .3, .1, { tint: 1.2 }); m.at(); } (DRESS[k] || DRESS.neck)(H, m, f, r, y, mid, sl, wide); if (r.chance(.5)) { m.at(mid + r.range(-1, 1), y(mid) - .5, .73, sl); m.lamp(0, 0, .02, .5, .1, WARM, 5); m.at(); } }
+      if (f.first && f.x0 > 0) { torn(H, m, f.x0, f.y0, -1, r, k === 'tail' ? 3 : 12); ends.push([f.x0, f.y0]); } if (f.last) { torn(H, m, f.x1, f.y1, 1, r, k === 'tail' ? 3 : 12); ends.push([f.x1, f.y1]); }
+    }
+    const q = Object.assign(piece(H, ms, mid, (f.y0 + f.y1) / 2, -1.5), { n }); roads.push(q);
+    // A lantern on a post, every few plates. It swings before anything happens, and hangs in the air with you.
+    if (n % 3 === 1 && f.look !== 'rib' && !H.nearBend(mid, 2)) lamps.push(lantern(H, q, mid, lerp(f.y0, f.y1, .5)));
+  });
+  // The backbone the ribs grow from, and the steeples on it.
+  const rb = L.parts.find(p => p.name === 'ribs'); for (let x = rb.x0 + 14; x < rb.x1 - 20; x += 9) { const y = line(L, x) - 1.4, m = H.batch(), sl = -.12; m.at(x, y, -13, sl); m.box('plate_dark', -4.7, -1.6, -5, 4.7, 1, .4, .2, { tint: 1.15 }); m.box('bronze', -4.7, 1, -5, 4.7, 1.24, .7, .06, { tint: 1 }); for (const h of [1.7, 2.1]) m.tube('bronze', [[-4.7, h, .6], [4.7, h, .6]], .04, 5); for (let i = 0; i < 6; i++) if (r.chance(.7)) m.lamp(-3.6 + i * 1.4, -.2, .43, .5, .34, WARM, 3); m.at(); ridge.push(piece(H, m, x, y, -13, { cast: false })); }
+  const thick = { crown: [6, 7, 16], neck: [7, 9, 20], spine: [4.4, 12, 30], ribs: [9, 9, 19], shell: [17, 8, 15], tail: [1e3, 4, 9] }, solid = x => L.floors.some(f => f.road && x > f.x0 + 1 && x < f.x1 - 1);
+  for (let x = -9; x < L.tip.x - 4;) { const k = partAt(L, x), [step, a, b] = thick[k]; if (k !== 'tail' && !H.nearBend(x, 2) && (k === 'ribs' ? x > rb.x0 + 14 && x < rb.x1 - 22 : solid(x))) { const m = H.batch(), h = r.range(a, b) * (r.chance(.25) ? 1.25 : 1), d = k === 'ribs' ? -15 : k === 'shell' ? r.range(-22, -17) : r.range(-16, -10.5), y = line(L, x) + (k === 'shell' ? 5 : k === 'ribs' ? -.3 : .6); m.at(x, y, d, r.range(-.04, .04)); steeple(m, h, r); m.at(); ridge.push(piece(H, m, x, y, d, { cast: false })); } x += step * r.range(.6, 1.5); }
+  // Others have been up here, with harpoons. The ropes are still on them.
+  const s0 = L.parts.find(p => p.name === 'spine'); for (const u of [.2, .47, .53, .8]) { const x = lerp(s0.x0, s0.x1, u); if (!solid(x) || H.nearBend(x, 3)) continue; const y = line(L, x), m = H.batch(), a = r.range(.5, .9); m.at(x, y - .1, -4.1, a); m.tube('bronze', [[0, -.4, 0], [0, 5.4, 0]], .09, 6, { tint: 1.4 }); m.tube('plate_dark', [[0, 5.1, 0], [0, 6.1, 0]], u2 => lerp(.24, .1, u2), 6); m.lathe('bronze', [[.2, .25], [.3, .5], [.12, .8]], 8, { axis: 'y' }); m.at(); const X = x - Math.sin(a) * 5.4, Y = y + Math.cos(a) * 5.4; m.tube('bronze', Array.from({ length: 10 }, (_, i) => { const k = i / 9; return [X - 1.2 * k - 1.4 * Math.sin(k * 3), Y - 5.2 * k + .7 * Math.sin(k * 5), -4.1 + .5 * k]; }), .045, 5, { tint: 1.2 }); ridge.push(piece(H, m, x, y, -4.1)); }
+  L.spires.forEach((s, i) => { const m = H.batch(); m.at(s.x, s.y, 0); mast(m, s.l, r); m.at(); sp.push(Object.assign(piece(H, m, s.x, s.y, 0), { i })); });
+  // The lungs lie under the ribs.
+  const lungs = []; for (let x = rb.x0 + 16, i = 0; x < rb.x1 - 18; x += 15.5, i++) lungs.push(lung(H, x, line(L, x) - 13, -17, 10.4, 9, 7.5, i * 7 + 3));
+  // The eye below the ear. It's still looking.
+  const eye = eyeOf(H, 13, -6.6), roller = wheel(H), leg = { g: pillar(H), t: 9, x: 0, y: 0 }, loose = floaters(H); H.ridge = ridge; H.leg = leg; H.loose = loose; H.roller = roller;
+  { const m = H.batch(), { x, y } = L.tip; m.at(x, y - 2.6, -2.1); m.tube('bone_plain', [[-2, 0, 0], [2, -.7, 0], [7, -3.4, 0], [11, -8.6, 0]], u => lerp(2.2, .06, u ** .9), 12); m.at(); roads.push(Object.assign(piece(H, m, x + .5, y - 2.6, -2.1), { n: L.floors.findLastIndex(f => f.road) })); }
+
+  let roll = 0, down = 0, veil = 0, view = 21, fly = 0, dust = 0, white = 0, seen = null, awake = false;
+  H.live.unshift((run, t, dt, cam) => {
+    const S = run.level, p = run.p, s = S.due != null ? run.time - S.due : -9, falling = s >= 0 && s < LEG.fall, legs = (S.falls || 0) - (falling ? 1 : 0) + (falling ? smooth(0, 1, s / LEG.fall) : 0), k = clamp(legs / LEG.legs, 0, 1);
+    if (seen !== run) { seen = run; for (const q of ridge) q.gone = false; leg.t = 9; loose.n = 0; roller.on = false; down = legs * DEEP + run.time * 1.2; roll = .03 + .36 * k ** 1.25; for (const q of lungs) { q.on = p.x > q.x + 4 ? 0 : 1; q.t = 0; } }   // a fresh try, and they stand again
+    down = damp(down, legs * DEEP + run.time * 1.2, 14, dt || 1); roll = damp(roll, .03 + .36 * k ** 1.25, 2.4, dt || 1);
+    { // The fifth leg drops us through the cloud: a second and a half of white, and beyond it another sky.
+      const u = S.falls === 5 ? run.time - (S.fell ?? -9) : S.falls > 5 ? 9 : -1; white = smooth(0, .55, u) * (1 - smooth(1.3, 2.7, u)); dust = smooth(.7, 1.6, u); veil = S.off ? smooth(LEG.dust * .5, LEG.dust * .98, S.off) : 0; }
+    FALL.value.set(roll, down, dust, Math.max(white * .92, veil));
+    // The picture: ahead of him and down the slope, wider while everything hangs in the air. At the end it's only him.
+    const end = S.off ? smooth(0, .5, S.off) : 0; fly = damp(fly, falling ? 1 : 0, falling ? 5 : 2.4, dt || 1); view = lerp(21 + 4.5 * fly + 1.5 * k, 10.5, end); const lead = clamp(p.vx * .36, -4, 5) * (1 - end), at = clamp(p.x + lead, 0, S.length), y = lerp(p.y, line(S, at), .55 * (1 - end));
+    cam.hold = { view, x: at, y: y + 1.2, k: lerp(.8, 1, end) }; cam.sway = -.05 * k - .035 * fly;
+    const M = H.view.sky.m, K = H.view.sky; if (M !== MOODS.back) return;
+    mix(U.fogNear.value, '#22414d', '#2c1f18', dust); mix(U.fogFar.value, '#d3a876', '#a8703f', dust); mix(U.fogGlow.value, '#ffca80', '#e08a44', dust); mix(U.rim.value, '#ffe0a8', '#ffb273', dust); mix(K.key.color, '#ffdfa8', '#ffb46e', dust); mix(K.hemi.color, '#9cc0cc', '#b08a68', dust); mix(K.hemi.groundColor, '#4c3524', '#3c2414', dust);
+    { const w = WHITE, c = U.fogFar.value; w[0] = lerp(.86, .72, dust); w[1] = lerp(.8, .54, dust); w[2] = lerp(.7, .36, dust); c.r = lerp(c.r, w[0], white); c.g = lerp(c.g, w[1], white); c.b = lerp(c.b, w[2], white); } DUST[0] = lerp(.56, .62, dust); DUST[1] = lerp(.57, .41, dust); DUST[2] = lerp(.54, .24, dust);
+    U.fogDepth.value.set(cam.dist + lerp(2, 3.4, white), lerp(lerp(190, 150, dust), 30, white), lerp(.86, .97, Math.max(white, dust * .7)), 0);
+  });
+  H.live.push((run, t, dt, cam) => {
+    const S = run.level, T = run.T, front = S.wake ?? -99, p = run.p, s = S.due != null ? run.time - S.due : -9, tell = s > -LEG.tell && s < 0 ? 1 + s / LEG.tell : 0, falling = s >= 0 && s < LEG.fall, fx = H.view.fx, D = H.view.draw;
+    for (const q of roads) { const f = T.floors[q.n]; if (Math.abs(q.x - cam.x) > 62) { q.g.visible = f.live; continue; }
+      if (!f.live && f.off === undefined) { q.g.visible = false; continue; } if (!f.live) { away(q, run.time - f.off); continue; }
+      q.g.visible = true; const near = clamp(1 - (f.x0 - front) / 5, 0, 1), k = Math.max(near * near, f.wear ? .35 + f.wear : 0, tell * .16); pose(q, Math.sin(t * 61 + q.x) * .05 * k, Math.sin(t * 73 + q.x * 2) * .11 * k - .22 * near * near - (f.wear || 0) * .3, 0, (Math.sin(t * 47 + q.x) * .012 - .03 * near) * k); }
+    for (const q of ridge) { if (Math.abs(q.x - cam.x) > 74) { q.g.visible = q.x > cam.x; continue; } const d = q.gone ? -1 : q.x - front - 2 - q.r * 5; if (d > 0) { q.g.visible = true; q.t = 0; pose(q, 0, 0, 0, Math.sin(t * 1.7 + q.x) * .008 + Math.sin(t * 40 + q.x) * .006 * tell); } else { q.t = Math.min(4, (q.t || 0) + dt); const a = q.r * .5 + .3, u = q.t; q.g.visible = u < 3; pose(q, -u * 2, -3 * u * u - 5 * Math.max(0, u - .8) ** 2, 0, (q.r > .5 ? a : -a) * u * u * .8, -.12 * u * u); } }
+    for (const q of sp) { const m = S.spires[q.i], a = (m.a ?? Math.PI / 2) - Math.PI / 2; if (m.st === 'off') { const u = run.time - m.off; q.g.visible = u < 2.6; pose(q, -2 * u, -15 * u * u, 0, a - .4 * u); } else { q.g.visible = true; pose(q, 0, 0, 0, a + (m.st === 'up' ? Math.sin(t * 1.3 + q.x) * .012 : 0)); } }
+    for (const q of lamps) if (Math.abs(q.x - cam.x) < 34 && q.of.g.visible) q.swing(t, dt, tell, falling, D);
+    for (const q of lungs) { if (q.on && p.x > q.x - 7) q.on = 0; q.t = q.on ? 0 : q.t + dt; const u = q.t; q.lit.value = q.on ? .9 + .1 * Math.sin(t * 2 + q.x) : u > 2.2 ? 0 : (1 - u / 2.2) * (Math.sin(u * 31 + q.x) > -.2 - u ? 1 : .25); const near = Math.abs(q.x - cam.x) < 40; q.g.visible = near; if (near && q.lit.value > .02) D.glow(q.x, q.y + 2, 15, [1, .36, .1], .2 * q.lit.value, q.d + 8); }
+    eye(run, t, D); stump(run, leg, dt, fx, cam); roller.step(run, dt, falling, fx, cam); loose.step(dt, run.time - (S.fell ?? -9), cam);
+    if (dt) awake = true; else if (!awake) for (const q of [...lungs, ...roads, ...ridge, ...sp, leg, H.roller]) q.g.visible = true;   // the first picture is black: everything is in it once, so nothing has to be built on the way
+    if (!dt) return;
+    if (S.off > .35) for (let i = 0; i < 2 + 3 * veil; i++) { const a = R(-1, 1); fx.puff(fx.at(p.x + 9 + a * 13, p.y - 8 + R(-3, 5) + 6 * veil, R(-6, 1 + 4 * veil)), AX.set(R(-9, -2), R(3, 9), 0), [.78, .55, .33], 1.1, R(1.6, 3.4), 1.6, .16 + .5 * veil); }   // it comes up to meet him
+    if (falling) for (let i = 0; i < 3; i++) fx.spark(fx.at(cam.x + R(-28, 28), cam.y + R(-20, 6), R(-9, 3.4)), AX.set(0, R(55, 85), 0), dust > .5 ? [1.1, .8, .45] : [.9, 1, 1], .3, .035, 0, 0);   // the air goes by
+    if (S.wake == null) return;
+    // Where it's coming apart.
+    if (Math.abs(front - cam.x) < 34) { const y = line(S, front); for (let i = 0; i < 2; i++) fx.smoke(front + R(-3, 1.5), y + R(-9, 3), 1, DUST, 2.4, { vx: 3, vy: 3, w: R(.7, 1.6), grow: 2, op: .34, life: 1.2, d: R(-5, .2) }); if (Math.random() < .35) fx.burst(front + R(-1, 1), y + R(-3, .4), 5, [2.6, 1.3, .5], 9, { life: .5 }); if (Math.random() < .05) { const x = front + R(-3, 0), v = y - R(1, 8), c = [3, 1.05, .16]; fx.flash(fx.at(x, v, .4), R(1.4, 2.6), c, .1, false); fx.light(fx.at(x, v, 1), c, 70, 14, .3); fx.burst(x, v, 16, c, 14, { life: .5 }); fx.smoke(x, v, 6, [.16, .13, .12], 3, { w: 1, op: .55, life: 1, r: 1 }); fx.chunks(x, v, 5, 9, .3); } }
+    if (tell > 0 && S.leg) { const x = lerp(S.leg.edge + 34, p.x + 3, tell ** .8), y = line(S, x); if (x < cam.x + 34) { fx.burst(x, y + .1, 3, [3, 1.5, .5], 10, { a: 1.57, arc: .9, life: .35 }); fx.smoke(x, y + .1, 1, DUST, 1.4, { vy: 3, w: .5, op: .5, life: .7, d: -1.4 }); } }
+    for (const [x, y] of ends) if (Math.abs(x - cam.x) < 24 && x > front + 1 && Math.random() < .03) fx.burst(x, y - R(1, 6), 6, [2.6, 1.3, .5], 6, { life: .5, d: .4 });
+  });
+};
+THEMES.back.walk = () => {};
+const cA = new THREE.Color(), cB = new THREE.Color(), mix = (c, a, b, k) => c.copy(cA.set(a)).lerp(cB.set(b), k);
+
+// A lantern that knows which way is down, as long as there is one.
+function lantern(H, of, x, y) {
+  const post = H.batch(), D0 = -4.4, TOP = 3.5; post.at(x, y, D0); post.tube('bronze', [[0, -.3, 0], [0, TOP, 0], [.12, TOP + .24, .3], [.2, TOP + .2, .9]], .07, 6, { tint: 1.3 }); post.box('bronze', -.2, -.1, -.2, .2, .12, .2, .04); post.at();
+  const add = (m, px, py, pd) => { const g = m.build(H.mats, { cast: false }), at = H.path.at(px, py, pd, new V3()); for (const c of g.children) c.geometry.translate(-at.x, -at.y, -at.z); g.position.copy(at).sub(of.at); of.g.add(g); return g; }; add(post, x, y, D0);
+  const m = H.batch(), px = x + .2, py = y + TOP + .2, pd = D0 + .9; m.at(px, py, pd); m.tube('bronze', [[0, 0, 0], [0, -.7, 0]], .03, 5); m.box('bronze', -.2, -.82, -.2, .2, -.7, .2, .03); m.box('bronze', -.18, -1.3, -.18, .18, -1.24, .18, .02); m.lamp(0, -1.03, .15, .28, .36, WARM, 8); m.at();
+  const g = add(m, px, py, pd); let a = 0, v = 0; const s = of.s, c = of.c, ph = x * 1.7;
+  return { x, of, swing(t, dt, tell, falling, D) {
+    const h = Math.min(dt, 1 / 30), pull = falling ? Math.sin(a) * 26 + (a >= 0 ? 9 : -9) * (Math.abs(a) < .3 ? 1 : 0) : -Math.sin(a) * 34; v += (pull + tell * tell * 120 * Math.sin(t * 9 + ph) + Math.sin(t * 1.3 + ph) * .8) * h; v *= Math.exp(-(falling ? 1.6 : 1.9) * h); a = clamp(a + v * h, -3, 3); g.quaternion.setFromAxisAngle(AX.set(s, 0, c), a);
+    const q = of.g.position, L = 1.03; D.glow(px + Math.sin(a) * L + (q.x - of.at.x) * c, py - Math.cos(a) * L + q.y - of.at.y, 1.5, WARM, .34, pd + .3);
+  } };
+}
+// The topmost eye, a little below where you start. It goes out as you leave.
+function eyeOf(H, x, dy) {
+  const y = line(H.level, x) + dy, m = H.batch(), lens = { value: 1 }; m.at(x, y, 2.4); m.lathe('bronze', [[3.9, -1.2], [4.8, -.4], [4.9, .4], [4.4, .9], [3.8, .5], [3.6, -.3]], 30, { tint: 1.1 }); m.lathe('plate_dark', [[3.7, -.4], [3.7, .1], [3.4, .2]], 30, { tint: 1.3 }); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; m.bolt(Math.cos(a) * 4.42, Math.sin(a) * 4.42, .86, .18); } m.at(); H.add(m);
+  const g = new THREE.Mesh(new THREE.CircleGeometry(3.75, 40), new THREE.ShaderMaterial({ uniforms: { k: lens, t: U.time }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float k, t; void main(){ float r = length(v); vec3 c = mix(vec3(2.8, 1.7, .6), vec3(1.1, .34, .04), smoothstep(.1, .95, r)); c *= .8 + .2 * sin(r * 40. - t * 2.); c = mix(vec3(.05, .035, .03) * (1.4 - r), c, k); gl_FragColor = vec4(c, 1.); }' })); H.path.at(x, y, 2.3, g.position); g.rotation.y = H.path.heading(x); H.group.add(g);
+  return (run, t, D) => { const u = run.time - 1.2, k = run.level.falls > 1 ? 0 : u < 0 ? 1 : u > 3 ? 0 : (1 - u / 3) * (Math.sin(u * 27) > -.3 - u * .3 ? 1 : .2); lens.value = k; if (k > .02) D.glow(x, y, 9, [1, .5, .16], .45 * k, 3); };
+}
+// A leg has broken, and we fall past what's left of it: it goes up beside us like a tower, leans, and is gone.
+function stump(run, q, dt, fx, cam) {
+  if (q.t > 6 || !dt && !q.g.visible) { q.g.visible = false; return; } q.t += dt; const t = q.t, P = run.path, D = -27, up = -34 + 62 * Math.min(1.4, t) ** 2 / 1.1, after = Math.max(0, t - 1.1), y = q.y + Math.min(up, 34 + 6 * after) - 7 * after ** 2.2, a = q.side * .16 * after ** 1.9, s = P.span(q.x);
+  q.g.visible = t < 5.2; P.at(q.x + q.side * 3 * after ** 2, y, D, q.g.position); q.g.quaternion.setFromAxisAngle(AX.set(s.s, 0, s.c), -a).multiply(Q.setFromAxisAngle(UP, s.th));
+  if (dt && t < 3 && Math.random() < .7) fx.smoke(q.x + R(-8, 8), y + R(-14, 6), 1, DUST, 6, { d: D + 6, w: R(2, 4.5), grow: 2.4, op: .4, life: 2, vy: -6 });
+}
+// The wheel one of his legs turned on. It has come off, and it's going your way, faster than you.
+function wheel(H) {
+  const m = free(.8), RAD = 5.6, g = new THREE.Group(); m.hub('plate', RAD, { depth: 1.5 }); m.lathe('bronze', [[RAD * .99, -1.6], [RAD * 1.04, -1.2], [RAD * 1.04, 1.1], [RAD * .99, 1.5]], 32, { tint: 1.1 }); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; m.at(Math.cos(a) * RAD * 1.05, Math.sin(a) * RAD * 1.05, 0, a - 1.571); m.box('plate_dark', -.42, -.2, -1.5, .42, .34, 1.2, .08, { tint: 1.3 }); m.at(); } const turn = m.build(H.mats); g.add(turn); g.visible = false; g.traverse(o => { o.frustumCulled = false; }); H.group.add(g);
+  const D = -8.2, lift = 1.3, spot = (L, x) => L.road.some(f => f.live && x > f.x0 && x < f.x1);
+  return { g, on: false, start(run) { Object.assign(this, { on: true, x: run.p.x - 24, v: 24, vy: 0, a: 0, t: 0 }); this.y = line(run.level, this.x) + lift + RAD; },
+    step(run, dt, falling, fx, cam) { g.visible = this.on; if (!this.on || !dt) return; const L = run.level, p = run.p; this.t += dt; const lead = this.x - p.x; this.v = damp(this.v, lead < 3 ? Math.max(p.vx + 7, 15) : p.vx + 2.2, 2, dt); this.x += this.v * dt; this.vy -= (falling ? 4 : 42) * dt; this.y += this.vy * dt;
+      const floor = spot(L, this.x) ? line(L, this.x) + lift + RAD : -1e9; if (this.y < floor) { const hit = -this.vy; this.y = floor; this.vy = hit > 9 ? hit * .38 : 0; if (hit > 9) { cam.shake(.3, Math.abs(lead)); for (let i = 0; i < 8; i++) fx.smoke(this.x + R(-2, 2), floor - RAD, 1, DUST, 3, { vy: 3, w: 1, op: .5, life: 1, d: D + 2 }); fx.burst(this.x, floor - RAD, 14, [2.6, 1.3, .5], 12, { life: .5, d: D + 2 }); } if (Math.random() < .5) fx.burst(this.x - 1, floor - RAD, 3, [2.6, 1.3, .5], 8, { a: 2.5, arc: .5, life: .35, d: D + 2 }); }
+      this.a -= this.v / RAD * dt; run.path.at(this.x, this.y, D, g.position); g.rotation.y = run.path.heading(this.x); turn.rotation.z = this.a; if (this.y < line(L, clamp(this.x, 0, L.length)) - 26 || this.x > L.tip.x + 30 || this.t > 14) this.on = false; } };
+}
+// Whatever isn't bolted down: it rises when he falls, and comes down with the blow.
+function floaters(H) {
+  const N = 110, geo = new THREE.BoxGeometry(1, .62, .3, 2, 1, 1), p = geo.attributes.position, r = new Rng(9); for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + r.range(-.16, .16), p.getY(i) + r.range(-.14, .14), p.getZ(i)); geo.computeVertexNormals(); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
+  const mesh = new THREE.InstancedMesh(geo, H.mats.get('plate'), N), B = Array.from({ length: N }, () => ({ x: 0, y: 0, d: 0, vy: 0, vx: 0, a: 0, b: 0, w: 0, s: 0, up: 0, late: 0 })), M = new THREE.Matrix4(), E = new THREE.Euler(), v = new V3(); mesh.frustumCulled = false; mesh.count = 0; H.group.add(mesh);
+  return { n: 0, rise(run, cx) { this.n = N; for (const b of B) { b.x = cx + R(-24, 34); b.d = Math.random() < .72 ? R(-9, -1.6) : R(1.8, 5); b.y = line(run.level, clamp(b.x, 0, run.level.length)) + (b.d > 0 ? R(-9, -1) : R(-2, .6)); b.vy = 0; b.vx = R(-1.5, 1.5); b.a = R(0, 6); b.b = R(0, 6); b.w = R(-3, 3); b.s = R(.16, .5) * (Math.random() < .14 ? 2.6 : 1); b.up = R(3, 11); b.late = R(0, .25); } },
+    step(dt, t) { if (!this.n) { mesh.count = 0; return; } let n = 0; for (const b of B) { if (dt) { if (t < LEG.fall) { if (t > b.late) b.vy = damp(b.vy, b.up, 4, dt); } else b.vy -= 46 * dt; b.y += b.vy * dt; b.x += b.vx * dt; b.a += b.w * dt; b.b += b.w * .7 * dt; } H.path.at(b.x, b.y, b.d, v); M.makeRotationFromEuler(E.set(b.a, b.b, b.a * .6)).scale(AX.set(b.s, b.s, b.s)).setPosition(v); mesh.setMatrixAt(n++, M); } mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (t > LEG.fall + 1.6) this.n = 0; } };
+}
+
+when('peel', (v, e, run, fx, cam, near) => { if (near(e.x, e.y) > 40) return; fx.chunks(e.x, e.y, 6, 7, .42); fx.smoke(e.x, e.y - .4, 4, DUST, 2.4, { w: .9, op: .4, r: 2, life: 1, d: -1.5 }); cam.shake(.12, near(e.x, e.y)); });
+when('legTell', (v, e, run, fx, cam) => { cam.shake(.3); });
+when('legFall', (v, e, run, fx, cam) => { cam.shake(.25); cam.kick = .8; const H = v.hull; H.loose?.rise(run, cam.x); const q = H.leg; if (q) { q.t = 0; q.x = cam.x + R(10, 26); q.y = line(run.level, clamp(q.x, 0, run.level.length)); q.side = Math.random() < .5 ? 1 : -1; } });
+when('legLeap', (v, e, run, fx, cam) => { cam.kick = 1; fx.ring(fx.at(e.x, e.y + .6, 0), .3, 3.2, [1.6, 1.4, 1], .35, .9); });
+when('legBlow', (v, e, run, fx, cam) => {
+  if (e.n === 6) v.hull.roller?.start(run);
+  let n = 0; for (const q of v.hull.ridge || []) if (!q.gone && q.x > e.x - 6 && q.x < e.x + 34 && (q.r * 7 % 1 < .5) && n++ < 3) q.gone = true;
+  cam.trauma = 1; cam.kick = 1; for (let i = 0; i < 22; i++) { const x = e.x + R(-24, 30), y = line(run.level, x); fx.smoke(x, y + R(0, .8), 2, DUST, 3, { vy: 5, w: R(.6, 1.5), grow: 2.4, op: .5, life: 1.4, d: R(-5, -1.2) }); if (i % 2) fx.chunks(x, y, 2, 9, .35); } });
+when('spireHit', (v, e, run, fx, cam) => { for (let i = 0; i < 14; i++) fx.smoke(e.x - Math.random() * e.l, e.y + R(-.3, .6), 2, DUST, 3, { vy: 3, w: 1, grow: 2, op: .55, life: 1.2, d: R(-4, -1) }); fx.chunks(e.x, e.y, 14, 9, .4); fx.burst(e.x, e.y, 16, [2.6, 1.3, .5], 12, { life: .5 }); });

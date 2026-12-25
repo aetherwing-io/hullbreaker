@@ -1,4 +1,5 @@
 import { Level } from './kit.js';
+import { callLift } from '../sim/leave.js';
 
 // RASH. Inside the knee. In through the torn plate, along a crawlway, up the
 // gearworks, out of a flood, past something enormous working, then up the last
@@ -8,7 +9,7 @@ const G = 7.6;
 export const MAW = { x0: 3.2, x1: 28.8, y0: 172, valves: [207.6, 238.1], lid: 268, top: 271.5, perch: 274.5 }; // the boss shaft
 
 export function rash() {
-  const L = new Level('rash', { title: 'RASH', theme: 'knee', gait: G, start: { x: 5, y: 0 }, tick, crushers: [], wheels: [] });
+  const L = new Level('rash', { title: 'RASH', theme: 'knee', gait: G, start: { x: 5, y: 0 }, enter: { door: true, dx: -1.7, deep: 2.3, t: .85 }, tick, crushers: [], wheels: [] });
   let f;
   const face = (w, turn, o) => Object.assign(L.face(w, turn, o), {
     // A gear with n pedals to stand on. It turns with run.time, so the picture and the pedals agree.
@@ -29,7 +30,7 @@ export function rash() {
   f.block(-8, -18, 0, 22, { slick: true })
     .ledge(-1, 11.5, 0, 0, { look: 'plate' }).ledge(14, 20, 2.4).ledge(8, 13, 5.2).ledge(16, 22.5, 7.2, 8, { look: 'rib' })
     .ledge(21, 34, -1, -1, { look: 'plate' }).ledge(25.5, 42, 9, 9, { look: 'plate' })
-    .prop('suit', 30.6, -1).prop('paint', 11.2, 9.6, { w: 6, style: 'brush', d: -2.7 })
+    .prop('wayIn', 3.2, 0).prop('suit', 30.6, -1)
     .item(28, 1.2, 'A')
     .wave([15, -2, 26, 12], [['killer', 31, 9.2, { mode: 'skirmish' }]]);                        // it saw which door you'd use
 
@@ -68,7 +69,7 @@ export function rash() {
     .wheel(9, 53.2, 5, 6, 3, { period: G / 2, n: 6, dir: -1, at: .1 })
     .ledge(14, 20.6, 59.4).bar(21.6, 30.2, 64.4).ledge(31.4, 49, 62, 62, { look: 'plate' })
     .ledge(23, 28, 55.4)
-    .prop('paint', 31, 40.6, { w: 5, style: 'stencil', d: -2.8 }).prop('suit', 41, 38.4).prop('chain', 24.6, 60, { l: 15, d: -1.6 }).prop('chain', 5.4, 44, { l: 13, d: -2 })
+    .prop('suit', 28.6, 34.6).prop('chain', 24.6, 60, { l: 15, d: -1.6 }).prop('chain', 5.4, 44, { l: 13, d: -2 })
     .item(18, 38.6, 'B').item(41, 40.4, '?', { heal: 1 }).item(25.4, 57.2, 'A')
     .wave([6, 22, 24, 38], [['ywing', 26, 40], ['ywing', 29, 41, { wait: 1.4 }]])
     .wave([24, 32, 36, 40], [['iris', 31, 39.4], ['hound', 33, 35, { wait: .4 }]])
@@ -108,7 +109,7 @@ export function rash() {
     .block(9.8, 113.8, 17, 115.4, { look: 'crust', hp: 55 }).block(17, 113.8, 23.6, 115.4, { look: 'crust', hp: 55 })
     .ledge(24.4, 28.4, 110.4)
     .ledge(10.6, 15.6, 115.4).ledge(17.4, 22, 117.6).ledge(22.6, 27.4, 120).ledge(28.3, 40, 122, 122, { look: 'plate' })
-    .prop('lamp', 6.6, 110.5).prop('lamp', 26, 107, { hue: 'cyan' }).prop('paint', 22, 102.4, { w: 3.6, style: 'brush', d: 1.95, board: false, rot: 1.57 }).prop('chain', 17.4, 124, { l: 18, d: -1.8 })
+    .prop('lamp', 6.6, 110.5).prop('lamp', 26, 107, { hue: 'cyan' }).prop('chain', 17.4, 124, { l: 18, d: -1.8 })
     .item(6.2, 107.8, 'B').item(26.4, 98, '?')
     .wave([-2, 80, 9, 92], [], { do: run => flood(run, 73.5) })
     .wave([8, 87, 28, 97], [['hound', 13, 95], ['mite', 26, 100, { wait: .6 }]])
@@ -126,7 +127,7 @@ export function rash() {
     .block(3.4, 154.2, 8.6, 156, { look: 'crust', hp: 80 })                                      // the capped pipe
     .ledge(22.8, 27.6, 143.7).ledge(21, 24.6, 146.6).ledge(24.8, 28.4, 149.6).ledge(20.6, 24, 152.4)
     .ledge(10, 17.4, 159.4, 159.4).ledge(19.6, 25, 162).ledge(3.4, 7.6, 160.4).ledge(28.3, 42, 165, 165, { look: 'plate' })
-    .prop('lamp', 6, 154.1, { hue: 'red' }).prop('lamp', 14.2, 143.6, { d: -2.4 }).prop('lamp', 24, 156, { d: -2.4 }).prop('rope', 22.4, 162, { l: 8, d: .4 }).prop('paint', 14.4, 162.8, { w: 5, style: 'brush', d: -2.7 })
+    .prop('lamp', 6, 154.1, { hue: 'red' }).prop('lamp', 14.2, 143.6, { d: -2.4 }).prop('lamp', 24, 156, { d: -2.4 }).prop('rope', 22.4, 162, { l: 8, d: .4 }).prop('trace', 13.6, 162.5, { of: 'hands', w: 2.4, d: -2.9 })
     .item(5.6, 137.4, 'A').item(5.4, 162.2, '?', { heal: 1 }).item(18.6, 142.6, '?', { heal: 1 })
     .wave([-2, 119, 9, 127], [], { do: run => flood(run, 109) })
     .wave([6, 123, 28, 136], [['ywing', 22, 140, { wait: .5 }], ['iris', 25.6, 134]])
@@ -137,7 +138,7 @@ export function rash() {
   f = face(38, -90, { set: 'vista', y0: 165, y1: 172 });
   f.point(12.4, 167.4)
     .ledge(10, 19.4, 167.4, 167.4, { look: 'plate' }).ledge(18.6, 30.2, 169.8, 169.8, { look: 'plate' }).ledge(29.4, 46, 172, 172, { look: 'plate' })
-    .prop('suit', 21, 169.8).prop('suit', 22.6, 169.8, { lean: 1 }).prop('rope', 28.6, 172, { l: 6.6, d: .8 }).prop('stop', 34, 175.8)
+    .prop('suit', 35.2, 172, { flip: 0 }).prop('suit', 37, 172).prop('rope', 28.6, 172, { l: 6.6, d: .8 })
     .item(14, 169.4, '?').item(25, 171.8, '?').item(32.4, 174, '?', { heal: 3 })
     .say([18, 168, 28, 174], 'rash_3').point(33, 172);
 
@@ -160,6 +161,8 @@ export function rash() {
     .ledge(4, 28, MAW.top, MAW.top, { look: 'plate', hp: 1, crown: true }).ledge(8.4, 23.6, MAW.perch, MAW.perch, { look: 'plate' })
     .item(6, 203, '?', { heal: 2 }).item(26, 213, '?').item(16, 231, '?', { heal: 2 }).item(9, 243, '?').item(24, 248, '?', { heal: 2 })
     .wave([4.5, 171, 29, MAW.lid], [], { boss: 'macrophage', x: f.X(0), door: [f.X(-5), 172], cans: [[24, 189], [13.6, 199.5], [18.4, 199.5], [16, 214], [13.6, 229], [18.4, 229]].map(([x, y]) => [f.X(x), y]) });
+
+  f.prop('lift', 12.4, MAW.perch); L.liftX = f.X(12.4);
 
   L.ambient = { every: 9.5, spawn(run) {
     const p = run.p, side = run.rng.sign(), x = p.x + side * run.rng.range(5, 11), F = run.path.face(p.x);
@@ -195,8 +198,13 @@ function tick(run, dt) {
   }
   // Once it's dead there's nothing left to climb down there. Fall, and the line brings you back, no charge.
   if (L.hold && p.y < L.hold.y - 9 && p.st !== 'recover' && p.st !== 'down') { p.safe = { ...L.hold }; p.from = { x: p.x, y: p.y }; Object.assign(p, { st: 'recover', stT: 0, vx: 0, vy: 0, on: null, hurtT: 0 }); run.emit('reel', { x: p.x, y: p.y }); }
-  // Out of the top, with the hatch shut on it.
-  if (run.flags.maw === 'dead' && p.on && p.y > MAW.lid + 1) run.won = true;
+  // Out of the top, with the hatch shut on it. The old lift comes down for him. What the thing
+  // dropped is his to take first: he has left once he stands at the lift, or after a while by himself.
+  if (run.flags.maw === 'dead' && !run.won) {
+    const x = L.liftX, w = run.lift; L.over = (L.over || 0) + dt; if (L.over > .8) { run.far = 21; callLift(run, x, MAW.perch); L.exit = { x, y: MAW.perch, how: 'lift' }; }
+    L.waits = w?.st === 'here' && w.t > w.T + .8 && p.on && Math.abs(p.x - x) < 1.1 && Math.abs(p.y - MAW.perch) < .4 ? (L.waits || 0) + dt : 0;
+    if (L.waits > .3 || w?.st === 'here' && L.over > 9 && p.on && p.y > MAW.lid + 1) run.won = true;
+  }
   // Hammers. Everything under one gets flattened, theirs or ours.
   for (const c of L.crushers) {
     const o = T.blocks[c.b], v = o.dy / dt, was = c.v || 0; c.v = v;

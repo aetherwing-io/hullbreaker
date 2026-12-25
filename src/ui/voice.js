@@ -13,10 +13,12 @@ import { covers, TOO_MUCH, EMPTIER } from './room.js';
 
 // Two lines start over an empty floor that RIG, or the thing under him, is about to fill.
 // They play in the same place every time, so they are simply told.
-const HIGH = new Set(['rash_1', 'rash_4']);
+const HIGH = new Set(['rash_1', 'rash_4', 'rash_6', 'end_small']);   // end_small: RIG stands at the bottom of that picture
+// Written, not recorded yet. Once lines.json knows one, that counts.
+const SOON = { end_felt: 'That one I felt.', end_small: 'You are still very small.' };
 
 // What it says about cells, or RIG's rank, is said in passing. Not while a boss is dying. (sound.js stops the same ones.)
-const ASIDE = /^(adapt|mutate|rise)_/;
+const ASIDE = /^(adapt|mutate|rise|gun|fall|idle)_/;
 
 const extent = p => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect(); };
 
@@ -28,14 +30,15 @@ export class Voice {
   cue(id) { const q = this.sound; if (!(q?.awake && q.man?.voice[id])) this.show(id); }
   // Low, unless that would sit on the fight and high would not. Decided once: the words never move.
   high(id, p, ink) {
-    const run = this.run; if (!run || !this.look || run.ending || run.over) return false;
     if (HIGH.has(id)) return true;
+    const run = this.run; if (!run || !this.look || run.ending || run.over) return false;
     const cover = () => covers(run, (x, y) => this.look(run, x, y), extent(ink));
     const low = cover(); if (low <= TOO_MUCH) return false;
     p.classList.add('high'); const top = cover(); p.classList.remove('high');
     return low - top > EMPTIER;
   }
-  hush() { if (this.line) this.line.cut ??= this.line.t; }
+  // A line that's on its way out already goes on going: cut now, it would come back at full strength and fade a second time.
+  hush() { const L = this.line; if (L && L.t < L.end) L.cut ??= L.t; }
   frame(run, dt) {
     let d = run ? run.time - this.at : 0;
     if (run !== this.run || d < 0) d = dt;                      // back at a checkpoint, or a new level
@@ -43,7 +46,7 @@ export class Voice {
     const s = this.sound?.saying;
     if (s && !s.wait && s !== this.said) { this.said = s; if (!(this.solemn && ASIDE.test(s.id))) this.show(s.id, s.dur, s); }
     const L = this.line; if (!L) return;
-    if (this.solemn && !L.quick && ASIDE.test(L.id)) { L.quick = true; L.cut = L.t; }
+    if (this.solemn && !L.quick && ASIDE.test(L.id)) { L.quick = true; L.cut = Math.min(L.t, L.cut ?? L.end); }
     if (L.clip && L.clip === s) L.t = Math.max(L.t, s.t); else L.t += d;
     // In the ending a line stays a while, and takes its time going.
     const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : L.quick ? .5 : 1.8;
@@ -52,7 +55,7 @@ export class Voice {
     if (out > 0) { L.el.style.setProperty('--len', len + 's'); L.el.style.setProperty('--o', out.toFixed(3)); L.el.classList.add('out'); }
   }
   show(id, dur, clip) {
-    const L = this.lines[id], text = (typeof L === 'string' ? L : L?.text || '').trim();
+    const L = this.lines[id] || SOON[id], text = (typeof L === 'string' ? L : L?.text || '').trim();
     if (!text) return;
     dur ||= L.dur || .8 + text.length * .085;
     const words = text.toUpperCase().split(/\s+/), size = words.map(w => w.length + 1.5), all = size.reduce((a, b) => a + b, 0);

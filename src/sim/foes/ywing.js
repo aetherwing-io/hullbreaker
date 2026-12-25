@@ -23,7 +23,7 @@ export const ywing = {
 
     if (f.st === 'latch') return latched(run, f, dt);
     if (f.stun > 0 || f.st === 'flung') {
-      f.vy -= 30 * dt; f.vx *= 1 - 1.2 * dt; f.rot += f.whirl * dt; f.claw += (.9 - f.claw) * dt * 6;
+      f.vy -= 30 * dt; f.vx *= 1 - 1.2 * dt; f.rot += (f.whirl || 0) * dt; f.claw += (.9 - f.claw) * dt * 6;
       if (f.st !== 'flung') to(f, 'flung');
       const g = run.T.ground(f.x, f.y + .3, .1); if (g && f.y < g.y && f.vy < 0) { f.y = g.y; f.vy *= -.45; f.vx *= .6; }
       if (!(f.stun > 0)) { to(f, 'swoop'); f.whirl = 0; }

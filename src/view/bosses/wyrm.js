@@ -89,7 +89,7 @@ const shelve = () => { for (const o of [...kit.S, kit.H]) kit.v.scene.remove(o.g
 
 BOSS_VIEWS.wyrm = {
   make(v, run, b) {
-    const { S, H, bits, veil } = prime(v), used = {}, N = new Map(b.nodes.map(f => { const n = used[f.k2] = (used[f.k2] ?? -1) + 1, pool = kit.bulbs[f.k2] ||= [], o = pool[n] ||= bulb(v, f); v.scene.add(o.g); return [f, o]; })), W = Array.from({ length: SEGS + 1 }, () => new V3()), t = new V3(), side = new V3(), up = new V3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new V3(); v.scene.add(veil); for (const o of [...S, H]) { v.scene.add(o.g); o.roll = 0; o.up.set(0, 1, 0); }
+    const { S, H, bits, veil } = prime(v), used = {}, N = new Map(b.nodes.map(f => { const n = used[f.k2] = (used[f.k2] ?? -1) + 1, pool = kit.bulbs[f.k2] ||= [], o = pool[n] ||= bulb(v, f); v.scene.add(o.g); return [f, o]; })), W = Array.from({ length: SEGS + 1 }, () => new V3()), t = new V3(), side = new V3(), up = new V3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new V3(), N3 = new V3(), ax = new V3(), nose = new V3(); v.scene.add(veil); for (const o of [...S, H]) { v.scene.add(o.g); o.roll = 0; o.up.set(0, 1, 0); }
     // Ribs across its path: a stump above, a stump below, and a span that goes.
     const gates = b.gates.map(g => {
       const key = g.x.toFixed(1) + ',' + g.y.toFixed(1), was = kit.gates.get(key); if (was) { v.scene.add(was.g); return { ...was, q: g }; }
@@ -97,8 +97,9 @@ BOSS_VIEWS.wyrm = {
       part(0, .37, 1); part(.63, 1, -1); const mid2 = part(.35, .65, 0); v.scene.add(G); kit.gates.set(key, { g: G, mid: mid2 }); return { g: G, mid: mid2, q: g };
     });
     let spin = 0, dust = 0, rush = 0; v.wyrm = { bits }; const back = new Float32Array(SEGS + 1);
-    const place = (o, a, z, along, dt, roll) => { // origin between two joints, x from z to a
-      t.subVectors(a, z).normalize(); up.copy(UP).addScaledVector(t, -t.y); if (up.lengthSq() < .06) up.copy(o.up).addScaledVector(t, -o.up.dot(t)); up.normalize(); o.up.lerp(up, dt ? 1 - Math.exp(-14 * dt) : 1).addScaledVector(t, -o.up.dot(t)).normalize();
+    const out = x => { const h = (run.path.heading(x - 1.5) + run.path.heading(x + 1.5)) / 2; return N3.set(Math.sin(h), 0, Math.cos(h)); };   // straight out of the picture, at x
+    const place = (o, a, z, along, dt, roll, rear) => { // origin between two joints, x from z to a. rear: its back stays its back, even past the vertical
+      t.subVectors(a, z).normalize(); if (rear) up.crossVectors(rear, t); else up.copy(UP).addScaledVector(t, -t.y); if (up.lengthSq() < .06) up.copy(o.up).addScaledVector(t, -o.up.dot(t)); up.normalize(); o.up.lerp(up, dt ? 1 - Math.exp(-14 * dt) : 1).addScaledVector(t, -o.up.dot(t)).normalize();
       side.crossVectors(t, o.up).normalize(); M.makeBasis(t, o.up, side); o.g.quaternion.setFromRotationMatrix(M); if (roll) o.g.quaternion.multiply(q.setFromAxisAngle(c.set(1, 0, 0), roll)); o.g.position.lerpVectors(z, a, along);
     };
     return {
@@ -113,13 +114,13 @@ BOSS_VIEWS.wyrm = {
         // out of the way. The head comes all the way in; that's the part to fear.
         const rig = run.p, free = !b.riding && rig.on?.wyrm === undefined;
         for (let i = 0; i <= SEGS; i++) {
-          const j = b.J[i], e = Math.hypot(j.x - rig.x, (j.y - rig.y - .9) * 1.1), want = free && i > 0 && j.d > -4.5 ? smooth(6.4, 3, e) * Math.min(1, i / 2) * (j.d + 4.5) : 0;
+          const j = b.J[i], e = Math.hypot(j.x - rig.x, (j.y - rig.y - .9) * 1.1), want = free && i > 0 && j.d > -4.5 ? smooth(6.4, 3, e) * Math.min(1, i / 3) * (j.d + 4.5) : 0;
           back[i] = dt ? damp(back[i], want, 11, dt) : want; bend(P, j.x, j.y, j.d - back[i], W[i]);
         }
         veil.material.uniforms.k.value = .86 * Math.min(1, Math.max(...back) / 2.4); veil.visible = veil.material.uniforms.k.value > .02; P.at(rig.x, rig.y + .95, -1.2, veil.position); veil.quaternion.copy(v.cam.c.quaternion);
         for (let i = 0; i < SEGS; i++) {
           const o = S[i], s = b.segs[i], a = b.J[i], z = b.J[i + 1], dA = i > 1 ? b.J[i - 1].d - a.d : 0, bank = clamp((dA - (a.d - z.d)) * .5, -.7, .7) * (b.riding ? 0 : 1);
-          o.g.visible = !s.gone && i > 0; if (!o.g.visible) continue; o.roll = damp(o.roll, bank, 5, dt); place(o, W[i], W[i + 1], .5, dt, o.roll + (roll ? Math.max(0, roll - i * .12) : 0));
+          o.g.visible = !s.gone && i > 0; if (!o.g.visible) continue; o.roll = damp(o.roll, bank, 5, dt); place(o, W[i], W[i + 1], .5, dt, o.roll + (roll ? Math.max(0, roll - i * .12) : 0), b.riding && i < 4 ? out(a.x) : null);
           for (let h = 0; h < 2; h++) { o.half[h].visible = !s.broken; o.half[h].rotation.x = (h ? -1 : 1) * (s.open * 1.15 + (s.shut > 0 ? .1 + Math.sin(T * 60) * .04 : 0)); }
           o.wreck.visible = s.broken; o.blades.visible = s.spine > .03; o.blades.position.y = (BACK - .16) * o.k - 1.1 * (1 - s.spine); o.blades.scale.y = Math.max(.02, s.spine);
           const m = { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2, d: (a.d + z.d) / 2 }, near = Math.abs(m.d) < 2;
@@ -131,16 +132,22 @@ BOSS_VIEWS.wyrm = {
         }
         for (let i = b.left - 1; i > 0; i--) if (!b.segs[i].gone) { const w = W[i + 1]; if (b.left < SEGS) D.world(GLOW, w, 1.4, [1, .5, .1], .3); break; }
         H.g.visible = !b.segs[0].gone;
+        S[0].g.visible = false;
         if (H.g.visible) {
-          place(H, W[0], W[1], .82, dt, 0);
-          if (b.eye > .01 && !b.stuck) { const p = run.p, w = P.at(p.x, p.y + 1, 0, c).sub(H.g.position).normalize(); t.set(1, 0, 0).applyQuaternion(H.g.quaternion); if (w.dot(t) < -.2 && b.riding) { up.copy(UP); } t.lerp(w, b.eye * .85).normalize(); up.copy(UP).addScaledVector(t, -t.y).normalize(); side.crossVectors(t, up).normalize(); M.makeBasis(t, up, side); H.q.setFromRotationMatrix(M); H.g.quaternion.slerp(H.q, b.eye); }
+          // Its neck points it (see curl in the sim); past the vertical it rolls over, so
+          // that it looks at you the right way up.
+          const A = b.axis, n = out(b.J[0].x), turned = b.bend[0], over = b.riding ? Math.PI * smooth(1.3, 2.2, Math.atan2(b.face.y, b.face.x)) : 0;
+          ax.set(n.z * A.x + n.x * A.d, A.y, -n.x * A.x + n.z * A.d); nose.subVectors(W[0], W[1]).normalize(); if (turned > .001) nose.applyAxisAngle(ax.normalize(), turned);
+          place(H, nose.add(W[1]), W[1], 0, dt, over, b.riding ? n : null); H.g.position.lerpVectors(W[1], W[0], .82);
+          const k0 = smooth(.08, .5, turned), o = S[0]; o.g.visible = k0 > 0; // the piece of neck the skull covers while it looks ahead
+          if (o.g.visible) { o.wreck.visible = o.blades.visible = false; for (const h of o.half) { h.visible = true; h.rotation.x = 0; } place(o, W[0], W[1], lerp(.55, .4, k0), dt, 0, b.riding ? n : null); o.g.scale.set(.66, 1, 1).multiplyScalar(lerp(.55, .92, k0)); }
           H.jaw.rotation.z = -.78 * b.jaw - (b.shudder ? Math.sin(T * 70) * .06 * b.shudder : 0);
           const E = .5 + .5 * (b.glow || 0) + b.eye * .3; for (const [x, y, z, r] of H.eyes) { c.set(x, y, z).applyMatrix4(H.g.matrixWorld.compose(H.g.position, H.g.quaternion, H.g.scale)); D.world(GLOW, c, r * 4, GREEN, E * .4); }
           if (b.jaw > .2) { c.set(1.5, -.7, 0).applyMatrix4(H.g.matrixWorld); D.world(GLOW, c, 1 + 2.4 * b.jaw, GREEN, .35 * b.jaw + .5 * (b.glow || 0)); if (b.glow > 0) D.world(ORB, c, .5 + .8 * b.glow, HOT, b.glow); }
         }
         for (const [f, o] of N) {
-          const i = Math.max(0, f.seg), s = b.segs[i], base = i ? S[i] : H; o.g.visible = !f.dead && !s.gone && (f.k2 !== 'ride' || b.phase !== 'arrive') && (f.k2 !== 'hook' || b.phase === 'mouth'); if (!o.g.visible) continue;
-          o.g.quaternion.copy(base.g.quaternion); if (f.k2 === 'flank' || f.k2 === 'hook') { c.set(0, .05, 1.25); const s2 = Math.sign(c.clone().applyQuaternion(o.g.quaternion).dot(t.subVectors(v.cam.c.position, base.g.position))) || 1; c.z *= s2; if (s2 < 0) o.g.quaternion.multiply(q.setFromAxisAngle(up.set(0, 1, 0), Math.PI)); } else c.set(i ? 0 : -.9, f.out * (i ? 1 : .95), 0);
+          const nape = f.k2 === 'nape', i = Math.max(0, f.seg), s = b.segs[i], base = nape ? S[1] : S[i]; o.g.visible = !f.dead && !s.gone && (f.k2 !== 'ride' || b.phase !== 'arrive') && (f.k2 !== 'hook' || b.phase === 'mouth'); if (!o.g.visible) continue;
+          o.g.quaternion.copy(base.g.quaternion); if (f.k2 === 'flank' || f.k2 === 'hook') { c.set(0, .05, 1.25); const s2 = Math.sign(c.clone().applyQuaternion(o.g.quaternion).dot(t.subVectors(v.cam.c.position, base.g.position))) || 1; c.z *= s2; if (s2 < 0) o.g.quaternion.multiply(q.setFromAxisAngle(up.set(0, 1, 0), Math.PI)); } else c.set(nape ? 1.5 : 0, f.out * (nape ? .95 : 1), 0);
           o.g.position.copy(c.applyQuaternion(base.g.quaternion)).add(base.g.position); const u = f.hp / f.max, beat = .5 + .5 * Math.sin(T * (9 - 5 * u) + i), live = !f.ghost, k = 1 + .1 * beat + .35 * (f.charge || 0); o.lamp.scale.setScalar(live ? k : .72); flash(o.lamp, f);
           D.world(GLOW, o.g.position, f.r * (live ? 2.3 : 1.2) * k, u < .35 ? [2.4, .9, .15] : GREEN, live ? .38 + .25 * beat + .4 * (f.charge || 0) : .14);
           if (f.k2 === 'hook' && b.hold) for (const s2 of [-1, 1]) if (Math.random() < .35) v.fx.spark(v.fx.at(f.x + 1.6, f.y + f.r + s2 * 3.4, .3), v.fx.dir(f.x, 6 + Math.random() * 7, (Math.random() - .5) * 5, 1), [2.2, 1.5, .5], .4, .04, 8);
@@ -178,6 +185,8 @@ function debris(v) {
   };
 }
 
+// Spat over its shoulder: a wet lump, and the string it draws.
+BOLT_VIEWS.gob = (v, b) => { const D = v.draw, l = Math.hypot(b.vx, b.vy) || 1, w = .5 + .06 * Math.sin(b.t * 31), x = b.vx / l, y = b.vy / l; D.streak(b.x - x * 1.5, b.y - y * 1.5, b.x, b.y, .02, .3, GREEN, .8, .3); D.sprite(ORB, b.x, b.y, w, HOT, 1, .3); D.glow(b.x, b.y, 1, GREEN, .6, .3); };
 BOLT_VIEWS.quill = (v, b) => { const D = v.draw; D.streak(b.x, b.y + 1.1, b.x, b.y - .3, .02, .16, GREEN, 1, .3); D.glow(b.x, b.y, .7, GREEN, .5, .3); };
 BOLT_VIEWS.shard = (v, b) => { const D = v.draw, a = b.t * (b.spin || 4), c = Math.cos(a) * .55, s = Math.sin(a) * .55; D.beam(b.x - c, b.y - s, b.x + c, b.y + s, .3, [1.5, 1.35, 1.1], 1, .3); D.streak(b.x - 2.4, b.y, b.x, b.y, .02, .34, [1.4, .7, .35], .7, .2); D.glow(b.x, b.y, .9, [1.5, .7, .3], .5, .3); };
 

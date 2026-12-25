@@ -12,7 +12,7 @@ import { clamp, damp, lerp, smooth, Rng } from '../../core/math.js';
 // The ring leans toward you so you can see all the way in. RIG plays at z = 0;
 // the ring's centre is a little behind that.
 VIEWS.part ||= { make: () => ({}), update() {} };
-const IVORY = [1.62, 1.56, 1.36], WET = [1.15, .86, .82], G1 = [1, 2.3, .2], G2 = [.5, 1.3, .1], COOL = [.35, 2.3, 2.6], HEAT = [3, .95, .14], STEAM = [.34, .33, .28], DUST = [.3, .25, .2];
+const IVORY = [1.62, 1.56, 1.36], WET = [1.15, .86, .82], G1 = [1, 2.3, .2], G2 = [.5, 1.3, .1], COOL = [.35, 2.3, 2.6], HEAT = [2.6, .74, .07], STEAM = [.34, .33, .28], DUST = [.3, .25, .2], KEY = [2.1, 1.95, 1.6];
 const RX = 11.3, RZ = 6.6, Z0 = -4.4, LEAN = .46, PI = Math.PI, TAU = PI * 2;
 const R = (a, b) => a + (b - a) * Math.random();
 // A point on the ring: angle (PI/2 is nearest us), radius as a fraction, height above the lips.
@@ -105,8 +105,8 @@ function build(view, b) {
     for (let i = 0; i < 19; i++) { const x = -9.3 + i * 1.03, l = r.range(1.7, 2.7) * (1 + Math.abs(x) * .05), d = i % 2 ? .6 : -1.4; m.at(x, .2, d, r.range(-.1, .1)); m.lathe('bone', [[0, -l], [.12, -l * .85], [.34, -l * .45], [.5, 0], [.5, .5]], 9, { axis: 'y', hue: IVORY, shade: a => [1.2, 1.2, 1, .7, .4][a] }); } for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { m.at(s * (9.4 - i * .1), -8.4 + i * 1.7, -.4 - i * .7, s * (1.25 - i * .08)); m.lathe('bone', [[.42, 0], [.3, .8], [.1, 1.7], [0, 1.9]], 8, { axis: 'y', hue: IVORY }); } m.at(0, 0, 0);
     const frame = Array.from({ length: 7 }, (_, j) => Array.from({ length: 49 }, (_, i) => { const a = i / 48 * TAU, c = Math.cos(a), q = Math.sin(a), k = (Math.abs(c) ** 4 + Math.abs(q) ** 4) ** -.25, u = j / 6, g = 1 + u * u * 4.2 + u * .12, w = 1 + (j ? .03 * Math.sin(a * 13) : 0); return [c * k * 9.5 * g * w, -4.7 + q * k * 5.5 * g * w, 1.2 + Math.sin(Math.min(1, u * 3) * PI / 2) * 1.5 + .25 * Math.sin(a * 9 + j * 2)]; })); m.grid('membrane', frame, { wrap: true, flip: true, hue: [1.3, .8, .75], shade: j => [.55, 1.05, .6, .3, .14, .07, .04][j] });
     W.belly.add(m.build(mats, { cast: false })); m = mesher(3); orb(m, 1.15, 0, 0, 0, [.62, 1, .16], 1.5); for (let i = 0; i < 5; i++) { const a = i * 1.257; m.tube('membrane', Array.from({ length: 7 }, (_, k) => { const t = -1.35 + k / 6 * 2.7; return [Math.cos(t) * Math.cos(a) * 1.18, Math.sin(t) * 1.18, Math.cos(t) * Math.sin(a) * 1.18]; }), .13, 6, { hue: [1.6, .7, .6] }); } W.gland = m.build(mats); m = mesher(2); m.lathe('membrane', [[.5, 0], [.26, .3], [.2, .7], [.42, 1]], 10, { axis: 'y', hue: [1.7, .8, .7] }); W.cord = m.build(mats); W.belly.add(W.gland, W.cord); W.belly.visible = false; root.add(W.belly);
-    // Where each thing it throws will land: a red disc on the deck that fills as it falls.
-    W.marks = Array.from({ length: 10 }, () => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float k; void main(){ float r = length(v), rim = smoothstep(.09, .02, abs(r - .88)), in_ = smoothstep(.12, .02, abs(r - mix(.88, .12, k))), a = smoothstep(.9, .8, r) * (.22 + .5 * k * k); vec3 c = vec3(2.8, .16, .34) * a + vec3(3.2, .7, .85) * rim + vec3(3.2, 2.2, 2.2) * in_; float o = max(a, max(rim, in_)) * smoothstep(0., .06, k); if (o < .01) discard; gl_FragColor = vec4(c, o); }' })); s.renderOrder = 4; s.visible = false; root.add(s); return s; });
+    // Where each thing it throws will land: an orange disc on the deck that fills as it falls.
+    W.marks = Array.from({ length: 10 }, () => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float k; void main(){ float r = length(v), rim = smoothstep(.09, .02, abs(r - .88)), in_ = smoothstep(.12, .02, abs(r - mix(.88, .12, k))), a = smoothstep(.9, .8, r) * (.22 + .5 * k * k); vec3 c = vec3(2.6, .6, .05) * a + vec3(2.9, 1., .12) * rim + vec3(3., 1.5, .35) * in_; float o = max(a, max(rim, in_)) * smoothstep(0., .06, k); if (o < .01) discard; gl_FragColor = vec4(c, o); }' })); s.renderOrder = 4; s.visible = false; root.add(s); return s; });
     // The hatch in two halves, for the one time it closes on something.
     W.door = new THREE.Group(); W.leaves = [-1, 1].map(s => {
       const q = mesher(1), g = new THREE.Group(); q.box('plate_dark', -6.4, 0, -11, 6.4, 1.8, 1.6, .2, { tint: 1.4 });
@@ -193,7 +193,7 @@ function draw(W, run, b, dt) {
     // Tells. The line it's about to take; the ledge it's about to have.
     if (a.st === 'wind') { const k = smooth(.1, .5, a.t), lock = a.t > .55, x1 = b.cx - a.side * 8.4, w = lock ? .16 : .06; D.beam(a.x, a.y, x1, a.y, w, HEAT, k * (lock ? .55 + .45 * Math.sin(t * 50) : .3), .5); }
     if (a.st === 'swipe') for (let q = 0; q < 3; q++) D.streak(a.x + a.side * (4 + q), a.y + (q - 1) * .7, a.x, a.y + (q - 1) * .5, .05, .34, HEAT, .6, .7);
-    if (a.st === 'reach' && a.f) { const f = a.f, k = .5 + .5 * Math.sin(t * 26); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .14, [3, .8, .15], .35 + k * .5, 1.5); if (Math.random() < .4) fx.smoke(R(f.x0, f.x1), f.y0 - .4, 1, DUST, .4, { vy: -2, w: .22, op: .5, life: .6, d: 1 }); }
+    if (a.st === 'reach' && a.f) { const f = a.f, k = .5 + .5 * Math.sin(t * 26); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .14, HEAT, .3 + k * .4, 1.5); if (Math.random() < .4) fx.smoke(R(f.x0, f.x1), f.y0 - .4, 1, DUST, .4, { vy: -2, w: .22, op: .5, life: .6, d: 1 }); }
     if (limp && Math.random() < .2) fx.burst(a.ex, a.ey, 2, [2.4, 1.5, .4], 6, { life: .3 });
   });
   W.bones.done(n);
@@ -214,9 +214,13 @@ function draw(W, run, b, dt) {
   if (L) { L[0].color.setRGB(.55, 1, .16); L[1].color.setRGB(.9, .86, .74); run.path.at(cx, b.y - 3.4 + gape * 2, -3, L[0].position); run.path.at(cx + Math.sin(t) * 5, b.y + 3.5, 2.5, L[1].position); const up = b.st === 'last' ? 1 : 0; L[0].intensity = (16 + 62 * gape + up * 110) * lit; L[1].intensity = (20 + up * 40) * lit;
     if (inside) { const g = b.gland; L[1].color.setRGB(1, .55, .4); run.path.at(g.x, g.y + 1.2, .6, L[0].position); L[0].intensity = g.dead ? 30 : 130 + (g.flash > 0 ? 90 : 0); run.path.at(cx + Math.sin(t * .6) * 3, b.y - 6, 4, L[1].position); L[1].intensity = 70; } }
   if (lit > 0 && !inside) { D.glow(cx, b.y - 4, 9, G2, (.02 + .13 * gape) * lit, -5); if (Math.random() < .3) fx.ember(fx.at(cx + R(-6, 6), b.y - 1, R(-7, -2)), fx.dir(cx, R(-.6, .6), R(1.5, 5) * (1 + gape)), G1, 1.1, .06); if (Math.random() < .1 + gape * .25) fx.smoke(cx + R(-7, 7), b.y - .5, 1, STEAM, .8, { vy: 2 + gape * 2, w: .9, op: .22, life: 1.7, d: R(-7, -3) }); }
-  if (b.belch > 0) D.glow(cx, b.y - 1.5, 7 * smooth(1.25, .4, b.belch), G1, .3, -2);
+  if (b.belch > 0) D.glow(cx, b.y - 1.5, 7 * smooth(1.25, .4, b.belch), HEAT, .3, -2);
+  // Nothing more to win down here: the gate it's about to tear open lights up, in the colour of its bar. That's the way on.
+  W.way = damp(W.way || 0, b.held && b.seg === 0 && !inside ? 1 : 0, 5, dt); if (W.way > .02) for (const o of b.valves[0]) if (o.live) {
+    const k = W.way * (.6 + .4 * Math.sin(t * 5)); D.beam(o.x0 + .2, o.y0 - .06, o.x1 - .2, o.y0 - .06, .11, KEY, k, 1.7); D.glow((o.x0 + o.x1) / 2, o.y0 - .3, 5.5, KEY, .2 * k, 1.4);
+    for (let i = 0; i < 3; i++) { const u = (t * .9 + i / 3) % 1, x = (o.x0 + o.x1) / 2, y = o.y0 - 4.4 + 3.6 * u, a = W.way * Math.sin(PI * u); for (const q of [-1, 1]) D.beam(x + q * .75, y - .5, x, y, .07, KEY, a, 1.2); } }
   // The breath in: everything streams toward the mouth.
-  if (b.pull > 0) for (let i = 0; i < 7; i++) { const u = (t * 1.3 + i * .37) % 1, a = i * 2.4 + Math.floor(t * 1.3 + i * .37), x = cx + Math.sin(a) * 13 * (1 - u * .8), y = b.y + 15 * (1 - u); D.streak(x + Math.sin(a) * 2, y + 3.2, x, y, .02, .1, [.75, .95, .5], .4 * b.pull * Math.sin(u * PI), Math.cos(a) * 1.5 - 1); }
+  if (b.pull > 0) for (let i = 0; i < 7; i++) { const u = (t * 1.3 + i * .37) % 1, a = i * 2.4 + Math.floor(t * 1.3 + i * .37), x = cx + Math.sin(a) * 13 * (1 - u * .8), y = b.y + 15 * (1 - u); D.streak(x + Math.sin(a) * 2, y + 3.2, x, y, .02, .1, [1.3, .55, .12], .4 * b.pull * Math.sin(u * PI), Math.cos(a) * 1.5 - 1); }
   if (inside) { const g = b.gland; if (!g.dead) { const f = g.flash > 0 ? 1 : 0; D.glow(g.x, g.y + 1.4, 4.2, G1, .16 + f * .3, -.4); } if (Math.random() < .4) fx.ember(fx.at(cx + R(-8, 8), b.y - 9, R(-4, 1)), fx.dir(cx, 0, R(1, 4)), G1, .9, .06); if (Math.random() < .12) fx.smoke(cx + R(-7, 7), b.y - 8.8, 1, [.2, .3, .08], .5, { vy: 1.2, w: .7, op: .3, life: 1.6, d: R(-4, -1) }); }
   if (b.st === 'choke' && b.stT < .55 && Math.random() < .7) fx.burst(cx + R(-9, 9), b.y + R(-1, 1), 4, [2.6, 1.5, .4], 13, { a: PI / 2, arc: 1.2, life: .5 });
   if (b.st === 'last') { // sparks off both walls on the way up; then drool and breath in your face
@@ -225,9 +229,9 @@ function draw(W, run, b, dt) {
   }
 }
 
-// What it throws: dark metal, edged in raw red. Up behind the ledges, dim; then
+// What it throws: dark metal, edged in the orange of everything that hurts. Up behind the ledges, dim; then
 // down in front of them, bright, with a line from it to its mark on the deck.
-const RAW = [3, .22, .42], scrapZ = s => lerp(-2.6, .1, smooth(.35, .7, s.t / s.fly));
+const RAW = HEAT, scrapZ = s => lerp(-2.6, .1, smooth(.35, .7, s.t / s.fly));
 BOLT_VIEWS.scrap = (v, b) => {
   const D = v.draw, u = clamp(b.t / b.fly, 0, 1), z = scrapZ(b), hot = b.harmless ? .3 : 1;
   D.sprite(2, b.x, b.y, .95, RAW, .35 + .6 * hot, z + .5, 0, .75); D.glow(b.x, b.y, 1.5, RAW, .16 + .3 * hot, z + .3);
@@ -235,10 +239,10 @@ BOLT_VIEWS.scrap = (v, b) => {
   if (b.vy < 0) D.beam(b.tx, b.ty + .1, b.x, b.y - .6, .035, RAW, .12 + .4 * u * u, .1);
   // The same mark along the ledge's lip, seen edge on: a lit strip, and two posts that close as it comes.
   const w = lerp(1.7, .3, u); D.beam(b.tx - 1.3, b.ty + .08, b.tx + 1.3, b.ty + .08, .13, RAW, .4 + .6 * u, 1.6); D.glow(b.tx, b.ty + .2, 1.7, RAW, .12 + .3 * u, 1.4);
-  for (const q of [-w, w]) D.beam(b.tx + q, b.ty + .02, b.tx + q, b.ty + .95, .07, [3.2, 1.7, 1.8], .45 + .55 * u, 1.6);
+  for (const q of [-w, w]) D.beam(b.tx + q, b.ty + .02, b.tx + q, b.ty + .95, .07, [2.8, 1.2, .3], .45 + .55 * u, 1.6);
 };
-when('mawLand', (v, e, run, fx, cam) => { fx.burst(e.x, e.y + .1, 15, [2.8, 1.2, 1.1], 11, { a: PI / 2, arc: 1.2, life: .35 }); fx.chunks(e.x, e.y + .2, 5, 7, .2); fx.smoke(e.x, e.y + .1, 4, DUST, 2, { r: .8, w: .5, op: .5, life: .6 }); fx.ring(fx.at(e.x, e.y + .15, .6), .3, 1.7, RAW, .2); cam.shake(.07); });
-BOLT_VIEWS.acid = (v, b) => { const D = v.draw; D.streak(b.x, b.y + .3 + Math.max(0, -b.vy) * .07, b.x, b.y - .1, .06, .26, [.9, 2.4, .2], .9, .3); D.sprite(4, b.x, b.y, .5, [1, 2.5, .2], 1, .4); };
+when('mawLand', (v, e, run, fx, cam) => { fx.burst(e.x, e.y + .1, 15, [2.8, 1.2, .3], 11, { a: PI / 2, arc: 1.2, life: .35 }); fx.chunks(e.x, e.y + .2, 5, 7, .2); fx.smoke(e.x, e.y + .1, 4, DUST, 2, { r: .8, w: .5, op: .5, life: .6 }); fx.ring(fx.at(e.x, e.y + .15, .6), .3, 1.7, RAW, .2); cam.shake(.07); });
+BOLT_VIEWS.acid = (v, b) => { const D = v.draw; D.streak(b.x, b.y + .3 + Math.max(0, -b.vy) * .07, b.x, b.y - .1, .06, .26, HEAT, .9, .3); D.sprite(4, b.x, b.y, .5, [2.8, 1.1, .15], 1, .4); };
 
 const RUST = [2.6, 1.1, .3];
 when('mawRumble', (v, e, run, fx, cam) => { cam.shake(.3); });
@@ -253,7 +257,7 @@ when('mawPry', (v, e, run, fx, cam) => { cam.shake(.35); fx.smoke(e.x, e.y, 14, 
 when('mawRip', (v, e, run, fx, cam) => { cam.shake(1); cam.kick = 1; run.stop = Math.max(run.stop, .07); for (let i = 0; i < 9; i++) fx.boom(e.x + R(-12, 12), e.y, R(1, 2), RUST, { chunks: 9 }); fx.smoke(e.x, e.y, 26, DUST, 6, { r: 11, w: 1, op: .5, life: 1.4 }); });
 when('mawSwipe', (v, e, run, fx, cam) => { cam.shake(.16); fx.smoke(e.x, e.y, 5, DUST, 2, { vx: -e.side * 6, w: .5, op: .4, life: .5 }); });
 when('mawBelch', (v, e, run, fx, cam) => { cam.shake(.12); fx.smoke(e.x, e.y - 1, 9, STEAM, 2, { r: 6, vy: 3, w: .9, op: .35, life: 1.3, d: -4 }); });
-when('mawSpit', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .4), 2.2, [2.6, 1.6, .3], .08); fx.smoke(e.x, e.y, 3, STEAM, 2, { vy: 7, w: .5, op: .5, life: .6 }); fx.burst(e.x, e.y, 7, G1, 12, { a: PI / 2, arc: .5, life: .35 }); cam.shake(.08); });
+when('mawSpit', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .4), 2.2, [2.6, 1.6, .3], .08); fx.smoke(e.x, e.y, 3, STEAM, 2, { vy: 7, w: .5, op: .5, life: .6 }); fx.burst(e.x, e.y, 7, HEAT, 12, { a: PI / 2, arc: .5, life: .35 }); cam.shake(.08); });
 when('mawSnap', (v, e, run, fx, cam) => { cam.shake(.4); cam.kick = Math.max(cam.kick, .6); fx.burst(e.x, e.y, 30, [2.4, 2.2, 1.4], 14, { life: .3 }); fx.smoke(e.x, e.y, 12, STEAM, 5, { r: 8, w: .8, op: .4 }); });
 when('mawChomp', (v, e, run, fx, cam) => { cam.shake(.5); cam.kick = 1; fx.flash(fx.at(e.x, e.y, .6), 3.4, [2.6, 2.6, 1.2], .1); fx.burst(e.x, e.y, 26, G1, 14, { a: PI / 2, arc: 1, life: .5 }); fx.ring(fx.at(e.x, e.y, .4), .5, 4.4, G1, .3); });
 when('mawEye', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 2.2, G1, { chunks: 9 }); fx.smoke(e.x, e.y, 9, [.3, .42, .1], 4, { w: .5, op: .6, life: .9 }); cam.shake(.35); run.stop = Math.max(run.stop, .05); });
@@ -269,8 +273,8 @@ when('mawStagger', (v, e, run, fx, cam) => { cam.shake(.3); });
 when('mawHush', (v, e, run, fx) => { fx.smoke(e.x, e.y, 14, STEAM, 2, { r: 10, w: 1.2, op: .3, life: 2 }); });
 when('mawLunge', (v, e, run, fx, cam) => { cam.shake(1); cam.kick = 1; });
 when('mawSwallow', (v, e, run, fx, cam) => { cam.shake(1); cam.kick = 1; fx.burst(e.x, e.y - 1, 50, [2.4, 2.2, 1.4], 16, { life: .4 }); });
-when('mawDrip', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y, .3), .9, G1, .22, false); });
-when('splat', (v, e, run, fx) => { fx.burst(e.x, e.y, 7, G1, 7, { a: PI / 2, arc: 1, life: .3 }); fx.ring(fx.at(e.x, e.y, .4), .1, 1, G1, .2); });
+when('mawDrip', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y, .3), .9, HEAT, .22, false); });
+when('splat', (v, e, run, fx) => { fx.burst(e.x, e.y, 7, HEAT, 7, { a: PI / 2, arc: 1, life: .3 }); fx.ring(fx.at(e.x, e.y, .4), .1, 1, HEAT, .2); });
 when('mawGag', (v, e, run, fx, cam) => { if (Math.random() < .3) { fx.burst(e.x, e.y + 1.4, 6, G1, 9, { life: .35 }); cam.shake(.05); } });
 when('mawHeave', (v, e, run, fx, cam) => { cam.shake(1); cam.kick = 1; run.stop = Math.max(run.stop, .09); for (let i = 0; i < 40; i++) fx.puff(fx.at(e.x + R(-7, 7), e.y - R(0, 8), R(-5, 1)), fx.dir(e.x, R(-3, 3), R(12, 30)), i % 2 ? [.34, .5, .14] : STEAM, 1.3, .9, 2.4, .6); fx.burst(e.x, e.y - 3, 70, G1, 28, { a: PI / 2, arc: .5, life: .8 }); fx.light(fx.at(e.x, e.y, 0), G1, 300, 30, .5); });
 when('mawRage', (v, e, run, fx, cam) => { cam.shake(.8); cam.kick = 1; fx.ring(fx.at(e.x, e.y, 0), 2, 20, [2.6, .7, .2], .7); fx.smoke(e.x, e.y, 22, [.3, .2, .16], 6, { r: 10, vy: 6, w: 1.1, op: .5, life: 1.4 }); });

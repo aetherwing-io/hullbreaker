@@ -38,7 +38,7 @@ export const hand = {
       to: { O: [cx + 6, A.y + 58, 34], F: [0, -1, -.05], U: [0, 0, 1], G: [0, .97, .25] }, hz: 2.4, turn: 3, roll: 0, curl: .3, spread: 1,
       dark: 0, strain: 0, tremor: 0, buck: 0, thrown: 0, valve: 0, venting: 0, front: null, ry: A.y, aboard: false, rolled: 0, floors: [], n: 0,
     };
-    b.f = FINGERS.map((q, i) => ({ ...q, i, T: [cx, A.y + 44, 28], V: [0, 0, 0], C: [0, -1, 0], N: [0, 0, 1], to: null, mode: 'free', hz: 6, k: 0, strain: 0, warn: 0, eta: 0, wound: 0, hp: K, J: null, limp: 0, jolt: 0, tuck: 1, short: 1, took: 0 }));
+    b.f = FINGERS.map((q, i) => ({ ...q, i, T: [cx, A.y + 44, 28], V: [0, 0, 0], C: [0, -1, 0], N: [0, 0, 1], to: null, mode: 'free', hz: 6, k: 0, strain: 0, warn: 0, eta: 0, wound: 0, hp: K, J: null, limp: 0, jolt: 0, tuck: 1, short: 1, slid: 1, mid: 1, took: 0 }));
     // What the gun can touch: a knuckle and a body for each finger, and the valve.
     for (const f of b.f) f.knuckle = run.addFoe('part', 0, 0, { w: 3.6, h: 3.6, hw: 1.8, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => disc(f.J[1][0], f.J[1][1], f.w * .62, ...a), onHit: (r, q, n) => hitKnuckle(r, b, f, n) });
     b.wheel = run.addFoe('part', 0, 0, { w: 4.4, h: 4.4, hw: 2.2, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => disc(b.Y[0], b.Y[1], 2.2, ...a), onHit: (r, q, n) => { harm(r, b, n * 1.1 * tired(b)); b.jolt = 1; } });
@@ -53,10 +53,12 @@ export const hand = {
 
   step(run, b, dt) {
     b.t += dt;
+    if (b.goal) { const f = b.focus, g = b.goal, k = Math.min(1, dt * 2.1); f.x += (g.x - f.x) * k; f.y += (g.y - f.y) * k; f.k += (g.k - f.k) * k; f.ky = (f.ky ?? f.k) + ((g.ky ?? g.k) - (f.ky ?? f.k)) * k; }
     if (!b.done || !b.script.over) { if (b.script.next().done) b.script.over = true; }
     drive(b, dt);
     contact(run, b, dt); if (b.thrown && (run.p.on || run.p.st !== 'air')) b.thrown = 0;
     if (b.done && run.p.x > b.map.exit && run.p.st !== 'down' && !run.won) run.won = true;
+    if (run.out?.gone && b.script.over) shut(run, b, dt);
   },
 
   // For the bot: a shadow on the deck and how long it has left, and the claw line.
@@ -106,6 +108,10 @@ const hot = (run, b) => run.p.hp >= 4 && b.hitT > 0;
 const pace = run => 1 - run.diagnosis * .05 + (run.p.hp <= 2 ? .25 : sore(run.boss, 5) ? .2 : 0);
 const place = (b, O, F, U, G, hz = 3, turn = 3) => { b.to.O = O; if (F) b.to.F = norm(F); if (U) b.to.U = norm(U); if (G) b.to.G = norm(G); b.hz = hz; b.turn = turn; };
 const DOWN = [0, -1, -.06], OUT = [0, .12, 1], UP = [.04, .97, .22];
+// Fingers only bend toward the palm. So a hand that comes down on RIG turns its back the way its fingers
+// bow: l is the side the palm is on, seen from the claws. x and y are where the big knuckle of f goes.
+const TILT = .16, YAW = .62;
+function over(b, f, x, y, l, hz, turn = 5) { const F = norm([-TILT * l, -1, -.02]), U = norm([-YAW * l, .1 + TILT * YAW, .8]), S = cross(F, U), O = add([x, y, 0], F, -f.fwd); place(b, [O[0] - S[0] * f.side, O[1] - S[1] * f.side, 3], F, U, UP, hz, turn); }
 
 // The light goes, the gate drops, and four fingertips feel for you.
 function* arrive(run, b) {
@@ -145,7 +151,9 @@ function* scratch(run, b) {
     n++;
   }
 }
-function steer(b, A, f, x, lean) { place(b, [clamp(x + lean * (f.len[0] + f.len[1]) * .84 + f.side, A.x0 + 6, A.x1 - 5), A.y + 26.5 + (f.i === 3 ? -1.5 : 0), 3.4], [-.1 * lean, -1, -.02], OUT, UP, 5); }
+// It draws itself up first, out of your way, claw hanging over the mark. Then all of it comes down.
+const rise = k => 6 * smooth(0, .35, k), fall = b => { b.V[1] -= 34; };
+function steer(b, A, f, x, lean, up = 0) { over(b, f, clamp(x + lean * (f.len[0] + f.len[1]) * .84 + f.side, A.x0 + 6, A.x1 - 5) - f.side - 1.2 * lean, A.y + 26.5 + (f.i === 3 ? -1.5 : 0) - f.fwd + up, lean, 7); }
 function* tap(run, b, A, f, slow, second) {
   const p = run.p, hurt = b.f.filter(q => q.wound).length, T = (1 - .09 * hurt) * pace(run) * slow; let x = p.x, lean = 1;
   // Backed against a gate? The first time it lands short and boxes you in, with its
@@ -155,10 +163,10 @@ function* tap(run, b, A, f, slow, second) {
   run.emit('handTell', { x: p.x, y: A.y, f: f.i }); f.eta = T + .12;
   yield* hold(T, k => {
     if (k < .64) { x = box ? (box > 0 ? G - 5.4 : L + 5.4) : clamp(p.x + p.vx * lead(run), A.x0 + 6.4, A.x1 - 5.2); lean = x < A.x0 + 23 ? 1 : -1; }
-    steer(b, A, f, x, lean); f.warn = k; f.aim = [x, A.y, 0]; f.hz = 9;
-    f.to = [x + lean * 2.4, A.y + 9.5 + 3.5 * smooth(.3, .8, k), 3.6]; f.Ct = [-.35 * lean, -.9, -.25]; f.Nt = [-.55 * lean, .5, .6];
+    steer(b, A, f, x, lean, rise(k)); f.warn = k; f.aim = [x, A.y, 0]; f.hz = 9;
+    f.to = [x + lean * 2.4, A.y + 9.5 + 3.5 * smooth(.3, .8, k), 3.6]; f.Ct = [-.2 * lean, -.95, -.2]; f.Nt = [-.7 * lean, .4, .5];
   });
-  press(b, f, x, A.y, { lean });
+  press(b, f, x, A.y, { lean }); steer(b, A, f, x, lean); b.hz = 9; fall(b);
   const f2 = second || null; let done2 = false;
   yield* hold(3.2, (k, s) => {
     if ((f.wound || f.took >= FLINCH) && f.mode === 'stuck' && s > .3) return true;
@@ -182,16 +190,16 @@ function* hook(run, b, A, pool) {
   const p = run.p, side = p.x > A.x0 + 23 ? 1 : -1, G = side > 0 ? b.gate.right.x0 : b.gate.left.x1, T = 1.2 * pace(run);
   const f = pool.reduce((a, q) => (q.side * side < a.side * side ? q : a)), q = b.strip = { x0: G - side * 1.2, x1: G - side * REACH, y: A.y, side, k: 0, eta: T + .12, on: 0 };
   b.camp = 0; run.emit('handScrape', { x: G, y: A.y, side, f: f.i, t: T }); f.eta = q.eta;
-  const over = x => place(b, [clamp(x - side * 8 + f.side, A.x0 + 6, A.x1 - 5), A.y + 25.5, 4.4], [.12 * side, -1, -.02], OUT, UP, 5);
+  const above = (x, up = 0) => over(b, f, clamp(x - side * 8 + f.side, A.x0 + 6, A.x1 - 5) - f.side + 1.5 * side, A.y + 25.5 - f.fwd + up, -side, up ? 7 : 9);
   yield* hold(T, k => {
-    over(q.x0); q.k = f.warn = k; q.eta = Math.max(0, q.eta - DT); f.hz = 11; f.aim = null;
-    f.to = [q.x0 + side * .5, A.y + 13.5 - 5.5 * smooth(.15, .95, k), .5 + .6 * (1 - k)]; f.Ct = [.42 * side, -.88, -.1]; f.Nt = [-.7 * side, .5, .6];
+    above(q.x0, rise(k)); q.k = f.warn = k; q.eta = Math.max(0, q.eta - DT); f.hz = 11; f.aim = null;
+    f.to = [q.x0 + side * .5, A.y + 13.5 - 5.5 * smooth(.15, .95, k), .5 + .6 * (1 - k)]; f.Ct = [.2 * side, -.97, -.1]; f.Nt = [.7 * side, .4, .5];
   });
-  press(b, f, q.x0, A.y, { C: [.3 * side, -.95, -.05], N: [-.7 * side, .6, .4], time: .12 });
-  yield* hold(.13, () => { q.eta = Math.max(0, q.eta - DT); });
+  press(b, f, q.x0, A.y, { C: [.1 * side, -.99, -.05], line: [.3 * side, -.95, -.05], N: [.7 * side, .5, .4], time: .12 }); fall(b);
+  yield* hold(.13, () => { above(q.x0); q.eta = Math.max(0, q.eta - DT); });
   run.emit('handSweep', { x: q.x0, y: A.y, side, f: f.i }); q.eta = 0; q.on = 1; let hit = f.done;
   yield* hold(SWEEP, (k, s) => {
-    q.eta = -s; const x = claw(q, s) ?? q.x1; f.aim[0] = x; over(x + side * 2); run.shake(x, A.y, .012);
+    q.eta = -s; const x = claw(q, s) ?? q.x1; f.aim[0] = x; above(x + side * 2); run.shake(x, A.y, .012);
     if (!hit && Math.abs(p.x - x) < 1.5 && p.y < A.y + 1.9 && !p.on?.hand) { hit = true; swat(run, b, x + side, A.y); }
   });
   b.strip = null; if (hit) { b.camp = b.lesson ? 1 : -4; b.lesson = true; }   // the first time, you get a while to act on it
@@ -207,9 +215,10 @@ function* roll(run, b, A) {
   const at = i => c + [8.2, 2.8, -2.6, -8][i] + 1.5 * dir;
   yield* hold(T, k => {
     if (k < .6) c = clamp(p.x + p.vx * lead(run), A.x0 + 17, A.x1 - 17.4);
-    place(b, [c + 5 * dir, A.y + 26, 3.6], DOWN, OUT, UP, 4);
+    over(b, { fwd: 12.4, side: 0 }, c + 5 * dir, A.y + 13.6 + rise(k), dir, 7);
     for (const f of F) { const x = at(f.i), w = Math.sin(k * 14 - order.indexOf(f.i) * 1.1); f.warn = k; f.aim = [x, A.y, 0]; f.hz = 9; f.to = [x, A.y + 9.5 + w * 1.4 + 2 * k, 4]; f.Ct = [0, -.93, -.3]; f.Nt = [0, .4, .9]; }
   });
+  over(b, { fwd: 12.4, side: 0 }, c + 5 * dir, A.y + 13.6, dir, 9); fall(b);
   for (const i of order) { press(b, b.f[i], at(i), A.y, { lean: Math.sign(b.O[0] - b.f[i].side - at(i)) || 1, time: .12 }); yield* hold(.19); }
   yield* hold(2.3, (k, s) => s > 1.75 || F.every(f => f.wound || f.took >= FLINCH));
   F.forEach(free); yield* hold(.3);
@@ -317,9 +326,9 @@ function* grab(run, b, D) {
   const pose = (o, thumb) => {
     place(b, [x - 21 + o * -5, y + 5.2 + o * 3, 1.2 + o * 4], [.97, -.22, 0], [.03, .2, 1], [-.93, .3, .2], 5);
     b.focus = { x: x - 8, y: y + 6, k: .55 };
-    I.hz = 9; I.to = [Math.min(x + 5, D.x0 + 63.6), y - .5 + o * 3, .1 + o * 4]; I.Ct = [.96, -.26, -.06]; I.Nt = [.2, 1, .2]; I.short = .83;   // telescoped flat: a ramp, not an arch
+    I.hz = 9; I.to = [Math.min(x + 5, D.x0 + 63.6), y - .5 + o * 3, .1 + o * 4]; I.Ct = [.96, -.26, -.06]; I.Nt = [.2, 1, .2]; I.short = .82; I.mid = .52;   // its middle bone slid in: a ramp, not an arch, and the ring stays close to you
     Th.hz = 9; Th.to = [x + .6, y + thumb, .3]; Th.Ct = [.42, -.9, 0]; Th.Nt = [.3, .9, .1];
-    for (const [i, dx, dy] of [[1, -4.4, -6], [2, -5.2, -9.8], [3, -9, -12.6]]) { const f = b.f[i]; f.hz = 7; f.to = [x + dx, y + dy, 2.6 + o * 4]; f.Ct = [.5, .25, -.83]; f.Nt = [.2, -.1, 1]; }
+    for (const [i, dx, dy] of [[1, -3.8, -4.8], [2, -4.8, -8.3], [3, -8.2, -11.2]]) { const f = b.f[i]; f.hz = 7; f.to = [x + dx, y + dy, 2.6 + o * 4]; f.Ct = [.5, .25, -.83]; f.Nt = [.2, -.1, 1]; }
   };
   yield* hold(.55, k => { aim(); pose(1 - k, 11); });
   run.emit('handTell', { x, y, f: 4 }); Th.eta = T + .13;
@@ -329,7 +338,7 @@ function* grab(run, b, D) {
   // It hauls at its own pinch for three seconds, longer if you're on your way up.
   yield* hold(7, (k, s) => {
     on = p.on?.hand ? on + DT : Math.max(0, on - DT * 3);
-    const up = p.on?.hand && (p.on.finger < 0 || p.on.seg === 0);
+    const up = p.on?.hand && (p.on.finger < 0 || p.on.seg < 2);   // past the claw: he's climbing
     // Standing there shooting instead of climbing? After the first time, the thumb comes back for you,
     // unless you're already hurt.
     if (!again && !u && s > 2.6 && !up && b.grabs > 1 && p.hp > 3) again = idle = true;
@@ -345,7 +354,7 @@ function* grab(run, b, D) {
   b.aboard = !!p.on?.hand || on > .1; free(Th); if (b.aboard) runway(b); else { free(I); b.valve = 0; }
 }
 // Index finger held out straight, so there's always room to run.
-function runway(b) { const I = b.f[0]; I.mode = 'free'; I.short = 1; I.strain = 0; I.hz = 9; I.Ct = null; I.to = b.at(I.fwd + 16.4, .4, I.side + 1.6); I.Ct = norm(add(add([0, 0, 0], b.F, 1), b.S, .22)); I.Nt = norm(add(b.U, b.S, -1.4)); }
+function runway(b) { const I = b.f[0]; I.mode = 'free'; I.short = I.mid = 1; I.strain = 0; I.hz = 9; I.Ct = null; I.to = b.at(I.fwd + 16.4, .4, I.side + 1.6); I.Ct = norm(add(add([0, 0, 0], b.F, 1), b.S, .22)); I.Nt = norm(add(b.U, b.S, -1.4)); }
 // Every third of the valve it loses its temper and rolls clean over.
 const gate = b => b.rolled < 2 && b.hp <= b.gates[b.rolled];
 const thrown = (b, p) => { b.thrown = b.t; p.spin = .84; };
@@ -353,9 +362,12 @@ function* flip(run, b, home) {
   const p = run.p; b.rolled++;
   run.emit('handRollTell', { x: b.O[0], y: b.O[1], n: b.rolled });
   yield* hold(1.05 * sharp(b), k => { home(-1.2 * k); b.tremor = k; b.lean = Math.sin(k * 15) * .16 * k; b.buck = k; }); b.buck = 0;
-  run.emit('handFlip', { x: b.O[0], y: b.O[1] }); b.tremor = 0;
-  if (p.on?.hand) { p.vy = 8; p.vx += 3; p.on = null; p.st = 'air'; p.stT = 0; thrown(b, p); }
-  yield* hold(.82, k => { home(0, 6 * Math.sin(k * Math.PI)); b.lean = 0; b.roll = Math.PI * 2 * smooth(0, 1, k); });
+  run.emit('handFlip', { x: b.O[0], y: b.O[1] }); b.tremor = b.lean = 0;
+  // Whoever stands on the edge goes over with it, toward you, for a moment. Then it lets go of him.
+  const TIP = .16, OVER = .7, lx = p.on?.hand ? (p.x - b.at(0, 0, -7)[0]) / b.F[0] : null, dy = lx === null ? 0 : p.y - b.at(lx, 0, -7)[1];
+  yield* hold(TIP, k => { home(); b.roll = OVER * k * k; if (lx === null || p.st === 'down') return; const e = b.at(lx, 0, -7); p.x = e[0]; p.y = e[1] + dy; p.vx = p.vy = 0; p.on = null; p.st = 'air'; b.carry = e[2]; });
+  if (lx !== null && p.st !== 'down') { p.vy = 15; p.vx = 8; p.stT = 0; thrown(b, p); run.emit('handKick', { x: p.x, y: p.y }); run.shake(p.x, p.y, .4); } b.carry = 0;
+  yield* hold(.74, k => { home(0, 6 * Math.sin(k * Math.PI)); b.roll = lerp(OVER, Math.PI * 2, 1 - (1 - k) ** 1.35); });
   b.roll = 0; run.shake(b.O[0], b.O[1], .4);
 }
 function* stab(run, b, home, T, stay, gone, over) {
@@ -399,7 +411,7 @@ function* ride(run, b, D) {
 // Win. The valve goes, then the knuckles, then the whole knee.
 function* die(run, b) {
   const D = b.map.faces[3], K = b.gate.knee, p = run.p, F = b.f;
-  b.valve = 2; b.focus = { x: b.O[0] + 4, y: b.O[1] + 1, k: .45 }; b.view = 11; b.aboard = false;
+  b.valve = 2; b.focus = { x: b.O[0] + 4, y: b.O[1] + 1, k: .45 }; b.goal = null; b.view = 11; b.aboard = false;
   b.wheel.ghost = true; for (const f of F) { free(f); f.knuckle.ghost = f.body.ghost = true; f.hz = 7; }
   run.stop = .14; run.slow = .3; run.emit('handValve', { x: b.Y[0], y: b.Y[1] }); run.shake(p.x, p.y, 1);
   run.bolts.length = 0;
@@ -415,7 +427,7 @@ function* die(run, b) {
   // The arm is dead weight now. The hand grabs the nearest thing: its own knee.
   const kx = K.x0 + 3, top = D.y + 11, reach = [-6.4, -2.2, 2, 6, -9.5], held = [true, true, true, true, true]; b.tremor = .3; b.poise = false; b.valve = 3;
   const grip = (d, sink = 0) => F.forEach((f, i) => { if (!held[i]) return; f.hz = 13; f.to = [kx + reach[i], top + [0, 1.4, 1.2, -.6, -3][i] - sink, d]; f.Ct = [0, .3, -.95]; f.Nt = [0, .35, .95]; });
-  b.focus = { x: kx - 2, y: D.y + 6, k: 1, ky: .75 }; b.view = 15;
+  const far = () => clamp((kx - 14 - p.x) * .32, 0, 9); b.goal = { x: Math.min(kx - 2, (p.x + kx + 4) / 2), y: D.y + 6, k: 1, ky: .75 }; b.view = 15 + far() * .5;   // wherever he stands, he and the hand are both in it
   yield* hold(.6, k => { place(b, [kx - 15 + 5 * k, top - 13 - 3 * k, 12 - 3 * k], [.55 - .3 * k, .85, -.12], OUT, [-.6, -.75, .3], 6, 7); grip(8 * (1 - k) + .9); });
   run.emit('handClutch', { x: kx, y: top }); run.shake(kx, top, .9); b.tremor = 0;
   // It swings there by its fingertips.
@@ -433,7 +445,7 @@ function* die(run, b) {
   held[0] = false; free(F[0]); F[0].limp = 1.6; b.slip = 0;
   K.live = false; b.tug = 0; b.torn = b.t; run.emit('handTorn', { x: K.x0 + 1, y: top - 3, o: K }); run.shake(kx, top, 1); run.stop = .1;
   // The long fall: out past the edge of the leg, down, and into the cloud.
-  const O = [...b.O]; b.view = 17; b.focus = { x: D.x0 + 82, y: D.y - 2, k: 1, ky: 1 }; b.curl = .75;
+  const O = [...b.O]; b.view = 17 + far(); b.goal = { x: D.x0 + 82, y: D.y - 2, k: 1, ky: 1 }; b.curl = .75;
   yield* hold(4, (k, s) => {
     const out = smooth(0, 1.4, s), away = Math.max(0, s - .75);
     b.O = [O[0] + 31 * out + 7 * s, O[1] + 8 * s - 5.4 * s * s, O[2] + 4 * out - 19 * away * away]; b.V = [0, 0, 0];
@@ -441,21 +453,29 @@ function* die(run, b) {
     if (s > 3 && !b.sunk) { b.sunk = b.t; run.emit('handCloud', { x: b.O[0], y: b.O[1], d: b.O[2] }); }
   });
   // Then nothing, for a second. Rain.
-  b.phase = 'gone'; b.view = 8; b.focus = { x: D.x0 + 66, y: D.y + 5, k: .5 }; run.emit('handHush', { x: kx, y: D.y });
+  b.phase = 'gone'; b.view = 8; b.goal = { x: D.x0 + 66, y: D.y + 5, k: .5 }; run.emit('handHush', { x: kx, y: D.y });
   yield* hold(1.15);
   // And the lights come on inside.
   const door = b.gate.door; run.emit('handOpen', { x: door.x0, y: D.y + 6 }); b.view = 3;
   yield* hold(1.3, k => { b.open = k; const y = 14.4 * smooth(.25, 1, k); door.dy = y - door.py; door.py = y; if (k > .6) b.done = true; });
-  door.dy = 0; b.focus = null; b.view = 1;
+  door.dy = 0; b.focus = b.goal = null; b.view = 1;
+}
+
+// He's in. The slab comes down behind him, and the lights go with it.
+function shut(run, b, dt) {
+  const q = b.gate.door; if (q.py <= 0) return;
+  b.fall = (b.fall || 0) + 75 * dt; const y = Math.max(0, q.py - b.fall * dt); q.dy = y - q.py; q.py = y; b.open = Math.min(b.open, .1 + y / 9);
+  if (!y) { q.dy = 0; b.open = 0; run.emit('wayShut', { x: (q.x0 + q.x1) / 2, y: b.map.faces[3].y }); run.shake(q.x0, b.map.faces[3].y, .8); }
 }
 
 // ---- fingers --------------------------------------------------------------
 
-function free(f) { f.eta = 0; f.soft = false; f.short = 1; f.mode = 'free'; f.to = null; f.warn = 0; f.strain = 0; f.hz = 6; f.Ct = f.Nt = null; f.rider = false; }
+function free(f) { f.eta = 0; f.soft = false; f.short = f.mid = 1; f.mode = 'free'; f.to = null; f.warn = 0; f.strain = 0; f.hz = 6; f.Ct = f.Nt = null; f.rider = false; }
 function press(b, f, x, y, o = {}) {
   const l = o.lean ?? 1;
   f.took = 0; f.mode = 'slam'; f.from = [...f.T]; f.aim = [x, y, 0]; f.k = 0; f.time = o.time ?? .12; f.soft = !!o.soft; f.self = !!o.self; f.warn = 1; f.done = false;
-  f.Ct = o.C || norm([-.5 * l, -.84, -.08]); f.Nt = o.N || norm([-.8 * l, .62, .15]);
+  // It hits along this line, straight into its mark, however the finger bows beside it.
+  f.line = norm(o.line || o.C || [-.5 * l, -.84, -.08]); f.Ct = o.C || norm([-.2 * l, -.97, -.08]); f.Nt = o.N || norm([-.8 * l, .5, .3]);
 }
 const spring = (p, v, to, w, z, dt, k = 1) => { for (let i = 0; i < 3; i++) { v[i] += (w * w * (to[i] - p[i]) - 2 * z * w * v[i]) * dt; p[i] += v[i] * dt * k; } };
 const turnTo = (a, to, r, dt) => norm(mix(a, to, 1 - Math.exp(-r * dt)));
@@ -475,15 +495,15 @@ function drive(b, dt) {
   b.Y = add(add(at(-1, .4, -6), b.G, 6), b.S, -3.4);
   for (const f of b.f) {
     f.B = at(f.fwd, f.i === 4 ? -2.6 : 0, f.side);
-    f.jolt = Math.max(0, f.jolt - dt * 3); f.eta = Math.max(0, f.eta - dt); f.tuck += (f.short - f.tuck) * Math.min(1, dt * 6);
+    f.jolt = Math.max(0, f.jolt - dt * 3); f.eta = Math.max(0, f.eta - dt); f.tuck += ((f.cocked && f.mode === 'free' ? .76 : f.short) - f.tuck) * Math.min(1, dt * 6); f.slid += (f.mid - f.slid) * Math.min(1, dt * 6);
     // Left alone, a finger flexes with the hand.
     const c = clamp(b.curl + Math.sin(b.t * 2.1 + f.i * 1.3) * .07 + f.limp * .35, 0, 1), th = f.i === 4, wave = Math.sin(b.t * 5.2 - f.i * .9);
     if (f.mode === 'free') {
-      const loose = !f.to;
-      const to = f.to || (b.poise && !th ? add(f.B, [f.side * -.35, -3.2 + wave * .9 - (f.wound ? 2.5 : 0), 8.4]) : th ? at(lerp(12, 9, c), lerp(-1, -6.5, c), lerp(-17.5, -3, c)) : at(f.fwd + lerp(15, 3, c), lerp(1, -8, c) - (1 - c) * 4, f.side * lerp(1.7, .9, c)));
+      const loose = !f.to, cocked = f.cocked = loose && b.poise && !th;
+      const to = f.to || (cocked ? at(f.fwd + 4 + (f.wound ? 2.5 : 0), -3.4 + wave * .8, f.side * 1.05) : th ? at(lerp(12, 9, c), lerp(-1, -6.5, c), lerp(-17.5, -3, c)) : at(f.fwd + lerp(15, 3, c), lerp(1, -8, c) - (1 - c) * 4, f.side * lerp(1.7, .9, c)));
       f.want = to; spring(f.T, f.V, to, f.hz, loose ? .6 : .85, dt);
-      const L = f.Ct || (b.poise && !th ? [0, -.93, .37] : th ? norm(add(add([0, 0, 0], F, lerp(.75, .3, c)), add([0, 0, 0], b.S, lerp(-.6, .7, c)))) : norm(add(add([0, 0, 0], F, lerp(.75, -.6, c)), U, lerp(-.6, -.8, c))));
-      f.C = turnTo(f.C, L, 12, dt); f.N = turnTo(f.N, f.Nt || (b.poise && !th ? [0, 1, .1] : th ? norm(add(U, b.S, -.8)) : U), 12, dt);
+      const L = f.Ct || (cocked ? norm(add(add([0, 0, 0], F, -.5), U, -.9)) : th ? norm(add(add([0, 0, 0], F, lerp(.75, .3, c)), add([0, 0, 0], b.S, lerp(-.6, .7, c)))) : norm(add(add([0, 0, 0], F, lerp(.75, -.6, c)), U, lerp(-.6, -.8, c))));
+      f.C = turnTo(f.C, L, 12, dt); f.N = turnTo(f.N, f.Nt || (th ? norm(add(U, b.S, -.8)) : U), 12, dt);
     } else if (f.mode === 'slam') {
       f.k = Math.min(1, f.k + dt / f.time); f.T = mix(f.from, f.aim, f.k ** 2.2); f.V = [0, 0, 0];
       f.C = turnTo(f.C, f.Ct, 30, dt); f.N = turnTo(f.N, f.Nt, 24, dt);
@@ -492,16 +512,46 @@ function drive(b, dt) {
       const j = f.soft ? 0 : .06 + f.jolt * .2; f.T = [f.aim[0] + Math.sin(b.t * 61 + f.i) * j, f.aim[1] + Math.sin(b.t * 53) * j * .4, f.aim[2]];
       f.C = turnTo(f.C, f.Ct || f.C, 14, dt); f.N = turnTo(f.N, f.Nt || f.N, 14, dt);
     }
-    solve(f);
+    solve(f, b);
   }
 }
-// Claw first, then a two-bone reach from the big knuckle, bending toward N.
-function solve(f) {
-  let [a, c, e] = f.len; a *= f.tuck; c *= f.tuck; const D = add(f.T, f.C, -e), h = sub(D, f.B), l = Math.sqrt(dot(h, h)) || .01, n = [h[0] / l, h[1] / l, h[2] / l];
-  f.stretch = Math.max(1, l * 1.004 / (a + c)); a *= f.stretch; c *= f.stretch;
-  let q = add(f.N, n, -dot(f.N, n)); if (dot(q, q) < 1e-4) q = cross(n, [0, 0, 1]); q = norm(q);
-  const k = clamp((a * a + l * l - c * c) / (2 * l), -a, a), s = Math.sqrt(Math.max(0, a * a - k * k));
-  f.J = [f.B, add(add(f.B, n, k), q, s), D, [...f.T]]; f.pole = q;
+// A finger is three hinges in a row. They all bend the same way, toward the palm, each a bit less
+// than the one before, never past straight and never sideways. So a pose says where the claw goes;
+// N (where the back of the finger faces) and C (where the claw points) are wishes, granted as far as a
+// finger can. h: the hand it sits on, with its axes F, U and S. Its own three numbers are along those.
+const THUMB = norm([.5, .72, .56]), TWIST = .4, BEND = [.08, 1.9], NEXT = [.12, .85], BACK = -.85;
+const span = (a, c, e, t, r) => Math.sqrt(a * a + c * c + e * e + 2 * a * c * Math.cos(t) + 2 * c * e * Math.cos(r * t) + 2 * a * e * Math.cos(t + r * t));
+// How far the middle joint bends so that knuckle and claw are l apart.
+function fold(a, c, e, l, r) {
+  const L = a + c + e; let t = Math.sqrt(Math.max(0, (L * L - l * l) / (a * c + c * e * r * r + a * e * (1 + r) ** 2)));
+  for (let i = 0; i < 4; i++) { t = clamp(t, BEND[0], 2.6); const s = span(a, c, e, t, r); t += (s * s - l * l) / (2 * (a * c * Math.sin(t) + c * e * r * Math.sin(r * t) + a * e * (1 + r) * Math.sin(t + r * t)) + 1e-6); }
+  return clamp(t, BEND[0], BEND[1]);
+}
+const lean = (a, c, e, t, r) => Math.atan2(c * Math.sin(t) + e * Math.sin(t + r * t), a + c * Math.cos(t) + e * Math.cos(t + r * t));
+export function solve(f, h) {
+  let [a, c, e] = f.len; a *= f.tuck; c *= f.tuck * (f.slid ?? 1); const into = v => [dot(v, h.F), dot(v, h.U), dot(v, h.S)], out = v => add(add(add([0, 0, 0], h.F, v[0]), h.U, v[1]), h.S, v[2]);
+  const d = into(sub(f.T, f.B)), l0 = Math.sqrt(dot(d, d)) || .01; let n = [d[0] / l0, d[1] / l0, d[2] / l0], l = l0;
+  // The way its back faces when it reaches in this direction, turned a little toward N.
+  let q = cross(f.i === 4 ? THUMB : [0, 0, 1], n), N = into(f.N); N = add(N, n, -dot(N, n)); const w = Math.sqrt(dot(q, q)); q = w > .3 ? norm(q) : norm(add(q, N, 1 - w / .3));
+  const k = TWIST * dot(cross(q, N), n) / (Math.sqrt(dot(N, N)) || 1); q = norm(add(q, cross(n, q), Math.tan(k)));
+  const C = into(f.C), want = Math.atan2(-dot(C, q), dot(C, n)); let r = .6, t = BEND[0], u = 0; f.stretch = 1;
+  if (l > span(a, c, e, BEND[0], r) * .985) {
+    // Far away the sleeves slide out, as they always have, and far enough to keep an arch in it: the claw comes down steeply.
+    let k = 1, lo = BEND[0], hi = .8; for (let i = 0; i < 9; i++) {
+      t = (lo + hi) / 2; const x = a + c * Math.cos(t), y = c * Math.sin(t), X = e * Math.cos(t + r * t), Y = e * Math.sin(t + r * t), A = x * x + y * y, B = x * X + y * Y; k = Math.max(1, (-B + Math.sqrt(Math.max(0, B * B - A * (e * e - l * l)))) / A);
+      u = lean(a * k, c * k, e, t, r); if (t + r * t - u < want) lo = t; else hi = t;
+    }
+    f.stretch = k; a *= k; c *= k; if (k === 1) t = fold(a, c, e, l, r); u = lean(a, c, e, t, r);
+  } else {
+    // Close by, the last joint has to help as much as it takes to get there at all.
+    let least = NEXT[0]; while (least < NEXT[1] && span(a, c, e, BEND[1], least) > l) least += .08;
+    const g = [least, NEXT[1]].map(r => { const t = fold(a, c, e, l, r); return t + r * t - lean(a, c, e, t, r); });
+    r = lerp(least, NEXT[1], clamp((want - g[0]) / (g[1] - g[0] || 1), 0, 1)); t = fold(a, c, e, l, r); u = lean(a, c, e, t, r);
+  }
+  const way = x => add([n[0] * Math.cos(x), n[1] * Math.cos(x), n[2] * Math.cos(x)], q, Math.sin(x)); let s = [way(u), way(u - t), way(u - t - r * t)];
+  // A knuckle doesn't fold over the back of the hand. (Not when it strikes: then the claw is where its mark is, and the palm sees to the rest.)
+  if (f.i < 4 && f.mode === 'free') { const m = Math.atan2(-s[0][1], s[0][0]); if (m < BACK) { const x = m - BACK, X = Math.cos(x), Y = Math.sin(x), turn = v => [v[0] * X - v[1] * Y, v[0] * Y + v[1] * X, v[2]]; s = s.map(turn); q = turn(q); n = turn(n); } }
+  const P = add(f.B, out(s[0]), a), D = add(P, out(s[1]), c); f.J = [f.B, P, D, add(D, out(s[2]), e)]; f.pole = out(q); f.axis = norm(cross(out(n), f.pole));
 }
 
 // ---- touching things ------------------------------------------------------
@@ -512,11 +562,11 @@ function contact(run, b, dt) {
     const [B, P, D, T] = f.J, live = b.phase !== 'die' && b.phase !== 'gone';
     f.knuckle.x = P[0]; f.knuckle.y = P[1] - 1.8; f.body.x = (P[0] + D[0]) / 2; f.body.y = (P[1] + D[1]) / 2 - 1.5;
     if (f.mode === 'stuck' && b.phase === 'scratch' && !f.soft) f.strain = f.wound && b.f.some(q => !q.wound && q.mode === 'stuck') ? .4 : 1;
-    f.knuckle.ghost = !live || !(f.strain > .9); f.body.ghost = !live || f.strain > 0 || Math.abs(D[2]) > 7 || b.phase === 'arrive';
+    f.knuckle.ghost = !live || !(f.strain > .9); f.body.ghost = !live || f.strain > 0 || f.cocked && f.mode === 'free' || Math.abs(D[2]) > 7 || b.phase === 'arrive';
     // On the way down it hits whatever is under it.
     if (f.mode === 'slam' && !f.soft && !f.done && f.k > .3) {
       const px = p.x, py = p.y + .9;
-      if (near(px, py, D, T) < 1.5) { f.done = true; swat(run, b, T[0], T[1]); }
+      if (near(px, py, add(f.T, f.line, -f.len[2]), f.T) < 1.5) { f.done = true; swat(run, b, T[0], T[1]); }
     }
     if (f.landed) {
       f.landed = false; f.warn = 0;
@@ -567,7 +617,7 @@ function footing(run, b) {
     if (o.finger >= 0) {
       const f = b.f[o.finger], J = f.J; P = f.top[o.seg]; Q = f.top[o.seg + 1];
       ok = b.phase === 'scratch' ? f.mode === 'stuck' && !f.soft : b.phase === 'pinch' && o.finger === 0 && !b.roll;
-      ok = ok && Math.abs(J[o.seg][2] + J[o.seg + 1][2]) < 7.5;
+      ok = ok && Math.abs(J[o.seg][2] + J[o.seg + 1][2]) < 13;
     } else {
       P = b.R[o.seg]; Q = b.R[o.seg + 1];
       ok = P && Q && (b.phase === 'pinch' && (b.roll === 0 || b.roll > 5.9) || b.safeRide && b.phase === 'die');

@@ -39,7 +39,7 @@ VIEWS.mast = {
     o.feet = new Feet([[1.05, .34, 0], [-.05, -.7, 1], [-1.05, .34, 2]], { reach: .5, lift: .34, quick: .24, step: () => { o.bob.v -= .7; } }); return o;
   },
   update(v, f, o, dt) {
-    const st = f.st, air = !f.on, t = v.t + f.id; v.place(o.g, f.x, f.y, 0); const s = swing(o.g, o, f.dir, dt, 7, .1);
+    const st = f.st, air = !f.on, t = v.t + f.id; const big = f.big || 1; v.place(o.g, f.x, f.y, f.d || 0); if (f.up) o.g.rotateZ(f.up); if (f.big) o.g.scale.setScalar(big); const s = swing(o.g, o, f.dir, dt, 7, .1);
     if (o.lastN !== f.n && f.n) { o.bob.v -= 3; o.fat.v -= 11; o.kick = 1; } o.lastN = f.n; o.kick = damp(o.kick || 0, 0, 7, dt);
     const bob = spring(o.bob, st === 'swell' ? -.14 : air ? .1 : st === 'flee' ? -.2 : 0, 120, 10, dt), sway = spring(o.sway, clamp(-f.vx * s * .045, -.32, .32) + (air ? clamp(f.vy * .015, -.2, .2) : 0) + Math.sin(t * .9) * .035, 46, 5, dt);
     // Full, it strains: swells past its size, shakes harder and burns brighter until it goes. A shot that holds it back makes it jump.
@@ -51,11 +51,11 @@ VIEWS.mast = {
     let x = 0, y = by + .1, a = sway * .5, tx = 0, ty = 0, ta = 0; o.pipe.forEach((q, i) => { q.position.set(x, y, 0); q.rotation.z = a; q.scale.setScalar(i === NECK - 1 ? 1.35 : 1.1 - i * .045); if (i === 3) { tx = x; ty = y; ta = a; } a -= o.aim * (.05 + i * .035) - sway * .06; const l = .205 + (st === 'swell' ? .02 * Math.sin(t * 20 - i * 1.4) : 0); x -= Math.sin(a) * l; y += Math.cos(a) * l; });
     o.pouch.position.set(tx + Math.cos(ta) * (.12 + fat * .34), ty + Math.sin(ta) * .3 - .04 - fat * .08, .02); o.pouch.rotation.z = ta + sway * .6; o.pouch.scale.set(fat, fat * 1.1, fat);
     o.hot.visible = !!f.ripe; o.bag.visible = !f.ripe;                       // lit means it'll go up
-    const F = o.feet.update(v, f, s, dt, !air);
-    o.legs.forEach((l, i) => { const [rx, rz] = [[.24, .16], [0, -.26], [-.24, .16]][i]; const fx = air ? [.7, .1, -.7][i] : (F[i].x - f.x) * s, fy = air ? (f.vy < 0 ? .3 : -.05) : F[i].y - f.y; l.pose(rx, by - .1, rz, fx, fy, [.38, -.76, .38][i], i === 0 ? 1 : -1); });
+    const F = o.feet.update(v, f, s, dt, !air, big);
+    o.legs.forEach((l, i) => { const [rx, rz] = [[.24, .16], [0, -.26], [-.24, .16]][i]; const k = t * 16 + i * 2.1, fx = air ? [.7, .1, -.7][i] + (f.row ? Math.cos(k) * .45 : 0) : (F[i].x - f.x) * s / big, fy = air ? (f.row ? .2 + Math.sin(k) * .4 : f.vy < 0 ? .3 : -.05) : (F[i].y - f.y) / big; l.pose(rx, by - .1, rz, fx, fy, [.38, -.76, .38][i], i === 0 ? 1 : -1); });
     stamp(v, o, f); resist(v, f, 1.5);
     // The light inside is drawn in front of the skin, so a full throat is brighter than an emptying one.
-    if (f.swell > .05) { const px = f.x + o.pouch.position.x * s, py = f.y + o.pouch.position.y; v.draw.glow(px, py, .5 + f.swell * 1.5, [.45, 1.1, .1], f.swell * .5, fat * .66); if (strain > 0) v.draw.glow(px, py, .3 + strain * .55 + .07 * Math.sin(t * (20 + strain * 24)), BRIGHT, strain * strain * .85, fat * .68); if (f.swell > .75) v.draw.glow(f.x + x * s, f.y + y + .1, .45, BRIGHT, (f.swell - .75) * 3, .3); }
+    if (f.swell > .05) { const cu = Math.cos(f.up || 0), su = Math.sin(f.up || 0), lx = o.pouch.position.x * s * big, ly = o.pouch.position.y * big, px = f.x + lx * cu - ly * su, py = f.y + lx * su + ly * cu; v.draw.glow(px, py, .5 + f.swell * 1.5, [.45, 1.1, .1], f.swell * .5, fat * .66); if (strain > 0) v.draw.glow(px, py, .3 + strain * .55 + .07 * Math.sin(t * (20 + strain * 24)), BRIGHT, strain * strain * .85, fat * .68); if (f.swell > .75) v.draw.glow(f.x + x * s, f.y + y + .1, .45, BRIGHT, (f.swell - .75) * 3, .3); }
   },
 };
 VIEWS.pod = {
@@ -77,6 +77,8 @@ BOLT_VIEWS.gas = (v, b) => {
   D.streak(b.x, b.y + .05, b.x - b.r * 1.15, b.y + .05, .05, .02, BRIGHT, .5 * k, .9); D.streak(b.x, b.y + .05, b.x + b.r * 1.15, b.y + .05, .05, .02, BRIGHT, .5 * k, .9);
   for (let i = 0; i < 4; i++) { const u = (t * .5 + i * .27 + b.x) % 1; D.glow(b.x + Math.sin(i * 4.1 + b.x) * b.r * .9, b.y + .1 + u * 1.5, .1, BRIGHT, (1 - u) * k, .6); }
 };
+// SHOCK: one of them has lost its nerve, and with it everything it had in it. Only smoke: this gas is as frightened as the rest.
+when('puff', (v, e, run, fx) => { fx.smoke(e.x, e.y, 2, Math.random() < .5 ? GAS : PALE, 1.4, { vx: e.vx, vy: e.vy, w: .3 + .4 * e.k, grow: 2.2, op: .5, life: .8, d: -2.2 }); });
 when('lob', (v, e, run, fx) => { fx.smoke(e.x, e.y, 6, GAS, 1.6, { vx: Math.cos(e.a) * 2, vy: 3, w: .24, op: .5, life: .6 }); fx.flash(fx.at(e.x, e.y + .1, .4), .9, BRIGHT, .07); });
 when('throatGone', (v, e) => { const o = v.foes.live.get(e.f); if (o) o.pouch.visible = false; });
 when('throat', (v, e, run, fx, cam, near) => { fx.ring(fx.at(e.x, e.y, .4), .6, 6.5, BRIGHT, .4); fx.flash(fx.at(e.x, e.y, .5), 3.4, BRIGHT, .1); fx.burst(e.x, e.y, 30, BRIGHT, 15, { life: .6 }); for (let i = 0; i < 10; i++) fx.smoke(e.x + Math.sin(i * 2.4) * 1.4, e.y - Math.random() * 1.6, 1, i % 2 ? GAS : PALE, 3, { w: .6, op: .55, life: .9 }); cam.shake(.5, near(e.x, e.y)); });

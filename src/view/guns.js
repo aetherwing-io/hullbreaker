@@ -34,7 +34,7 @@ function jag(D, x0, y0, x1, y1, seed, o = {}) {
     const x = x0 + dx * k + nx * off, y = y0 + dy * k + ny * off;
     D.beam(px, py, x, y, w * 4, c, a * .3, d, 1); D.beam(px, py, x, y, w * 1.5, c, a, d + .01, 1); D.beam(px, py, x, y, w * .55, o.hot || ARC_HOT, a, d + .02);
     if (o.forks && i < n - 1 && hash(seed + i * 5.1) < o.forks) {
-      const f = atan2(dy, dx) + (hash(seed + i) < .5 ? -1 : 1) * (.4 + hash(seed + i * 2) * .8), l = .4 + hash(seed + i * 4) * 1.1, mx = x + cos(f) * l * .5 + nx * .1, my = y + sin(f) * l * .5 + ny * .1;
+      const f = atan2(dy, dx) + (hash(seed + i) < .5 ? -1 : 1) * (.4 + hash(seed + i * 2) * .8), l = (.4 + hash(seed + i * 4) * 1.1) * (o.far || 1), mx = x + cos(f) * l * .5 + nx * .1, my = y + sin(f) * l * .5 + ny * .1;
       D.beam(x, y, mx, my, w * .9, c, a * .9, d, 1); D.beam(mx, my, x + cos(f + .3) * l, y + sin(f + .3) * l, w * .5, c, a * .7, d, 1);
     }
     px = x; py = y;
@@ -238,12 +238,18 @@ V.fire = (D, fx, s, t) => {
 
 const VAST = 4.6;   // metres: bigger than anything that isn't part of a boss
 V.nail = (D, fx, s, t) => {
+  if (s.loose) { const k = min(1, (s.life - s.t) * 5); put(D, M.nail, s.x, s.y, .3, s.a - s.t * 13 * (cos(s.a) < 0 ? -1 : 1), 1.9 * k, 2.6 * k); return; }
   const a = s.stuck ? s.a : atan2(s.vy, s.vx), fade = s.stuck && s.life - s.t < .8 ? (floor(s.t * 14) % 2 ? .3 : 1) : 1;
-  if (!s.stuck) { put(D, M.nail, s.x, s.y, .1, a, 1.8, 2.6); D.streak(s.x - cos(a) * 1.7, s.y - sin(a) * 1.7, s.x + cos(a) * .3, s.y + sin(a) * .3, .02, .24, RIV, .9, .05, 1); return; }
+  if (!s.stuck) {
+    // Hot from the barrel, and live: the current runs ahead of the point.
+    put(D, M.nail, s.x, s.y, .1, a, 2, 2.8); ribbon(D, s, 7, .2, RIV, .8, .04, .3); D.streak(s.x - cos(a) * 1.5, s.y - sin(a) * 1.5, s.x + cos(a) * .3, s.y + sin(a) * .3, .02, .2, HOT, .8, .05);
+    D.glow(s.x + cos(a) * .7, s.y + sin(a) * .7, .6, ARC, .6, -.1); D.sprite(STAR, s.x + cos(a) * .8, s.y + sin(a) * .8, .4 + hash(roll(t, 30) + s.y) * .3, ARC, .8, .25, t * 9); return;
+  }
   // A spike as long as RIG's arm, driven in at the angle it came.
-  const l = s.f ? .55 : .5, hx = s.hull ? s.x - .3 : s.x - cos(a) * l * 1.9, hy = s.hull ? s.y + .2 : s.y - sin(a) * l * 1.9;
-  if (s.hull) { put(D, M.nail, s.x - .1, s.y + .07, .1, -.6, 1.9, 2.4, .55); D.sprite(RING, s.x, s.y, .3, ARC, .5 * fade, -.3, 0, .6); } else put(D, M.nail, s.x - cos(a) * l, s.y - sin(a) * l, .25, a, 1.9, 2.7);
-  D.glow(hx, hy, (s.f ? .34 : .55) + sin(t * 23 + s.x * 5) * .1, ARC, .8 * fade, .4);
+  const l = s.f ? .55 : .5, hx = s.x - cos(a) * l * 1.9, hy = s.y - sin(a) * l * 1.9;
+  put(D, M.nail, s.x - cos(a) * l, s.y - sin(a) * l, .25, a, 1.9, 2.7);
+  D.glow(hx, hy, (s.f ? .34 : .6) + sin(t * 23 + s.x * 5) * .1, ARC, .8 * fade, .4);
+  if (!s.f) { D.glow(s.x, s.y, 1.1, ARC, .22 * fade, .1); if (hash(roll(t, 9) + s.x * 3) < .3) { const q = hash(roll(t, 18) + s.y) * 6.28; jag(D, hx, hy, hx + cos(q) * .55, hy + sin(q) * .55, roll(t, 22) + s.x, { w: .025, amp: .5, step: .16, a: .9 * fade, d: .4 }); } }
   if (s.f && !s.f.dead) {
     // In somebody: current runs behind them, so they stand out black and spiked
     // against it. Now and then a thread crosses in front.
@@ -253,18 +259,26 @@ V.nail = (D, fx, s, t) => {
     D.glow(vast ? s.x : f.x, vast ? s.y : y, vast ? 1.7 : max(f.w, f.h) * 1.1, ARC, .1 + .05 * sin(t * 40 + s.dx * 20), -.8);
   }
 };
-V.saw = (D, fx, s, t) => {
-  const spin = -t * 46 * (s.way || 1), q = past(s, 7, .22), cx = s.o ? s.nx : 0, cy = s.o ? s.ny : 0, end = min(1, (s.life - s.t) * 6);
-  for (let i = q.length - 1; i > 0; i--) { const k = 1 - i / q.length; D.sprite(RING, q[i].x, q[i].y, .74 * end, VIO, .5 * k * k, -.05, 0, .85); }
-  put(D, M.saw, s.x, s.y, .12, spin, 1.25 * end);
-  D.sprite(RING, s.x, s.y, .9 * end, s.slow > 0 ? GOLD : VIO, .55, -.02, 0, .92); D.glow(s.x, s.y, 1.5, VIO, .35, -.15);
-  if (s.o) {
+const VIOLET = { trail: [.42, .06, 1.1], edge: VIO, hot: VIO_HOT };
+V.saw = (D, fx, s, t, H = VIOLET) => {
+  const end = min(1, (s.life - s.t) * 6), biting = !!s.f, way = s.o ? s.way : (s.vx < 0 ? -1 : 1), spin = -t * 46 * (way || 1), q = past(s, 10, .3), cx = s.o ? s.nx : 0, cy = s.o ? s.ny : 0, jx = biting ? R(-.05, .05) : 0, jy = biting ? R(-.05, .05) : 0;
+  if (!s.o && !biting) {
+    // In the air: a slash of violet with a hot edge, as wide as the blade.
+    let px = s.x, py = s.y;
+    for (let i = 0; i < q.length; i++) { const k = 1 - i / q.length, d = q[i]; if (hypot(d.x - px, d.y - py) < 2) { D.beam(px, py, d.x, d.y, .95 * k * end, H.trail, .5 * k, -.12, 1); D.beam(px, py, d.x, d.y, .34 * k * end, H.hot, .75 * k * k, -.06, i > 2 ? 1 : 0); } px = d.x; py = d.y; }
+    if (random() < .7) fx.spark(fx.at(s.x, s.y, .2), fx.dir(s.x, -s.vx * .25 + R(-4, 4), -s.vy * .25 + R(-4, 4)), random() < .5 ? H.edge : GOLD, .3, .04);
+  } else for (let i = q.length - 1; i > 0; i--) { const k = 1 - i / q.length; D.sprite(RING, q[i].x, q[i].y, .8 * end, H.edge, .4 * k * k, -.05, 0, .85); }
+  put(D, M.saw, s.x + jx, s.y + jy, .14, spin, 1.42 * end);
+  // The teeth leave light behind them, so it's round and turning at any speed.
+  for (let i = 0; i < 3; i++) { const a = spin * .37 + i * 2.094, r = .82 * end, b = a + .75 * (way || 1), x0 = s.x + cos(a) * r, y0 = s.y + sin(a) * r, xm = s.x + cos((a + b) / 2) * r * 1.04, ym = s.y + sin((a + b) / 2) * r * 1.04; D.beam(s.x + cos(b) * r, s.y + sin(b) * r, xm, ym, .05, biting ? GOLD : H.edge, .5, .2, 1); D.beam(xm, ym, x0, y0, biting ? .07 : .1, biting ? GOLD : H.hot, biting ? .7 : .95, .21); }
+  D.sprite(RING, s.x, s.y, 1.02 * end, biting || s.slow > 0 ? GOLD : H.edge, .6, -.02, 0, .92); D.glow(s.x, s.y, 1.9, H.edge, biting ? .3 : .4, -.4);
+  if (s.o || biting) {
     // Grinding: a hot groove behind it and a rooster tail of sparks.
-    const bx = s.x - cx * .28, by = s.y - cy * .28;
-    let px = bx, py = by; for (let i = 0; i < q.length; i++) { const k = 1 - i / q.length, x = q[i].x - cx * .28, y = q[i].y - cy * .28; if (hypot(x - px, y - py) < 1) D.beam(px, py, x, y, .07 * k + .02, GOLD, k, .3); px = x; py = y; }
-    for (let i = 0; i < 2; i++) fx.spark(fx.at(bx, by, R(0, .5)), fx.dir(s.x, -s.tx * R(4, 13) + cx * R(1, 7), -s.ty * R(4, 13) + cy * R(1, 7), R(-1, 4)), random() < .6 ? GOLD : HOT, .4, .045, 30, .6);
-    D.glow(bx, by, .7, GOLD, .7, .3);
-  } else if (random() < .5) fx.spark(fx.at(s.x, s.y, .2), fx.dir(s.x, -s.vx * .2 + R(-3, 3), R(-3, 3)), VIO, .25, .035);
+    const tx = biting ? s.hx : s.tx, ty = biting ? s.hy : s.ty, bx = biting ? s.x + tx * .5 : s.x - cx * .28, by = biting ? s.y + ty * .5 : s.y - cy * .28;
+    if (s.o) { let px = bx, py = by; for (let i = 0; i < q.length; i++) { const k = 1 - i / q.length, x = q[i].x - cx * .28, y = q[i].y - cy * .28; if (hypot(x - px, y - py) < 1) D.beam(px, py, x, y, .09 * k + .02, i < 3 ? HOT : GOLD, k, .3); px = x; py = y; } }
+    for (let i = 0; i < (biting ? 4 : 2); i++) fx.spark(fx.at(bx, by, R(0, .5)), fx.dir(s.x, -tx * R(4, biting ? 19 : 13) + cx * R(1, 7) + (biting ? -ty * R(-7, 7) : 0), -ty * R(4, 13) + cy * R(1, 7) + (biting ? R(1, 12) : 0), R(-1, 4)), random() < .6 ? GOLD : HOT, .45, .05, 30, .6);
+    D.glow(bx, by, biting ? .5 : .7, biting ? RIV : GOLD, biting ? .4 : .6, .3); if (biting) { D.sprite(STAR, bx, by, R(.3, .6), RIV, .7, .4, R(0, 6)); if (floor(t * 60) % 5 === 0) fx.light(fx.at(bx, by, 1.1), GOLD, 15, 8, .09); }
+  }
 };
 V.flak = (D, fx, s) => {
   const v = hypot(s.vx, s.vy) || 1, ux = s.vx / v, uy = s.vy / v, l = min(1.4, s.t * v + .1);
@@ -272,19 +286,51 @@ V.flak = (D, fx, s) => {
   if (random() < .7) fx.puff(fx.at(s.x, s.y, 0), fx.dir(s.x, ux * 3, uy * 3), [.2, .15, .12], .4, .26, 1.5, .5);
 };
 
-V.wisp = (D, fx, s, t) => {
-  const c = s.c || 0, sd = roll(t, 24), r = .55 + .5 * c, beat = 1 + sin(t * 31) * .06;
-  // On its way home it's drawn in front of the walls it's passing through.
-  const d = s.home ? 1.9 : 0;
-  if (s.home) ribbon(D, s, 14, r * 1.1, WISP, .8, d - .1, .3); else for (const q of past(s, 6, .3)) D.glow(q.x, q.y, r * 1.4, WISP, .1, -.1);
-  D.sprite(ORB, s.x, s.y, r * 1.35 * beat, WISP, .8, .15 + d); D.glow(s.x, s.y, r * 2.6, [.14, .16, 1.1], .5, d);
-  // Loose tendrils feel about; the thick ones have found somebody.
-  const n = 4 + floor(c * 4);
-  for (let i = 0; i < n; i++) { const a = hash(sd + i * 7) * PI * 2, l = r * .5 + (s.reach || 2) * (.25 + hash(sd + i * 3) * .4); jag(D, s.x + cos(a) * r * .5, s.y + sin(a) * r * .5, s.x + cos(a) * l, s.y + sin(a) * l, sd + i * 19, { w: .03, amp: .5, c: WISP, a: .7, step: .3, d: .2 }); }
-  for (const q of s.arcs) { const x = q.f && !q.f.dead ? q.f.x : q.x, y = q.f && !q.f.dead ? q.f.y + q.f.h / 2 : q.y; jag(D, s.x, s.y, x, y, sd + q.x * 3, { w: .06, amp: .55, c: WISP, forks: .2, d: .25 }); D.sprite(STAR, x, y, .8, WISP, .9, .4, sd); }
-  D.sprite(RING, s.x, s.y, (s.reach || 3) * 1.19, WISP, .16 + .05 * sin(t * 9), 0, 0, .98);
-  if (floor(t * 60) % 3 === 0) fx.light(fx.at(s.x, s.y, .8), [1, 1.2, 3.4], 26 + 40 * c, 12, .09);
+const INDIGO = [.05, .05, .62], COLD = [1.05, 1.15, 2.3];
+// deep: the air round it, body: the bolt, core: its middle, thread: what winds round it. Somebody
+// else's lightning is the same drawing in other colours (drawClap and marked are exported for Killer T).
+const OURS = { deep: INDIGO, body: WISP, core: COLD, thread: ARC, light: [1.1, 1.3, 3.2] };
+V.clap = (D, fx, s, t, H = OURS) => {
+  // Like the real thing it strikes twice down the same road: a stroke, a blink, the return
+  // stroke, and then the burnt air. It's in the first body at once and runs on through the rest.
+  const P = s.pts, u = s.t / s.life, c = s.c, two = u > .3, k = u < .22 ? 1 : u < .3 ? .35 : u < .52 ? 1 : max(0, (1 - u) / .48) ** 1.5, w = (.13 + .17 * c) * (two ? .75 : 1.1) * (.35 + .65 * k), sd = P[1].x * 7 + P[1].y * 3 + (two ? 41 : 0), hum = roll(t, 30);
+  for (let i = 1; i < P.length; i++) {
+    if (s.t < (i - 1) * .014) break;
+    const a = P[i - 1], b = P[i], dx = b.x - a.x, dy = b.y - a.y, len = hypot(dx, dy) || 1, z = min(1, .3 + len / 8);   // a short hop is a thin one, or a crowd would be a white wall
+    // The air round it glows wide and deep, behind everybody.
+    D.beam(a.x, a.y, b.x, b.y, (1.1 + 1.5 * c) * z, H.deep, .75 * k, -.75, 1); D.beam(a.x, a.y, b.x, b.y, (.5 + .5 * c) * z, H.body, .22 * k, -.3, 1);
+    if (len > .3) {
+      jag(D, a.x, a.y, b.x, b.y, sd + i * 31, { w: w * z, amp: .62, c: H.body, hot: H.core, a: k, forks: two ? .12 : .34, far: 1.5 + c, step: .34, d: .2 });
+      // Two cyan threads wound round the trunk, never the same from one frame to the next.
+      if (u < .75) for (const g of [1, -1]) {
+        let px = a.x, py = a.y; const n = min(22, max(3, Math.round(len / .4)));
+        for (let j = 1; j <= n; j++) { const q = j / n, o = (sin(j * 1.35 - t * 40) * g * 1.2 + (hash(hum + j * 5 + g + i * 9) - .5) * 1.5) * (.2 + .22 * c) * min(1, (1 - q) * 6), x = a.x + dx * q - dy / len * o, y = a.y + dy * q + dx / len * o; D.beam(px, py, x, y, .05 + .035 * c, H.thread, k * .95, .24, 1); px = x; py = y; }
+      }
+    }
+    // Whoever it went through stands dark in front of it, with sparks crawling off them.
+    if (b.n) {
+      const r = .9 + .14 * b.n; D.glow(b.x, b.y, r * 2.2, H.deep, .8 * k, -.8); D.sprite(RING, b.x, b.y, r * (.7 + u * 1.7), H.body, (1 - u) * .8, -.2, 0, .7 + u * .28); D.sprite(STAR, b.x, b.y, r * .62, H.body, k * .6, .45, sd + i);
+      if (u < .7) for (let j = 0; j < 3 + b.n; j++) { const q = hash(sd + i * 5 + j * 3.3) * 6.28, l = r * (.8 + hash(hum + j) * .9); jag(D, b.x + cos(q) * r * .35, b.y + sin(q) * r * .35, b.x + cos(q) * l, b.y + sin(q) * l, hum + j * 9, { w: .035, amp: .6, c: j % 2 ? H.thread : H.body, step: .26, a: k, d: .3 }); }
+    }
+  }
+  const z = P[P.length - 1]; if (s.bend) onward(D, z.x, z.y, s.a, w * 2, H.body, k, 14);
+  if (floor(t * 60) % 2 === 0 && u < .55) { const q = P[1 + floor(hash(hum) * (P.length - 1))]; fx.light(fx.at(q.x, q.y, 1.6), H.light, 14 + 22 * c, 18, .09); }
 };
+// Who is marked: a ring that snaps shut on them, a spark going round it for every mark,
+// and the road the bolt will take, as thin as a hair until it's taken.
+const AGE = new WeakMap(), road = [], FAINT = { w: .02, amp: .5, c: WISP, a: .75, step: .55, d: .12 };
+export function marked(D, g, m, t, dt, H = OURS) {
+  road.length = 0; FAINT.c = H.body; let ax = m.x, ay = m.y;
+  for (const q of g.marks) { AGE.set(q, (AGE.get(q) || 0) + dt); const o = road.find(p => (p.q.f || p.q.c || p.q.w.o) === (q.f || q.c || q.w.o)); if (o) { o.n++; o.q = q; } else road.push({ q, n: 1 }); }
+  while (road.length) {
+    let k = 0, bd = 1e9; for (let i = 0; i < road.length; i++) { const d = hypot(road[i].q.x - ax, road[i].q.y - ay); if (d < bd) { bd = d; k = i; } }
+    const { q, n } = road.splice(k, 1)[0], f = q.f, x = q.x, y = q.y, r = min(2.2, f ? max(f.w, f.h) * .52 + .2 : .65), age = AGE.get(q), snap = max(0, 1 - age / .12);
+    jag(D, ax, ay, x, y, roll(t, 16) + k * 7 + x, FAINT); D.beam(ax, ay, x, y, .3, H.deep, .5, -.6, 1);
+    D.sprite(RING, x, y, r * (1.19 + snap * 1.4), H.body, .95 - snap * .4, .3, 0, .9); D.sprite(RING, x, y, r * (.9 + .06 * sin(t * 30)), H.thread, .35, .3, 0, .95); D.glow(x, y, r * 1.7, H.body, .22 + .05 * n, -.6);
+    for (let i = 0; i < n; i++) { const a = t * 7 + i * PI * 2 / n, e = i === n - 1 ? 1 + snap : 1; D.sprite(STAR, x + cos(a) * r, y + sin(a) * r, .55 * e, H.thread, 1, .4, a); D.beam(x + cos(a) * r, y + sin(a) * r, x + cos(a - .5) * r, y + sin(a - .5) * r, .05, H.thread, .7, .35, 1); }
+    ax = x; ay = y;
+  }
+}
 V.sunlance = (D, fx, s, t) => {
   const P = s.pts, n = P.length - 1; if (n < 1) return;
   const f = s.fade, c = s.c, w = s.w * f * (1 + sin(t * 70) * .05), sd = roll(t, 28);
@@ -317,10 +363,10 @@ V.firefly = (D, fx, s, t) => {
   if (dive && random() < .4 * veil.at(s.x, s.y)) fx.ember(fx.at(s.x, s.y, .1), fx.dir(s.x, R(-1, 1), R(-1, 1)), GOLD, .5, .06);
 };
 
+export const drawClap = V.clap, drawSaw = V.saw;
 for (const k in V) SHOT_VIEWS[k] = fromTip(V[k]);
 
 // ---- Once a frame, shots or not: barrels, charges, webs, and things on fire.
-const SLACK = { w: .024, amp: .6, c: WISP, a: .4, step: .8, d: .1 }, TAUT = { w: .07, amp: .22, c: WISP, a: 1, step: .7, d: 1.8 };   // the wisp's leash
 let last = 0, turn = 0;
 GUN_FRAMES.push((run, D0, fx, t) => {
   const D = veil.see(D0, run);
@@ -334,7 +380,11 @@ GUN_FRAMES.push((run, D0, fx, t) => {
   for (let n = 0; n < wires.length; n++) {
     const l = wires[n], a = l.a.f || l.a, b = l.b.f || l.b; let twin = l.a.gone || l.b.gone; for (let k = 0; k < n && !twin; k++) { const c = wires[k].a.f || wires[k].a, d = wires[k].b.f || wires[k].b; twin = a === c && b === d || a === d && b === c; }
     if (twin) continue;   // one wire is enough between the same two things
-    const hot = l.hot > 0; jag(D, l.a.x, l.a.y, l.b.x, l.b.y, roll(t, hot ? 30 : 11) + l.a.x * 7, { w: hot ? .065 * many : .028, amp: hot ? .4 : .16, a: hot ? many : .55, forks: hot ? .2 : 0, d: .22, step: .45 });
+    // In the air they're a net on its way, and it has to look like something you'd not want to meet.
+    const fly = !l.a.stuck || !l.b.stuck, hot = l.hot > 0 || fly, x0 = l.a.x, y0 = l.a.y, x1 = l.b.x, y1 = l.b.y, long = min(1, hypot(x1 - x0, y1 - y0) / 1.2);
+    if (fly) D.beam(x0, y0, x1, y1, .7 * long, [.02, .22, .8], .55, -.6, 1);
+    jag(D, x0, y0, x1, y1, roll(t, hot ? 30 : 11) + (fly ? n * 3 : x0 * 7), { w: fly ? .085 : hot ? .065 * many : .032, amp: fly ? .5 : hot ? .4 : .16, a: hot ? many : .6, forks: hot ? .2 : 0, d: .22, step: fly ? .3 : .45 });
+    if (!fly) { const u = (t * 1.9 + hash(n + x0)) % 1; D.glow(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, .34, ARC_HOT, .8 * sin(u * PI), .3); }
   }
   brass(run, D, dt);
   for (const k of METAL) { M[k].count = M[k].n; M[k].n = 0; M[k].instanceMatrix.needsUpdate = true; }
@@ -359,7 +409,13 @@ GUN_FRAMES.push((run, D0, fx, t) => {
   }
   if ((K === 'B' || K === 'BB') && !g.firing) { const a = K === 'BB' ? 1.4 : 1; for (let i = 0; i < 3; i++) { const u = (t * 4 + i / 3) % 1; lick(D, m.x - m.c * .35 + u * .05, m.y - m.s * .35 + .1 + u * .28 * a, .11 * a * (1 - u * .6), .1 + u * .6, i * .3, .8, .3); } }
   if (g.firing && (K === 'B' || K === 'BB')) { const k = K === 'BB' ? 1.5 + c : 1; D.sprite(STAR, m.x, m.y, (K === 'BB' ? .36 : .55) * k + R(0, .2), K === 'BB' ? GOLD : [.25, .5, 1.5], .8, .3, R(0, 6)); if (floor(t * 60) % 3 === 0) fx.light(fx.at(m.x + m.c * 2.4 * k, m.y + m.s * 2.4 * k, .9), [3, 1.1, .22], 24 * k, 8 + 5 * k, .1); }
-  if (K === 'AS' && g.ball && !g.ball.gone) { const h = g.ball.home; jag(D, m.x, m.y, g.ball.x, g.ball.y, roll(t, h ? 30 : 18), h ? TAUT : SLACK); D.sprite(STAR, m.x, m.y, .8, WISP, .8, .3, sd); }
+  if (K === 'AS' && g.marks?.length) {
+    marked(D, g, m, t, dt);
+    // It gathers at the barrel: a knot of light that grows a thread for every mark.
+    D.sprite(ORB, m.x, m.y, .2 + .34 * c + R(-.03, .03), WISP, .9, .15); D.glow(m.x, m.y, .9 + 1.2 * c, INDIGO, .9, -.3); D.sprite(STAR, m.x, m.y, .7 + .9 * c, ARC, .6, -.2, t * 8);
+    for (let i = 0; i < g.marks.length; i++) { const a = hash(sd + i * 9) * PI * 2, l = .35 + .6 * c; jag(D, m.x, m.y, m.x + cos(a) * l, m.y + sin(a) * l, sd + i, { w: .028, amp: .45, c: i % 2 ? ARC : WISP, step: .2, a: .9, d: .3 }); }
+    if (floor(t * 60) % 3 === 0) fx.light(fx.at(m.x, m.y, .7), [1, 1.2, 3.4], 14 + 34 * c, 10, .08);
+  }
   if (K[0] === 'A' && !g.firing && hash(floor(t * 12)) < .22) jag(D, m.x - m.c * .5, m.y - m.s * .5, m.x, m.y, sd, { w: .02, amp: .5, step: .12, a: .8, d: .3 });
 });
 
@@ -390,7 +446,10 @@ const FORWARD = {
     fx.burst(e.x, e.y, 26, GOLD, 24, { a: e.a, arc: .42, life: .26, w: .06 }); fx.smoke(e.x + c * .5, e.y + s * .5, 9, [.26, .22, .2], 3, { vx: c * 7, vy: s * 7, w: .5, op: .55, life: .8 }); fx.burst(e.x - c * 1.2, e.y - s * 1.2, 7, HUE.R, 7, { a: e.a + PI, arc: .7, life: .3 });
     v.cam.kick = max(v.cam.kick, .5);
   },
-  wisp(fx, e) { fx.ring(fx.at(e.x, e.y, .2), 1.6, .3, WISP, .22); fx.burst(e.x, e.y, 10, WISP, 8, { life: .3, g: 0 }); },
+  thunderclap(fx, e, v) {
+    const c = e.charge, x = e.x + cos(e.a) * .6, y = e.y + sin(e.a) * .6; fx.burst(e.x, e.y, 7 + floor(16 * c), WISP, 11 + 10 * c, { a: e.a, arc: .6, life: .28, g: 0 }); fx.burst(e.x, e.y, 4 + floor(8 * c), ARC, 9, { life: .22, g: 0 });
+    fx.ring(fx.at(x, y, -.6), .2, .9 + 2.2 * c, WISP, .22, .8); fx.light(fx.at(x, y, 1.6), [1, 1.2, 3.4], 24 + 40 * c, 20, .12); if (c > .5) v.cam.kick = max(v.cam.kick, .35 * c);
+  },
   sunlance(fx, e) { fx.ring(fx.at(e.x, e.y, .2), .2, 1.9, GOLD, .22); fx.burst(e.x, e.y, 12, HOT, 14, { a: e.a, arc: .5, life: .2 }); },
   firefly(fx, e) { fx.burst(e.x, e.y, 2, GOLD, 5, { life: .25, w: .035, g: -3 }); },
 };
@@ -412,7 +471,8 @@ when('strayFlame', (v, e, run) => {
     D.world(SMOKE, v0, r * (1 + u * .8), heat(w * (s.big ? .84 : .94)), w < .75 ? .9 : (1 - w) * 3.2, seed * 6 + u * 2, seed);
   });
 });
-when('wispHome', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, 1.6), 1.7, .3, WISP, .2); fx.burst(e.x, e.y, 10, WISP, 10, { life: .25, g: 0, d: 1.4 }); });
+when('mark', (v, e, run, fx) => { fx.burst(e.x, e.y, 4, ARC, 8, { life: .18, w: .04, g: 0 }); fx.light(fx.at(e.x, e.y, 1), WISP, 22, 7, .08); });
+when('sawSpring', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, .2), .3, 1.5, VIO_HOT, .18); fx.burst(e.x, e.y, 9, GOLD, 15, { a: e.a + PI, arc: .7, life: .3, w: .05 }); fx.burst(e.x, e.y, 5, VIO, 9, { a: e.a, arc: .4, life: .2 }); });
 when('charged', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, -.5), 2, .3, ARC, .2); fx.flash(fx.at(e.x, e.y, -.4), 1.6, ARC_HOT, .08); });
 when('swarmTurn', (v, e, run, fx) => { fx.light(fx.at(e.x, e.y, 1), VIO, 90, 16, .2); });
 
@@ -420,7 +480,7 @@ when('swarmTurn', (v, e, run, fx) => { fx.light(fx.at(e.x, e.y, 1), VIO, 90, 16,
 // Rivets chip, arcs crawl over them, seekers stab, fire just licks: tick damage
 // from flames and beams never strobes.
 const nailed = { f: null, at: -99 };
-const SOFT = { burn: 0, fire: 0, flame: .35, sun: .45, web: .4, wisp: .3, saw: .8 };
+const SOFT = { burn: 0, fire: 0, flame: .35, sun: .45, web: .4, saw: .3, clap: .35 };
 when('hit', (v, e, run, fx) => {
   const c = e.shrug ? [.7, .8, .9] : tint(e.els), k = SOFT[e.k] ?? 1, away = atan2(-e.vy, -e.vx);
   if (k) { fx.burst(e.x, e.y, Math.ceil((e.shrug ? 3 : 6) * k), c, 11, { a: away, arc: .9, life: .22 }); if (random() < k) fx.flash(fx.at(e.x, e.y, .4), (e.shrug ? .5 : .95) * (.6 + .4 * k), c, .05); }
@@ -437,7 +497,7 @@ when('hit', (v, e, run, fx) => {
     }
   }
   const f = e.f, n = e.els, w = min(2.2, f.w) * .6, h = min(2.2, f.h) * .6;
-  if (n.includes('A') && e.k !== 'web' && !f.dead) { const s0 = random() * 99; linger(.13, (D, u, t) => { for (let i = 0; i < 2; i++) { const a = hash(s0 + i + roll(t, 24)) * 6.28, b = a + 2 + hash(s0 + i * 3) * 2; jag(D, f.x + cos(a) * w, f.y + f.h / 2 + sin(a) * h, f.x + cos(b) * w, f.y + f.h / 2 + sin(b) * h, s0 + roll(t) + i * 9, { w: .035, amp: .5, step: .25, a: 1 - u, d: .5 }); } }); }
+  if (n.includes('A') && e.k !== 'web' && e.k !== 'clap' && !f.dead) { const s0 = random() * 99; linger(.13, (D, u, t) => { for (let i = 0; i < 2; i++) { const a = hash(s0 + i + roll(t, 24)) * 6.28, b = a + 2 + hash(s0 + i * 3) * 2; jag(D, f.x + cos(a) * w, f.y + f.h / 2 + sin(a) * h, f.x + cos(b) * w, f.y + f.h / 2 + sin(b) * h, s0 + roll(t) + i * 9, { w: .035, amp: .5, step: .25, a: 1 - u, d: .5 }); } }); }
   if (n.includes('B')) { for (let i = 0; i < 2; i++) fx.ember(fx.at(e.x + R(-.3, .3), e.y, .5), fx.dir(e.x, R(-2, 2), R(2, 6)), GOLD, .7, .08); }
   if (n[0] === 'S') linger(.12, (D, u) => { const a = atan2(e.vy, e.vx); for (const k of [.6, -.6, PI - .6, PI + .6]) D.streak(e.x + cos(a + k) * u * .5, e.y + sin(a + k) * u * .5, e.x + cos(a + k) * (.3 + u * .9), e.y + sin(a + k) * (.3 + u * .9), .02, .07, VIO_HOT, 1 - u, .5); });
 });
@@ -456,8 +516,7 @@ when('dent', (v, e, run, fx, cam, near) => {
   fx.smoke(x, y, 1, [.3, .27, .25], 1, { w: .22, op: .4, life: .5 }); if (e.big) cam.shake(.05, near(x, y));
 });
 when('web', (v, e, run, fx) => { fx.burst(e.x, e.y, 6, ARC, 9, { life: .2, g: 4 }); });
-when('zap', (v, e, run, fx) => { fx.burst(e.x, e.y, 2, WISP, 9, { life: .2, g: 0 }); });
-when('stick', (v, e, run, fx) => { fx.burst(e.x, e.y, 6, HUE.R, 7, e.hull ? { d: -.6, life: .3 } : { a: atan2(e.ny, e.nx), arc: 1, life: .3 }); fx.ring(fx.at(e.x, e.y, e.hull ? -.4 : .2), .1, .8, ARC, .2, .8); });
+when('stick', (v, e, run, fx) => { fx.burst(e.x, e.y, 9, HOT, 10, { a: atan2(e.ny, e.nx), arc: 1, life: .3 }); fx.ring(fx.at(e.x, e.y, .2), .1, .9, ARC, .2, .9); fx.light(fx.at(e.x, e.y, .8), ARC, 26, 7, .1); });
 when('scorch', (v, e, run, fx) => {
   // A line of cooling metal where the beam has been.
   const x = e.x, y = e.y, a = atan2(e.ny, e.nx) + PI / 2; linger(1.1, (D, u) => { const c = mix([4, 2, .7], [.9, .1, .02], min(1, u * 1.6)); D.beam(x - cos(a) * .3, y - sin(a) * .3, x + cos(a) * .3, y + sin(a) * .3, .12, c, 1 - u, .5); });

@@ -29,6 +29,7 @@ const ARROW = TABLET ? 2.6 : 2;                                                 
 const FLICK = 280, HOLD = 90, HOP = 260, STAY = 620, ROLL = 220;                         // milliseconds
 export const hops = () => save.set.flickup ?? true;
 export const auto = () => save.set.autofire ?? !TABLET;
+const LETGO = { AS: 1 };                                                                   // guns whose shot is the letting go
 
 // Where a finger has been in the last moment, as t, x, y, t, x, y: the older of it is dropped.
 const lately = (W, t) => { while (W.length > 6 && W[3] < t - 50) W.splice(0, 3); return W; };
@@ -118,7 +119,7 @@ export class Touch {
     // A flick is still moving when it leaves the glass. A drag that aims has come to rest.
     const W = lately(f.way || [t, f.x, f.y], t), going = hypot(f.x - W[1], f.y - W[2]) > 4.5 * CM * Math.max(.016, t - W[0]) / 1000;   // cm a second, over the last moment
     if (!f.rolled && going && t - f.t0 < FLICK && d > CM * (f.b === 'jump' ? 1.5 : .9)) { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, dive = dy < 0 && Math.abs(dx) < -.8 * dy; this.flick = { x: dive ? 0 : Math.round(Math.cos(a)), y: dive ? -1 : Math.round(Math.sin(a)), t }; }
-    else if (f.aims) this.last = { x: f.x - f.x0, y: f.y0 - f.y, t: t + HOP };
+    else if (f.aims) { this.last = { x: f.x - f.x0, y: f.y0 - f.y, t: t + HOP }; this.loose = true; }
     else if (!f.b) this.taps.fire = true;
   }
   // Show it, now: this runs inside the touch itself.
@@ -138,7 +139,7 @@ export class Touch {
     const e = this.b[k]; if (e.classList.contains('dn') !== !!f) { e.classList.toggle('dn', !!f); if (!f) this.rest(k); } if (!f) return;
     const r = this.at[k].r, dx = f.x - f.x0, dy = f.y - f.y0, d = Math.max(1, hypot(dx, dy) / (r * .8)); e.style.transform = `translate(${f.x0 - r}px,${f.y0 - r}px)`; this.knob[k].style.transform = `translate(${dx / d}px,${dy / d}px)`;
   }
-  release() { this.fingers.clear(); this.taps = {}; this.flick = this.last = null; this.settle(); }
+  release() { this.fingers.clear(); this.taps = {}; this.flick = this.last = null; this.loose = false; this.settle(); }
 
   // ---- Prompts light up the thing they're about.
   point(k) { this.hint(k === 'up' || k === 'right' || k === 'left' || k === 'down' ? 'stick' : k); }
@@ -164,10 +165,12 @@ export class Touch {
     // A dash pressed a moment too early still happens. Until it does, the flick's direction counts, not the stick's.
     const F = this.flick; if (F && F.sent && (!run || run.p.st === 'dash' || run.p.dashWait <= 0 || now - F.t > 110)) this.flick = null;
     if (this.flick) { o.x = F.x; o.y = F.y; o.dash = !F.sent; F.sent = true; if (!(run?.p.dashWait <= .11)) this.flick = null; return o; }
-    const a = this.aim, l = this.last, going = l && now < l.t && !(run?.gun.charge > 0); let to = null;   // a gun that charges goes off when the thumb lifts
+    // With one of those he doesn't go on for a moment, and firing by itself waits its turn.
+    const G = run?.gun, loose = this.loose && LETGO[G?.key]; this.loose = false;
+    const a = this.aim, l = this.last, going = l && now < l.t && !(G?.charge > 0) && !LETGO[G?.key]; let to = null;   // a gun that charges goes off when the thumb lifts
     if (a?.aims) { to = { x: a.x - a.x0, y: a.y0 - a.y }; o.fire = true; } else if (going) { to = l; o.fire = true; } else if (q.fire || a && now - a.t0 > HOLD) o.fire = true;
     if (to) o.aim = this.steer(run, to); else this.lock = null;
-    if (run && !to && !o.fire && auto()) this.auto(run, o);
+    if (run && !to && !o.fire && !loose && auto()) this.auto(run, o);
     return o;
   }
   // Eight ways, with wide lanes for running, and a little stubborn: a thumb on the

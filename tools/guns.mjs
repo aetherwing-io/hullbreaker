@@ -7,8 +7,8 @@ import { GUNS } from '../src/sim/guns/index.js';
 const KEYS = ['R', 'A', 'S', 'B', 'RR', 'AA', 'SS', 'BB', 'RA', 'RS', 'RB', 'AS', 'AB', 'SB'];
 const only = process.argv.slice(2), keys = only.length ? only : KEYS;
 // Everyone stands their ground: shoved back, they walk up again.
-// How a player works the trigger: hold, except to charge or to throw.
-const pull = { AA: t => t % 1.13 < .98, AS: t => t % 4.4 < 4 };
+// How a player works the trigger: hold, except to charge.
+const pull = { AA: t => t % 1.13 < .98 };
 
 function range(o = {}) {
   const L = new Level('range', { title: 'RANGE', theme: 'leg', gait: 0, start: { x: 10, y: 0 } });
@@ -20,7 +20,7 @@ function range(o = {}) {
   const run = new Run(L, { cells: [...o.key], from: o.from }); run.god = true;
   return run;
 }
-const dummy = (run, x, y, o) => run.addFoe('part', x, y, { hp: 1e9, w: 1.2, h: 1.6, touch: 0, ...o });
+const dummy = (run, x, y, o) => run.addFoe('part', x, y, { hp: 1e9, w: 1.2, h: 1.6, touch: 0, onHit() {}, ...o });
 function play(run, key, secs, input = {}, each) {
   let sum = 0; const ev = {};
   for (let n = 0; n < secs * 120; n++) {

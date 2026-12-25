@@ -8,9 +8,11 @@ import { stepDirector, makeDirector } from './director.js';
 import { stepCells, dropCell } from './cells.js';
 import { stepTitan, makeTitan, blow, loosen } from './titan.js';
 import { BOSSES } from './bosses/index.js';
+import { leave, stroll, arriving, arrive, stepLift } from './leave.js';
 
 export const DT = 1 / 120;
 export const DIAGNOSIS = ['SPECK', 'IRRITANT', 'PATHOGEN', 'PLAGUE'];   // what it thinks you are
+const STILL = { x: 0, y: 0 };
 export const EL = { R: 'rivet', A: 'arc', S: 'seek', B: 'burn' };
 
 // One life-to-death attempt at one level. All state lives here. The view reads
@@ -46,6 +48,8 @@ export class Run {
     this.director = makeDirector(this);
     this.flags = o.flags || {};                      // what the titan remembers between levels
     this.used = this.flags.used ||= { R: 0, A: 0, S: 0, B: 0 };
+    this.taken = false;                              // somebody has RIG: the controls do nothing
+    this.out = this.stay = this.lift = null; this.arrival = o.from ? null : arriving(this);   // see leave.js
   }
   emit(type, data) { this.events.push(data ? { type, ...data } : { type }); }
   get diagnosis() { return clamp(Math.floor(this.heat), 0, 3); }
@@ -58,17 +62,23 @@ export class Run {
     stepTitan(this, dt);
     loosen(this, dt);
     blow(this, dt);
+    if (this.taken || this.won || this.arrival || this.boss?.cup?.on) input = STILL;   // cup: two hands have him
     input = this.level.step?.(this, input, dt) || input;   // a level may run its own machinery, or take the controls
     if (this.boss?.still) input = { x: 0, y: 0, aim: input.aim };   // a face-off: hands off until it starts
-    stepPlayer(this, input, dt);
-    this.bounds(dt);
-    if (this.p.st !== 'down' && this.p.st !== 'recover') stepGun(this, input, dt);
+    if (this.lift) stepLift(this, dt);
+    if (this.won) input = leave(this, dt);
+    if (this.arrival) arrive(this, dt);
+    else if (input) {
+      stepPlayer(this, input, dt); if (this.won) stroll(this);
+      this.bounds(dt);
+      if (this.p.st !== 'down' && this.p.st !== 'recover') stepGun(this, input, dt);
+    }
     stepShots(this, dt); this.wear(dt);
     stepFoes(this, dt);
     stepBolts(this, dt);
     if (this.boss) BOSSES[this.boss.k].step(this, this.boss, dt);
     stepCells(this, dt);
-    stepDirector(this, dt);
+    if (!this.won && !this.arrival) stepDirector(this, dt);
     this.level.tick?.(this, dt);
     this.temper(dt);
   }
@@ -78,12 +88,12 @@ export class Run {
     if (p.y > this.top) { this.heat = Math.min(3.99, this.heat + (p.y - this.top) * .012); this.score += Math.round((p.y - this.top) * 10); this.top = p.y; }
     this.kill = this.arenaKill ?? p.safe.y - 15;
     if (p.y < this.kill) reel(this);
-    if (this.tide) {
+    if (this.tide && !this.won) {
       const t = this.tide;
       t.y = Math.min(t.max ?? Infinity, t.y + (t.v + Math.max(0, p.y - t.y - 20) * .35) * dt);
       if (p.y < t.y - .1 && p.st !== 'recover' && p.st !== 'down') {
         this.hurt(1, p.x, p.y - 1, 'tide');
-        if (p.st !== 'down') { p.vy = 25; p.on = null; p.st = 'air'; p.air = 1; p.airDash = 1; p.y = t.y; p.hurtT = 0; }
+        if (p.st !== 'down') { p.vy = 25; p.cutable = false; p.on = null; p.st = 'air'; p.air = 1; p.airDash = 1; p.y = t.y; p.hurtT = 0; }   // letting go of jump doesn't cut it short
       }
     }
   }
@@ -237,6 +247,6 @@ export class Run {
   // What a player can already see coming from the boss at (x, y), t seconds from now: 0 safe, 1 hit.
   peril(x, y, t) { const K = BOSSES[this.boss?.k]; return Math.max(K?.danger ? K.danger(this, this.boss, x, y, t) : 0, this.level.danger?.(this, x, y, t) || 0); }
   // Where a sensible player would stand in this fight right now, if the boss has a view on that.
-  post() { return BOSSES[this.boss?.k]?.stand?.(this, this.boss) || null; }
+  post() { return BOSSES[this.boss?.k]?.stand?.(this, this.boss) || this.level.stand?.(this) || null; }
   startBoss(k, o) { this.boss = BOSSES[k].start(this, o || {}); this.boss.k = k; this.emit('boss', { k }); }
 }

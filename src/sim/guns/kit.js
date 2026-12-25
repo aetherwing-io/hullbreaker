@@ -14,6 +14,9 @@ export function fair(run, f) {
   const p = run.p, dx = f.x - p.x, dy = mid(f) - p.y - 1.2;
   return Math.abs(angDiff(p.aim, Math.atan2(dy, dx))) < .12 + Math.min(.4, Math.max(f.w, f.h) * .5 / (hypot(dx, dy) || 1));
 }
+// Would it feel a shot just now? Not armour, not a part nobody listens to, not an eye that's shut.
+// (A soft spot's guard only answers; it never does anything, so it may be asked.)
+export const feels = (run, f) => !f.armor && !(f.part && !f.weak && !f.onHit) && !(f.weak && f.guard?.(run, f, { x: f.x, y: mid(f), vx: 0, vy: 0 }, 'S', 0)) && !(f.k === 'iris' && f.open < .5);
 export const touches = (f, x, y, r) => alive(f) && hits(f, x, y, x, y, r);
 export const within = (run, x, y, r) => run.foes.filter(f => touches(f, x, y, r) && !run.path.bendBetween(x, f.x));
 export const light = f => !f.part && !f.keep && !f.heavy && f.w * f.h < 2.2;
@@ -101,7 +104,7 @@ export function reach(run, x, y, a, len) {
   return { x: x1, y: y1, d: l, w, bend };
 }
 // Something in the sights that can be broken: where the aim meets it, or null. Seekers,
-// saws and the wisp have to be told, or they'd circle a wall for ever.
+// saws and the thunderclap have to be told, or they'd leave a wall standing for ever.
 // Only where a level says { bore: true }: ITCH, RASH, FEVER and SEPSIS are tuned to guns
 // that leave walls to him, and got harder when these didn't.
 // Things with { melts: true } give way to fire alone, however much hp they have; whoever

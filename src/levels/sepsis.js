@@ -1,3 +1,4 @@
+import { begin, ending } from './last.js';
 import { Level } from './kit.js';
 import { clamp } from '../core/math.js';
 
@@ -21,7 +22,7 @@ export const HEAD = { lip: LIP, brow1: LIP + TALL, brow2: LIP + TALL * 2, crown:
 const HELD = 1e6;
 
 export function sepsis() {
-  const L = new Level('sepsis', { title: 'SEPSIS', theme: 'throat', gait: 8.5, start: { x: 5, y: 0 }, rings: [], vents: [], view: 17.5, ambient: { every: 6.5, spawn: trickle } });
+  const L = new Level('sepsis', { title: 'SEPSIS', theme: 'throat', gait: 8.5, start: { x: 5, y: 0 }, enter: { dx: 0, dy: -13, t: .9 }, rings: [], vents: [], view: 17.5, ambient: { every: 6.5, spawn: trickle } });
   const plate = { look: 'plate' }, rib = { look: 'rib' };
   let f;
   const ring = (...ys) => ys.forEach(y => L.rings.push({ x0: f.x0, x1: f.x0 + f.w, y, at: -9, k: 0 }));
@@ -132,10 +133,13 @@ export function sepsis() {
   const after = { gate: 'duel', loose: HELD };
   f.ledge(20, 26.4, FLOOR + 16.2, FLOOR + 16.2, after).ledge(12, 18, FLOOR + 18.4, FLOOR + 18.4, after).ledge(21, 30.5, FLOOR + 21.8, FLOOR + 22, { ...plate, ...after });
 
-  // 7. The mouth. Along the inside of its teeth, toward the light.
+  // 7. The mouth. Along the inside of its teeth, toward the light. Something is stuck in every crack: nobody drops out of sight between them.
+  // Each lies less than half a metre under the lower tooth beside it, so he walks out again, and doesn't run on the spot.
+  const jam = { look: 'jam' };
   f = L.face(36, 75);
   f.ledge(-1, 9, FLOOR + 22, FLOOR + 22, plate)
     .block(10, FLOOR + 14, 14.4, FLOOR + 23.6, { look: 'tooth' }).block(15.4, FLOOR + 14, 19.8, FLOOR + 24.4, { look: 'tooth' }).block(20.8, FLOOR + 14, 25.2, FLOOR + 25, { look: 'tooth' })
+    .block(9, FLOOR + 21, 10, FLOOR + 22, jam).block(14.4, FLOOR + 22.2, 15.4, FLOOR + 23.2, jam).block(19.8, FLOOR + 23, 20.8, FLOOR + 24, jam).block(25.2, FLOOR + 23.6, 26, FLOOR + 24.6, jam)
     .ledge(26, 38, FLOOR + 26, FLOOR + 26, plate).point(3, FLOOR + 22).item(6, FLOOR + 23.4, null, { heal: 5 }).item(31, FLOOR + 28.2, '?')
     .wave([5, FLOOR + 21, 33, FLOOR + 36], [['hound', 30, FLOOR + 26.2], ['hound', 34, FLOOR + 26.2, { wait: .3 }], ['phage', 22, FLOOR + 33, { wait: .3 }], ['ywing', 26, FLOOR + 35, { wait: .3 }], ['ywing', 23, FLOOR + 36, { wait: .5 }], ['ywing', 29, FLOOR + 36, { wait: .5 }]], { before: L.points.length })   // what's left of them, in the light. Not again once you've reached the Face
     .wave([34, FLOOR + 24, 40, FLOOR + 60], [], { do: r => { r.director.pending.length = 0; for (const q of r.foes) if (!q.dead && !q.part) { q.points = 1; q.heat = .001; r.slay(q); } } })   // and nobody follows you out to it, or counts for much
@@ -147,6 +151,8 @@ export function sepsis() {
   const lip = HEAD.lip, tooth = { look: 'none' };
   f.ledge(-2, 14.6, lip, lip, plate).ledge(29.4, 47, lip, lip, plate);
   for (let i = 0; i < 3; i++) f.block(15.6 + i * 4.4, lip - 12, 19 + i * 4.4, lip + 1.2 + (i % 2) * .6, { look: 'tooth' });
+  // They aren't a hiding place: the jaw closes on whoever stands there as well.
+  for (const [a, b, y] of [[14.6, 15.6, .2], [19, 20, 1], [23.4, 24.4, 1], [27.8, 29.4, .2]]) f.block(a, lip + y - 1, b, lip + y, jam);
   f.block(14.8, lip + 8.6, 29.2, lip + 11, { look: 'lip', slick: true })
     .ledge(3, 9, lip + 3.4).ledge(8.6, 14, lip + 7).ledge(35, 41, lip + 3.4).ledge(30, 35.4, lip + 7)
     .ledge(0, 14.8, lip + 11, lip + 11, plate).ledge(29.2, 46, lip + 11, lip + 11, plate);
@@ -154,7 +160,7 @@ export function sepsis() {
   brow(L, f, 'gate1', HEAD.brow1, 38, 43.6);
   f.ledge(43, 48, HEAD.brow1, HEAD.brow1, plate)
     .point(2.4, lip).item(43, lip + 1.8, '?').item(3, lip + 21.6, 'B').item(43.4, lip + 21.6, 'A').item(5, lip + 34.2, null, { heal: 1 });
-  f.wave([-1, lip - 2, 47, lip + 34], [], { do: r => r.boss || r.startBoss('face', { stage: 1 }) });
+  f.wave([-1, lip - 2, 49, lip + 34], [], { do: r => r.boss || r.startBoss('face', { stage: 1 }) });
 
   // 9. Round the bridge of the nose: the other one.
   f = L.face(46, 60);
@@ -336,29 +342,10 @@ function after(run, L, dt) {
 
 const open = run => { for (const o of run.T.floors) if (o.gate === 'duel') o.live = true; };
 
-// After "All right." Nothing hunts you. At the edge of the ear, anything you do
-// is the same thing: RIG lowers the gun and says it.
+// After "All right." Nothing hunts you. He asks what you want, and he waits. There's one
+// answer, and nobody gives it for you: the shot, once you're at the ear and he has asked.
 function hush(run, L, input) {
   const p = run.p, e = L.ear;
-  if (p.x > e.x && p.y > e.y - .2 && p.on && !run.flags.atEar) { run.flags.atEar = run.time; }
-  // Any button will do. A jump takes him off the ground, so remember it and start when he lands.
-  if (run.flags.atEar && run.time - run.flags.atEar > 1.2 && (p.press?.fire || p.press?.jump || p.press?.dash || p.press?.purge || run.time - run.flags.atEar > 14)) run.flags.asked = true;
-  if (run.flags.asked && p.x > e.x - 1 && p.on) {
-    run.ending = { t: 0, n: 0, done: false }; p.vx = 0; run.titan.walk = false;
-    run.shots.length = 0; run.emit('endLower', {});
-  }
-}
-
-// The ending's clock. The view follows run.ending.t; words and sounds are events.
-export const BEATS = [
-  [1.7, 'say', { id: 'rig_stop' }], [2.6, 'endHold'], [7.8, 'say', { id: 'end_1' }], [11, 'endRise'], [22, 'say', { id: 'end_2' }], [32, 'say', { id: 'end_3' }],
-  [42, 'endSit'], [48.4, 'endSitDown'], [57, 'endBrow'], [60, 'say', { id: 'end_4' }], [66.5, 'endTitle'], [79, 'endDone'],
-];
-const STILL = { x: 0, y: 0, aim: { x: .5, y: -1 } };
-function ending(run, dt) {
-  const e = run.ending; e.t += dt;
-  while (e.n < BEATS.length && e.t >= BEATS[e.n][0]) { const [, type, data] = BEATS[e.n++]; run.emit(type, data || {}); }
-  if (e.skip && !e.done) { if (e.t < 66.5) { e.t = 66.5; e.n = BEATS.findIndex(b => b[1] === 'endTitle'); } else if (e.t > 68) e.done = true; e.skip = false; }
-  if (e.t > 79) e.done = true;
-  STILL.aim.x = .5 * run.p.dir; return STILL;
+  if (p.x > e.x && p.y > e.y - .2 && p.on && !run.flags.atEar) { run.flags.atEar = run.time; run.emit('atEar', { x: p.x, y: p.y }); }
+  if (run.flags.atEar && run.time - run.flags.atEar > 1.6 && p.press?.fire && p.x > e.x - 2.5 && p.on) begin(run);
 }

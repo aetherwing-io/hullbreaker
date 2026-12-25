@@ -13,8 +13,8 @@ import { deck, stepBurns, alive } from './kit.js';
 // The state in run.gun is new each time the cells change. Everyone may read:
 //   firing  the trigger is held and the gun is able to work
 //   down    the trigger is held, even mid-dash or while staggered, when nothing
-//           fires but a charge or a steered shot shouldn't be thrown away
-//   charge  0..1: barrel spin, charge, beam growth, flame pressure, size of wisp
+//           fires but a charge, or whoever is marked, shouldn't be thrown away
+//   charge  0..1: barrel spin, charge, beam growth, flame pressure, how many are marked
 // A shot kind is { step?, hit?, wall?, end? }. Shot flags: pierce (how many more
 // enemies it goes through), still (moves itself), free (ignores walls and corners),
 // harmless, nopoke (leaves capsules alone), decks (1: stops on floors from above,
@@ -90,7 +90,7 @@ export function hits(f, x0, y0, x1, y1, r) {
 
 export function stepShots(run, dt) {
   const list = run.shots, down = run.p.st === 'down' || run.p.st === 'recover';
-  if (down) { run.gun.firing = run.gun.down = run.gun.armed = false; run.gun.charge = 0; }
+  if (down) { run.gun.firing = run.gun.down = run.gun.armed = false; run.gun.charge = 0; if (run.gun.marks) run.gun.marks.length = 0; }
   stepBurns(run, dt);
   for (let n = 0; n < list.length; n++) {
     const s = list[n], K = SHOTS[s.k] || {};

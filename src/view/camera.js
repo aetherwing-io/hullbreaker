@@ -26,13 +26,13 @@ export class Camera {
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.events = []; this.hold = null; this.cut = 7;
   }
   snap(run) {
-    const p = run.p; this.path = run.path; this.x = p.x; this.y = p.y; this.floor = p.y; this.turn = null; this.calm = 0;
+    const p = run.stay || run.p; this.path = run.path; this.x = p.x; this.y = p.y; this.floor = p.y; this.turn = null; this.calm = 0;
     this.face = this.faceAt(p.x); this.head = this.path.faceHeading(this.face); this.peek = 0; this.view = this.want(run); this.update(run, 0, 1);
   }
   faceAt(x) { let i = 0; for (const c of this.path.corners) if (x > c.x) i = c.i + 1; return i; }
   // Start a level from way out, so the size of the thing lands first.
   reveal() { this.wide = 1; }
-  want(run) { return this.hold?.view ?? run.level.view ?? 17; }
+  want(run) { return Math.max(this.hold?.view ?? run.level.view ?? 17, run.far || 0); }   // run.far: at least this much, or what he's to see is outside the picture
 
   // A duel is a picture of two people. How big it has to be, and its middle.
   // run.gaze: somebody worth seeing before you get to them, no fight (the vent in CHILLS).
@@ -93,9 +93,10 @@ export class Camera {
     if (this.hold) { const h = this.hold; if (h.x !== undefined) tx = lerp(tx, h.x, h.k ?? .6); if (h.y !== undefined) ty = lerp(ty, h.y, h.k ?? .6); }
     if (duo?.soft) tx = duo.x; else if (duo) { tx = duo.x; ty = duo.y - H * .02; }   // a little high in the picture: the words go underneath
     else if (run.boss?.focus) { const f = run.boss.focus; tx = lerp(tx, f.x, f.k ?? .35); ty = lerp(ty, f.y, f.ky ?? f.k ?? .35); }
-    const side = duo ? .43 : .36; tx = clamp(tx, p.x - W * side, p.x + W * side); ty = clamp(ty, p.y - H * .3, p.y + H * .36);
+    const eye = run.stay; if (eye) { tx = eye.x; ty = eye.y + H * .17; }   // he comes or goes by himself: the picture stays with the place (sim/leave.js)
+    const side = duo ? .43 : .36; if (!eye) tx = clamp(tx, p.x - W * side, p.x + W * side); if (!eye) ty = clamp(ty, p.y - H * .3, p.y + H * .36);
     this.x = damp(this.x, tx, 6.5, dt); this.y = damp(this.y, ty, 7.5, dt);
-    this.y = clamp(this.y, p.y - H * .38, p.y + H * .42);
+    if (!eye) this.y = clamp(this.y, p.y - H * .38, p.y + H * .42);
 
     this.trauma = Math.max(0, this.trauma - dt * 1.5); this.roll = damp(this.roll, 0, 7, dt); this.kick = damp(this.kick, 0, 6, dt);
     // The whole body rolls as it walks.

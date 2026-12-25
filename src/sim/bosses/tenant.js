@@ -570,10 +570,10 @@ function pose(run, b, dt) {
   if (['ferry', 'tram', 'light'].includes(b.phase)) b.hicT -= dt;
   if (b.phase !== 'die') { if (b.vx) b.x += b.vx * dt; b.moving = damp(b.moving, Math.min(1, Math.abs(b.vx) / 4 + (b.phase === 'bare' ? b.moving : 0)), 8, dt); }
   if (b.shell && b.shell !== 'tram' || b.shell === 'tram') q.x = b.x;
-  // The road: springs once it's broken, stone before.
+  // The road: springs once it's broken, stone before. (wear: never quite none, or loosen in titan.js has it creak 120 times a second under your boots.)
   for (const o of b.slabs) {
     const on = p.on === o.f, base = o.base + (o.free ? .09 * Math.sin(b.t * 1.7 + o.i * 1.1) - (on ? .16 : 0) : 0) - (b.hicK || 0) * .35, k = o.free ? 60 : 150; o.v += ((base - o.y) * k - o.v * (o.free ? 7 : 16)) * dt; const was = o.y;
-    if (o.gone) { o.v = Math.max(o.v, -9); } o.y += o.v * dt; o.f.dx = 0; o.f.px = 0; o.f.dy = o.y - was; o.f.py = o.y + o.up; o.f.wear = 0; o.f.live = o.y > -.9; if (!o.f.live && on) { p.on = null; }
+    if (o.gone) { o.v = Math.max(o.v, -9); } o.y += o.v * dt; o.f.dx = 0; o.f.px = 0; o.f.dy = o.y - was; o.f.py = o.y + o.up; o.f.wear = 1e-6; o.f.live = o.y > -.9; if (!o.f.live && on) { p.on = null; }
   }
   const g = b.gates.left, r = b.gates.right; gate(g, b.gateDown ? -14 : 0, b.gateDown ? 60 : 9, dt); if (b.gateDown && !g.shut && g.py < -13.9) { g.shut = true; run.emit('tenGate', { x: g.x0, y: Y }); run.shake(g.x0, Y, .4); } gate(r, b.gateUp ? 9 : 0, 7, dt);
   // Hull.
@@ -603,7 +603,8 @@ function pose(run, b, dt) {
   else if (s.kind === 'elbow') { at = bulge(J[2], J[1], .4); s.r = 1.55; } else if (s.kind === 'root') { at = bulge(J[0], J[1], .3); s.r = 1.55; } else if (s.kind === 'lamp') { at = [b.lampX, b.lampY]; s.r = 1.55; }
   else if (s.kind === 'rump') { const c = Math.cos(q.roll); at = [q.x - q.dir * 2.8, q.y + q.hop + (c < 0 ? 1.35 : 1.9)]; s.r = 1.6; }
   if (at) { s.x = at[0]; s.y = at[1]; } const e = b.flesh; e.x = s.x; e.y = s.y - 1.5; e.ghost = !s.kind;
-  b.front.x = q.x + q.dir * .9; b.front.y = q.y + q.hop + .2; b.front.ghost = !(b.phase === 'bare' && !q.gone && q.z > -4 && !b.shell); b.armor.ghost = !b.shell || b.phase === 'die' || b.phase === 'dark'; b.armor.x = b.x; b.armor.y = b.shell === 'ferry' ? Y + b.rim : cy;
+  b.front.x = q.x + q.dir * .9; b.front.y = q.y + q.hop + .2; b.front.ghost = !(b.phase === 'bare' && !q.gone && q.z > -4 && !b.shell); b.armor.ghost = !b.shell || b.phase === 'die' || b.phase === 'dark'; b.armor.hidden = !!s.kind;   // while there's a wound, whatever finds its own way goes for that, not for the middle of the house
+  b.armor.x = b.x; b.armor.y = b.shell === 'ferry' ? Y + b.rim : cy;
 }
 // A point on the roof of a car, k of the way along.
 const bulge = (A, B, k) => { let x = B[0] - A[0], y = B[1] - A[1]; const l = hypot(x, y) || 1, s = x >= 0 ? 1 : -1, n = CAR.tall * .5 * s; return [A[0] + x * k - y / l * n, A[1] + y * k + x / l * n]; };
@@ -704,10 +705,11 @@ function wound(b, x0, y0, x1, y1, r) {
   const s = b.soft, low = s.kind === 'belly' && x0 === x1 && y0 === y1 && y0 < s.y; return disc(s.x, low ? Math.max(b.Y + .5, Math.min(s.y, y0)) : s.y, s.r, x0, y0, x1, y1, r);
 }
 // Its house, as far as bullets are concerned: a tilted box, a car, two more. With its nose
-// in the wall there's a way through between the legs: whatever is on course for the ring takes it.
+// in the wall there's a way through between the legs. And whatever is on course for the ring gets
+// there, from any side, straight below too: the ring is drawn in front of the house, so it is.
 function shellHit(b, x0, y0, x1, y1, r) {
   const n = steps(x0, y0, x1, y1), J = b.tail.J, s = b.soft;
-  if (s.kind === 'tail' || s.kind === 'belly') { const vx = x1 - x0, vy = y1 - y0, l = hypot(vx, vy), dx = s.x - x0, dy = s.y - y0; if (l > 1e-4) { const on = (dx * vx + dy * vy) / l, off = Math.abs(dx * vy - dy * vx) / l; if (on > 0 && off < Math.max(s.r + .5, on * (s.kind === 'tail' ? 2.4 : .3))) return null; } }
+  if (s.kind) { const vx = x1 - x0, vy = y1 - y0, l = hypot(vx, vy), dx = s.x - x0, dy = s.y - y0; if (l > 1e-4) { const on = (dx * vx + dy * vy) / l, off = Math.abs(dx * vy - dy * vx) / l; if (on > 0 && off < Math.max(s.r + .5, on * (s.kind === 'tail' ? 2.4 : s.kind === 'belly' ? .3 : .12))) return null; } }
   for (let i = 0; i <= n; i++) {
     const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (s.kind && hypot(x - s.x, y - s.y) < s.r + .5) continue;
     if (b.shell === 'ferry') { const c = Math.cos(b.tilt), q = Math.sin(b.tilt), dx = x - b.x, dy = y - (b.Y + b.rim + HULL.piv), lx = dx * c + dy * q, ly = -dx * q + dy * c + HULL.piv; if (ly > -r && (Math.abs(lx) < HULL.half && ly < HULL.deck - .3 || s.kind !== 'hatch' && Math.abs(lx) < HULL.cab - .5 && ly < HULL.roof - .3)) return { x, y }; }

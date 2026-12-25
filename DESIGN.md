@@ -45,12 +45,15 @@ leaves you with a single until you find another.
 
 | | RIVET (orange) | ARC (cyan) | SEEK (violet) | BURN (gold-red) |
 |---|---|---|---|---|
-| **RIVET** | *Hammerstorm*: spin-up stream, ricochets | *Nailbomb*: nails stick, arcs jump nail to nail | *Ripsaw*: saws bounce and crawl along surfaces | *Flak*: explosive shotgun, recoil lifts you |
-| **ARC** | | *Railsplitter*: charge, release, pierces all | *Wisp*: steerable ball of lightning | *Sunlance*: sweeping plasma beam |
+| **RIVET** | *Hammerstorm*: spin-up stream, ricochets | *Nailbomb*: a flying net of live nails; they stick, arcs jump nail to nail | *Ripsaw*: saws fly at it, bite, spring to the next, run along edges | *Flak*: explosive shotgun, recoil lifts you |
+| **ARC** | | *Railsplitter*: charge, release, pierces all | *Thunderclap*: hold to mark them, let go and one bolt goes through all | *Sunlance*: sweeping plasma beam |
 | **SEEK** | | | *Swarm*: missile swarm | *Fireflies*: homing embers that plant fires |
 | **BURN** | | | | *Furnace*: huge flame, ignites, pushes |
 
 One cell on its own is the plain gun of that element: rivets, bolt, darts, torch.
+No fused gun may be clearly worse than the plain guns of its own cells, at any range they
+reach. The ones that find their own way hit a little less hard than the ones you aim.
+Nothing of ours ever hangs in the air: it sticks in something, or it falls.
 
 **Antibodies.** The titan learns. Lean on one element and new enemies arrive with
 plates in that color that shrug it off. Change what you're firing and you
@@ -83,7 +86,7 @@ player makes the game explode. A new player gets room to learn.
 | **Shoal** | Gap (NAUSEA) | Black fish in the acid. Goes for whatever falls in, and jumps over the float you're on. |
 | **Kite** | Wind (CHILLS) | Can't fly against the gust, so it strikes with it, along a line it draws first. Duck, or ride it. |
 | **White cell** | Ambush (CHILLS) | Buried in snow. You see its breath; when the breathing stops, it leaps. |
-| **Casket** | Choice (CHILLS) | One of the old crew in a block of ice. Shoot it out dazed, or let the shiver free it whole. |
+| **Casket** | Choice (CHILLS) | One of the old crew in a block of ice. Shoot it out or slide right through and it's dazed; let the shiver free it and it's whole. |
 
 **Fewer bodies, more character.** Mites and Y-wings are the crowd, at most about 40% of
 kills on any level; everything else is a small fight that asks one question. A rule is taught
@@ -99,9 +102,9 @@ director, everyone knows the platform graph and your predicted landing.
 |---|---|---|---|
 | **ITCH** | The leg. Rain, dusk. Six-sided limb, the other leg walking past. | Run, climb, turns, footfalls | **The Hand**. It scratches. |
 | **RASH** | Inside the knee. Pistons, gears, crawlways, coolant rising. | Passages, machinery, flood | **Macrophage**. Climbs after you, eating the shaft. |
-| **NAUSEA** | The gut. A drowned seaside town in sulphur light, and a lighthouse. | Things that float; the hiccup, a rhythm to leap on; the squeeze. | **The Tenant**. A hermit crab in what the titan swallowed. The titan wants it gone too. |
 | **FEVER** | Ribs and lungs, above the clouds. | Breath: wind in, wind out. Long leaps. | **Wyrm**. Threads through the ribs; ride it. |
 | **CHILLS** | Shoulder and arms in the frost, northern lights over the clouds. | The shiver: it takes the ice you stand on and drops the ice you need. | **Both hands**. Each hits whatever you stand on, including the other. |
+| **NAUSEA** | The gut: the hands have dropped you in the mouth, and you fall all the way. A drowned seaside town in sulphur light, and a lighthouse. | Things that float; the hiccup, a rhythm to leap on; the squeeze. | **The Tenant**. A hermit crab in what the titan swallowed. The titan wants it gone too. |
 | **SEPSIS** | Throat to skull. Heat, everything at once. | All of it | **Killer T**, then **the Face**. |
 
 ## What things mean
@@ -117,6 +120,7 @@ The same sign always means the same thing, on every level.
 | A dark disc with a sign | Take it: nut, bolt, arrow, flame, or a plus for armor |
 | A mark that fills on the floor | Something lands there when it's full |
 | Orange glow | About to strike |
+| A door with light in it, a lit cage on a cable | The way out |
 | Cold and grey | Dead |
 
 A tie goes to RIG: once a boss is dying, nothing can take the win away. While it
@@ -126,25 +130,39 @@ dies the screen is clear; only the voices stay.
 
 The only voice in the game is the titan's. It has never been climbed. It goes from
 not noticing, to itching, to curious, to afraid. It is never a villain and never
-quips; it is very large, very old, and mildly surprised.
+quips; it is very large, very old, and mildly surprised. The tone is horror played straight, and the
+joke is in the situation: an ordinary worry in an awful place. The Tenant is the model.
 
-Two levels turn it from a place into somebody. In NAUSEA it has a lodger it can't get rid of
-("I have asked it to leave."): it knows what it's like to ask and not be heard. You help, it
-thanks you, and then it's your turn. In CHILLS it's cold, and you're the only warm thing on it.
-What looks like the Hand again, twice, is an embrace that doesn't know its own strength.
-At the vent, "Are you cold?" is the first kind thing it ever asks.
+Two levels turn it from a place into somebody. In CHILLS it's cold, and you're the only warm
+thing on it. What looks like the Hand again, twice, is an embrace that doesn't know its own
+strength; it ends in the mouth. At the vent, "Are you cold?" is the first kind thing it ever asks.
+In NAUSEA it has a lodger it can't get rid of ("I have asked it to leave."): it knows what it's
+like to ask and not be heard. You help, it thanks you, and then it's your turn: one hiccup, and
+you're in its throat.
 
-Everyone assumes RIG is there to kill it. All the way up there are old suits,
-banners, paint and ladders with the same word on them: **STOP**. RIG isn't
-heading for the heart or the brain. RIG is heading for the **ear**.
+RIG is there to kill it. It is walking toward the last city, and nothing ever made it break
+stride. All the way up there are traces, without a word, of others who tried: harpoons in the hull,
+days scratched in a duct, handprints above the flood, a bed, the beast in chalk with the way up in
+dots and a cross on its skull. Few, and never a sign with writing on it. The way in is the **ear**.
 
-RIG has one line in the whole game. It's "Stop."
+RIG never says anything. At the ear it asks "What do you want?", and your answer is the shot.
+"Oh." Then the legs go. "That one I felt." A mountain range comes down, you run along its back, and
+the city still stands. The last thing it says, in the dust: "You are still very small."
 
-And it does. It was never angry. Nobody had ever been close enough to hear.
+## More than one
+
+The titan is the first monster, not the only one. Each has its own body, place, layout, immune
+system, one rule that only it has, and its own way to die. No heads on shoulders, no arms and legs
+in pairs: if it reads as a man in armor, it's wrong.
 
 **Rules for words:** short, plain, dry. Titan lines are 1-8 words. No lore
 dumps, no radio chatter, no cute names. If a line explains something the player
 just saw, delete it.
+The titan is a very big thing with a very small worry: the horror is played straight, and what's
+funny is only the situation. The first time you hear the line you know. The second time, on the next
+try or the next climb, he says something else, and if he has nothing to add, he says nothing. Seven to
+ten lines a level, never over a hint or a boss's warning. The scenes that carry the story (the Hand's
+"Hold still.", both hands, the Face, the ear, the end) always keep their words.
 
 ## Look
 

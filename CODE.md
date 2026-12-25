@@ -17,6 +17,7 @@ Read DESIGN.md first. This is the short version of how the code fits together.
   how far it gets, how long it takes, where it's hit and where it dies.
 - `node tools/bot.mjs hands --human average --wander [tells] --seeds 10 --cells RA` is somebody who doesn't know the boss: no `stand`, no `danger`, a new ledge every few seconds, and a line per fight (hits, deaths, seconds of the last try). `--wander` ignores every warning, so read it as the worst case; `--wander tells` does dodge what is announced.
   Compare two bosses with the same option and guns, never one number alone: with 10 seeds the average moves by a hit or two by itself. If `--human` does well and `--wander tells` badly, the boss's own hints were carrying the bot.
+- `node tools/guns.mjs [RA ...]` is every gun on a bench; `node tools/range.mjs [RA ...]` is the same guns in a person's hands, against things that move. Run both before and after touching a gun.
 - `node tools/film.mjs x itch --sheet out.jpg --seconds 24 --every 1.5` shows the bot playing as a
   contact sheet; without `--sheet`, `node tools/film.mjs out.mp4 itch --seconds 20` makes a video.
 - Never start long-running servers or leave browsers open.
@@ -34,6 +35,9 @@ or clocks: use `run.rng` and `run.time`. `Run` in `run.js` holds everything:
   `run.landing()` (where RIG will come down), `run.sees(x0, y0, x1, y1)`, `run.shake(x, y, power)`.
 - `askToken(run, foe)` / `giveToken(foe)` from `director.js`: hold a token to attack.
 - `run.emit(type, data)` tells the view and the sound something happened.
+- `run.emit('say', { id })`, or `.say(box, id)` in a level, is the titan talking. Always ask for the known line;
+  `src/audio/script.js` swaps in what he says the second time, or keeps him quiet. What he remarks on by himself
+  (falls, guns, standing about) is in `src/audio/sound.js`, `QUIPS`. Words and word times: `sound/voice/lines.json`.
 - `x` runs along the path around the body. Nothing sees or shoots round a corner
   (`run.path.bendBetween`). Walking things use `move()` from `body.js`.
 
@@ -65,11 +69,36 @@ Reads the sim, never writes to it.
 - `when('event', (view, e, run, fx, cam, near) => {})` from `events.js` reacts to events.
 - The camera cuts away everything more than 7 m in front of the play plane.
 
+- The beast's mouth is `mouth.js`: `tusk`, `molar`, `flesh`, and `saying(t)`, which opens on every word it speaks. `Mouth` is the low end of the head
+  from outside (CHILLS): tusks that swing one by one, a ring that splits in two. `themes/throat.js` builds the inside from the same parts. The Face is what
+  it always was. In SEPSIS inside (`sets.mouth`) and outside (`sets.front`) are never shown together: they swap as the camera turns the corner. The plates
+  of the head are laid with `H.rng`: whatever is built before `skull()` has to draw as many numbers as before, or the Face changes.
+
 Look: ivory and acid green for the immune system, rust and gunmetal for the titan,
 warm lamps, cyan and orange for RIG, magenta only for mutation. Keep glows small
 and tight; bloom does the rest. RIG and incoming fire must always read first.
 Budget: 60 fps at 2560x1440 on a laptop. Merge geometry, reuse materials, no
 per-frame allocation in hot loops, at most a few hundred draw calls.
+
+## How a level ends, and begins
+`src/sim/leave.js`. Whoever ends a level sets `run.won = true`. From that step on the player's input does
+nothing, and RIG leaves by himself the way `level.exit.how` says: `past` (on, behind something), `door` (turns
+his back and walks in), `lift`, `leap` (off an edge into the wind), or `script`: you move him, and set
+`run.out.gone = true` once nobody sees him. Without `how` he stops, stands, and takes his pose. The results wait
+for `run.out.done`. `run.taken = true` takes the controls away earlier. `level.enter` brings him in on a fresh start
+only, never at a checkpoint. A test that wants him standing at the start passes `from: level.start`.
+The view reads `run.stay` (where the camera remains), `p.z` (depth) and `p.dim`. On his way out his outline no longer
+shows through walls: behind one, he's gone.
+`src/ui/save.js` keeps progress by name. Change the order of the levels and somebody is in the middle of it: see `moved()`.
+`far` is what's open to him, `here` is where he is. Nobody loses a level he could start.
+
+## A level that comes apart (SHOCK)
+`src/levels/shock.js` lays one road from the ear to the tail, piece by piece: `road(length, fall)`, `gap`, `spire` (a gap that a mast falls
+across just in time) and `leg` (a wide gap whose own leg breaks when RIG gets there, whatever his speed: `LEG.tell` before, `LEG.fall` without
+weight). `L.wake` is how far it has come apart behind him; `chase()` says how fast it comes. Nobody can lose here: a fall sets him down on the
+far side, the last armor is never taken, the last metres of tail never peel. After moving anything, let somebody play it who does nothing at
+all, or only runs: they have to get to the end too. `view/themes/back.js` builds every plate as a piece of its own (`piece`, `pose`, `away`),
+found again in each frame by its number in `run.T.floors`. Who flees there: `levels/shock.foes.js`.
 
 ## After dying
 A retry makes a new run with a new level, but the drawn level stays. So a theme or a boss view
@@ -84,6 +113,20 @@ may never keep a floor, a block, a mover or the level itself from the build: rea
 (`.github/workflows/deploy.yml`). Every release lives in its own folder, so a page from the
 cache never mixes two of them. Keep the code in the style that's here: small, direct, no
 dependencies, no build step, comments only where the why isn't obvious.
+
+Before a release: `node tools/ready.mjs` says READY or NOT READY and why, exit code to match, in about three minutes on a quiet
+16-core Mac (up to ten cores; longer when others are at work). Run it in an export of the commit, then a file that was never added
+shows. `--quick` takes about a minute, for in between; `--only touch,saves` tries single parts. Neither is a release test.
+- It tests the pack, not the source: `check.mjs`; three players through the whole game in Node (`full.mjs`, under a minute each: the
+  minutes it prints are the player's); every level played to its end in Chrome and in WebKit, each page coming from a save, through the
+  results and CLIMB ON, the last one through the ending; title and levels by hand in real time; an iPad and two thumbs; every kind of
+  save there ever was; and three rounds through all levels in one page, where the third may not weigh more than the second.
+- `tools/fast.mjs` plays the page about ten times as fast: its own loop, every step and every frame of view, words and sound, only most
+  pictures aren't drawn. A twin without picture or sound plays along with the same inputs; if they part ways, something that draws
+  writes to the sim. An error, a warning, a missing file, black or a standing picture for seconds, or anything without a place (NaN) is a NO.
+- What couldn't be tested is a NO as well: "no answer", "cut off", "too busy" mean run it again.
+- If the player has to do something new to get on, teach it to `tools/bot.mjs`, or every whole game stops there.
+- It can't see how things look, how smoothly they run, a real iPad, or the real server.
 
 ## Engine features worth knowing about
 
@@ -113,6 +156,10 @@ dependencies, no build step, comments only where the why isn't obvious.
 - `run.beaten` is true while a boss is dying: nothing hurts RIG then. `run.stranded` is true with only
   one cell left, the one the titan is immune to; a new one comes flying after four seconds.
 
+- The title (`ui/attract.js`) is ITCH with nobody at the controls: RIG stands on the ledge at its first corner
+  (x 45.6), seen along the hull. That ledge has to stay a floor with open air past it. The titan out in the
+  weather is a painting in pieces that walks (`view/strider.js`, cut by `studio/title/pack.py` out of the side view in `studio/beast`); ITCH uses its legs.
+
 ## Drawing never changes the game
 The same level, seed and inputs always give the same run, in Node and in the browser. View, UI and sound read the sim and never write to it. The one exception is `run.stop = Math.max(run.stop, seconds)`, a freeze-frame on a big hit: the whole sim holds and no input is used up, so nothing after it changes. In `src/sim`, use `run.rng`, never `Math.random` or a clock. Because of this, `tools/film.mjs` shows exactly the run `tools/bot.mjs` reports for the same `--seed`, `--skill`, `--at` and `--god`.
 
@@ -126,7 +173,7 @@ Start the server with `const { port, srv } = await own();` from `tools/own.mjs`,
 picked yourself: two tools on one port quietly show each other's copy of the game.
 
 ## Before you say it's done
-Run `node tools/check.mjs` (about half a minute): syntax of every module, the sim on every level, that RIG walks up every step, and the real page starting the title and every level. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
+Run `node tools/check.mjs` (10 to 30 s; `--times` says what took how long): syntax of every module, the sim on every level, that RIG walks up every step and every gun opens every wall, and the real page starting the title and playing every level with its sound on. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
 
 ## Yardsticks (24 December, evening)
 Same seed, same game, so a change that moves these numbers really moved them. Compare

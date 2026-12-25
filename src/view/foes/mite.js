@@ -31,7 +31,7 @@ VIEWS.mite = {
   },
   update(v, f, o, dt) {
     const z = f.size || 1, air = f.st === 'leap' || f.st === 'drop', wind = f.st === 'wind' || f.st === 'hop', x = air || f.ax === undefined ? f.x : f.ax, y = air || f.ay === undefined ? f.y : f.ay;
-    v.place(o.g, x, y, .1); o.g.rotateZ(f.up || 0); o.g.scale.setScalar(z); o.flip.rotation.set(0, 0, 0); swing(o.flip, o, f.dir || 1, dt, 14, .22);
+    v.place(o.g, x, y, f.d ?? .1); o.g.rotateZ(f.up || 0); o.g.scale.setScalar(z); o.flip.rotation.set(0, 0, 0); swing(o.flip, o, f.dir || 1, dt, 14, .22);
     const s = o.flip.scale.x, d = Math.hypot(x - o.lx, y - o.ly) / z; o.travel += d < 2 ? d : 0; o.lx = x; o.ly = y;
     // Squats to spring, stretches in the air, lands and bounces on its knees.
     if (o.air && !air) o.sq.v = -5; o.air = air;
@@ -44,7 +44,8 @@ VIEWS.mite = {
     o.kids.forEach((k, i) => { k.rotation.z = Math.sin(t * 6 + i * 2) * .12; k.position.y = .74 + Math.abs(Math.sin(t * 5 + i)) * .03; });
     o.legs.forEach((l, i) => {
       const near = i % 2 ? 1 : -1, n = i >> 1, hx = -.26 + n * .26, zz = near * .26, [gx, gy] = gait(o.travel, (n * .33 + (i % 2) * .5) % 1, .62, .15), b = n === 0 ? -1 : 1;
-      if (air) l.pose(hx, .3 + by, zz, hx + (n - 1) * (f.vy > 0 ? .2 : .5) + (n - 1 ? 0 : .05 * near), f.vy > 0 ? -.18 : .12 - Math.abs(n - 1) * .1, zz + near * .16, b);
+      if (f.row) { const k = t * 17 + i * 1.4; l.pose(hx, .3 + by, zz, hx + (n - 1) * .3 + Math.cos(k) * .24, .02 + Math.sin(k) * .2, zz + near * .16, b); }   // nothing under it: it rows
+      else if (air) l.pose(hx, .3 + by, zz, hx + (n - 1) * (f.vy > 0 ? .2 : .5) + (n - 1 ? 0 : .05 * near), f.vy > 0 ? -.18 : .12 - Math.abs(n - 1) * .1, zz + near * .16, b);
       else l.pose(hx, .3 + by, zz, (n - 1) * .48 + (n === 1 ? .04 * near : 0) + gx, gy, zz + near * .22, b);
     });
     stamp(v, o, f); resist(v, f, .85 * z);

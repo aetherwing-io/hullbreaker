@@ -50,7 +50,8 @@ export function move(T, b, dt, o = {}) {
       if (b.x < a || b.x > c) continue;
       const h = T.height(f, b.x);
       const reach = was === f ? .4 : slack;
-      if (py + reach >= h && ny <= h + (was === f ? .4 : 0) && h > top) { top = h; hit = f; }
+      // Whoever is standing stays down when the next piece begins a hand lower: over the crest of a ramp nobody hops.
+      if (py + reach >= h && ny <= h + (was === f ? .4 : was ? .24 : 0) && h > top) { top = h; hit = f; }
     }
     for (const q of near(T, b.x, b.x, b.hw)) {
       if (!q.live) continue;

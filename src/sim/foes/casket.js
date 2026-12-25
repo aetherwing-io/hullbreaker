@@ -26,6 +26,8 @@ export const casket = {
     // From close up every shot meets the ice before it meets what's drawn in it. That counts as well.
     const B = f.block, bit = f.was - B.hp; if (bit > .01) { const p = run.p, e = Math.sign(p.x - f.x) || 1; B.live = true; run.strike(f, bit, run.gun.key, { x: f.x + e * f.hw, y: clamp(p.y + 1.1, f.y + .2, f.y + f.h - .2), vx: -e * 8, vy: 0 }); if (f.dead) return; }
     B.hp = f.was = Math.max(1, f.hp);
+    // Boots first, or shoulder first: a slide or a dash goes right through. Running only gets you a cold nose.
+    { const p = run.p; if (p.wallO === B && p.st !== 'cling' && (p.hot > 0 || p.slide > 0)) { const s = Math.sign(f.x - p.x) || 1; f.byHand = true; f.hp = 0; p.vx = s * 10.2; p.grace = Math.max(p.grace, .5); run.shake(f.x, f.y, .35); return run.slay(f, 'R'); } }
     // It stands on whatever it was put on, and goes where that goes. Take it away and it falls, and that's half the job done.
     if (f.on && f.on.live) { f.x += f.on.dx || 0; f.y = T.height && f.on.y0 !== undefined && !f.on.slab ? topOf(T, f.on, f.x) : f.y; f.vy = 0; }
     else {

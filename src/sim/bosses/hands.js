@@ -1,6 +1,6 @@
 import { clamp, lerp, smooth, hypot } from '../../core/math.js';
-import { dropCell } from '../cells.js';
-import { FINGERS } from './hand.js';
+import { dropCell, spare } from '../cells.js';
+import { FINGERS, solve } from './hand.js';
 
 // BOTH HANDS. The titan hugs itself to get warm, and you are on the shoulder it
 // hugs. One rule holds the whole fight together: each hand hits whatever you are
@@ -28,6 +28,7 @@ export const hands = {
       view: 8, focus: null, dark: 0, strip: null, clap: null, cage: null, cup: null, lift: 0, fed: false, marks: [], n: 0,
     };
     b.h = [-1, 1].map((side, i) => makeHand(run, b, i, side));
+    b.shelves = run.T.floors.filter(q => q.loose >= 60 && q.x0 > m.x0 && q.x1 < m.x1 && q.y0 > m.y + 1);
     if (run.chill) run.chill.hold = true;
     b.gate = Object.fromEntries(run.T.blocks.filter(q => q.hands).map(q => [q.hands, q]));
     for (const h of b.h) drive(b, h, DT);
@@ -35,7 +36,7 @@ export const hands = {
     return b;
   },
   step(run, b, dt) {
-    b.t += dt;
+    b.t += dt; for (const o of b.shelves) o.wear = .001;   // they only come loose at the end: until then nothing creaks
     if (!b.script.over && b.script.next().done) b.script.over = true;
     for (const h of b.h) { h.open = Math.max(0, h.open - dt); h.jolt = Math.max(0, h.jolt - dt * 3); drive(b, h, dt); }
     contact(run, b, dt); spareCell(run, b);
@@ -54,7 +55,7 @@ export const hands = {
     }
     if (b.strip) { // the low hand along the deck, and the high one over it
       const q = b.strip, s = q.at(Math.max(0, t - q.eta)), tip = q.lo.O0 + q.lo.dir * (s + 27), root = q.lo.O0 + q.lo.dir * (s + 9);
-      const ht = q.hi.O0 + q.hi.dir * (s + 28); if (y > Y + 7 && y < Y + 14 && (ht - x) * q.hi.dir > -1) k = Math.max(k, .2);
+      const ht = q.hi.O0 + q.hi.dir * (s + 28); if (y > Y + 5.9 && y < Y + 14 && (ht - x) * q.hi.dir > -1) k = Math.max(k, .75);
     }
     if (b.cage && y < Y + 11 && Math.abs(x - b.cage.x) > b.cage.g - .7) k = Math.max(k, 1.4);   // bars: there is no way out through them
     if (b.clap && y < Y + 4.7) { const q = b.clap; if (Math.abs(x - q.x) < 13) k = Math.max(k, t > q.eta - .2 && t < q.eta + .1 ? 1.6 : .9 * clamp((Y + 4.7 - y) / 4.7, 0, 1)); }
@@ -95,7 +96,7 @@ function quiet(L) {
 
 function makeHand(run, b, i, side) {
   const h = {
-    i, side, dir: -side, old: i === 0, O: [b.map.cx + side * 60, b.map.y + 30, 30], V: [0, 0, 0], F: [-side, 0, 0], U: [0, 0, 1], X: [0, 0, 1], G: [side, .3, .2], S: [0, -1, 0],
+    i, side, dir: -side, mirror: -side, old: i === 0, O: [b.map.cx + side * 60, b.map.y + 30, 30], V: [0, 0, 0], F: [-side, 0, 0], U: [0, 0, 1], X: [0, 0, 1], G: [side, .3, .2], S: [0, -1, 0],
     to: { O: [b.map.cx + side * 60, b.map.y + 30, 30], F: [-side, 0, 0], U: [0, 0, 1], G: norm([side, .3, .2]) }, hz: 3, turn: 3, roll: 0, lean: 0, curl: .3, tremor: 0, open: 0, ice: 1, jolt: 0, solid: '', floors: [], O0: 0,
   };
   h.f = FINGERS.map((q, j) => ({ ...q, i: j, h, T: [...h.O], V: [0, 0, 0], C: [0, -1, 0], N: [0, 0, 1], to: null, mode: 'free', hz: 6, k: 0, strain: 0, warn: 0, eta: 0, wound: 0, limp: 0, jolt: 0, tuck: 1, short: 1, J: null, eye: [0, 0] }));
@@ -141,7 +142,10 @@ function hunt(run, b, f, k, x, y, prey = null) { const set = f.set || k >= SETL(
 const flat = (h, x, y, hz = 7, tilt = 0, d = 2.4) => { place(h, [x, y, d], [h.dir, tilt, 0], [0, 1, .16], [-h.dir * .95, .26, .16], hz, 7); };
 function lay(h, curl = 0, wave = 0) { for (const f of h.f) { if (f.mode !== 'free') continue; f.hz = 14; if (f.i === 4) { f.to = h.at(13, -1.4, -14); f.Ct = f.Nt = null; continue; } const w = Math.sin(wave + f.i * .9) * .5; f.to = h.at(f.fwd + 15.4 - curl * 6, -1.5 - curl * 4 + w, f.side * 1.25); f.Ct = norm(add(h.F, h.U, -.12 - curl)); f.Nt = h.U; } }
 const wall = (h, x, y, hz = 5, tuck = 0) => { place(h, [x, y, 1.6], [h.dir * .98, -.12, 0], [0, .46, .89], [-h.dir * .92, .34, .2], hz, 6); for (const f of h.f) { if (f.mode !== 'free') continue; f.hz = 13; if (f.i === 4) { f.to = h.at(15, -2.5, -10.5); f.Ct = f.Nt = null; continue; } if (hz > 20) f.hz = 40; f.to = h.at(f.fwd + 14.6 - tuck * 5, -2.4 - tuck * 3, f.side * 1.06); f.Ct = norm(add(h.F, h.U, -.55 - tuck)); f.Nt = h.U; } };
-const claw = (h, x, y, hz = 5) => place(h, [x, y + 25.4, 3.4], [h.dir * .06, -1, -.03], OUT, [-h.dir * .42, .9, .22], hz, 5);
+// Fingers bend toward the palm and nowhere else, so a hand that reaches down turns its back outward, the way they bow.
+const BACK = h => [h.side * .72, .14, .72];
+const rise = k => 6 * smooth(0, .35, k), up = H => (H.hit ? 0 : rise(H.f.warn || 0));   // it draws itself up, claw over the mark, and then all of it comes down
+const claw = (h, x, y, hz = 5) => place(h, [x - h.side * 3, y + 25.4, 2.4], [h.side * .2, -1, .06], BACK(h), [-h.dir * .42, .9, .22], hz, 5);
 const away = (h, b, hz = 3) => { place(h, [b.map.cx + h.side * 58, b.map.y + 13, 9], [h.dir, -.1, 0], OUT, [-h.dir * .93, .3, .25], hz, 4); h.f.forEach(f => free(f)); h.curl = .35; h.solid = ''; };
 
 // It comes from outside, both arms across the lens like a hug, and settles down on
@@ -153,7 +157,7 @@ function* arrive(run, b) {
   if (!b.lost) {
     // The shiver first. Against the sky, eight fingers come up from behind the wall and take hold of its edge. Then they're gone.
     shiver(run); const top = Y + 14.6, peek = (h, u, grip, tap) => { const x = cx + h.side * 13.5; place(h, [x, top - lerp(34, 14, u), -18.5], [0, 1, .1], [0, .1, -1], [h.side * .15, -.98, -.1], 14, 14);
-      for (const f of h.f) { const i = f.i === 4 ? 0 : f.i, s = clamp(grip * 1.9 - (h.side > 0 ? i : 3 - i) * .16, 0, 1), fx = x + (f.i === 4 ? -h.side * 7.5 : f.side * 1.25 * -h.side); f.hz = 22; f.to = [fx, top + lerp(-14, 7, u) - 9 * s + 1.7 * Math.max(0, Math.sin(tap - i * .75)) * (f.i < 4), lerp(-16.5, -10.2, s)]; f.Ct = norm([0, lerp(.5, -.95, s), lerp(.6, .3, s)]); f.Nt = norm([0, lerp(.4, .35, s), 1]); } };
+      for (const f of h.f) { const i = f.i === 4 ? 0 : f.i, s = clamp(grip * 1.9 - (h.side > 0 ? i : 3 - i) * .16, 0, 1), fx = x + (f.i === 4 ? -h.side * 7.5 : f.side * 1.25 * -h.side); f.hz = 22; f.to = [fx, top + lerp(-14, 7, u) - 9 * s + 1.7 * Math.max(0, Math.sin(tap - i * .75)) * (f.i < 4), lerp(-16.5, -10.2, s)]; f.Ct = norm([0, lerp(.5, -.95, s), lerp(.6, .3, s)]); f.Nt = norm([0, 1, -.4 * (1 - s)]); } };
     let on = 0; for (const h of b.h) { h.O = [cx + h.side * 13.5, top - 34, -18.5]; h.V = [0, 0, 0]; h.F = [0, 1, 0]; h.X = [0, 0, -1]; h.f.forEach(f => { f.T = [h.O[0], top - 14, -17]; f.V = [0, 0, 0]; }); }
     yield* hold(2.7, (k, s) => { run.shake(p.x, Y, .006 + .02 * k); b.dark = .5 * k; const u = smooth(.06, .32, k) - smooth(.9, 1, k), g = smooth(.24, .45, k) * (1 - smooth(.87, .95, k)), tap = clamp((k - .52) / .28, 0, 1) * 5.4 * Math.PI / 2; for (const h of b.h) peek(h, u, g, tap);
       if (!on && k > .4) { on = 1; for (const h of b.h) run.emit('handsPeek', { x: cx + h.side * 13.5, y: top }); run.shake(p.x, p.y, .3); } });
@@ -187,7 +191,7 @@ function* rub(run, b) {
   let hot = 0, caught = false;
   for (let s = 0; s < S; s += DT) {
     q.at = t => go(s + t); q.s = s; pose(s); look(b, p.x, Y + 8.4, .5); run.shake(p.x, Y, .006);
-    shove(run, b, lo); press2(run, b, hi, Y + 7.6);
+    shove(run, b, lo); if (press2(run, b, hi, Y + 7.6) && !q.took) { q.took = true; rob(run, hi); }
     const on = p.on?.of === lo || p.on && p.y > Y + 3 && p.y < Y + 7 && (p.x - (lo.O[0] + lo.dir * 26)) * lo.dir < 0, under = (p.x - (hi.O[0] + hi.dir * 21)) * hi.dir < 0 && (p.x - hi.O[0]) * hi.dir > -2;
     hot = on && under ? hot + DT : 0; if (hot > .12) { caught = true; break; }
     yield;
@@ -212,7 +216,7 @@ function* feel(run, b, lo, hi) {
   for (let n = 0; n < many.length; n++) {
     const f = hi.f[many[n]], last = n === many.length - 1, T = (n ? .78 : 1) * pace(run, b); run.emit('handTell', { x: p.x, y: Y + 5, f: f.i }); f.eta = T + .12;
     yield* hold(T, k => {
-      flat(lo, ox + Math.sin(b.t * 33) * .06, Y + 2.5, 7); lay(lo); flat(hi, hx, Y + 12.4, 6, -.08); lay(hi, .3); look(b, x, Y + 8, .6);
+      flat(lo, ox + Math.sin(b.t * 33) * .06, Y + 2.5, 7); lay(lo); flat(hi, x - hi.dir * 21.5, Y + 14.6, 6, -.08); lay(hi, .3); look(b, x, Y + 8, .6);
       if (loose(run, f, k)) { const [a, c] = span(); x = clamp(p.x + p.vx * lead(run), a, c); y = topAt(lo, x) ?? y; }
       hunt(run, b, f, k, x, y); f.warn = k; f.aim = [x, y, 0]; f.hz = 10; f.to = [x - hi.dir * 1.6, y + 6.4 + 2.6 * smooth(.3, .8, k), 1]; f.Ct = [hi.dir * .3, -.93, -.1]; f.Nt = [-hi.dir * .3, .9, .2];
     });
@@ -280,13 +284,15 @@ function* clap(run, b) {
 // beside it, on the side away from the other hand: running from both is hard, and the short way
 // out is always the rule, over to the hand they'd hit. Gives back the finger that hit a hand.
 function* hunting(run, b, L, mark, pose, each) {
+  // Whoever has just got out of one beam has this long before the next one so much as shows.
+  while (b.t - (b.near ?? -9) < BREATH && b.hp > 0) { each(0); yield; }
   let struck = null, left = L.length; for (const H of L) { H.f.eta = H.t + .13; } run.emit('handTell', { x: run.p.x, y: b.map.y, f: L[0].f.i });
   for (let s = 0; left && !struck && b.hp > 0; s += DT) {
     each(s); let prey = null;
     for (const H of L) {
       const f = H.f, k = s / H.t; if (H.done) continue;
       if (k < 1) { if (H.x === undefined || (H.side ? !L[0].f.set && !L[0].hit : loose(run, f, k))) mark(H, L[0]); hunt(run, b, f, k, H.x, H.y, H.bar); if (H.bar) prey ||= H.bar; f.warn = k; f.hz = 11; pose(H, k); }
-      else if (!H.hit) { H.hit = s; press(f, H.x, H.py ?? H.y, { ...H.press, on: H.on }); }
+      else if (!H.hit) { H.hit = s; if (Math.abs(run.p.x - H.x) < 4.5) b.near = b.t; press(f, H.x, H.py ?? H.y, { ...H.press, on: H.on }); }
       else if (s > H.hit + .13) { H.done = true; left--; if (H.on) struck = H; }
     }
     b.prey = prey; if (!struck) yield;
@@ -302,16 +308,16 @@ function* answer(run, b, by) {
   for (let n = 0; n < 2; n++) { const f = by.f[n], H = { f, t: warned(run, b, n ? .85 : .95), press: { C: [by.dir * .28, -.95, -.05], N: [by.side * .7, .6, .3] } };
   yield* hunting(run, b, [H], H => { H.x = clamp(p.x + p.vx * lead(run), X(b, 4), X(b, 60)); const g = run.T.ground(H.x, p.y + .5); H.y = g ? g.y : Y; H.on = H.bar = null; },
     (H, k) => { f.aim = [H.x, H.y, 0]; f.to = [H.x + by.side * 2.2, H.y + 8 + 3 * smooth(.3, .8, k), 2.8]; f.Ct = [by.dir * .3, -.93, -.2]; f.Nt = [by.side * .6, .5, .6]; },
-    () => { const x = H.x ?? p.x; place(by, [x + by.side * 7, (H.y ?? Y) + 25.5, 5.4], [by.dir * .3, -.95, -.05], OUT, [-by.dir * .55, .8, .25], 7); by.curl = .85; wall(O, x + O.side * 38, Y + 9, 5); look(b, x, Y + 8.4, .6); });
+    () => { const x = H.x ?? p.x; place(by, [x + by.side * 7, (H.y ?? Y) + 25.5 + up(H), 5.4], [by.dir * .3, -.95, -.05], BACK(by), [-by.dir * .55, .8, .25], H.hit ? 11 : 7); by.curl = .85; wall(O, x + O.side * 38, Y + 9, 5); look(b, x, Y + 8.4, .6); });
   b.prey = null; yield* hold(.12); free(f); }
 }
-const BESIDE = 3.1;   // how far the second finger lands from the first
+const BREATH = .6, BESIDE = 3.1;   // how far the second finger lands from the first
 function* pin(run, b, i) {
   const p = run.p, Y = b.map.y, A = b.h[i], B = other(b, A), cA = clamp(p.x + A.side * 3, X(b, 14), X(b, 50)), T = 1.1 * pace(run, b), spot = f => cA - f.side * 1.8 * A.dir; b.view = 11;
   for (const h of b.h) h.f.forEach(f => free(f)); A.solid = B.solid = ''; run.emit('handsPin', { x: cA, y: Y, h: i });
   A.f.slice(0, 4).forEach((f, n) => { f.eta = T + .12 + n * .07; });
-  yield* hold(T, k => { claw(A, cA, Y); for (const f of A.f.slice(0, 4)) { f.warn = k; f.aim = [spot(f), Y, 0]; f.hz = 9; f.to = [spot(f), Y + 9.5 + 2 * k, 3.6]; f.Ct = [0, -.93, -.3]; f.Nt = [0, .4, .9]; } place(B, [p.x + B.side * 15, Y + 27, 9], [B.dir * .4, -.9, 0], OUT, [-B.dir * .6, .76, .25], 4); B.curl = .8; look(b, lerp(p.x, cA, .4), Y + 8.4, .6); });
-  for (const f of A.f.slice(0, 4)) { press(f, spot(f), Y, { C: [f.side * .03, -.98, -.05], N: [-.7 * A.dir, .62, .3] }); yield* hold(.07); }
+  yield* hold(T, k => { claw(A, cA, Y + rise(k)); for (const f of A.f.slice(0, 4)) { f.warn = k; f.aim = [spot(f), Y, 0]; f.hz = 9; f.to = [spot(f), Y + 9.5 + 2 * k, 3.6]; f.Ct = [0, -.93, -.3]; f.Nt = [0, .4, .9]; } place(B, [p.x + B.side * 15, Y + 27, 9], [B.dir * .4, -.9, 0], BACK(B), [-B.dir * .6, .76, .25], 4); B.curl = .8; look(b, lerp(p.x, cA, .4), Y + 8.4, .6); });
+  claw(A, cA, Y, 7); for (const f of A.f.slice(0, 4)) { press(f, spot(f), Y, { C: [f.side * .03, -.98, -.05], N: [-.7 * A.dir, .62, .3] }); yield* hold(.07); }
   A.solid = 'claw'; b.pin = A; yield* hold(.25);
   let done = false;
   for (let n = 0; n < 5 && !done && b.hp > b.gates[1]; n++) {
@@ -324,7 +330,7 @@ function* pin(run, b, i) {
       // Over the hand is on the hand, between two fingers too, and on a shelf that runs through it.
       H.x = x; H.y = g ? g.y : Y; H.on = top !== null || x > Math.min(...q) - 2.4 && x < Math.max(...q) + 2.4 ? A : null; H.bar = H.on ? closest(A, x) : null; if (top !== null) H.y = top; else if (H.on) { H.x = H.bar.T[0]; H.y = Y + 1.4; }
     }, (H, k) => { const f = H.f; f.aim = [H.x, H.y, 0]; f.to = [H.x + B.side * 2.2, H.y + 8 + 3 * smooth(.3, .8, k), 2.8]; f.Ct = [B.dir * .3, -.93, -.2]; f.Nt = [B.side * .6, .5, .6]; },
-    () => { claw(A, cA, Y); const H = L[0], x = H.x ?? p.x, y = H.y ?? Y; place(B, [x + B.side * 7, y + 25.5, 5.4], [B.dir * .3, -.95, -.05], OUT, [-B.dir * .55, .8, .25], 7); B.curl = .85; look(b, lerp(x, cA, .35), Y + 8.4, .6); });
+    () => { claw(A, cA, Y); const H = L[0], x = H.x ?? p.x, y = H.y ?? Y; place(B, [x + B.side * 7, y + 25.5 + up(H), 5.4], [B.dir * .3, -.95, -.05], BACK(B), [-B.dir * .55, .8, .25], H.hit ? 11 : 7); B.curl = .85; look(b, lerp(x, cA, .35), Y + 8.4, .6); });
     b.prey = null; if (struck) { b.pin = null; A.solid = ''; yield* stunned(run, b, A, B, struck.x, struck.y); yield* answer(run, b, B); done = true; }
     else if (n % 2) { yield* hold(.12); for (const H of L) free(H.f); }
     else { for (const H of L) H.f.strain = 1; yield* hold(n ? n < 3 ? .8 : 1.3 : .4, () => { claw(A, cA, Y); return b.hp <= b.gates[1]; }); for (const H of L) free(H.f); }
@@ -341,9 +347,10 @@ function* cage(run, b) {
   for (const h of b.h) { h.f.forEach(f => free(f)); h.solid = ''; }
   while (b.hp > 0) {
     // Down come the bars, outermost first.
-    const bar = (h, f, g) => c + h.side * (g + [0, 3.7, 7.4, 10.7][f.i]), over = g => { for (const h of b.h) claw(h, c + h.side * (g + 6.6), Y, 5); }, T = first ? 1.3 * pace(run, b) : warned(run, b, 1), g0 = GAP[step];
+    const bar = (h, f, g) => c + h.side * (g + [0, 3.7, 7.4, 10.7][f.i]), over = (g, up = 0, hz = 5) => { for (const h of b.h) claw(h, c + h.side * (g + 6.6), Y + up, hz); }, T = first ? 1.3 * pace(run, b) : warned(run, b, 1), g0 = GAP[step];
     run.emit('handsCage', { x: c, y: Y, g: g0, t: T }); for (const h of b.h) for (const f of h.f.slice(0, 4)) f.eta = T + .12 + (3 - f.i) * .09;
-    yield* hold(T, k => { over(g0); look(b, c, Y + 8.4, .8); for (const h of b.h) for (const f of h.f.slice(0, 4)) { f.warn = k; f.aim = [bar(h, f, g0), Y, 0]; f.hz = 9; f.to = [bar(h, f, g0), Y + 9.5 + 2 * k, 3.4]; f.Ct = [0, -.94, -.25]; f.Nt = [0, .4, .9]; } });
+    yield* hold(T, k => { over(g0, rise(k)); look(b, c, Y + 8.4, .8); for (const h of b.h) for (const f of h.f.slice(0, 4)) { f.warn = k; f.aim = [bar(h, f, g0), Y, 0]; f.hz = 9; f.to = [bar(h, f, g0), Y + 9.5 + 2 * k, 3.4]; f.Ct = [0, -.94, -.25]; f.Nt = [0, .4, .9]; } });
+    over(g0, 0, 7);
     for (const i of [3, 2, 1, 0]) { for (const h of b.h) press(h.f[i], bar(h, h.f[i], g0), Y, { C: [0, -.99, -.06], N: [h.side * .6, .66, .35] }); yield* hold(.09); }
     yield* hold(.1); first = false; const q = b.cage = { x: c, g: g0, near: 1, step }; for (const h of b.h) h.solid = 'claw';
     if (p.x < c - g0 + .8 || p.x > c + g0 - .8) p.x = clamp(p.x, c - g0 + .8, c + g0 - .8);
@@ -380,6 +387,31 @@ function* clench(run, b, c) {
   b.clap = null; run.emit('handsClap', { x: c, y: Y + 4, hit }); yield* stunned(run, b, b.h[0], b.h[1], c, Y + 4, 2.8);
 }
 
+// What they do with something small and warm. Side by side, palms up, thumbs outside; the claws stand up behind
+// RIG and curl in over him. pitch: how far the fingers point up; roll: how far the outer edges are raised; flex: how
+// far each joint bends, in degrees, and fan how much of that each finger does, index to little; in: 1 they curl in
+// toward each other, 0 they stand straight up. thumb: where its tip is, on the hand.
+const FLAT = { pitch: .06, roll: .24, flex: [2, 5, 4], fan: [1, 1, 1, 1], in: 0, thumb: [13, -1.5, -13.5] };
+const HOLD = { pitch: .44, roll: .42, flex: [36, 32, 30], fan: [1.08, 1, .96, .86], in: .3, thumb: [13.5, -8, -9.5] };
+const REST = { pitch: .16, roll: .4, flex: [-8, 12, 16], fan: [1.2, 1, .8, .6], in: .5, thumb: [13.5, -5, -12] };
+const DIP = { pitch: .2, roll: .5, flex: [-7, 14, 18], fan: [1.2, 1, .8, .6], in: .6, thumb: [13.5, -6.5, -11] }, FLING = { pitch: .3, roll: .16, flex: [-14, 4, 6], fan: [1, 1, 1, 1], in: 0, thumb: [12.5, -2, -14] };
+const blend = (a, b, k) => ({ pitch: lerp(a.pitch, b.pitch, k), roll: lerp(a.roll, b.roll, k), in: lerp(a.in, b.in, k), flex: mix(a.flex, b.flex, k), thumb: mix(a.thumb, b.thumb, k), fan: a.fan.map((q, i) => lerp(q, b.fan[i], k)) });
+// A palm is narrower at the wrist: turned out by SPLAY, the two edges meet all the way. HOLLOW: how far from the wrist RIG
+// stands; OUTER: how far toward you they carry him, clear of wall and tusks; UNDER: where they rest, below the opening.
+const SPLAY = .12, HOLLOW = 8.2, EDGE = r => 6.7 - 2 * Math.sin(r), SKIN = 2.4, OUTER = 8.5, NEAR = 6, UNDER = -8.6;
+function bowl(b, q, at, reach) {
+  const c = Math.cos(q.pitch), s = Math.sin(q.pitch), C = Math.cos(q.roll), R = Math.sin(q.roll);
+  for (const h of b.h) {
+    const U = [h.side * R, -C * c, -C * s], F0 = [0, s, -c], S0 = [-h.side * C, -R * c, -R * s], F = norm(add(F0, S0, -SPLAY)), S = norm(add(S0, F0, SPLAY)); h.F = h.to.F = F; h.X = h.to.U = U; h.to.G = norm([h.side * .82, -.42, .4]); if (!h.cupped) { h.cupped = true; h.G = [...h.to.G]; } h.turn = 4;
+    h.O = add(add(add([at.x, at.y, at.d], F, -reach), S, -EDGE(q.roll)), U, SKIN); h.to.O = [...h.O]; h.V = [0, 0, 0]; const on = v => add(add(add(h.O, F, v[0]), U, v[1]), S, v[2]);
+    for (const f of h.f) {
+      if (f.mode !== 'free') free(f); f.limp = 0; f.hz = 30; if (f.i === 4) { f.to = on(q.thumb); f.Ct = f.Nt = null; f.T = [...f.to]; f.V = [0, 0, 0]; continue; }
+      const live = Math.sin(b.t * 1.1 + f.i * .8 + h.i) * 1.6; let a = 0, x = f.fwd, y = 0; for (let n = 0; n < 3; n++) { a += (q.flex[n] * q.fan[f.i] + (n ? live : 0)) * Math.PI / 180; x += Math.cos(a) * f.len[n]; y -= Math.sin(a) * f.len[n]; }
+      f.to = on([x, y, f.side * 1.04 + y * Math.tan(q.roll) * (1 - q.in)]); f.T = [...f.to]; f.V = [0, 0, 0]; f.Nt = [...U]; f.Ct = f.C = norm(add(add([0, 0, 0], F, Math.cos(a)), U, -Math.sin(a)));
+    }
+  }
+}
+
 // The end. They stop. They are cold, and they are tired, and you are warm.
 export { calm as ending };
 function* calm(run, b) {
@@ -389,34 +421,36 @@ function* calm(run, b) {
   run.stop = .3; run.slow = .3; run.emit('handsBroken', { x: p.x, y: Y + 8 }); run.shake(p.x, p.y, 1); const px = () => clamp(p.x, X(b, 24), X(b, 40)); let roar = false; b.view = 13;
   yield* hold(1.7, (k, s) => { if (s > .12) run.slow = 1; const u = smooth(0, .3, k); for (const h of b.h) { place(h, [px() + h.side * lerp(14, 21, u), Y + lerp(25, 31, u), 5], [h.side * .3 * u, -1, .12 * u], OUT, [h.side * .5, .85, .15], 9, 7); h.curl = .05 + .05 * Math.sin(s * 37 + h.i); h.tremor = 6 * smooth(.15, .35, k) * (1 - k * .5); } look(b, p.x, Y + 11, .6);
     if (!roar && k > .22) { roar = true; run.emit('handsRoar', { x: p.x, y: Y + 14, t: 1.3 }); } if (roar) run.shake(p.x, p.y, .05 * (1 - k)); });
-  // And it goes out of them. They fall where they are, palms up, and shiver.
-  let down = false; yield* hold(2.2, (k, s) => { for (const h of b.h) { place(h, [px() + h.side * 35, Y + 2.2, 3], [h.dir, .06, 0], [0, -1, -.12], [-h.dir * .95, .22, .2], s < .6 ? 6.5 : 3, s < .6 ? 6 : 3); h.curl = .7 - .4 * k; h.tremor = 1.1 * (1 - k * .6); } look(b, p.x, Y + 8.4, .6);
-    if (!down && s > .5) { down = true; for (const h of b.h) run.emit('handTouch', { x: px() + h.side * 22, y: Y, f: 1 }); run.shake(p.x, Y, .8); } });
-  run.emit('handsHush', { x: p.x, y: Y });
-  yield* hold(1.1, () => { for (const h of b.h) h.tremor = .3; });
+  // And it goes out of them: they drop, past the edge, out of sight. Then nothing, for a breath. He's alone up there.
+  yield* hold(.95, k => { for (const h of b.h) { place(h, [px() + h.side * lerp(21, 34, k), Y + 31 - 62 * k * k, 5 + 9 * k], [h.side * .2, -1, .1], null, null, 9, 5); h.curl = .1 + .7 * k; h.tremor = 2 * (1 - k); } look(b, p.x, Y + lerp(11, 7, k), .6); });
+  run.emit('handsHush', { x: p.x, y: Y }); for (const h of b.h) h.tremor = 0;
+  yield* hold(.7, () => look(b, p.x, Y + 7, .6));
   // And then, very slowly, they come. Nothing you do can hurt them now, or you.
-  b.phase = 'cup'; b.hush = b.t; run.shots.length = 0; Object.assign(run.gun, { charge: 0, armed: false, ball: null, beam: null }); const Q = b.cup = { x: clamp(p.x, X(b, 22), X(b, 42)), y: Y, k: 0, g: 9 };
-  const cup = (k, tip = 0) => { for (const h of b.h) { place(h, [Q.x + h.side * lerp(26, 13.2, k), Q.y - lerp(-1.4, 1.4, k) + (Q.up || 0), 1.4 + tip * 3], [h.dir * .97, lerp(.05, -.16, k) - tip * .4, 0], [h.dir * -.05, -1, -.22], [-h.dir * .93, -.05 - .3 * k, .3], Q.on ? 18 : 4, 3); h.tremor = .12;
-    for (const f of h.f) { f.hz = Q.on ? 22 : 7; f.limp = 0; const w = f.i === 4 ? 0 : Math.sin(b.t * 1.3 + f.i) * .15; f.to = f.i === 4 ? h.at(12.5, -4 - 4.5 * k, -6.5) : h.at(f.fwd + 9.5 - 2.5 * k, -2 - 7.5 * k + w, f.side * 1.05); f.Ct = norm(add(h.F, h.U, -.5 - 1.4 * k)); f.Nt = norm(add(h.F, h.U, .5)); } } };
-  yield* hold(2.7, k => { const u = smooth(0, 1, k); cup(u); Q.g = lerp(13, 5, u); Q.k = k; look(b, Q.x, Q.y + 6, .7); b.view = lerp(11, 4, u); });
-  run.emit('handsCup', { x: Q.x, y: Q.y }); Q.on = true;
+  b.phase = 'cup'; b.hush = b.t; run.shots.length = 0; Object.assign(run.gun, { charge: 0, armed: false, ball: null, beam: null }); const Q = b.cup = { x: clamp(p.x, X(b, 22), X(b, 42)), y: Y, d: 0, k: 0, g: 9, slope: .2 };
+  for (const h of b.h) { h.mirror = h.side; h.tremor = 0; h.curl = .3; }
+  const loose = b.shelves.filter(o => o.live).sort((a, c) => a.y0 - c.y0);   // what's in their way they brush off
+  yield* hold(2.9, k => { const u = smooth(0, .62, k), v = smooth(.5, 1, k); Q.y = Y + 2.3 * v; bowl(b, FLAT, { x: Q.x, y: lerp(Y - 26, Y - .2, u) + 2.5 * v, d: lerp(9, 0, u) }, lerp(27, 19, v)); if (k > .5) Q.on = true; Q.g = lerp(13, 1.4, u); Q.k = u; if (Q.on) run.taken = true; if (k > .18 && loose.length && k > .18 + .07 * (6 - loose.length)) { const o = loose.shift(); o.live = false; o.gone = 1e9; if (p.on === o) p.on = null; run.emit('handsBrush', { x0: o.x0, x1: o.x1, y: o.y0 }); } look(b, Q.x, Q.y + 6, .7); b.view = lerp(11, 7, u); });
+  run.emit('handsCup', { x: Q.x, y: Q.y });
   for (const o of run.T.floors) if (!o.hand && o.y0 > Y - 1 && o.x1 > b.map.x0 && o.x0 < b.map.x1) o.live = false;   // their fingers are all there is to stand on now
-  yield* hold(.7, () => cup(1));
+  const y1 = Q.y; yield* hold(1.6, k => { const u = smooth(0, 1, k); Q.d = OUTER * smooth(0, .75, k); Q.y = y1 + 3.4 * u; bowl(b, blend(FLAT, HOLD, smooth(.3, 1, k)), Q, lerp(19, HOLLOW, smooth(0, .8, k))); look(b, Q.x, Q.y + 6, .85); });
   // Up, past the collar, past the jaw.
-  const top = b.map.mouth, y0 = Y, x0 = Q.x; run.emit('handsLift', { x: Q.x, y: Q.y, t: 7 });
-  yield* hold(7, (k, s) => { const u = smooth(0, 1, k); Q.y = lerp(y0, top.y + 4.4, u); Q.x = lerp(x0, top.x, smooth(.15, .95, k)); Q.up = 2.1 * smooth(0, .22, k); b.lift = u; cup(1); b.view = lerp(4, 13, smooth(.2, .8, k)); look(b, Q.x, Q.y + lerp(5, 3, u), 1); });
+  const top = b.map.mouth, y0 = Q.y, x0 = Q.x; run.emit('handsLift', { x: Q.x, y: Q.y, t: 7 });
+  yield* hold(7, k => { const u = smooth(0, 1, k), open = smooth(.72, 1, k); Q.y = lerp(y0, top.y + UNDER, u); Q.x = lerp(x0, top.x, smooth(.15, .95, k)); Q.d = lerp(OUTER, NEAR, open); b.lift = u; bowl(b, blend(HOLD, REST, open), Q, HOLLOW); b.view = lerp(7, 25, smooth(.05, 1, k)); look(b, Q.x, Q.y + lerp(6, 15, smooth(.45, 1, k)), 1); });
   run.emit('say', { id: 'both_3' });
-  yield* hold(3.2, () => { cup(1); look(b, Q.x, Q.y + 1, 1); });   // the line is 2.6 s long, and the hands don't open before the next one is heard
-  // "Down you go."
-  run.emit('say', { id: 'both_4' }); b.fed = true; run.emit('handsOpen', { x: Q.x, y: Q.y });
-  yield* hold(1.5, k => { cup(1 - .25 * smooth(.3, 1, k), smooth(0, 1, k)); Q.g = lerp(5, 1.6, k); });
-  Q.on = false; b.phase = 'gone'; for (const h of b.h) { h.f.forEach(f => free(f)); h.curl = .45; } run.emit('handsDrop', { x: p.x, y: p.y }); p.on = null; p.vy = -4; p.st = 'air';
-  yield* hold(2.6, k => {
-    if (!b.eaten) { p.x += (top.x - p.x) * DT * 6; if (p.y < top.y + 1.6) { b.eaten = b.t; run.emit('handsSwallow', { x: p.x, y: p.y }); } }
-    for (const h of b.h) place(h, [Q.x + h.side * lerp(14, 46, smooth(0, .7, k)), Q.y - 2 - 26 * smooth(.05, .8, k), 9], null, null, null, 4);
-    b.view = lerp(13, -3, smooth(.25, 1, k)); look(b, top.x, top.y + 4.6, 1);
-  });
-  b.done = true; run.won = true;
+  yield* hold(3.2, k => { const u = smooth(.8, 1, k); bowl(b, REST, Q, HOLLOW); b.view = lerp(25, 17, u); look(b, Q.x, Q.y + lerp(15, 11, u), 1); });   // the line is 2.6 s long, and nothing moves before the next one is heard
+  // "Down you go." They sink a little, and toss him up, like a nut.
+  run.emit('say', { id: 'both_4' }); b.fed = true; run.emit('handsOpen', { x: Q.x, y: Q.y }); const rest = Q.y, eye = [Q.x, Q.y + 11];
+  yield* hold(1.24, k => { const u = smooth(.15, .95, k); Q.y = rest - 2.6 * u; bowl(b, blend(REST, DIP, u), Q, HOLLOW); look(b, eye[0], eye[1], 1); });
+  const low = Q.y; yield* hold(.16, k => { Q.y = lerp(low, rest + 1, k * k); bowl(b, blend(DIP, FLING, k * k), Q, HOLLOW); look(b, eye[0], eye[1], 1); });
+  Q.on = false; b.phase = 'gone'; run.emit('handsDrop', { x: p.x, y: p.y }); p.on = null; p.st = 'air'; p.stT = 0; p.vx = 0; p.spin = .84; const d0 = Q.d, from = Q.y;
+  p.vy = Math.sqrt(120 * (top.y + 3.2 - p.y));
+  // He goes up over the low teeth and in. The bite and the light going out are the last thing there is to see.
+  for (let t = 0; !b.eaten || b.t - b.eaten < 1.9; t += DT) {
+    if (!b.eaten) { p.x += (top.x - p.x) * DT * 6; if (p.vy < 0 && p.y < top.y + 1.6) { b.eaten = b.t; run.won = true; run.emit('handsSwallow', { x: p.x, y: p.y }); } }
+    Q.d = d0 * (1 - smooth(0, .4, t)); const k = smooth(.25, 2, t); Q.y = from - 34 * k; bowl(b, FLING, { x: Q.x, y: Q.y, d: d0 + 6 * k }, HOLLOW); for (const h of b.h) { h.O[0] += h.side * 14 * k; h.to.O = [...h.O]; }
+    b.view = lerp(17, 1, smooth(.5, 2, t)); look(b, top.x, lerp(eye[1], top.y + 4.6, smooth(.3, 1.6, t)), 1); yield;
+  }
+  b.done = true; if (run.out) run.out.gone = true;
 }
 
 // ---- fingers --------------------------------------------------------------
@@ -431,7 +465,7 @@ function drive(b, h, dt) {
   if (h.tremor) for (let i = 0; i < 3; i++) h.O[i] += Math.sin(b.t * (43 + i * 11 + h.i * 5)) * .045 * h.tremor;
   h.F = turnTo(h.F, h.to.F, h.turn, dt); h.X = turnTo(h.X, h.to.U, h.turn, dt); h.G = turnTo(h.G, h.to.G, h.turn * .8, dt);
   const F = h.F; let U = add(h.X, F, -dot(h.X, F)); U = dot(U, U) < 1e-4 ? h.U : norm(U);
-  h.U = U; const S = cross(F, U); h.S = [S[0] * h.dir, S[1] * h.dir, S[2] * h.dir];
+  h.U = U; const S = cross(F, U); h.S = [S[0] * h.mirror, S[1] * h.mirror, S[2] * h.mirror];
   const at = h.at = (x, y, z) => add(add(add(h.O, F, x), U, y), h.S, z);
   for (const f of h.f) {
     f.B = at(f.fwd, f.i === 4 ? -2.6 : 0, f.side);
@@ -446,15 +480,8 @@ function drive(b, h, dt) {
       f.k = Math.min(1, f.k + dt / f.time); f.T = mix(f.from, f.aim, f.k ** 2.2); f.V = [0, 0, 0]; f.C = turnTo(f.C, f.Ct, 30, dt); f.N = turnTo(f.N, f.Nt, 24, dt);
       if (f.k >= 1) { f.mode = 'stuck'; f.landed = true; h.V[1] -= f.soft ? 1 : 5; }
     } else { const j = .05 + f.jolt * .2 + h.tremor * .05; f.T = [f.aim[0] + Math.sin(b.t * 61 + f.i) * j, f.aim[1] + Math.sin(b.t * 53) * j * .4, f.aim[2]]; f.C = turnTo(f.C, f.Ct || f.C, 14, dt); f.N = turnTo(f.N, f.Nt || f.N, 14, dt); }
-    solve(f);
+    solve(f, h);
   }
-}
-function solve(f) {
-  let [a, c, e] = f.len; a *= f.tuck; c *= f.tuck; const D = add(f.T, f.C, -e), q0 = sub(D, f.B), l = Math.sqrt(dot(q0, q0)) || .01, n = [q0[0] / l, q0[1] / l, q0[2] / l];
-  f.stretch = Math.max(1, l * 1.004 / (a + c)); a *= f.stretch; c *= f.stretch;
-  let q = add(f.N, n, -dot(f.N, n)); if (dot(q, q) < 1e-4) q = cross(n, [0, 0, 1]); q = norm(q);
-  const k = clamp((a * a + l * l - c * c) / (2 * l), -a, a), s = Math.sqrt(Math.max(0, a * a - k * k));
-  f.J = [f.B, add(add(f.B, n, k), q, s), D, [...f.T]]; f.pole = q;
 }
 
 // ---- touching things ------------------------------------------------------
@@ -484,14 +511,15 @@ function seen(run, b, f) {
   f.eye[0] = x + (x - cx) * k; f.eye[1] = y + (y - cy) * k;
 }
 // A finger is as thick as it looks: a claw at the tip, a post at the joint.
+// It hits where it was announced: straight down the shaft of light, however the finger bows beside it.
 const pokes = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], u = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * u, y - A[1] - dy * u) < lerp(1.45, .8, u); };
 function contact(run, b, dt) {
   const p = run.p, Y = b.map.y, live = !['calm', 'cup', 'gone'].includes(b.phase);
   for (const h of b.h) {
     h.body.x = h.O[0] + h.F[0] * 14; h.body.y = h.O[1] + h.F[1] * 14 - 1.5; h.body.ghost = !live || h.open > 0 || Math.abs(h.O[2]) > 8;
     for (const f of h.f) {
-      const [, P, D, T] = f.J, open = h.open > 0 && f.i < 4 || f.strain > .9; seen(run, b, f); f.knuckle.x = f.eye[0]; f.knuckle.y = f.eye[1] - 1.8; f.knuckle.ghost = !live || !open; f.lit = open;
-      if (f.mode === 'slam' && !f.soft && !f.done && f.k > .3 && pokes(p.x, p.y + .9, D, T)) { f.done = true; bump(run, b, T[0], T[1]); }
+      const T = f.J[3], open = h.open > 0 && f.i < 4 || f.strain > .9; seen(run, b, f); f.knuckle.x = f.eye[0]; f.knuckle.y = f.eye[1] - 1.8; f.knuckle.ghost = !live || !open; f.lit = open;
+      if (f.mode === 'slam' && !f.soft && !f.done && f.k > .3 && pokes(p.x, p.y + .9, add(f.T, f.Ct, -f.len[2]), f.T)) { f.done = true; bump(run, b, T[0], T[1]); }
       if (f.landed) {
         f.landed = false; f.warn = 0; run.emit('handSlam', { x: f.aim[0], y: f.aim[1], f: f.i, self: !!f.on }); run.shake(f.aim[0], f.aim[1], .5);
         if (!f.done && p.on && Math.abs(p.x - f.aim[0]) < 1.5 && Math.abs(p.y - f.aim[1]) < 2) bump(run, b, f.aim[0], f.aim[1]);
@@ -512,7 +540,7 @@ function footing(run, b) {
   const p = run.p, Y = b.map.y + .02;
   for (const h of b.h) {
     const S = segs(h);
-    if (b.cup?.on && h.i === 0) { S.length = 0; S.push([[b.cup.x - 9, b.cup.y + .02], [b.cup.x + 9, b.cup.y + .02]]); }
+    if (b.cup?.on && h.i === 0) { const q = b.cup, up = q.y + .02 + 9 * q.slope; S.length = 0; S.push([[q.x - 9, up], [q.x, q.y + .02]], [[q.x, q.y + .02], [q.x + 9, up]]); }
     h.floors.forEach((o, i) => {
       const s = S[i]; if (!s) { o.live = false; o.dx = o.dy = 0; return; }
       const [P, Q] = s[0][0] < s[1][0] ? s : [s[1], s[0]], x0 = P[0], y0 = Math.max(Y, P[1]), x1 = Q[0], y1 = Math.max(Y, Q[1]);
@@ -529,8 +557,14 @@ function shove(run, b, h) {
   if (p.y < y - .9 && y - b.map.y > 1.7 && p.y < b.map.y + 3.4) { p.y = y + .05; p.vx = h.dir * 8; p.vy = 5; p.on = null; p.st = 'air'; run.emit('handsUp', { x: p.x, y: p.y }); }
 }
 function press2(run, b, h, bottom) {
-  const p = run.p, tip = h.f[1].T[0], x = p.x; if (p.st === 'down' || (tip - x) * h.dir < -.5 || (x - h.O[0]) * h.dir < -12) return;
-  if (p.y + p.h > bottom && p.y < h.O[1] + 1.5 && p.vy > -4) { p.vy = -4; p.on = p.on?.hand ? p.on : null; if (p.y + p.h > bottom + .6 && !p.on) p.y -= .12; }
+  const p = run.p, tip = h.f[1].T[0], x = p.x; if (p.st === 'down' || (tip - x) * h.dir < -.5 || (x - h.O[0]) * h.dir < -12) return false;
+  if (p.y + p.h > bottom && p.y < h.O[1] + 1.5 && p.vy > -4) { p.vy = -4; p.on = p.on?.hand ? p.on : null; if (p.y + p.h > bottom + .6 && !p.on) p.y -= .12; return true; }
+  return false;
+}
+// It doesn't hurt him. It strips the older cell off his gun and sweeps it along the deck: his to fetch. Never the last one.
+function rob(run, h) {
+  const p = run.p; if (run.cells.length < 2) return; const el = spare(run); run.regun();
+  dropCell(run, p.x + h.dir * 1.2, p.y + 1.2, el, { vx: h.dir * 15, vy: 6, loose: true, life: 14 }); run.emit('handsRob', { x: p.x, y: p.y + 1.2, el, dir: h.dir }); run.shake(p.x, p.y, .3);
 }
 function bump(run, b, x, y, by = 'slam') { if (run.hurt(1, x, y, 'hand')) { b.hitT = b.t; b.by = by; run.emit('handSwat', { x: run.p.x, y: run.p.y }); } }
 const near = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], k = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * k, y - A[1] - dy * k); };

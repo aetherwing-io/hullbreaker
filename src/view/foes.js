@@ -11,7 +11,8 @@ export const VIEWS = { part: { make: () => ({}), update() {} } };
 export class FoesView {
   constructor(scene, draw, fx, mats) { Object.assign(this, { scene, draw, fx, mats }); this.live = new Map(); this.wrecks = new Wrecks(scene); }
   clear() { for (const [, o] of this.live) this.drop(o); this.live.clear(); this.wrecks.clear(); }
-  drop(o) { if (o.g) this.scene.remove(o.g); }
+  // Shapes are shared between all of a kind and stay. One that was made for this one alone says so (userData.own) and goes with it, its edge too.
+  drop(o) { if (!o.g) return; this.scene.remove(o.g); o.g.traverse(q => { const s = q.geometry; if (s?.userData.own) { s.userData.puffed?.dispose(); s.dispose(); } }); }
   update(run, cam, dt, t) {
     this.run = run; this.cam = cam; this.t = t; this.path = run.path;
     const seen = new Set(), rim = run.level.rim; if (rim) tone(rim);

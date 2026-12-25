@@ -17,11 +17,12 @@ import { whitecell } from './whitecell.js';
 import { casket } from './casket.js';
 import { lodger } from './lodger.js';
 import { shoal } from './shoal.js';
+import { washing } from './flee.js';
 
 // onLost(run, f): it left without dying (too far off, fell). Take your floors and blocks along.
 // An enemy kind is { hp, w, h, points, heat, touch, init?(run,f,o), step(run,f,dt), ... }.
 // f.x is its centre, f.y its feet. Kinds register here by name.
-Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer, lodger, shoal, kite, whitecell, casket });
+Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer, lodger, shoal, kite, whitecell, casket, washing });
 
 export function addFoe(run, k, x, y, o = {}) {
   const K = FOES[k];
@@ -49,7 +50,7 @@ export function stepFoes(run, dt) {
     if (f.dead) { if (f.lost && !f.deadT) K.onLost?.(run, f); f.deadT = (f.deadT || 0) + dt; continue; }
     f.t += dt; f.stT += dt; f.flash = Math.max(0, f.flash - dt);
     if (f.stun > 0) f.stun -= dt;
-    K.step(run, f, dt);
+    if (f.flees) f.flees(run, f, dt); else K.step(run, f, dt);   // flees: a part to play, in place of its own mind (flee.js)
     if (f.touch && !f.dead && !(f.stun > 0) && overlap(f, p)) run.hurt(f.touch, f.x, f.y, f.k);
     if (run.tide && !run.level.pools && f.y < run.tide.y - .5 && !f.part) run.slay(f);   // a level with pools drowns its own
     // Left far below or behind: gone. The climb never waits for stragglers.

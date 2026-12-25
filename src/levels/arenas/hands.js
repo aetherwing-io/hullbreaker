@@ -4,7 +4,7 @@ import { Level } from '../kit.js';
 // few shelves to get off the floor. Everything above it is the way out: the hands
 // carry RIG straight up from the middle, past the jaw, to the mouth.
 export function handsArena(L, y, looks = {}, turn = 0) {
-  const deck = { look: looks.deck || 'plate' }, shelf = { look: looks.ledge || 'girder' }, gate = { slick: true, hp: 1e9, look: looks.gate || 'door' };
+  const deck = { look: looks.deck || 'plate' }, shelf = { look: looks.ledge || 'girder', loose: 99 }, gate = { slick: true, hp: 1e9, look: looks.gate || 'door' };
   const f = L.face(64, turn), map = { x0: f.x0, x1: f.x0 + 64, cx: f.x0 + 32, y, mouth: { x: f.x0 + 32, y: y + 45 } };
   f.ledge(-1, 31.5, y, y, deck).ledge(31.5, 65, y, y, deck);
   f.ledge(8, 14, y + 4.3, y + 4.3, shelf).ledge(27, 37, y + 4.3, y + 4.3, shelf).ledge(50, 56, y + 4.3, y + 4.3, shelf)

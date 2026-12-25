@@ -48,8 +48,8 @@ VIEWS.ywing = {
     return { g, spots, wx: 0, wy: 0, body, arms, parts: [arms[0].g, arms[1].g, body.children[0]], push: 0, roll: 0, claw: .35, shut: 0 };
   },
   update(v, f, o, dt) {
-    const y = f.y + f.h / 2, D = v.draw, c = Math.cos(f.rot), s = Math.sin(f.rot), k = 1.35, latch = f.st === 'latch', dive = f.st === 'dive', limp = f.st === 'flung';
-    v.place(o.g, f.x, y, latch ? .45 : .15);
+    const y = f.y + f.h / 2, D = v.draw, c = Math.cos(f.rot), s = Math.sin(f.rot), k = 1.35, cling = f.st === 'cling', latch = f.st === 'latch' || cling, dive = f.st === 'dive', limp = f.st === 'flung' || cling;   // cling: both claws round a rope, and the rocket out (SHOCK)
+    v.place(o.g, f.x, y, f.d ?? (latch ? .45 : .15)); if (f.big) o.g.scale.setScalar(f.big);
     o.roll = f.st === 'dodge' ? f.roll : damp(o.roll > Math.PI ? o.roll % 6.2832 - 6.2832 : o.roll % 6.2832, dive ? Math.sin(f.t * 9) * .35 : clamp(-f.vx * .035, -.5, .5), 9, dt);
     o.body.rotation.set(0, 0, f.rot); o.body.rotateX(o.roll);
     // Claws spread to strike and snap shut on contact.

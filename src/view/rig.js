@@ -111,6 +111,9 @@ export class RigView {
     this.g.add(this.lo.mesh, this.hi.mesh, this.lo.edge, this.hi.edge, this.lo.rim, this.hi.rim);   // both outlines go behind both halves, or one would cross his belt
     this.lo.edge.position.z = this.hi.edge.position.z = -.03;
     this.star = new Sprite(S, { light: 2.6 }); this.jets = [0, 1].map(() => new Sprite(S, { light: 2.2, order: 1.5 })); this.g.add(this.star.mesh, ...this.jets.map(j => j.mesh)); this.star.mesh.position.z = .3;
+    // Walking away: his back above the belt, the rifle that hangs down beside it, and the legs of the ladder under both.
+    { const F = S.frames, b = F.back_0; if (b && !F.back_hi) { F.back_hi = { ...b, h: 206 }; F.back_gun = { ...b, x: b.x + 172, w: b.w - 172, ax: b.ax - 172, y: b.y + 206, h: b.h - 206, ay: b.ay - 206 }; } }
+    this.rifle = new Sprite(S, { over: OVER, outline: EDGE, glow: .34, order: 3 }); this.g.add(this.rifle.mesh, this.rifle.edge); this.rifle.edge.position.z = -.03;
     this.lean = 0; this.squash = 0; this.t = 0; this.trail = []; this.tail = []; this.flipNow = 1; this.turn = 0; this.landT = 0; this.jetT = 0; this.skidT = 0; this.stopT = 0; this.bounceT = 0; this.slipX = 0; this.slipY = 0; this.oxP = 0; this.oyP = 0; this.stP = ''; this.was1 = false; this.rollT = 0; this.slideT = 0; this.satT = 0; this.riseT = 0; this.hugT = 0; this.lookT = 0; this.heldT = 0; this.swung = 0; this.sway = 0; this.setT = 0; this.flungT = 0; this.clearT = 0; this.fellT = 0; this.fellTo = 1; this.steamT = 0; this.grab = null; this.seat = ''; this.calmT = 0; this.shakeT = 0; this.snow = 0; this.wet = 0; this.vault = null; this.fl = 0; this.flecks = Array.from({ length: 28 }, () => ({ t: 1, life: 0, x: 0, y: 0, vx: 0, vy: 0, c: SNOW })); this.vx0 = 0; this.wasSlide = 0; this.way = 1; this.push = 0; this.heave = 0; this.swing = 0; this.hold = 0; this.ramp = 0; this.step = 0; this.shot = null; this.neck = { x: 0, y: 0 };
     this.tip = { x: 0, y: 0 };   // the painted muzzle, in hull space
     // A soft patch of shade on the wall behind him, so whatever he's in front of steps back.
@@ -157,13 +160,13 @@ export class RigView {
     // Weight: quick to pitch, slow to settle. Forward when he starts, back when he stops.
     if (dt > 0) { const to = clamp((p.vx - this.vx0) / dt / 200, -1, 1); this.push = damp(this.push, to, Math.abs(to) > Math.abs(this.push) ? 30 : 9, dt); this.vx0 = p.vx; }
     if (st === 'slide') { this.wasSlide = .1; this.way = Math.sign(p.vx) || p.dir; } else this.wasSlide -= dt;
-    let lo = 'idle', full = null, set = 'free', loRot = 0, way = 0;   // way: the legs face somewhere the gun doesn't
+    let lo = 'idle', full = null, set = 'free', loRot = 0, way = 0, away = false;   // way: the legs face somewhere the gun doesn't
     this.squash = damp(this.squash, 0, 13, dt);
     if (st === 'down') full = this.dies(p, dt);
     else if (this.hangs(run, p, dt)) full = this.seat;
     else if (p.hurtT > 0 || st === 'recover') full = 'hurt';
-    else if (run.won && has('victory') && p.on) full = 'victory';
-    else if (run.ending?.t > .3 && has('lower') && p.on) full = run.ending.t < .95 ? 'lower_0' : 'lower';   // the last scene: he lets the gun down
+    else if (run.out?.st === 'in' && has('back_hi')) away = true;   // through the door, his back to you
+    else if (run.out?.pose && has('victory')) full = 'victory';   // only once he stands
     else if (this.vent(run, p, dt)) full = this.seat;
     else if (this.setT > 0) { this.setT -= dt; full = 'spin_' + (this.setT > .2 ? 2 : this.setT > .1 ? 3 : 0); this.wasSlide = .1; this.way = p.dir; }   // set down on his head, and over onto his feet
     else if (st === 'roll') { full = 'spin_' + cyc(4, (1 - this.rollT / ROLL) * 4); this.wasSlide = .08; this.way = Math.sign(p.vx) || p.dir; }
@@ -187,19 +190,21 @@ export class RigView {
     else if (this.wasSlide > 0 && has('slide_out')) { lo = 'slide_out'; way = this.way; }
     else if (Math.abs(p.vx) > 1.2) lo = 'run_' + cyc(8, p.stride / (S.run_stride_m || 3.7) * 8 * (Math.sign(p.vx) !== p.aimDir ? -1 : 1));
     else if (this.landT > 0) lo = 'land';
+    if (away) { set = 'away'; lo = LADDER[cyc(8, p.stride / 1.9 * 8)]; }
     if (!has(lo)) lo = has('idle') ? 'idle' : 'run_2';
     if ((this.lo0 === 'land' || this.lo0 === 'skid' || this.lo0 === 'slide_out') && lo !== this.lo0 && st === 'ground' && !full && !p.low && !p.crouch) this.squash = Math.min(this.squash, this.lo0 === 'skid' ? -.1 : -.18);   // up out of the crouch through his legs, not in one frame
     this.lo0 = lo;
 
     // Facing follows the gun, except on a wall or when his whole body is thrown.
-    const flip = st === 'cling' ? p.side : full?.startsWith('mantle') ? this.vault.dir : full?.startsWith('warm') || full?.startsWith('held') ? this.way : st === 'dash' ? p.dir : full ? st === 'down' ? this.fellTo : (full === 'hurt' && Math.abs(p.vx) > 1 ? -Math.sign(p.vx) : p.dir) : p.aimDir;
-    if (flip !== this.flipNow) { this.flipNow = flip; if (!full && st === 'ground') this.turn = 1; }
+    const flip = away ? 1 : st === 'cling' ? p.side : full?.startsWith('mantle') ? this.vault.dir : full?.startsWith('warm') || full?.startsWith('held') ? this.way : st === 'dash' ? p.dir : full ? st === 'down' ? this.fellTo : (full === 'hurt' && Math.abs(p.vx) > 1 ? -Math.sign(p.vx) : p.dir) : p.aimDir;
+    if (flip !== this.flipNow || away && !this.away) { this.flipNow = flip; if (!full && st === 'ground') this.turn = 1; } this.away = away;
     this.turn = damp(this.turn, 0, 24, dt);
 
     // Aim: the nearest painted pose, then turn it the last few degrees. Not on a
     // wall, where the hand would leave it; on a bar the whole body swings instead.
     let up = null, hiRot = 0, swing = 0;
-    if (!full) {
+    if (away) up = 'back_hi';
+    else if (!full) {
       const deg = Math.atan2(Math.sin(p.aim), Math.cos(p.aim) * (set === 'cling' ? -flip : flip)) / RAD, L = AIM[set].some(u => has(u[0])) ? AIM[set] : AIM.free;
       let best = null, bd = 999; for (const u of L) { const d = Math.abs(u[1] - deg); if (d < bd && has(u[0])) { bd = d; best = u; } }
       // With nothing to shoot at he looks up: at what's above him, or just at how much of it there is.
@@ -215,7 +220,7 @@ export class RigView {
     // shifts his weight instead and the shots leave along the gun.
     this.hold = damp(this.hold, run.gun?.firing ? 1 : 0, 18, dt); const lean = this.lean * (1 - .85 * this.hold), shift = -this.lean * .45 * this.hold * flip;
     // Breath lifts the chest and tips the gun; a shot kicks it up and lets it fall.
-    const bob = br * .017, a = hiRot + lean + br * .012 + (set === 'free' ? p.recoil * .05 : 0);
+    let bob = br * .017, a = hiRot + lean + br * .012 + (set === 'free' ? p.recoil * .05 : 0);
     // Climbing goes hand over hand: nearly still while he reaches, then a heave.
     const climbs = (st === 'cling' && p.vy > 1.6) || (st === 'rungs' && Math.abs(p.vy) > 1), cy = p.stride / (st === 'rungs' ? RUNG : GRAB) * Math.PI * 2;
     this.heave = damp(this.heave, climbs ? 1 : 0, 14, dt); const surge = -Math.sin(cy * 2) * .1 * this.heave * Math.sign(p.vy || 1), sway = st === 'rungs' ? Math.sin(cy) * this.heave : 0;
@@ -229,13 +234,15 @@ export class RigView {
     }
     // The sim takes a knee-high ledge in one tick. He takes it in a few frames:
     // give back what the floor jumped, beyond its slope, and let it ease in.
-    const foots = st === 'ground' || st === 'slide'; if (foots && (this.st0 === 'ground' || this.st0 === 'slide') && dt > 0) { const hop = p.y - this.was.y - this.ramp * (p.x - this.was.x); if (Math.abs(hop) > .08 && Math.abs(hop) < .7 && Math.abs(p.x - this.was.x) < .7) this.step -= hop; }
+    const foots = st === 'ground' || st === 'slide'; if (foots && !(p.z < 0) && (this.st0 === 'ground' || this.st0 === 'slide') && dt > 0) { const hop = p.y - this.was.y - this.ramp * (p.x - this.was.x); if (Math.abs(hop) > .08 && Math.abs(hop) < .7 && Math.abs(p.x - this.was.x) < .7) this.step -= hop; }
     this.st0 = st;
     this.ramp = foots ? damp(this.ramp, ramp, 26, dt) : 0; this.step = foots ? damp(this.step, step, 26, dt) : 0;
     this.seen = full || lo;
-    const f = this.lo.show(full || lo, way || flip, loRot, sx, sy, this.ramp), u = up ? this.hi.show(up, flip, a, 1 - .5 * this.turn, 1 + sq * .4) : null; if (!u) this.hi.mesh.visible = false;
+    const step2 = p.stride / 1.9 * Math.PI * 2, legs = away ? (177 + 7 * Math.abs(Math.sin(step2))) / F[lo].foot : sy;   // on a ladder the legs hang long; here every step ends on the same floor
+    if (away) a = Math.sin(step2) * .035;
+    const f = this.lo.show(full || lo, way || flip, loRot, sx, legs, this.ramp), u = up ? this.hi.show(up, flip, a, 1 - .5 * this.turn, 1 + sq * .4) : null; if (away) this.rifle.show('back_gun', 1, a, 1 - .5 * this.turn); else this.rifle.mesh.visible = false; if (!u) this.hi.mesh.visible = false;
     const stands = f?.foot && (!full || p.on) && !full?.startsWith('mantle'), foot = (f?.foot || 160) * K;
-    let ox = 0, oy = stands ? foot * sy + this.step : full ? .86 : .92, gx = 0, gy = 0, roll = 0;
+    let ox = 0, oy = stands ? foot * legs + this.step : full ? .86 : .92, gx = 0, gy = 0, roll = 0;
     if (!full) {
       if (st === 'air' || st === 'dash' || st === 'leap' || st === 'dive') oy = .95; if (st === 'wallrun') { ox = -p.side * ((f?.wall || 155) * K - p.hw); oy = .95; } if (st === 'dash' && p.on) oy = foot;
       if (st === 'cling') { ox = -flip * ((f?.wall || 85) * K - p.hw + .05); oy = .92; }
@@ -260,14 +267,19 @@ export class RigView {
     this.slipX = damp(this.slipX, 0, ease, dt); this.slipY = damp(this.slipY, 0, ease, dt); if (!full) { ox += this.slipX; oy += this.slipY; }
     // A shake, like a dog's, to be rid of the snow.
     const wag = this.weather(run, p, st, dt); roll += wag;
-    const x = p.x + ox, y = p.y + oy, w = run.path.at(x, y, full?.startsWith('held') ? .4 : 0, tmp);
+    const x = p.x + ox, y = p.y + oy, w = run.path.at(x, y, full?.startsWith('held') ? .4 : p.z || 0, tmp);
     this.g.position.copy(w); this.g.rotation.set(0, cam.head, roll); this.at0 = { x, y };
     const rec = p.recoil * .09, [rx, ry] = [-Math.cos(p.aim) * rec, -Math.sin(p.aim) * rec];
     this.lo.mesh.position.set(gx, gy, 0); this.hi.mesh.position.set(gx + rx + shift, gy + ry + bob, .035);
-    for (const s of [this.lo, this.hi]) { s.edge.visible = s.mesh.visible; s.edge.position.set(s.mesh.position.x, s.mesh.position.y, -.03); }
+    this.rifle.mesh.position.copy(this.hi.mesh.position); this.rifle.mesh.position.z = .04;
+    for (const s of [this.lo, this.hi, this.rifle]) { s.edge.visible = s.mesh.visible; s.edge.position.set(s.mesh.position.x, s.mesh.position.y, -.03); }
     this.clear(dt);
 
-    this.lo.ghost.visible = this.lo.thru.visible = !full?.startsWith('held');   // the fist goes over the boot
+    // On his way out nothing shows him through a wall any more: behind it he's gone.
+    const out = run.out, dim = p.dim || 0, leaving = !!out?.how && out.how !== 'script' || (p.z || 0) < -.05; for (const s of [this.lo, this.hi]) s.ghost.visible = s.thru.visible = !leaving;
+    if (full?.startsWith('held')) this.lo.ghost.visible = this.lo.thru.visible = false;   // the fist goes over the boot
+    if (out?.gone || this.hid) { this.hid = !!out?.gone; this.g.visible = !this.hid; for (const m of this.ribbons) m.visible = !this.hid; }
+    this.shade.visible = !(p.z < -.05); this.ribbons[1].material.emissiveIntensity = .42 * (1 - dim); this.ribbons[1].material.color.setRGB(1, .056, .008).multiplyScalar(1 - dim);
     this.shade.position.set(gx + flip * .25, gy + (full?.startsWith('held') ? -.9 : .2), -.35);
 
     // From a point on the upper body (metres, facing right) to hull space.
@@ -280,7 +292,8 @@ export class RigView {
     // than being hit. A dash is too short to need saying.
     const safe = p.grace > .24 && st !== 'dash' && st !== 'recover' && run.over === null && p.hurtT <= 0, sh = safe ? .5 + .5 * Math.sin(this.t * 34) : 0;
     const fl = st === 'down' ? (p.stT < .03 ? .85 : 0) : p.hurtT > .16 ? .85 : 0, mu = run.mutate > 0 ? .1 + .1 * Math.sin(this.t * 18) : 0;
-    for (const s of [this.lo, this.hi]) { fl ? s.tint(3, 1.4, .9, fl) : safe ? s.tint(.3, .85, 1, .02 + .1 * sh) : mu ? s.tint(2.4, .5, 2, mu) : s.tint(0, 0, 0, 0); s.edgeMat.color.set(safe ? '#ffffff' : EDGE); }
+    for (const s of [this.lo, this.hi]) { dim > .01 ? s.tint(.004, .01, .013, dim) : fl ? s.tint(3, 1.4, .9, fl) : safe ? s.tint(.3, .85, 1, .02 + .1 * sh) : mu ? s.tint(2.4, .5, 2, mu) : s.tint(0, 0, 0, 0); s.edgeMat.color.set(safe ? '#ffffff' : EDGE); s.edgeMat.opacity = 1 - dim; }
+    if (away) { this.rifle.tint(.004, .01, .013, dim); this.rifle.edgeMat.opacity = 1 - dim; }
 
     // After-images, and the scarf that says which way you went.
     const D = this.draw;
@@ -291,7 +304,7 @@ export class RigView {
     if (st === 'dash' || p.spin > .1) this.trail.push({ x: p.x, y: p.y + .95, t: 0 });
     this.trail = this.trail.filter(q => { q.t += dt; if (q.t > .22) return false; D.sprite(GLOW, q.x, q.y, .95, [.25, .9, 1.2], .5 * (1 - q.t / .22), -.1); return true; });
     const T = { aim_up: 8, aim_upfwd: 6, aim_dnfwd: -14, aim_dn: -28 }[up] || 0;
-    this.scarf(p, full ? (full === 'down' ? spot(-.75, .1, 0) : full.startsWith('warm') ? spot(-.31, .5, 0) : full.startsWith('held') ? spot(-.02, -1.24, 0) : full.startsWith('spin') || full.startsWith('mantle') ? { x: x - (full.startsWith('mantle') ? flip * .75 : 0), y: y + (full === 'mantle_0' ? .4 : full === 'mantle_1' ? .8 : 0) } : spot(-.12, .55, 0)) : set === 'cling' ? spot(.13, .55) : set === 'rungs' ? spot(-.05, .66) : spot(-.12, .62, a + T * RAD), dt);
+    this.scarf(p, away ? spot(.02, .6) : full ? (full === 'down' ? spot(-.75, .1, 0) : full.startsWith('warm') ? spot(-.31, .5, 0) : full.startsWith('held') ? spot(-.02, -1.24, 0) : full.startsWith('spin') || full.startsWith('mantle') ? { x: x - (full.startsWith('mantle') ? flip * .75 : 0), y: y + (full === 'mantle_0' ? .4 : full === 'mantle_1' ? .8 : 0) } : spot(-.12, .55, 0)) : set === 'cling' ? spot(.13, .55) : set === 'rungs' ? spot(-.05, .66) : spot(-.12, .62, a + T * RAD), dt);
   }
   // Over the top. The last metre of a climb he has both hands on the edge and pulls;
   // then the sim throws him over, and as he passes, his boot is on it. Not while he's
@@ -421,11 +434,11 @@ export class RigView {
     for (const m of this.ribbons) {
       const P = m.geometry.attributes.position;
       // In his own plane, not the wall's, so it stays behind him through a turn.
-      const G = this.g.position, cH = Math.cos(this.g.rotation.y), sH = Math.sin(this.g.rotation.y), fast = clamp(Math.hypot(p.vx, p.vy) / 10, .25, 1.3);
+      const o = this.away ? .2 : 0, G = this.g.position, cH = Math.cos(this.g.rotation.y), sH = Math.sin(this.g.rotation.y), fast = clamp(Math.hypot(p.vx, p.vy) / 10, .25, 1.3);
       for (let i = 0; i < n; i++) {
         const a = T[Math.max(0, i - 1)], b = T[Math.min(n - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, u = i / (n - 1);
         const rip = Math.sin(this.t * (11 + 9 * fast) - i * 1.15) * .085 * fast * u, h = (.06 + .055 * Math.sin(Math.min(1, u * 1.5) * 2.2)) * (1 - .45 * u * u) * (1 + .22 * Math.sin(this.t * 13 - i * 1.7) * u) + m.w;
-        for (const s of [0, 1]) { const k = s ? 1 : -1, end = i === n - 1 ? m.w + (s ? .11 : -.02) : 0, qx = T[i].x + dx / d * end - dy / d * (h * k + rip) - this.at0.x, qy = T[i].y + dy / d * end + dx / d * (h * k + rip) - this.at0.y; P.setXYZ(i * 2 + s, G.x + qx * cH + m.d * sH, G.y + qy, G.z - qx * sH + m.d * cH); }
+        for (const s of [0, 1]) { const k = s ? 1 : -1, end = i === n - 1 ? m.w + (s ? .11 : -.02) : 0, qx = T[i].x + dx / d * end - dy / d * (h * k + rip) - this.at0.x, qy = T[i].y + dy / d * end + dx / d * (h * k + rip) - this.at0.y; P.setXYZ(i * 2 + s, G.x + qx * cH + (m.d + o) * sH, G.y + qy, G.z - qx * sH + (m.d + o) * cH); }
       }
       P.needsUpdate = true;
     }

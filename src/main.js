@@ -6,6 +6,8 @@ import { Input } from './core/input.js';
 import { View } from './view/view.js';
 import { Ui } from './ui/ui.js';
 import { Sound } from './audio/sound.js';
+import { retell } from './audio/script.js';
+import { skip } from './ui/skip.js';
 
 document.documentElement.dataset.code = '1';   // the watchman in index.html can go home
 const q = new URLSearchParams(location.search);
@@ -39,13 +41,13 @@ function pause(on) { if (mode !== 'play' || on === paused || run.ending) return;
 function events() {
   const list = run.events; run.events = [];
   for (const e of view.cam.events) list.push(e); view.cam.events.length = 0;
-  for (const e of list) { view.on(e, run); ui.on(e, run); sound.on(e, run); }
+  for (let e of list) { if (e.type === 'say' && !(e = retell(e, run))) continue; view.on(e, run); ui.on(e, run); sound.on(e, run); }   // the second time he says something else
 }
 function menu() {
   for (const k of input.take()) {
     if (k === 'KeyM') sound.mute();
     if (k === 'KeyF') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()?.catch(() => {});
-    if (run?.ending) { if (run.ending.t > 2) run.ending.skip = true; continue; }
+    if (run?.ending) continue;   // see ui/skip.js
     if (ui.key(k)) continue;
     if (k === 'Escape' || k === 'KeyP' || k === 'Pad9') pause(true);
   }
@@ -68,18 +70,21 @@ function step(dt) {
   if (mode !== 'play') return;
   if (run.ending?.done) { title(); return; }
   if (run.over) { wait += dt; if (wait > 1.15) start(levelId, true); }
-  if (run.won && !run.ending) { wait += dt; if (wait > 2.4) { mode = 'done'; ui.results(run); } }
+  if (run.won && !run.ending) { wait += dt; if (run.out?.done && !(ui.talking && wait < 6) || wait > 9) { mode = 'done'; ui.results(run); } }   // once he has left, or stood there for a moment
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.1, (now - last) / 1000 || .016); last = now;
-  menu(); step(dt); if (mode === 'play' && !paused) view.pace(dt);
+  beat(Math.min(.1, (now - last) / 1000 || .016)); last = now;
+}
+function beat(dt) {
+  menu(); skip(run, input, dt); step(dt); if (mode === 'play' && !paused) view.pace(dt);
   const still = paused || held(); view.frame(run, still ? 0 : dt, mode); ui.frame(run, still ? 0 : dt); sound.frame(run, dt, mode);
 }
 
 // Automation: drive the game deterministically from tools/shot.mjs.
 window.HB = {
   get run() { return run; }, view, ui, sound, start, THREE,
+  tick: beat, input,   // one frame of the real loop, menus and results included
   flush(dt, draw = true) { events(); view.frame(run, dt, 'play', !draw); ui.frame(run, dt, 'keys'); },
   // Advance by hand: inputs is a function of time, or a fixed input.
   advance(sec, inp) { const n = Math.round(sec * 60); for (let k = 0; k < n; k++) { const i = typeof inp === 'function' ? inp(run.time, run) : inp; for (let j = 0; j < 2; j++) run.step({ x: 0, y: 0, ...i }); events(); view.frame(run, 1 / 60, 'play', k < n - 1); ui.frame(run, 1 / 60, 'keys'); } },

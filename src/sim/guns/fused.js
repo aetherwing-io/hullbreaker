@@ -1,13 +1,16 @@
 import { shoot, spawn, fired, hits } from './index.js';
-import { alive, fair, mid, touches, within, due, nip, ignite, shove, seek, capsuleAt, reach, near, poke, swat, steer, latch, crawl, deck, wayOf, brittle, obstacle } from './kit.js';
+import { alive, fair, feels, mid, touches, within, due, nip, ignite, shove, seek, capsuleAt, reach, near, poke, swat, steer, latch, crawl, deck, wayOf, brittle, obstacle } from './kit.js';
 import { kick, flying } from './rivet.js';
 import { plant, floorUnder } from './burn.js';
 import { clamp, hypot, angDiff } from '../../core/math.js';
 
-// RA  Nailbomb: threes of nails that stick in anything. Current jumps nail to nail.
-// RS  Ripsaw: saws that bite, then run along whatever they land on, edges and all.
+// RA  Nailbomb: threes of nails that stick in anything. Current jumps nail to nail, in the
+//     air too: a volley is a live net on its way.
+// RS  Ripsaw: saws that fly at what you aim at, bite, and spring on to the next. With nobody
+//     in sight they run along whatever they land on, edges and all, until there is.
 // RB  Flak: one enormous bang. It throws you the other way.
-// AS  Wisp: a ball of lightning on a live leash. Aim swings it. Let go: boom.
+// AS  Thunderclap: hold it and it marks whoever you sweep over. Let go, and one bolt goes
+//     through all of them. Never let go, and it claps by itself.
 // AB  Sunlance: a hose of plasma that trails behind your aim and grows as you hold.
 // SB  Fireflies: embers that circle you, then dive. Each splits to a second enemy
 //     and leaves ground that burns and creeps.
@@ -17,8 +20,8 @@ export const guns = {
     fire(run, g, dt, hold, m) {
       if (!hold || g.t > 0) return;
       g.t = .5;
-      for (let i = -1; i <= 1; i++) shoot(run, m, 'nail', 'RA', m.a + i * .095, 40 - Math.abs(i) * 3, { dmg: 4.4, life: .31 + i * .02, r: .2, decks: 1 });
-      const all = run.shots.filter(s => s.k === 'nail' && !s.gone);
+      for (let i = -1; i <= 1; i++) shoot(run, m, 'nail', 'RA', m.a + i * .095, 40 - Math.abs(i) * 3, { dmg: 4.4, life: 3, r: .2, decks: 1 });
+      const all = run.shots.filter(s => s.k === 'nail' && s.stuck && !s.gone);
       for (let i = 0; i < all.length - 15; i++) all[i].t = Math.max(all[i].t, all[i].life - .1);
       kick(run, .9);
       if (flying(run.p)) run.p.vx -= m.c * 1.6;
@@ -30,7 +33,7 @@ export const guns = {
     fire(run, g, dt, hold, m) {
       if (!hold || g.t > 0) return;
       g.t = .47;
-      shoot(run, m, 'saw', 'RS', m.a, 25, { life: 3.4, r: .5, decks: 2, harmless: true, id: g.n = (g.n || 0) + 1, bit: new Map(), slow: 0 });
+      shoot(run, m, 'saw', 'RS', m.a, SAW.v, { life: 3.2, r: .5, still: true, harmless: true, foe: seek(run, m.ex, m.ey, m.a, { range: 19, cone: SAW.lean, turn: 30 }), bit: new Map(), left: SAW.bites, air: 0, ran: 0, look: 0, slow: 0 });
       const all = run.shots.filter(s => s.k === 'saw' && !s.gone);
       for (let i = 0; i < all.length - 6; i++) all[i].t = Math.max(all[i].t, all[i].life - .15);
       kick(run, .8);
@@ -43,7 +46,8 @@ export const guns = {
       const p = run.p;
       if (!hold || g.t > 0) return;
       g.t = .62;
-      for (let i = 0; i < 9; i++) shoot(run, m, 'flak', 'RB', m.a + (i / 8 - .5) * .5 + run.rng.range(-.04, .04), 34 + run.rng.range(-7, 5), { dmg: 4, life: .16 + run.rng.range(0, .07), r: .26, decks: 1 });
+      // Through decks, like rivets: or every shot at something below him goes off at his own feet.
+      for (let i = 0; i < 9; i++) shoot(run, m, 'flak', 'RB', m.a + (i / 8 - .5) * .5 + run.rng.range(-.04, .04), 34 + run.rng.range(-7, 5), { dmg: 4, life: .3 + run.rng.range(0, .12), r: .26 });
       p.recoil = 1;
       // The kick is a move. Down is a jump, forward is a hop back.
       if (p.on || flying(p)) {
@@ -55,15 +59,22 @@ export const guns = {
     },
   },
   AS: {
-    name: 'Wisp', els: 'AS',
+    name: 'Thunderclap', els: 'AS',
     fire(run, g, dt, hold, m) {
-      if (g.ball?.gone) { g.ball = null; g.t = .42; }
-      g.charge = g.ball ? Math.min(1, g.ball.t / 1.7) : 0;
-      if (g.ball) { if (!g.down) detonate(run, g.ball); return; }
-      if (!hold || g.t > 0) return;
-      g.ball = shoot(run, m, 'wisp', 'AS', m.a, 9, { life: 1e9, r: .4, still: true, harmless: true, free: true, g, dist: 1.6, arcs: [], arcT: 0, home: false, ax: m.x, ay: m.y, idle: 0, blind: 0, need: 0, vx: m.c * 9, vy: m.s * 9 });
-      kick(run, .6);
-      fired(run, 'wisp', m);
+      const M = g.marks ||= [];
+      for (let i = M.length - 1; i >= 0; i--) if (!stands(run, m, M[i], dt)) M.splice(i, 1);
+      g.look = (g.look || 0) - dt;
+      if (hold && g.t <= 0) {
+        g.on = (g.on || 0) + dt; g.idle = (g.idle || 0) + dt;
+        if (g.look <= 0 && M.length < CLAP.full) {
+          const q = choose(run, m, M); g.look = q ? CLAP.every : .025;
+          if (q) { M.push(q); g.idle = 0; run.emit('mark', { x: q.x, y: q.y, n: M.length, f: q.f }); }
+        }
+      }
+      g.charge = M.length / CLAP.full;
+      // It goes when he lets go; by itself when it's full, or has marked all there is.
+      // With nobody about it's a plain bolt.
+      if (M.length ? !g.down || hold && (M.length === CLAP.full || g.idle > .16) : g.on > 0 && (!g.down || g.on > .2)) clap(run, g, m, M);
     },
   },
   AB: {
@@ -117,14 +128,16 @@ export const guns = {
 
 // ---- Nailbomb
 function stick(s) { s.stuck = s.still = s.free = s.harmless = true; s.t = 0; s.life = 7; s.a = Math.atan2(s.vy, s.vx); }
+// What it was in is gone, or has shaken it off. A nail holds on to something or it falls.
+function letGo(s) { s.stuck = s.still = false; s.free = s.harmless = s.loose = true; s.o = s.f = null; s.t = 0; s.life = .9; s.vx = -Math.cos(s.a) * 2.5; s.vy = 4; }
 function web(run, dt) {
   const W = (run.web ||= { links: [], t: 0 }), nails = [];
   W.frame = run.frame;
-  for (const s of run.shots) if (s.k === 'nail' && s.stuck && !s.gone) nails.push(s);
+  for (const s of run.shots) if (s.k === 'nail' && !s.loose && !s.gone) nails.push(s);
   W.t -= dt;
-  if (W.t <= 0) {
-    // Each nail reaches for its two nearest neighbours.
-    W.t = .1;
+  if (W.t <= 0 || W.n !== nails.length) {
+    // Each nail reaches for its two nearest neighbours, stuck or still flying.
+    W.t = .1; W.n = nails.length;
     const old = W.links; W.links = [];
     for (let i = 0; i < nails.length; i++) {
       const a = nails[i], c = [];
@@ -145,7 +158,8 @@ function web(run, dt) {
     if (n && due(run, f, 'web', .36)) {
       for (const l of W.links) if (l === at || l.a.f === f || l.b.f === f) l.hot = .2;
       const q = near(f.x, mid(f), at.a.x, at.a.y, at.b.x, at.b.y);
-      nip(run, f, 3 + Math.min(3, n), 'A', { x: q.x, y: q.y, vx: 0, vy: 4, k: 'web' });
+      // A net that sweeps over you is gone the next moment, so it has to count.
+      nip(run, f, (at.a.stuck && at.b.stuck ? 3 : 4.5) + Math.min(3, n), 'A', { x: q.x, y: q.y, vx: 0, vy: 4, k: 'web' });
       run.emit('web', { x: q.x, y: q.y, n });
     }
     let own = 0; for (const s of nails) if (s.f === f) own++;
@@ -153,54 +167,102 @@ function web(run, dt) {
   }
 }
 
-// ---- Wisp
-function detonate(run, s) {
-  if (s.gone) return;
-  const c = Math.min(1, s.t / 1.7);
-  s.gone = true;
-  run.burst(s.x, s.y, 2.6 + 1.6 * c, 12 + 26 * c, 'AS', { k: 'wisp' });
-}
-
-// Out on the leash: chase the point the aim puts it at, sliding along whatever's in the way.
-function swing(run, s, ex, ey, dt) {
-  const p = run.p;
-  const tx = ex + Math.cos(p.aim) * s.dist, ty = ey + Math.sin(p.aim) * s.dist, dx = tx - s.x, dy = ty - s.y, d = hypot(dx, dy) || 1, v = Math.min(19, d * 7);
-  s.vx += (dx / d * v - s.vx) * Math.min(1, 9 * dt); s.vy += (dy / d * v - s.vy) * Math.min(1, 9 * dt);
-  const a = Math.atan2(s.vy, s.vx), step = hypot(s.vx, s.vy) * dt, q = reach(run, s.x, s.y, a, step + .35);
-  if (q.w || q.bend) { s.dist = Math.min(s.dist, hypot(s.x - ex, s.y - ey) + .5); if (q.w?.ny) { s.x += s.vx * dt; s.vy = 0; } else { s.vx = 0; s.y += s.vy * dt; } } else { s.x += s.vx * dt; s.y += s.vy * dt; }
-}
-// Away from RIG and doing nothing for .8 s (it hasn't moved a metre, or there's
-// nobody it can see), it comes home, through walls if need be, and sets out again.
-// Whoever holds the trigger always has a gun. It turns round sooner if somebody's
-// close to RIG and there's nobody further on, the way he's aiming.
-const TIRED = .8;
-function homing(run, s, ex, ey, dt) {
-  const dx = ex - s.x, dy = ey - s.y, d = hypot(dx, dy);
-  if (!s.home) {
-    if (hypot(s.x - s.ax, s.y - s.ay) > 1) { s.ax = s.x; s.ay = s.y; s.idle = 0; } else s.idle += dt;
-    if (d < 3) s.idle = s.blind = s.need = 0;
-    if (s.idle < TIRED && s.blind < TIRED && s.need < .3) return false;
-    s.home = true; run.emit('wispHome', { x: s.x, y: s.y });
-  }
-  // Not all the way in: it would wash over him.
-  if (d < 2.2) { s.home = false; s.idle = s.blind = s.need = 0; s.dist = 2.2; s.ax = s.x; s.ay = s.y; s.vx = Math.cos(run.p.aim) * 9; s.vy = Math.sin(run.p.aim) * 9; return false; }
-  s.vx = dx / d * 34; s.vy = dy / d * 34; s.x += s.vx * dt; s.y += s.vy * dt;
-  return true;
-}
-// The nearest breakable thing the ball can reach, and where.
-function wallNear(run, s, R) {
-  let best = null, bd = R;
-  for (const o of run.T.blocks) if (brittle(run, o)) {
-    const x = clamp(s.x, o.x0 + o.px, o.x1 + o.px), y = clamp(s.y, o.y0 + o.py, o.y1 + o.py), d = hypot(x - s.x, y - s.y); if (d >= bd) continue;
-    const h = d > .05 && run.T.ray(s.x, s.y, x + (x - s.x) / d * .1, y + (y - s.y) / d * .1); if (!h || h.o === o) { bd = d; best = { x, y, o }; }
+// ---- Ripsaw
+// lean: how far off his aim it still turns to somebody. A thumb on a stick is out by 10 or 15
+// degrees, eight ways by up to 22; among several it's who he points at, not who is nearest.
+const SAW = { v: 34, run: 15, lean: .42, each: 6, bites: 11, hurt: 3.4 };
+const fresh = (s, f) => (s.bit.get(f) || 0) < SAW.each;
+// Whoever it goes for next: the nearest it can see and hasn't finished with.
+function prey(run, s, range, cone = 9) {
+  let best = null, bs = Infinity; const a = Math.atan2(s.vy, s.vx);
+  for (const f of run.foes) {
+    if (!fair(run, f) || !fresh(s, f) || !feels(run, f)) continue;
+    const y = mid(f), d = hypot(f.x - s.x, y - s.y), off = cone < 4 ? Math.abs(angDiff(a, Math.atan2(y - s.y, f.x - s.x))) : 0; if (d > range || off > cone) continue;
+    const q = d + off * 30 + (f.weak ? -5 : f.part ? 12 : 0); if (q < bs && run.sees(s.x, s.y, f.x, y)) { bs = q; best = f; }
   }
   return best;
 }
-const needed = (run, s, ex, ey) => !!seek(run, ex, ey, run.p.aim, { range: 6.5 }) && !seek(run, s.x, s.y, run.p.aim, { range: 16, cone: .5 });
-// Anybody, or a capsule RIG is aiming at, that it could still get to.
-function looksAt(run, s) {
-  for (const f of run.foes) if (fair(run, f) && hypot(f.x - s.x, mid(f) - s.y) < 14 && run.sees(s.x, s.y, f.x, mid(f))) return true;
-  return !!capsuleAt(run, run.p.x, run.p.y + 1.2, run.p.aim, 14, .2);
+// Off a surface or out of a body, straight at somebody.
+function spring(run, s, f) {
+  const a = Math.atan2(mid(f) - s.y, f.x - s.x); s.f = s.o = null; s.crawl = s.free = false; s.foe = f; s.air = s.ran = s.slow = 0;
+  s.vx = Math.cos(a) * SAW.v; s.vy = Math.sin(a) * SAW.v; if ((s.hops = (s.hops || 0) + 1) < 8) s.t = Math.min(s.t, s.life - 1); run.emit('sawSpring', { x: s.x, y: s.y, a });
+}
+// Teeth in: it goes where they go, and works its way through.
+function grind(run, s, dt) {
+  const f = s.f; s.slow = .07;
+  if (alive(f)) {
+    const k = Math.min(1, dt * 5); s.dx -= s.dx * k; s.dy -= s.dy * k; s.x = f.x + s.dx; s.y = mid(f) + s.dy;
+    if ((s.next -= dt) > 0) return;
+    s.next += .07; s.bit.set(f, (s.bit.get(f) || 0) + 1); s.left--;
+    const got = nip(run, f, SAW.hurt, 'RS', { x: (s.x + f.x) / 2, y: (s.y + mid(f)) / 2, vx: s.hx * 12, vy: s.hy * 12 + 4, k: 'saw' });
+    if (got) { shove(run, f, Math.sign(s.hx) * .05); if (alive(f) && fresh(s, f) && s.left > 0) return; }
+    else {
+      // A shield, or a shut eye. Up and over, and at it again from the other side; twice, no more.
+      s.f = null; s.free = false; s.skip = f; s.skipT = .26; s.foe = null; s.air = 0; s.slow = 0; s.vx = (Math.sign(s.hx) || 1) * 15; s.vy = 17; s.look = .2;
+      if ((s.tries = (s.tries || 0) + 1) > 1) s.bit.set(f, SAW.each); return;
+    }
+  }
+  s.f = null; s.free = false; s.slow = 0; if (s.left <= 0 || run.T.solid(s.x, s.y)) { s.gone = true; run.emit('spark', { x: s.x, y: s.y, nx: 0, ny: 1, els: 'RS' }); return; }
+  const q = prey(run, s, 13); if (q) return spring(run, s, q);
+  // Nobody left. Out at the far side, and down to find something to run on.
+  s.foe = null; s.air = 1; s.vx = s.hx * 19; s.vy = s.hy * 12 + 7;
+}
+
+// ---- Thunderclap
+const CLAP = { full: 8, every: .075, range: 18, cone: .36 };
+// What each mark does. A bolt that goes through several of them hits every one harder.
+const bite = (n, bodies = 1) => (4.5 + .15 * n) * (1 + .22 * (bodies - 1));
+// As many marks as it takes, and no more: the rest go to the others.
+const enough = (run, f) => (f.part || f.duel ? CLAP.full : Math.ceil(f.hp / (bite(4) * (f.resist && 'AS'.includes(f.resist) ? .55 : 1) * (run.mutate > 0 ? 2 : 1))));
+function choose(run, m, M) {
+  let best = null, bs = Infinity;
+  for (const f of run.foes) {
+    if (!fair(run, f) || !feels(run, f)) continue;
+    const y = mid(f), d = hypot(f.x - m.ex, y - m.ey); if (d > CLAP.range) continue;
+    const off = Math.max(0, Math.abs(angDiff(m.a, Math.atan2(y - m.ey, f.x - m.ex))) - Math.atan(Math.max(f.w, f.h) * .5 / (d || 1))); if (off > CLAP.cone) continue;
+    let n = 0; for (const q of M) if (q.f === f) n++;
+    const s = off * 14 + d * .2 + n * 1.6 + (f.weak ? -6 : f.part ? 6 : 0);
+    if (s < bs && n < enough(run, f) && run.sees(m.ex, m.ey, f.x, y)) { bs = s; best = f; }
+  }
+  if (best) return { f: best, x: best.x, y: mid(best), lost: 0 };
+  if (M.some(q => !q.w)) return null;
+  const c = !M.length && capsuleAt(run, m.ex, m.ey, m.a, 14); if (c) return { c, x: c.x, y: c.y, lost: 0 };
+  const w = obstacle(run, m, 14, 'AS'); return w && (!M.length || M[0].w.o === w.o) ? { w, x: w.x, y: w.y, lost: 0 } : null;
+}
+// A mark goes with whoever wears it, and lasts while RIG can see them, or could a moment ago.
+function stands(run, m, q, dt) {
+  if (q.f) { if (!alive(q.f) || !feels(run, q.f)) return false; q.x = q.f.x; q.y = mid(q.f); } else if (q.c) { if (q.c.gone || q.c.swap > 0) return false; q.x = q.c.x; q.y = q.c.y; } else if (!q.w.o.live) return false;
+  q.lost = q.w || run.sees(m.ex, m.ey, q.x, q.y) ? 0 : q.lost + dt; return q.lost < .35;
+}
+// One bolt, from the gun to the nearest, from there to the next.
+function clap(run, g, m, M) {
+  const n = M.length, P = [{ x: m.x, y: m.y }], left = []; let kills = 0, bend = null;
+  g.marks = []; g.on = g.idle = g.charge = 0; g.t = .1 + .02 * n;   // short after a small one: every tap counts
+  for (const q of M) { const o = left.find(p => (p.f || p.c || p.w.o) === (q.f || q.c || q.w.o)); if (o) o.n++; else left.push({ ...q, n: 1 }); }
+  const hurt = bite(n, left.length);
+  for (let at = P[0]; left.length; ) {
+    let k = 0, bd = Infinity; left.forEach((q, i) => { const d = hypot(q.x - at.x, q.y - at.y); if (d < bd) { bd = d; k = i; } });
+    const q = left.splice(k, 1)[0]; if (!q.w && !run.sees(at.x, at.y, q.x, q.y) && !run.sees(m.ex, m.ey, q.x, q.y)) continue;
+    swat(run, 'AS', at.x, at.y, q.x, q.y, .4, 10); P.push({ x: q.x, y: q.y, n: q.n });
+    if (q.f) { run.strike(q.f, hurt * q.n, 'AS', { x: q.x, y: q.y, vx: (q.x - at.x) * 4, vy: (q.y - at.y) * 4, k: 'clap' }); q.f.flash = Math.min(q.f.flash, .04); if (q.f.dead) kills++; }
+    else if (q.c) poke(run, q.x, q.y, q.x, q.y); else run.crack(q.w.o, hurt * q.n);
+    // It clears the air round whoever it hits.
+    for (const b of run.bolts) if (!b.gone && !b.stay && !b.through && hypot(b.x - q.x, b.y - q.y) < 2.2) { b.gone = true; run.emit('fizz', { x: b.x, y: b.y, b }); }
+    at = q;
+  }
+  if (P.length < 2) {
+    // Nobody marked: along the barrel, into whatever is there.
+    const end = reach(run, m.ex, m.ey, m.a, CLAP.range); let f = null, h = null, bd = Infinity;
+    for (const o of run.foes) if (alive(o)) { const q = hits(o, m.ex, m.ey, end.x, end.y, .3); if (q) { const d = hypot(q.x - m.ex, q.y - m.ey); if (d < bd) { bd = d; f = o; h = q; } } }
+    const to = h || end; P.push({ x: to.x, y: to.y, n: 1 }); swat(run, 'AS', m.x, m.y, to.x, to.y, .4, 10);
+    if (f) run.strike(f, 9, 'AS', { ...h, vx: m.c * 20, vy: m.s * 20, k: 'clap' });
+    else { poke(run, m.x, m.y, to.x, to.y); if (end.w) { if (end.w.o?.hp) run.crack(end.w.o, 9); run.emit('spark', { x: end.x, y: end.y, nx: end.w.nx, ny: end.w.ny, els: 'AS' }); } else bend = end.bend; }
+  }
+  if (kills > 2) run.stop = Math.max(run.stop, .04);
+  if (n > 2) run.shake(m.x, m.y, .06 + .02 * n);
+  kick(run, .5 + .06 * n);
+  spawn(run, 'clap', 'AS', m.x, m.y, 0, 0, { mx: m.x, my: m.y, still: true, free: true, harmless: true, life: .2 + .03 * n, pts: P, n, c: n / CLAP.full, a: m.a, bend });
+  fired(run, 'thunderclap', m, { n, charge: n / CLAP.full });
 }
 
 // ---- Sunlance
@@ -240,9 +302,12 @@ function sweep(run, g, s, m) {
 export const shots = {
   nail: {
     step(run, s, dt) {
-      if (!s.stuck) { s.vy -= 9 * dt; return; }
+      if (s.loose) { s.vy -= 40 * dt; return; }
       if (run.web?.frame !== run.frame) web(run, dt);
-      if (s.o) { if (!s.o.live) { s.gone = true; return; } s.x += s.o.dx; s.y += s.o.dy; }
+      // Straight as far as you'd aim, and then it's a thrown nail: it comes down on something.
+      if (!s.stuck) { if (s.t > .24) s.vx *= 1 - 1.1 * dt; s.vy -= (s.t > .24 ? 46 : 9) * dt; return; }
+      if (s.o ? !s.o.live : !s.f) return letGo(s);
+      if (s.o) { s.x += s.o.dx; s.y += s.o.dy; }
       if (s.f) {
         s.x = s.f.x + s.dx; s.y = mid(s.f) + s.dy;
         // Whoever it was in has died. The nail goes off.
@@ -257,26 +322,38 @@ export const shots = {
       if (f.dead || n >= 6) { (s.seen ||= new Set()).add(f); s.dmg *= .8; return; }
       const v = hypot(s.vx, s.vy); s.x = h.x + s.vx / v * .3; s.y = h.y + s.vy / v * .3; s.f = f; s.dx = s.x - f.x; s.dy = s.y - mid(f); stick(s);
     },
-    // Nothing in the way: it goes into the hull behind, so a web can hang anywhere.
-    end(run, s) { if (s.stuck) return; s.gone = false; s.hull = true; stick(s); run.emit('stick', { x: s.x, y: s.y, nx: 0, ny: 0, hull: true }); },
   },
 
   saw: {
     step(run, s, dt) {
-      s.slow = Math.max(0, s.slow - dt);
-      const k = s.slow > 0 ? .1 : 1;
-      if (s.o) { if (!crawl(run, s, 13 * k * dt, .26)) { s.o = null; s.crawl = s.free = s.still = false; s.vx = s.tx * 13; s.vy = s.ty * 13; } if (s.x < -.4 || s.x > run.path.length + .4) s.gone = true; }
-      else { s.still = true; s.vy -= 26 * k * dt; s.x += s.vx * k * dt; s.y += s.vy * k * dt; }
+      if (s.f) return grind(run, s, dt);
+      s.slow = Math.max(0, s.slow - dt); s.skipT = (s.skipT || 0) - dt;
+      const see = (s.look -= dt) <= 0; if (see) s.look = .05;
+      if (s.o) {
+        // Running along something, looking for somebody to jump at.
+        const k = s.slow > 0 ? .1 : 1, q = see && prey(run, s, 10); if (q) spring(run, s, q);
+        else if (!crawl(run, s, SAW.run * k * dt, .26)) { s.o = null; s.crawl = s.free = false; s.vx = s.tx * SAW.run; s.vy = s.ty * SAW.run; }
+        if ((s.ran += dt) > 1.6) s.t = Math.max(s.t, s.life - .15);
+        if (s.x < -.4 || s.x > run.path.length + .4) s.gone = true;
+      }
+      if (!s.o) {
+        if (s.foe && (!fair(run, s.foe) || !fresh(s, s.foe))) s.foe = null;
+        if (!s.foe && see) s.foe = prey(run, s, s.air > .5 ? 10 : 15, s.air > .5 ? 9 : SAW.lean);
+        // It leans toward whoever it's after. With nobody ahead it drops, and runs on whatever it lands on.
+        s.air += dt; if (s.foe) steer(s, Math.atan2(mid(s.foe) - s.y, s.foe.x - s.x), 6 + s.air * 20, dt, SAW.v); else if (s.air > .5 || s.skipT > 0) s.vy -= 48 * dt;
+        s.decks = s.foe ? 0 : 2; s.x += s.vx * dt; s.y += s.vy * dt;
+      }
       // A wall that can break, it saws into before it runs on.
       if (s.o && brittle(run, s.o)) { const n = s.bit.get(s.o) || 0; if (n < 6) { s.slow = .07; if (run.frame % 9 === 0) { s.bit.set(s.o, n + 1); run.crack(s.o, 4.5); run.emit('spark', { x: s.cx, y: s.cy, nx: s.nx, ny: s.ny, els: 'RS', saw: true }); } } }
       for (const f of run.foes) {
-        if (!touches(f, s.x, s.y, s.r)) continue;
-        const n = s.bit.get(f) || 0;
-        if (n >= 6) continue;
-        s.slow = .07;
-        if (due(run, f, 'saw' + s.id % 8, .08)) { s.bit.set(f, n + 1); nip(run, f, 4.5, 'RS', { x: (s.x + f.x) / 2, y: (s.y + mid(f)) / 2, vx: s.tx !== undefined && s.o ? s.tx * 12 : s.vx, vy: 6, k: 'saw' }); shove(run, f, (s.o ? s.tx : Math.sign(s.vx)) * .05); }
+        if (f === s.skip && s.skipT > 0 || !fresh(s, f) || !touches(f, s.x, s.y, s.r) || f.shy === true && !fair(run, f)) continue;
+        // On its way to a soft spot it doesn't stop for the armour beside it.
+        if (s.foe?.weak && f !== s.foe && f.part && !f.weak) continue;
+        const vx = s.o ? s.tx : s.vx, vy = s.o ? s.ty : s.vy, v = hypot(vx, vy) || 1;
+        s.f = f; s.o = s.foe = null; s.crawl = false; s.free = true; s.dx = s.x - f.x; s.dy = s.y - mid(f); s.hx = vx / v; s.hy = vy / v; s.next = 0; break;
       }
-      if (!s.gone) { if (!s.poked && poke(run, s.px, s.py, s.x, s.y, .3)) s.poked = true; swat(run, 'RS', s.px, s.py, s.x, s.y, .4, 4.5); }
+      if (!s.poked && poke(run, s.px, s.py, s.x, s.y, .3)) s.poked = true;
+      swat(run, 'RS', s.px, s.py, s.x, s.y, .4, 4.5);
     },
     wall(run, s, w) {
       if (!w.o) { s.gone = true; run.emit('spark', { x: s.x, y: s.y, nx: w.nx, ny: w.ny, els: s.els }); return; }
@@ -296,32 +373,7 @@ export const shots = {
     end(run, s) { crump(run, s); },
   },
 
-  wisp: {
-    step(run, s, dt) {
-      const p = run.p, g = s.g, c = Math.min(1, s.t / 1.7), R = 3 + 1.5 * c;
-      if (run.gun !== g || p.st === 'down' || p.st === 'recover') { detonate(run, s); return false; }
-      const ex = p.x, ey = p.y + 1.2, near1 = run.foes.some(f => touches(f, s.x, s.y, 1.5));
-      // Out along the leash, but it lingers over anything it's eating.
-      if (!near1) s.dist = Math.min(13.5, s.dist + 9 * dt);
-      if (!homing(run, s, ex, ey, dt)) swing(run, s, ex, ey, dt);
-      s.r = .34 + .3 * c; s.reach = R; s.c = c;
-      s.arcT -= dt;
-      if (s.arcT <= 0) {
-        s.arcT += .16; s.arcs.length = 0;
-        const list = run.foes.filter(f => fair(run, f) && touches(f, s.x, s.y, R) && run.sees(s.x, s.y, f.x, mid(f))).sort((a, b) => hypot(a.x - s.x, mid(a) - s.y) - hypot(b.x - s.x, mid(b) - s.y)).slice(0, 2 + Math.round(3 * c));
-        list.forEach((f, i) => { s.arcs.push({ x: f.x, y: mid(f), f }); nip(run, f, (i ? 4 : 5.4) + (i ? 2.4 : 4.4) * c, 'AS', { x: f.x, y: mid(f), vx: (f.x - s.x) * 3, vy: (mid(f) - s.y) * 3, k: 'wisp' }); });
-        // Nobody left over to bite? Then whatever is in the way and can break.
-        if (list.length < 2) { const w = wallNear(run, s, R); if (w) { s.arcs.push(w); run.crack(w.o, 5.4 + 4.4 * c); s.idle = s.blind = 0; } }
-        // It eats shots too.
-        for (const b of run.bolts) if (!b.gone && !b.stay && hypot(b.x - s.x, b.y - s.y) < R) { b.gone = true; s.arcs.push({ x: b.x, y: b.y }); run.emit('fizz', { x: b.x, y: b.y, b }); break; }
-        if (list.length) s.idle = s.blind = s.need = 0; else if (s.arcs.some(q => q.o)) s.need = needed(run, s, ex, ey) ? s.need + .16 : 0; else { s.blind = looksAt(run, s) ? 0 : s.blind + .16; s.need = needed(run, s, ex, ey) ? s.need + .16 : 0; }
-        if (s.arcs.length) run.emit('zap', { x: s.x, y: s.y, n: s.arcs.length });
-      }
-      if (!s.home) poke(run, s.x, s.y, s.x, s.y, s.r);
-      // The leash is live as well: it guards the ground the ball has left behind.
-      swat(run, 'AS', ex, ey, s.x, s.y, .3, 3);
-    },
-  },
+  clap: {},
 
   sunlance: {
     step(run, s, dt) {

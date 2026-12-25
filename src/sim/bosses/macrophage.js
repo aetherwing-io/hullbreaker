@@ -31,7 +31,7 @@ export const macrophage = {
   start(run, o) {
     const T = run.T, b = {
       hp: HP, max: HP, name: 'MACROPHAGE', t: 0, st: 'rise', stT: 0, phase: 1, x: o.x + 16, cx: o.x + 16, x0: o.x + 3.2, x1: o.x + 28.8, y: 150, vy: 0,
-      gape: .15, want: .15, belch: 0, view: 6.5, focus: { x: o.x + 16, y: 178, k: .45, ky: .6 }, top: 0, seg: 0, segT: 0, rips: [], spit: 4, breath: 11, eaten: 0, chew: 0, lean: 0, hurtT: 9,
+      lock: FLOOR2, held: false, gape: .15, want: .15, belch: 0, view: 6.5, focus: { x: o.x + 16, y: 178, k: .45, ky: .6 }, top: 0, seg: 0, segT: 0, rips: [], spit: 4, breath: 11, eaten: 0, chew: 0, lean: 0, hurtT: 9,
       look: null, lookT: .3, eyes: [], arms: [], cans: [], haul: [], hatchY: 0, feed: 1.5, fed: 0,
       ease: clamp((run.flags.lost?.macrophage || 0) * .7, 0, 2),   // each fight lost, it spits less, slower, and winds up for longer
     };
@@ -210,11 +210,14 @@ function rip(run, b) {
   run.emit('mawRip', { x: b.cx, y: v[0].y0 }); run.shake(run.p.x, run.p.y, .8);
   b.seg++; b.segT = 0; b.top = b.tops[b.seg]; b.prying = false;
 }
+// The share of its health that can't be touched yet. The bar shows it locked; the gland in its throat is the key.
+const locked = b => (b.phase > 1 || b.st === 'heave' ? 0 : b.st === 'inside' ? .5 : FLOOR2);
 // Damage that counts. The fight can't skip the part where it swallows you.
 function wound(run, b, n, why) {
   if (b.st === 'rise' || OVER.includes(b.st) || run.over) return;   // it never dies to a shot that lands after you have
-  b.hurtT = 0; b.hp -= n; const floor = b.phase === 1 ? HP * (b.st === 'inside' ? .5 : FLOOR2) : 0;
-  if (b.phase === 1 && b.hp <= floor) { b.hp = floor; if (b.st === 'climb') b.next = 'hush'; else if (b.st === 'inhale' || b.st === 'stagger') b.after = 'hush'; }
+  b.hurtT = 0; const was = b.hp, floor = HP * locked(b); b.hp -= n;
+  if (b.phase === 1 && b.hp <= floor) { b.hp = Math.min(was, floor);   // what's gone stays gone: it never gets any back
+    if (b.st === 'climb') b.next = 'hush'; else if (b.st === 'inhale' || b.st === 'stagger') b.after = 'hush'; }
   if (b.phase === 2 && b.hp <= HP * .26) { b.phase = 3; run.emit('mawRage', { x: b.x, y: b.y }); }
   if (b.phase > 1 && b.hp <= 0) {
     b.hp = 0; go(b, 'choke'); b.belch = 0; run.stop = .3; run.emit('mawChoke', { x: b.x, y: b.y });
@@ -257,11 +260,12 @@ function seat(f, y, dt) { const o = f.py; f.py = y - f.y0; f.dy = Math.abs(f.py 
 // The rest stay shut. Put out three and it reels with its mouth open.
 function eyes(run, b, dt) {
   const p = run.p, awake = ['climb', 'inhale', 'stagger'].includes(b.st), all = ['choke', 'last'].includes(b.st);
+  b.lock = locked(b); b.held = b.lock > 0 && b.hp <= HP * b.lock + 1;   // nothing more to win here: it squeezes its eyes shut (and still knows where you are)
   if (awake && !b.look) { b.lookT -= dt; if (b.lookT <= 0) { let best = null, bs = 1e9; for (const e of b.eyes) { const s = Math.abs(b.x + e.ox - p.x) + (e.i === b.was ? 40 : 0) + run.rng.range(0, 7); if (s < bs) { bs = s; best = e; } } b.look = best; grow(run, b, best); run.emit('mawLook', { x: best.x, y: best.y, e: best }); } }
   for (const e of b.eyes) {
     const me = b.look === e, up = me && awake ? 1 : 0, tx = b.x + e.ox * (1 - .16 * up) + Math.sin(b.t * .9 + e.i * 1.9) * (.7 + .5 * up), ty = b.y + e.oy * (awake || all ? 1 : .4) + 2.7 * up + Math.sin(b.t * 1.3 + e.i * 2.3) * .5 + b.gape * .8;
     e.x = damp(e.x, tx, 6, dt); e.y = b.st === 'climb' || b.st === 'inhale' ? damp(e.y, ty, 8, dt) : damp(e.y, ty, 24, dt);
-    e.shut = damp(e.shut, up || all ? 0 : 1, 12, dt); e.lit = damp(e.lit || 0, up, 7, dt);
+    e.shut = damp(e.shut, up && !b.held || all ? 0 : 1, 12, dt); e.lit = damp(e.lit || 0, b.held ? 0 : up, 7, dt);
     if (e.f) {
       if (e.f.dead) { e.f = null; b.look = null; b.was = e.i; b.lookT = 1; b.out = (b.out || 0) + 1; wound(run, b, 90); run.emit('mawEye', { x: e.x, y: e.y, left: 3 - b.out % 3 }); if (b.out % 3 === 0) stagger(run, b, 3.8); continue; }
       e.f.x = e.x; e.f.y = e.y - .95; e.f.shut = e.shut;

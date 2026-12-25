@@ -39,7 +39,8 @@ export function handArena(L, y) {
     .block(66.8, d, 68.2, d + 14.6, { slick: true, hp: 1e9, look: 'none', hand: 'door' })
     .item(28, d + 6.6, '?').item(53, d + 15, '?', { heal: 1 })
     .prop('kneeDoor', 68.5, d);
-  map.exit = f.x0 + 71.4; L.exit = { x: f.x0 + 72, y: d }; map.safe.push([f.x0 + 8, d], [f.x0 + 18, d], [f.x0 + 30, d], [f.x0 + 38, d]);
+  // Over the threshold and he goes on by himself, behind the near wall, and the door comes down after him (sim/leave.js).
+  map.exit = f.x0 + 67.6; L.exit = { x: f.x0 + 68.6, y: d, how: 'past', to: f.x0 + 72.2, look: f.x0 + 66 }; map.safe.push([f.x0 + 8, d], [f.x0 + 18, d], [f.x0 + 30, d], [f.x0 + 38, d]);
 }
 // Loose plates over the hull for the claws to peel. Drawn by view/bosses/hand.js.
 function armor(f, w, y, h) {

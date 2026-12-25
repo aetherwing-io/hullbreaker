@@ -257,10 +257,10 @@ function chamber(H, I) {
   H.group.add(m.build({ get: () => skin }, { cast: false }));
   // Curtains of tissue hanging at several depths between you and the back wall.
   // Each sways with the air, and the lamp behind it shows through.
-  const veils = [];
+  const veils = [], vault = x => b * Math.max(0, 1 - Math.abs((x - cx) / a) ** E) ** (1 / E) - 1.6;   // how far above (or below) its middle the lung ends at x: that's where they hang from
   for (let n = 0; n < 9; n++) {
     const r = new Rng(n * 13 + 7), x0 = lerp(I.x0 + 5, I.x1 - 5, (n + .5) / 9) + r.range(-2, 2), w = r.range(3.2, 6.2), up = n % 3 !== 1, len = r.range(9, 19), y0 = up ? I.y1 - 1 : I.y0 + 3, d = [-6.4, -9.5, -13][n % 3], v = free(), rows = [];
-    for (let i = 0; i <= 14; i++) { const u = i / 14, ww = w * (1 - u ** 2.6 * .82), y = y0 + (up ? -1 : 1) * len * u; rows.push(Array.from({ length: 17 }, (_, j) => { const s2 = j / 16 * 2 - 1, x = clamp(x0 + s2 * ww + Math.sin(u * 3 + n) * .9, I.x0 + 2, I.x1 - 2), q = path.at(x, y - (up ? 1 : -1) * (1 - s2 * s2) * len * .16 * u, Math.max(d + Math.sin(s2 * 7 + n + u * 2) * .75 * (.4 + u) + s2 * s2 * -1.2, depth(x, y) + .3), new V3()); return [q.x, q.y, q.z]; })); }
+    for (let i = 0; i <= 14; i++) { const u = i / 14, ww = w * (1 - u ** 2.6 * .82), y = y0 + (up ? -1 : 1) * len * u; rows.push(Array.from({ length: 17 }, (_, j) => { const s2 = j / 16 * 2 - 1, x = clamp(x0 + s2 * ww + Math.sin(u * 3 + n) * .9, I.x0 + 2, I.x1 - 2), q = path.at(x, y - (up ? 1 : -1) * ((1 - s2 * s2) * len * .16 * u + Math.max(0, Math.abs(y0 - cy) - vault(x)) * (1 - u)), Math.max(d + Math.sin(s2 * 7 + n + u * 2) * .75 * (.4 + u) + s2 * s2 * -1.2, depth(x, y) + .3), new V3()); return [q.x, q.y, q.z]; })); }
     v.grid('membrane', rows, { flip: up, uv: (i, j) => [(j / 8 - 1) * w * (1 - (i / 14) ** 2.6 * .82) / 8 + n * .3, i / 14 * len / 8], shade: (i, j) => (.55 + .5 * Math.abs(Math.sin(j * 1.37 + n))) * (i > 11 ? 1.5 : 1) });
     const g = v.build({ get: () => veil }, { cast: false }); H.group.add(g); veils.push({ g, n, out: path.at(x0, 0, 1, new V3()).sub(path.at(x0, 0, 0, V)) });
   }
@@ -289,7 +289,7 @@ function chamber(H, I) {
     if (!n) { bunch(...e); return; }
     for (const s of [-1, 1]) { const a = Math.atan2(dy, dx) + s * r.range(.4, .75); twig(e[0], e[1], Math.cos(a), Math.sin(a) * .9 - .12, w * .66, n - 1); }
   };
-  twig(I.x1 - 6, I.y1 - 3, -.86, -.34, 1.7, 3); twig(I.x0 + 6, I.y0 + 19, .7, .2, 1, 1);
+  twig(I.x1 - 6, Math.min(I.y1 - 3, cy + vault(I.x1 - 6) + 1.2), -.86, -.34, 1.7, 3); twig(I.x0 + 6, I.y0 + 19, .7, .2, 1, 1);
   H.add(pipe, { cast: false });
   g.at(); H.group.add(g.build({ get: () => lungSkin(H.mats, { tex: 'lung', root, veins: 1.3, power: .55, deep: .1, swell: .12 }) }, { cast: false }));
   const total = airways.reduce((a, q) => a + q.w, 0), motes = Array.from({ length: 150 }, (_, i) => { let k = (i * .618 % 1) * total, a = 0; while (a < airways.length - 1 && (k -= airways[a].w) > 0) a++; return { a: airways[a], u: i * .377 % 1, s: .7 + (i * .27 % .6), o: i }; });
@@ -359,17 +359,49 @@ function heavens(H) {
     for (const c of cards) { c.a += (c.drift * (1 + 1.5 * BREATH.value.y) - 9 * (H.view.rush || 0) * (c === city ? 0 : 1)) * dt / c.R; c.g.position.set(p.x + Math.cos(c.a) * c.R, c === city ? cam.y - 17 : y + c.y, p.z + Math.sin(c.a) * c.R); c.g.lookAt(p.x, c.g.position.y, p.z); c.g.visible = BREATH.value.z < .98; }
   });
 }
-// Its other arm. A hundred and fifty metres of forearm going past in its own time.
-function arm(H, c) {
-  const g = new THREE.Group(), upper = new THREE.Group(), fore = new THREE.Group(), r = new Rng(41);
-  const scales = (m, R0, R1, y0, y1, n) => { m.lathe('plate_dark', [[R0 * .7, y0], [R0 * .84, lerp(y0, y1, .3)], [R1 * .84, lerp(y0, y1, .8)], [R1 * .7, y1]], 14, { axis: 'y', tint: 1.2 }); for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const a = j / 6 * 6.283 + i * .4, u = (i + .5) / n, y = lerp(y0, y1, u), R = lerp(R0, R1, u), w = R * 1.15, h = Math.abs(y1 - y0) / n * 1.1; m.at(Math.cos(a) * R * .82, y, Math.sin(a) * R * .82, 0, 1, Math.PI / 2 - a); m.plate(r.chance(.75) ? 'plate' : 'bone', [[-w * .42, -h * .5], [w * .42, -h * .5], [w * .5, -h * .3], [w * .5, h * .34], [w * .34, h * .5], [-w * .34, h * .5], [-w * .5, h * .34], [-w * .5, -h * .3]], -2, 1.4, .6, { lift: (x, yy) => (.5 - yy / h) * 2 - (x / w) ** 2 * w * .5, strips: 5, side: 'plate_dark', tint: r.range(.8, 1.1), du: r.next() }); if (r.chance(.6)) for (let q = 0; q < 6; q++) if (r.chance(.7)) m.lamp((q - 3) * 1.3, r.range(-h * .3, h * .3), 3, .7, .8, WARM, r.range(3, 7)); } m.at(0, 0, 0); };
-  let m = free(.5); scales(m, 13, 17, 6, 74, 5); m.at(0, 0, 0); m.hub('plate', 13, { depth: 8 }); upper.add(m.build(H.mats, { cast: false }));
-  m = free(.5); scales(m, 15, 9, -78, -6, 6); for (let i = 0; i < 4; i++) { m.at(-7 + i * 4.6, -80, 0); m.tube('plate', [[0, 0, 0], [0, -9, 3], [0, -18, 9], [0, -25, 17]], u => lerp(2.2, 1.1, u), 7, { tint: .9 }); m.tube('bone', [[0, -25, 17], [0, -30, 25]], u => lerp(1.2, .1, u), 6, { tint: .9 }); } m.at(); fore.add(m.build(H.mats, { cast: false }));
-  upper.add(fore); g.add(upper); H.group.add(g); g.traverse(o => { o.frustumCulled = true; });
-  H.live.push((run, t, dt, cam) => { // always beyond the body, crossing slowly
-    const s = Math.sin(t * .13 + .8), h = cam.head, off = 74 + s * 34; g.visible = BREATH.value.z < .9;
-    g.position.set(c.x - Math.sin(h) * 118 + Math.cos(h) * off * (run.level.hand || 1), cam.y + 26, c.z - Math.cos(h) * 118 - Math.sin(h) * off * (run.level.hand || 1));
-    g.rotation.y = h + .4; upper.rotation.x = Math.sin(t * .13 + .2) * .24; fore.rotation.x = -.42 + Math.sin(t * .13 - .5) * .2; upper.rotation.z = .1 + s * .06;
+// One of its two arms, out there beyond the body: it hangs from the bend over your head, folded
+// like a mantis's, down into the cloud. Low down you see its forearm, from the chimney to the nest
+// the elbow. Never more than a pale shape: nobody has to look at it.
+const FORE = 86;
+function arm(H) {
+  const r = new Rng(41), M = () => { const m = free(1.1); m.at(0, 0, 0); return m; }, done = m => m.build(H.mats, { cast: false });
+  // Armor along a limb: plates that overlap like scales, each bent round it. x: where, y0 to y1: from top to bottom.
+  const scales = (m, k, x, y0, y1, w0, w1, n, d) => { for (let q = 0; q < n; q++) { const u = (q + .5) / n, h = (y0 - y1) / n * 1.16, w = lerp(w0, w1, u); m.at(x(u), lerp(y0, y1, u), d + (1 - u)); m.plate(k, [[-w * .3, -h * .5], [w * .34, -h * .5], [w * .5, -h * .34], [w * .5, h * .4], [w * .3, h * .5], [-w * .5, h * .5], [-w * .5, -h * .3]], -2, 1.4, .6, { lift: (a, b) => (.5 - b / h) * 1.6 - (a / w) ** 2 * w * .5, strips: 5, side: 'plate_dark', tint: r.range(.85, 1.1), du: r.next() }); } m.at(0, 0, 0); };
+  const lamps = (m, n, x, y0, y1, d) => { for (let q = 0; q < n; q++) if (r.chance(.7)) m.lamp(x + (q % 2) * 1.6, lerp(y0, y1, (q >> 1) / (n >> 1)), d, .7, .9, WARM, r.range(3, 6)); };
+  // Its joints are the wheels it has everywhere, open between the spokes: in this haze only an outline tells you anything.
+  const wheel = (m, x, y, R) => { const t = R * .2; m.at(x, y, 0); m.lathe('plate', [[R, -t], [R, t], [R * .74, t], [R * .74, -t], [R, -t]], 26); m.lathe('bronze', [[R * .26, -t], [R * .26, t * 1.5], [0, t * 1.5]], 14); for (let q = 0; q < 3; q++) { m.at(x, y, 0, Math.PI / 2 + q * 2.0944); m.plate('plate', [[R * .16, -R * .13], [R * .8, -R * .1], [R * .8, R * .1], [R * .16, R * .13]], -t, t * .8, .4); } m.at(0, 0, 0); };
+  const upper = () => {   // no flesh on it: a short double strut to a second joint, and from there a mast straight up into the bend
+    const m = M(), J = [-15, 41]; wheel(m, 0, 0, 14.5); for (const [a, b, d, R] of [[-6, -7, 2, 3.4], [6, 7, -1, 4.2]]) m.tube('plate_dark', [[a * .7 - 4, 12, d], [J[0] * .5 + a, J[1] * .55, d], [J[0] + b * .8, J[1] - 7, d]], R, 8);
+    m.tube('bronze', [[-4.4, 12, 5], [J[0] * .5, J[1] * .5, 6], [J[0] + 1, J[1] - 8, 5]], 1.7, 7);
+    wheel(m, J[0], J[1], 10); m.at(J[0], J[1], 0); m.lathe('plate_dark', [[6, 8], [8.6, 16], [9, 52], [14, 82], [19, 96]], 14, { axis: 'y', tint: 1.2 });
+    scales(m, 'plate', () => J[0] + 2, J[1] + 88, J[1] + 40, 28, 19, 2, 8); scales(m, 'bone', () => J[0] + 1, J[1] + 36, J[1] + 12, 17, 15, 1, 8.4); lamps(m, 10, J[0] - 9, J[1] + 74, J[1] + 44, 9.6);
+    for (let q = 0; q < 3; q++) m.tube('plate_dark', [[J[0] - 9, J[1] + 34 - q * 8, 2], [J[0] - 17 - q * 2.4, J[1] + 4 - q * 5, 2], [-16 - q * 2, 12 - q * 3, 2], [-12, 6, 2]], .6, 5);
+    return done(m);
+  };
+  const fore = () => {   // two long slabs side by side, dark machinery between them
+    const m = M(); m.lathe('plate_dark', [[4, -FORE + 7], [6.4, -FORE * .55], [6.8, -20], [5.4, -12]], 12, { axis: 'y', tint: 1.2 });
+    scales(m, 'plate', u => 7.5 - u * 3, -14, -FORE * .82, 14, 9, 3, 5.5); scales(m, 'bone', u => -8 + u * 3.5, -24, -FORE + 5, 12, 8.5, 2, 5);
+    for (let q = 0; q < 4; q++) m.tube('plate_dark', [[-4, -5 - q * 2, 2], [-13 - q * 1.7, -24 - q * 6, 1], [-12.5 - q, -50 - q * 5, 1], [-4, -FORE + 8 - q, 2]], .55, 5);
+    lamps(m, 8, -1, -20, -52, 8.2); wheel(m, 0, -FORE, 8.6); return done(m);
+  };
+  // Four claws and one against them, longer than a street.
+  const hand = () => {
+    const m = M(); m.lathe('plate_dark', [[4, -25], [7, -16], [4.4, -7]], 10, { axis: 'y', tint: 1.1 }); scales(m, 'plate', u => 3 + u * 3, -7, -19, 11, 13, 1, 5); scales(m, 'bone', u => 5 + u * 2, -17, -30, 12, 10, 1, 5);
+    for (const [x, y, l, k, z] of [[-6, -22, .86, -.12, 3], [0, -26, 1.12, -.02, 6], [6, -26, 1.2, .07, 4], [11, -21, 1, .2, 1]]) {
+      const at = (a, b) => [x + k * b + a, y - b * l, z]; m.tube('plate_dark', [at(0, 0), at(3.4, 9), at(3.6, 19)], u => 2.5 - u * .5, 7); m.at(...at(3.4, 9)); m.lathe('bronze', [[2.9, -2], [2.9, 2.6], [0, 2.8]], 10); m.at(0, 0, 0);
+      m.tube('bone', [at(3.4, 16), at(4.6, 27), at(3, 40), at(-1.6, 52), at(-8.4, 62)], u => lerp(3.1, .12, u ** 1.5), 7);
+    }
+    m.tube('plate_dark', [[-3, -8, 3], [-11, -12, 4], [-15, -20, 5]], u => 2.6 - u * .5, 7); m.tube('bone', [[-14.4, -18, 5], [-18, -28, 5], [-18.4, -40, 5], [-14.6, -53, 5]], u => lerp(3, .12, u ** 1.4), 7); return done(m);
+  };
+  const g = new THREE.Group(), U = upper(), F = new THREE.Group(), K = hand(); F.add(fore(), K); K.position.y = -FORE; K.scale.setScalar(1.22); g.add(U, F); H.group.add(g); let off = null;
+  H.live.push((run, t, dt, cam) => {
+    // Always on the right, beyond the body, and turned to you. Further off than it can be drawn: it passes
+    // more slowly than you climb, with the elbow at your eyes at 145 metres. Whatever part of it is level with you keeps its place in the picture.
+    const h = cam.head, sn = Math.sin(h), cs = Math.cos(h), f = H.path.faces[clamp(cam.face, 0, H.path.faces.length - 1)], up = (130 - cam.y) * .4 + 6, side = up > 0 ? Math.min(up, 74) * .5 : Math.min(-up, 41) * .3;
+    const to = 88 * Math.min(1, cam.c.aspect / 1.7) + side - clamp(cam.x - (f.x0 + f.x1) / 2, -26, 26) * .25; off = off === null || dt > .2 ? to : damp(off, to, 1.1, dt);
+    const s = u => Math.sin(t * .24 - u), sw = .02 * s(0), a = (off + 125 * sw) * (run.level.hand || 1); g.visible = BREATH.value.z < .9;
+    g.position.set(cam.look.x + cs * a - sn * 158, cam.y + up, cam.look.z - sn * a - cs * 158); g.rotation.y = h;
+    U.rotation.z = sw; F.rotation.z = -.48 + .035 * s(.9); K.rotation.z = .42 + .06 * s(1.8);
   });
 }
 
@@ -408,7 +440,8 @@ function vents(H) {
       m.lathe('membrane', prof, 22, { axis: 'y', shade: i => [.5, .7, 1, 1.5, 2.2, 2, 1.2, .8, .6][i] }); g.add(m.build({ get: () => skin }, { cast: false }));
       const b = free(); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; b.tube('bone', [[Math.cos(a) * w * .72, -5, Math.sin(a) * w * .72], [Math.cos(a) * w * 1.08, -1.5, Math.sin(a) * w * 1.08], [Math.cos(a) * w * 1.3, 1.1, Math.sin(a) * w * 1.3]], u => lerp(.34, .05, u), 6, { tint: .85 }); } for (const [y, k] of [[-6.4, .64], [-3.8, .74]]) { b.at(0, y, 0); b.lathe('bronze', [[w * k, -.3], [w * k * 1.12, -.2], [w * k * 1.12, .2], [w * k, .3]], 20, { axis: 'y', tint: 1.1 }); b.at(); }
       g.add(b.build(H.mats, { cast: false })); const y = z.y0 + 2.2; bend(path, cx, y, -5.4, g.position); g.rotation.set(.3, path.heading(cx), 0, 'YXZ'); H.group.add(g);
-      H.live.push((run, t, dt, cam) => { g.visible = Math.abs(cam.y - y) < 40; if (!g.visible) return; const o = Math.max(0, BREATH.value.y); g.scale.set(1 + .16 * o, 1 - .05 * o, 1 + .16 * o); if (o > .1) H.view.draw.glow(cx, y + .3, w * 1.7, [1, .42, .16], .3 * o, -4.2); });
+      const off = H.inside && Math.abs(path.face(cx).i - H.inside.face.i) > 1;   // from inside the lung the cage it sits in is gone
+      H.live.push((run, t, dt, cam) => { g.visible = Math.abs(cam.y - y) < 40 && !(off && H.outOn === false); if (!g.visible) return; const o = Math.max(0, BREATH.value.y); g.scale.set(1 + .16 * o, 1 - .05 * o, 1 + .16 * o); if (o > .1) H.view.draw.glow(cx, y + .3, w * 1.7, [1, .42, .16], .3 * o, -4.2); });
     }
     let best = []; for (const R of L.ribs) for (const e of [R.p[0], R.p.at(-1)]) if (e[1] > z.y0 - 2 && e[1] < z.y1) { const d = Math.max(z.x0 - e[0], e[0] - z.x1, 0); if (d < 6) best.push([d, e]); }
     best.sort((a, b) => a[0] - b[0]); for (const [, e] of best.slice(0, 3)) if (!path.faces.some(f => f.i > 7 && e[0] > f.x0) && r.next() > path.face(e[0]).i * .07 && !flags.some(q => q.x === e[0] && q.y === e[1])) flags.push({ x: e[0], y: e[1], z, a: -1.5, v: 0, n: r.range(0, 6), l: r.range(.8, 1.25) });
@@ -446,9 +479,9 @@ THEMES.ribs = H => {
   H.inside = face && { x0: face.x0 + 1.5, x1: face.x1 - 1.5, y0: 63, y1: 111, face };
   const skin = lungSkin(H.mats, { power: 1.15, swell: .3 }), soft = lungSkin(H.mats, { power: .5, deep: .12 }), root = H.inside && (H.inside.root = path.at(H.inside.x1 - 6, H.inside.y1 - 3, -4, new V3())), wet = root && lungSkin(H.mats, { tex: 'lung', root, veins: 1.1, power: .24, deep: .22, soft: 1 }), within = f => H.inside && f.x0 > face.x0 - 2 && f.x1 < face.x1 + 5 ? wet : soft;
 
-  heavens(H); arm(H, c);
+  heavens(H); arm(H); const roads = [];
   L.ribs.forEach((R, i) => {
-    const n = H.group.children.length; road(H, R); if (!R.nest && !R.brittle && !R.half) return;
+    const n = H.group.children.length; road(H, R); roads.push([path.face((R.p[0][0] + R.p.at(-1)[0]) / 2).i, H.group.children.slice(n)]); if (!R.nest && !R.brittle && !R.half) return;
     const parts = H.group.children.slice(n), jolt = (gs, k, t) => { for (const g of gs) g.position.set(Math.sin(t * 71) * .12 * k, Math.sin(t * 83 + 1) * .16 * k - k * k * .3, 0); };
     if (!R.nest) { H.live.push((r, t) => { const f = r.T.floors.find(q => q.rib === i), D = r.boss?.doomed; for (const g of parts) g.visible = f.live; jolt(parts, D?.rib === i && !D.done && D.k || 0, t); }); return; }
     // The nest loses mouthfuls. While one is shaking loose, and after, the rib is
@@ -480,7 +513,7 @@ THEMES.ribs = H => {
     const I = H.inside, m = (I.x0 + I.x1) / 2, w = (I.x1 - I.x0) / 2, y = (I.y0 + I.y1) / 2, L1 = lobe(H, skin, m - w * .36, y - 2, -11, w * .78, 27, 17, 61), L2 = lobe(H, skin, m + w * .4, y + 6, -12, w * .7, 23, 16.5, 64);
     H.live.push((r, t, dt, cam) => { const near = Math.max(0, I.x0 - r.p.x, r.p.x - I.x1), on = !(cam.face === I.face.i || (cam.turn && near < 6)); L1.visible &&= on; L2.visible &&= on; });
   }
-  if (H.inside) { chamber(H, H.inside); const I = H.inside, all = [...outside, ...lobes]; H.live.push((r, t, dt, cam) => { const on = !(cam.face === I.face.i && !cam.turn && r.p.y > I.y0 - 4 && r.p.y < I.y1 + 6); if (on !== H.outOn) { H.outOn = on; for (const g of outside) g.visible = on; } if (!on) for (const g of lobes) g.visible = false; }); }
+  if (H.inside) { chamber(H, H.inside); const I = H.inside, all = [...outside, ...lobes]; H.live.push((r, t, dt, cam) => { const on = !(cam.face === I.face.i && !cam.turn && r.p.y > I.y0 - 4 && r.p.y < I.y1 + 6); if (on !== H.outOn) { H.outOn = on; for (const g of outside) g.visible = on; for (const [i, l] of [...roads, ...H.perFace.entries()]) if (Math.abs(i - I.face.i) > 1) for (const g of l) g.visible = on; } if (!on) { for (const g of lobes) g.visible = false; for (const [i, l] of roads) if (Math.abs(i - I.face.i) > 1) for (const g of l) g.visible = false; } }); }   // without the cage, roads further off would hang in the sky
   for (const f of run.T.floors) if (f.pad) shelf(H, f, within(f)); else if (f.sac) sac(H, f, within(f));
   vents(H); weather(H);
   const m0 = { ...H.view.sky.m };
@@ -551,8 +584,6 @@ PROPS.ribWay = (H, m, q) => {
   H.add(k);
   H.live.push(run => { if (Math.abs(run.p.y - q.y) < 22 && Math.abs(run.p.x - q.x) < 48) for (const [x, v] of at) H.view.draw.glow(x, v - .07, 1.5, WARM, .2, d + .4); });
 };
-// The last banner. It nearly made it.
-PROPS.lastBanner = (H, m, q) => PROPS.banner(H, m, { ...q, y: q.y + 4.4, w: 6.4, torn: true, cloth: '#7a3a28', d: q.d ?? -2.6 });
 // Boots, in pairs, all pointing the way they were going. One long row along the
 // walkway, oldest first, and more on the rails behind. The last place is empty.
 const AGES = [[.5, .66, .68], [.95, .95, .86], [1.4, 1.16, .82], [1.95, 1.4, .9]], LOOK = { value: new THREE.Vector4() };

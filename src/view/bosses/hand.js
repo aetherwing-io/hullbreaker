@@ -56,6 +56,26 @@ function windows(m, x0, x1, y, z, r, s = 1, p = 3) { m.at(0, 0, 0, 0, 1, s > 0 ?
 function sidePlate(m, k, pts, z, th = .14, o = {}) { for (const s of [1, -1]) { m.at(0, 0, 0, 0, 1, s > 0 ? 0 : PI); m.plate(k, s > 0 ? pts : pts.map(p => [-p[0], p[1]]).reverse(), z - .1, z + th, .07, o); } m.at(0, 0, 0); }
 function hoses(m, pts, r, k = 'plate_dark', o = {}) { m.tube(k, pts, r, 7, o); }
 
+// Horn: claws, spurs and thorns, the same old ivory as the tusks round its mouth. From p along d, L long and w wide
+// at the root, bowed toward u; thin: how flat it is across.
+const ROOTED = [.5, .33, .2], OLD = [1.16, 1.05, .86], cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a); return a.map(q => q / l); };
+function horn(m, p, d, u, L, w, o = {}) {
+  d = unit(d); const k = u[0] * d[0] + u[1] * d[1] + u[2] * d[2]; u = unit(u.map((q, i) => q - d[i] * k)); const v = cr(d, u), S = o.rows || 12, N = o.sides || 14, n = o.n || 0, bow = o.bow ?? L * .14, thin = o.thin ?? .8;
+  const at = (t, a) => { const g = Math.sin(PI * Math.max(0, t) ** .8) * bow, q = w / 2 * lerp(.86, 1, smooth(0, .2, t)) * Math.max(0, 1 - t ** 2.1) ** .85 * (1 + .04 * Math.cos(a * 5 + n) * (1 - t)), c = Math.cos(a) * q * (Math.cos(a) < 0 ? 1.12 : 1), z = Math.sin(a) * q * thin; return [0, 1, 2].map(i => p[i] + d[i] * L * t + u[i] * (g + c) + v[i] * z); };
+  const from = m.bucket('enamel').c.length, pong = q => { const e = ((q % 2) + 2) % 2; return e < 1 ? e : 2 - e; };
+  m.grid('enamel', Array.from({ length: S + 1 }, (_, i) => Array.from({ length: N + 1 }, (_, j) => at(i / S, j / N * PI * 2))), { wrap: true, uv: (i, j) => [j / N * 1.6 + n * .31, .2 + .7 * pong(i / S * L / 7 + n * .37)] });
+  // Brown where it grows out of the iron, old ivory further on.
+  const c = m.bucket('enamel').c; for (let i = from, q = 0; i < c.length; i += 3, q++) { const e = smooth(0, .42, Math.floor(q / (N + 1)) / S) * (o.tint ?? 1); for (let j = 0; j < 3; j++) c[i + j] *= lerp(ROOTED[j], OLD[j], e); }
+  return m;
+}
+// One plate of a lobster's tail: bent over the back of the bone, wider toward the next one, coming to a point there.
+function lame(m, k, x0, x1, w, h, o = {}) {
+  const N = 14, A = 1.95, tip = o.tip ?? .5, R = (a, e) => { const c = Math.cos(a), q = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** .8 * (h + e), Math.sign(q) * Math.abs(q) ** .8 * (w + e)]; };
+  const row = (f, e) => Array.from({ length: N + 1 }, (_, j) => { const a = lerp(-A, A, j / N), [y, z] = R(a, e), n = Math.cos(a), jag = .1 * Math.sin(a * 9 + x0); return [f < 1 ? lerp(x0, x1, f) : x1 + tip * Math.max(0, n) ** 1.5 + jag, y, z]; });
+  const rows = [row(0, -.12), row(.12, .02), row(.7, .1), row(1, .24), row(1.001, .08), row(.8, -.1)];
+  return m.grid(k, rows, { flip: true, tint: 1, shade: (i, j) => [.5, .95, 1.12, 1.75, .6, .3][i] * (1 - .35 * Math.abs(j / N * 2 - 1) ** 3) * (o.tint ?? 1) });
+}
+
 // The Face borrows these three.
 export function phalanx(i, seg, r) {
   const f = FINGERS[i], L = f.len[seg], w = f.w / 2 * [1, .94, .84][seg], m = mesher(1.1), J = w * 1.02;
@@ -65,7 +85,8 @@ export function phalanx(i, seg, r) {
     const c = L * .56;
     sleeve(m, r.chance(.4) ? 'painted' : 'plate', c - .5, L - J * .8, [w * .52, w * 1.0, w * .98, .42], [w * .42, w * .84, w * .9, .36], { bulge: .05, tint: 1.12 });
     sleeve(m, 'plate', J * .8, c, [w * .74, w * 1.12, w * 1.06, .5], [w * .7, w * 1.18, w * 1.1, .5], { bulge: .1, tint: 1.12 });
-    m.at((J + c) / 2, w * 1.2, 0, 0, 1, 0, -PI / 2); m.plate('painted', [[-c * .3, -w * .34], [c * .26, -w * .34], [c * .32, 0], [c * .26, w * .34], [-c * .3, w * .34]], 0, .16, .07, { tint: 1.1 }); for (const q of [-1, 1]) m.bolt(q * c * .2, 0, .16, .12); m.at(0, 0, 0);
+    // Its back is a lobster's: plates lapping toward the claw.
+    { const a = J * .9, b = L - J * .95, n = seg ? 2 : 3; for (let q = n - 1; q >= 0; q--) lame(m, (q + i) % 2 ? 'plate' : 'painted', lerp(a, b, q / n), lerp(a, b, (q + .86) / n), w * lerp(1.14, 1, q / n), w * lerp(1.2, 1.04, q / n), { tip: .55, tint: 1.08 }); }
     // Flanks: a bolted scale on each cuff, a row of lit windows, hoses slung under.
     sidePlate(m, 'painted', [[J * 1.15, -w * .42], [c - .6, -w * .46], [c - .3, 0], [c - .7, w * .56], [J * 1.3, w * .5], [J * 1.05, w * .1]], w * 1.12, .14, { tint: 1.1 });
     sidePlate(m, 'plate', [[c + .5, -w * .28], [L - J * 1.15, -w * .24], [L - J * 1.05, w * .3], [L - J * 1.4, w * .52], [c + .5, w * .56]], w * .98, .13, { tint: .95 });
@@ -75,14 +96,11 @@ export function phalanx(i, seg, r) {
     m.at(L, 0, 0); drum(m, 'plate_dark', w * .92, w * .98, { tint: 1.6 }); drum(m, 'bronze', w * .5, w * 1.12, { tint: 1.3 }); m.at(0, 0, 0);
     if (seg === 1) { wheels(m, L, 0, w * 1.02, w * .82, { k: 'bronze', depth: .16 }); m.at(L, 0, 0); shield(m, 'plate', w * 1.2, w * .72, PI * .16, PI * .8, .26); m.at(0, 0, 0); }
   } else {
-    // The claw: a cuff, a collar, and three metres of worn hook.
-    sleeve(m, 'plate_dark', w * .4, L * .4, [w * .8, w * .7, w * .8, .3], [w * .72, w * .72, w * .78, .3], { tint: 1.4 });
-    sleeve(m, i === 1 ? 'painted' : 'plate', w * .55, L * .46, [w * .66, w * 1.06, w * 1.04, .42], [w * .6, w * 1.02, w, .42], { bulge: .07, tint: 1.12 });
-    sleeve(m, 'bronze', L * .4, L * .5, [w * .78, w * .84, w * .86, .3], [w * .74, w * .8, w * .82, .3], { tint: 1.3 });
-    const h = [[.46, .74, .78, .74, 0], [.58, .7, .72, .66, .05], [.7, .58, .58, .52, .1], [.82, .42, .4, .36, .08], [.92, .24, .24, .2, .03], [1, .04, .05, .05, 0]];
-    loft(m, 'plate_dark', h.map(q => [q[0] * L, oct(q[1] * w, q[2] * w, q[3] * w, Math.min(.3, q[3] * w * .55)), q[4] * w * 2]), { tint: 2.1, lip: 0 });
-    m.at(L * .58, w * .84, 0, -.12, 1, 0, -PI / 2); m.plate('bronze', [[-.7, -w * .22], [1.1, -w * .12], [1.5, 0], [1.1, w * .12], [-.7, w * .22]], 0, .14, .05, { tint: 1.6 }); m.at(0, 0, 0);
-    for (const s of [1, -1]) windows(m, w * .8, L * .4, 0, w * .99, r, s, 2.4);
+    // The claw is all there is after the last joint: a short cuff, a bronze shoe, and a sickle of ivory. Its point is where the bone ends.
+    sleeve(m, 'plate_dark', w * .3, L * .3, [w * .8, w * .7, w * .8, .3], [w * .72, w * .72, w * .78, .3], { tint: 1.4 });
+    lame(m, i % 2 ? 'painted' : 'plate', w * .5, L * .3, w * 1.02, w * 1.04, { tip: .7, tint: 1.1 });
+    sleeve(m, 'bronze', L * .24, L * .34, [w * .8, w * .86, w * .84, .3], [w * .76, w * .8, w * .8, .3], { tint: 1.3 });
+    horn(m, [L * .16, -.04, 0], [1, 0, 0], [0, 1, 0], L * .86, w * 1.66, { bow: w * .44, thin: .74, n: i, rows: 18, sides: 18 });
   }
   return m;
 }
@@ -116,17 +134,19 @@ export function palm(r, signs = true) {
       const a = [x, z(x)], b = [x + 1.95, z(x + 1.95)], top = [[a[0], -1.5, a[1]], [a[0], 1.3, a[1]], [b[0], 1.3, b[1]], [b[0], -1.5, b[1]]], lip = [[a[0], 1.3, a[1]], [a[0], 1.36, a[1] - s * .55], [b[0], 1.36, b[1] - s * .55], [b[0], 1.3, b[1]]], bot = [[a[0], -1.5, a[1] - s * .6], [a[0], -1.5, a[1]], [b[0], -1.5, b[1]], [b[0], -1.5, b[1] - s * .6]];
       m.poly('deck', s < 0 ? top : top.slice().reverse(), { tint: 1.2 }); m.poly('trim', s < 0 ? lip : lip.slice().reverse(), { uv: s < 0 ? [[x / 4, 1], [x / 4, .05], [x / 4 + .49, .05], [x / 4 + .49, 1]] : [[x / 4 + .49, 1], [x / 4 + .49, .05], [x / 4, .05], [x / 4, 1]], tint: 1.5 }); m.poly('plate_dark', s < 0 ? bot : bot.slice().reverse());
     }
-    // Painted arrows, lit: this way to the valve.
-    if (s < 0 && signs) for (const [x, y, q] of [[1.6, 2.5, -3.5], [5.6, 2.78, -4.1], [8.3, 2.14, -6.1], [10.4, 2.08, -6.1]]) { m.at(x, y, q, 0, 1.7, 0, -PI / 2); for (const c of [[[-.3, 0], [-.1, 0], [.3, .3], [.1, .3]], [[-.3, 0], [.1, -.3], [.3, -.3], [-.1, 0]]]) m.poly('glow', c.map(p => [...p, .02]), { hue: [2.4, 1.3, .4] }); m.at(0, 0, 0); }
+    // Arrows to the valve, long worn: only paint. The lamps in them are ways() below.
+    if (s < 0 && signs) for (const q of WAY) { m.at(...q, 0, 1.7, 0, -PI / 2); for (const c of CHEVRON) m.poly('plate_dark', c.map(p => [...p, .02]), { hue: [1.5, 1.25, .85], tint: .8 }); m.at(0, 0, 0); }
     for (let i = 0; i < 26; i++) if (r.chance(.7)) { m.at(.9 + i * .43, 1.38, z(.9 + i * .43) - s * .95, 0, 1, 0, -PI / 2); m.lamp(0, 0, .02, .16, .22, WARM, r.range(1.5, 3.5)); m.at(0, 0, 0); }
   }
   return m;
 }
+// From the knuckles back to the wrist, in the order they light up.
+const WAY = [[10.4, 2.08, -6.1], [8.3, 2.14, -6.1], [5.6, 2.78, -4.1], [1.6, 2.5, -3.5]], CHEVRON = [[[-.3, 0], [-.1, 0], [.3, .3], [.1, .3]], [[-.3, 0], [.1, -.3], [.3, -.3], [-.1, 0]]];
 const WRIST = 2.5;
 export function forearm(r) {
   const m = mesher(1), N = 8, W = x => lerp(5.7, 8.6, clamp(x / 44, 0, 1)), H = x => lerp(3.1, 6.4, clamp(x / 44, 0, 1));
   sleeve(m, 'plate_dark', 1.6, 47, [2.4, 2.4, 4.9, 1.4], [5, 5, 7.4, 2.4], { tint: 1.2 });
-  m.at(0, 0, 0); drum(m, 'bronze', 2.2, 4.6, { seg: 22, tint: 1.2 }); drum(m, 'plate_dark', 1.7, 5.3, { seg: 18, tint: 1.6 }); m.at(0, 0, 0);
+  m.at(0, 0, 0); drum(m, 'bronze', 2.2, 4.6, { seg: 22, tint: 1.2 }); drum(m, 'plate_dark', 1.7, 5.3, { seg: 18, tint: 1.6 }); wheels(m, 0, 0, 5, 1.62, { k: 'bronze', depth: .3 });   // you look into its ends when the hands are cupped
   sleeve(m, 'bronze', WRIST - .4, WRIST + 1, [3, 3, 5.6, 1.7], [3.2, 3.2, 5.8, 1.8], { tint: 1.1 });
   for (let i = 0; i < N; i++) {
     const x0 = WRIST + .7 + i * 5.5, x1 = x0 + 6.1, a = [H(x0), H(x0), W(x0), H(x0) * .62], b = [H(x1) + .35, H(x1) + .35, W(x1) + .3, H(x1) * .62], k = i % 3 === 1 ? 'painted' : 'plate';
@@ -146,6 +166,8 @@ export function forearm(r) {
     m.at(0, 0, 0); for (const q of [-3.4, -3, 3, 3.4]) hoses(m, [[x0, -H(x0) - .2, q], [x0 + 2, -H(x0) - .5, q * 1.02], [x0 + 4, -H(x1) - .4, q * 1.02], [x1 + .3, -H(x1) - .3, q]], .16, q % 1 ? 'bronze' : 'plate_dark', { tint: 1.3 });
     for (const s of [-1, 1]) for (const q of [.2, -.35]) hoses(m, [[x0 + .4, q * 3, s * (W(x0) + .12)], [x0 + 2, q * 3 - .3, s * (W(x0) + .5)], [x0 + 4, q * 3 - .3, s * (W(x0) + .6)], [x1 - .2, q * 3, s * (W(x1) + .3)]], q > 0 ? .24 : .15, q > 0 ? 'plate_dark' : 'bronze', { tint: 1.4 });
   }
+  // Thorns along the outer edge, longer toward the elbow.
+  for (let i = 0; i < 6; i++) { const x = 9 + i * 6.2, L = 2.4 + i * .55; horn(m, [x, .4, -W(x) + .2], [.62, .25, -1], [-1, .2, 0], L, 1.3 + i * .14, { bow: L * .1, n: i, rows: 9, sides: 10 }); }
   // The walkway carries on along the cuff. Local +z is the thumb side here.
   for (let x = -.5; x < 14.5; x += 1.9) { const z = 6.42; m.poly('deck', [[x, -1.5, z], [x + 1.9, -1.5, z], [x + 1.9, 1.3, z], [x, 1.3, z]], { tint: 1.2 }); m.poly('trim', [[x, 1.3, z], [x + 1.9, 1.3, z], [x + 1.9, 1.38, z - .55], [x, 1.38, z - .55]], { uv: [[x / 4, 1], [x / 4 + .48, 1], [x / 4 + .48, .05], [x / 4, .05]], tint: 1.5 }); }
   return m;
@@ -163,6 +185,9 @@ function valve() {
   g.lathe('glow', [[1.72, .16], [1.2, .3], [.4, .36], [0, .36]], 22, { hue: [1, 1, 1] });
   return { m, w, g };
 }
+
+// On every big knuckle a spur, leaning back over the bone behind it, and a small one to either side.
+const spur = (m, w, i) => { for (const [a, z, L, k] of [[.66, 0, 2.3, 1.05], [.6, -.62, 1.2, .62], [.6, .62, 1.2, .62]]) { const A = PI * a, C = Math.cos(A), Q = Math.sin(A); horn(m, [C * w * 1.36, Q * w * 1.36, z * w], [-.8, .62, z * .35], [C, Q, 0], L * w / 1.44, w * k, { bow: .3 * w * k, n: i + z * 3, rows: 8, sides: 10 }); } };
 
 // ---- moving parts ---------------------------------------------------------
 
@@ -261,15 +286,17 @@ class Model {
     const put = (m, on = G) => { const g = m.build(M); g.matrixAutoUpdate = false; g.traverse(o => { o.frustumCulled = false; if (o.isMesh) o.castShadow = o.material === M.get('plate') || o.material === M.get('plate_dark'); }); on.add(g); return g; };
     this.palm = put(palm(r)); this.arm = put(forearm(r));
     const V = valve(); this.valve = put(V.m); this.wheel = V.w.build(M); this.valve.add(this.wheel); this.core = V.g.build(M); this.core.traverse(o => { if (o.isMesh) o.material = this.coreMat = own(); }); this.valve.add(this.core);
+    this.way = WAY.map(q => { const g = mesher(1); g.at(...q, 0, 1.7, 0, -PI / 2); for (const c of CHEVRON) g.poly('glow', c.map(p => [...p, .05]), { hue: [1, 1, 1] }); const o = put(g), mat = own(); o.traverse(n => { if (n.isMesh) n.material = mat; }); o.visible = false; return { g: o, mat }; });
     this.f = FINGERS.map((q, i) => {
       const o = { seg: [0, 1, 2].map(s => put(phalanx(i, s, r))), mat: own(), lift: 0 }, w = q.w / 2 * .96;
       // The weak knuckle: a lit core between two wheels, under a cap that slides back.
       const k = mesher(1.2), c = mesher(1.2), g = mesher(1);
       drum(k, 'plate_dark', w * 1.16, w * .74, { tint: 1.5 }); drum(k, 'plate_dark', w * .98, w * .98, { tint: 1.7 }); wheels(k, 0, 0, w * 1.02, w * 1.08, { depth: .2 });
-      shield(c, 'plate', w * 1.46, w * .86, PI * .12, PI * .78, .34, { n: 7 }); c.at(0, 0, 0, PI * .45); c.at(Math.cos(PI * .45) * w * 1.47, Math.sin(PI * .45) * w * 1.47, 0, PI * .45 - PI / 2, 1, 0, -PI / 2); c.bolt(-.5, 0, 0, .14); c.bolt(.5, 0, 0, .14);
+      shield(c, 'plate', w * 1.46, w * .86, PI * .12, PI * .78, .34, { n: 7 }); c.at(0, 0, 0, PI * .45); c.at(Math.cos(PI * .45) * w * 1.47, Math.sin(PI * .45) * w * 1.47, 0, PI * .45 - PI / 2, 1, 0, -PI / 2); c.at(0, 0, 0); spur(c, w, i);
       for (let n = 0; n < 6; n++) { const a = PI * .14 + n / 5 * PI * .66, C = Math.cos(a), Q = Math.sin(a), e = (h, z) => [C * w * 1.19 - Q * h, Q * w * 1.19 + C * h, z]; g.poly('glow', [e(-.12, -w * .58), e(.12, -w * .58), e(.12, w * .58), e(-.12, w * .58)], { hue: [1, 1, 1] }); }
       for (const s of [1, -1]) { g.at(0, 0, s * w * 1.2, 0, 1, s > 0 ? 0 : PI); g.lathe('glow', [[w * .8, .02], [w * .72, .05]], 28, { hue: [1, 1, 1] }); }
       o.k = put(k); o.cap = put(c); o.glow = put(g); o.glow.traverse(q => { if (q.isMesh) q.material = o.mat; });
+      o.thru = put(g); o.dim = hook(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, blending: THREE.AdditiveBlending })); o.thru.traverse(q => { if (q.isMesh) { q.material = o.dim; q.castShadow = false; q.renderOrder = 2; } }); o.thru.visible = false; o.hid = 0;
       o.p = [new Piston(M, .3 * q.w / 3, 2.6), new Piston(M, .24 * q.w / 3, 1.9)]; o.p.forEach(p => G.add(p.g));
       return o;
     });
@@ -346,7 +373,7 @@ BOSS_VIEWS.hand = {
       strip(q, wait = 0) { q.gone = true; q.g.visible = true; V.fling(q.g, { x: q.x, wait }); q.g.visible = false; view.fx.smoke(q.x, q.y, 5, DUST, 4, { d: -1.5, w: 1.3, op: .5, life: 1.2, r: 3 }); },
       update(run, b, dt) {
         t += dt; const fx = view.fx, D = view.draw, p = run.p; let lit = 0; view.cam.cut = Math.max(7, view.cam.dist - 7);
-        M.g.visible = b.phase !== 'gone' && !!b.f[0].J;
+        M.g.visible = b.phase !== 'gone' && !!b.f[0].J; if (H.front) H.front.visible = b.phase !== 'die';   // no cable across its last minute
         dark = damp(dark, b.dark, 5, dt); view.sky.key.intensity *= 1 - .62 * dark; view.sky.hemi.intensity = hemi * (1 - .42 * dark);
         P.at(p.x, p.y + .9, 0, HOLE.uRig.value); HOLE.uHole.value = Math.max(.02, 3.2 * (1 - this.tossed(run, b, dt)));
 
@@ -362,25 +389,29 @@ BOSS_VIEWS.hand = {
         if (b.valve && b.valve < 3) { D.world(GLOW, loc(M.valve, 0, 0, .9, e), 2.6, [.6, 1.4, .12], .14 + b.jolt * .3); if (Math.random() < (b.valve === 2 ? 1 : .25)) fx.puff(loc(M.valve, R(-2, 2), 2, 0, c).clone(), q4.set(U.x * 2, 7, U.z * 2).clone(), [.5, .6, .62], .7, .6, 2.4, .35); }
         if (b.valve === 2) for (let i = 0; i < 3; i++) { fx.puff(loc(M.valve, 0, 1, .5, c).clone(), new THREE.Vector3(R(-6, 6), R(16, 30), R(-6, 6)), [.42, .5, .5], .9, .7, 3.4, .4); fx.spark(c.clone(), new THREE.Vector3(R(-14, 14), R(4, 24), R(-14, 14)), [1.6, 2.6, .4], .6, .07); }
 
+        // With the valve open and a way up to it, light runs along the arrows. At any other time they're old paint.
+        M.way.forEach((w, i) => { const k = b.phase === 'pinch' && b.valve === 1 ? .12 + 1.1 * Math.max(0, Math.sin(t * 6.5 - i * .95)) ** 3 : 0; w.g.visible = k > 0; if (k) { w.g.matrix.copy(M.palm.matrix); w.g.matrixWorldNeedsUpdate = true; w.mat.color.setRGB(EDGE[0] * k * 1.5, EDGE[1] * k * 1.5, EDGE[2] * k * 1.5); } });
+
         for (const w of M.wp) w.p.set(loc(M.palm, ...w.a, a), loc(M.arm, 7.4, w.a[1] * 1.55, -w.a[2] * 1.1, c));
         X.copy(F).negate(); Y.copy(G).negate(); for (const w of M.wc) w.c.set(loc(M.palm, ...w.a, a), X, loc(M.arm, ...w.b, c), Y.copy(G), w.sag);
 
         b.f.forEach((f, i) => {
           const o = M.f[i], sh = M.sh[i];
           rel(f.J[0], J[0]); for (let k = 1; k < 4; k++) at(...f.J[k], J[k]);
-          turn(f.pole, head(f.J[1][0], f.J[1][2]), pole);
+          turn(f.axis, head(f.J[1][0], f.J[1][2]), pole);   // the pins of its hinges: all three point the same way
           for (let s = 0; s < 3; s++) {
             X.subVectors(J[s + 1], J[s]); const l = X.length(); X.divideScalar(l);
-            Z.crossVectors(X, pole); if (Z.lengthSq() < 1e-4) Z.copy(S); Z.normalize(); Y.crossVectors(Z, X);
+            Z.copy(pole).addScaledVector(X, -X.dot(pole)).normalize(); Y.crossVectors(Z, X);
             frame(o.seg[s], J[s], X, Y, Z, l / f.len[s]);
           }
           // Knuckle: halfway between its two bones, cap riding up when it's strained.
-          X.subVectors(J[2], J[0]).normalize(); Z.crossVectors(X, pole).normalize(); Y.crossVectors(Z, X);
+          X.subVectors(J[2], J[0]).normalize(); Z.copy(pole).addScaledVector(X, -X.dot(pole)).normalize(); Y.crossVectors(Z, X);
           const open = f.wound ? 1 : f.strain > .5 ? .75 : f.warn * .25; o.lift = damp(o.lift, open, 12, dt);
           frame(o.k, J[1], X, Y, Z); frame(o.glow, J[1], X, Y, Z); o.cap.visible = !f.wound;
           frame(o.cap, a.copy(J[1]).addScaledVector(Y, o.lift * .8).addScaledVector(X, -o.lift * .9), X, Y, Z);
           const pulse = .5 + .5 * Math.sin(t * 16 + i), k = f.strain > .5 ? 1.5 + pulse * .8 + f.jolt * 2.6 : f.wound ? .2 + (Math.random() < .06 ? 1.1 : 0) : f.warn > 0 ? f.warn * (1 + pulse) : .1;
           f.strain > .5 ? o.mat.color.setRGB(ACID[0] * k, ACID[1] * k, ACID[2] * k) : o.mat.color.setRGB(k * 1.3, k * .55, k * .1);
+          this.through(b, f, o, i, X, Y, Z, dt, pulse);
           if (f.strain > .5) { D.world(GLOW, J[1], 1.7, [.6, 1.5, .14], .1 + f.jolt * .22); if (lit++ < 2 && t - (o.lt || 0) > .12) { o.lt = t; fx.light(q4.copy(J[1]).addScaledVector(U, 2.4).clone(), ACID, 9 + f.jolt * 16, 7.5, .2); } if (Math.random() < .35) fx.spark(J[1].clone(), new THREE.Vector3(R(-7, 7), R(1, 9), R(-7, 7)), [1.2, 2.2, .3], .4, .05); }
           if (f.wound && Math.abs(f.J[1][2]) < 13 && Math.random() < (f.wound > 1 ? .8 : .22)) { fx.puff(J[1].clone(), new THREE.Vector3(R(-1, 1), R(1, 3), R(-1, 1)), [.12, .11, .11], 1.3, .7, 2.6, .5); if (Math.random() < .5) fx.spark(J[1].clone(), new THREE.Vector3(R(-5, 5), R(-2, 6), R(-5, 5)), HOT, .5, .05); }
           o.p[0].set(loc(o.seg[0], f.len[0] * .3, -f.w * .4, 0, a), loc(o.seg[1], f.len[1] * .3, -f.w * .4, 0, c));
@@ -399,13 +430,22 @@ BOSS_VIEWS.hand = {
         this.debris(dt);
         this.shield(b);
       },
+      // Another finger between you and an open knuckle? Then its light shines through that finger, and only there.
+      through(b, f, o, i, x, y, z, dt, pulse) {
+        let hid = 0; if (f.strain > .5) { const C = view.cam.c.position, d = q3.subVectors(J[1], C).length(); q3.divideScalar(d);
+          for (const g of b.f) if (g !== f && !hid) for (let s = 0; s < 3 && !hid; s++) for (let u = .17; u < 1; u += .33) { at(lerp(g.J[s][0], g.J[s + 1][0], u), lerp(g.J[s][1], g.J[s + 1][1], u), lerp(g.J[s][2], g.J[s + 1][2], u), q4).sub(C); const t = q4.dot(q3); if (t < d - 1.5 && q4.addScaledVector(q3, -t).length() < g.w * .62) { hid = 1; break; } } }
+        o.hid = damp(o.hid, hid, 14, dt); o.thru.visible = o.hid > .03; if (!o.thru.visible) return;
+        frame(o.thru, J[1], x, y, z); const k = o.hid * (.55 + .2 * pulse + f.jolt); o.dim.color.setRGB(ACID[0] * k, ACID[1] * k, ACID[2] * k); view.draw.world(GLOW, q4.copy(view.cam.c.position).sub(J[1]).normalize().multiplyScalar(8).add(J[1]), 1.9, [.6, 1.5, .14], .2 * o.hid + f.jolt * .2);
+      },
       // Thrown off: RIG goes up over the edge and tumbles down in front of the hand, not through
       // it. It's only drawn like that: in the game the way down is the one it always was.
       tossed(run, b, dt) {
-        const p = run.p, to = b.thrown ? 1 : 0; if (to && kicked !== b.thrown) { kicked = b.thrown; const fx = view.fx; fx.ring(fx.at(p.x, p.y, 3), .5, 4.5, EDGE, .28, .8); fx.smoke(p.x, p.y, 12, DUST, 6, { vy: 5, w: .8, op: .6, life: .8, d: 3 }); fx.burst(p.x, p.y + .2, 16, HOT, 15, { a: PI / 2, arc: 1.1, life: .4 }); }
+        const p = run.p, to = b.thrown || b.carry ? 1 : 0; if (b.thrown && kicked !== b.thrown) { kicked = b.thrown; const fx = view.fx; fx.ring(fx.at(p.x, p.y, 3), .5, 4.5, EDGE, .28, .8); fx.smoke(p.x, p.y, 12, DUST, 6, { vy: 5, w: .8, op: .6, life: .8, d: 3 }); fx.burst(p.x, p.y + .2, 16, HOT, 15, { a: PI / 2, arc: 1.1, life: .4 }); }
         out = damp(out, to, to ? 26 : 12, dt); if (out < .01) out = 0; const r = view.rig, C = view.cam.c.position;
-        const k = out ? 1 - 5.2 * out / C.distanceTo(r.g.position) : 1; const hop = out && to ? 2.8 * Math.sin(Math.min(1, (b.t - b.thrown) / .6) * PI) * k : 0;
-        r.g.position.sub(C).multiplyScalar(k).add(C); r.g.position.y += hop; r.g.scale.setScalar(k);
+        // First he rides over on the edge, as far out as that is. Then he flies at you, bigger, and past, and down.
+        const fly = b.thrown ? Math.sin(clamp((b.t - b.thrown) / .62, 0, 1) * PI) : 0, deep = b.carry ? b.carry + .8 : 5.4 * out + 6 * fly;
+        const k = deep ? 1 - deep / C.distanceTo(r.g.position) : 1, big = 1 + .5 * fly, hop = 2.2 * fly * k;
+        r.g.position.sub(C).multiplyScalar(k).add(C); r.g.position.y += hop; r.g.scale.setScalar(k * big); if (b.carry) r.g.rotation.z += -b.roll * .9;
         for (const m of r.ribbons) { m.position.copy(C).multiplyScalar(1 - k); m.position.y += hop; m.scale.setScalar(k); }
         return out;
       },
@@ -467,7 +507,7 @@ BOSS_VIEWS.hand = {
         }
       },
       dispose() {
-        M.g.visible = false; view.rig.g.scale.setScalar(1); for (const m of view.rig.ribbons) { m.position.set(0, 0, 0); m.scale.setScalar(1); } M.scar.forEach(q => q.reset()); view.cam.cut = cut; view.sky.hemi.intensity = hemi; for (const j of junk) view.scene.remove(j.g); junk.length = 0;
+        M.g.visible = false; if (H.front) H.front.visible = true; view.rig.g.scale.setScalar(1); for (const m of view.rig.ribbons) { m.position.set(0, 0, 0); m.scale.setScalar(1); } M.scar.forEach(q => q.reset()); view.cam.cut = cut; view.sky.hemi.intensity = hemi; for (const j of junk) view.scene.remove(j.g); junk.length = 0;
         for (const q of H.handPlates || []) { q.gone = false; q.g.visible = true; }
         if (H.knee) { const K = H.knee; K.g.visible = true; K.g.position.copy(K.p); K.g.rotation.set(0, K.h, 0); K.slab.position.y = K.y; K.banks.forEach(q => q.color.setScalar(0)); }
       },
@@ -505,6 +545,7 @@ when('handSnag', (v, e, run, fx) => { for (let i = 0; i < 5; i++) { fx.smoke(e.x
 when('handYelp', (v, e, run, fx) => { const B = mine(v); if (B) for (let i = 0; i < 4; i++) { const P = B.b.f[i].J[1]; fx.boom(P[0], P[1], 1.8, [1.5, 2.4, .4], { chunks: 6 }); } });
 when('handClang', (v, e, run, fx) => { for (let i = 0; i < 4; i++) { fx.burst(e.x, e.y - 6 + i * 4, 20, HOT, 20, { a: PI, arc: 1.2, life: .5 }); fx.flash(fx.at(e.x, e.y - 6 + i * 4, 1), 2.6, HOT, .08); } });
 when('handHeave', (v, e, run, fx) => { fx.smoke(e.x, e.y, 10, DUST, 5, { w: .8, op: .5 }); });
+when('handKick', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, 6), .6, 6, EDGE, .3, .9); for (let i = 0; i < 14; i++) fx.puff(fx.at(e.x + R(-2, 2), e.y + R(-1, 1), R(4, 7)), fx.dir(e.x, R(-3, 12), R(2, 11), R(3, 13)), DUST, .9, R(.5, 1), 2.2, .5); fx.burst(e.x, e.y, 20, HOT, 18, { a: 1, arc: 1.4, life: .4, d: 6 }); cam.kick = Math.max(cam.kick, .7); });
 when('handValve', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 7, [1.7, 2.7, .5], { chunks: 26 }); fx.ring(fx.at(e.x, e.y, 1), 1, 13, [1.4, 2.4, .5], .6); fx.flash(fx.at(e.x, e.y, 2), 16, [2, 2.6, 1], .16); cam.kick = 1; });
 when('handBurst', (v, e, run, fx) => { fx.boom(e.x, e.y, 4.6, [3, 1.2, .3], { chunks: 20 }); });
 when('handClutch', (v, e, run, fx) => { for (let i = 0; i < 5; i++) { fx.burst(e.x + 3, e.y - 6 + i * 3.6, 22, HOT, 20, { life: .5, d: 3 }); fx.smoke(e.x + 3, e.y - 6 + i * 3.6, 6, DUST, 6, { w: 1.4, op: .6, d: 3 }); } });
@@ -520,4 +561,4 @@ when('handCloud', (v, e, run, fx) => {
 });
 
 // Borrowed by the pair in hands.js.
-export { HOLE, pierce, drum, shield, wheels, sleeve, Piston, Cable, WRIST };
+export { HOLE, COLD, spur, pierce, drum, shield, wheels, sleeve, Piston, Cable, WRIST };

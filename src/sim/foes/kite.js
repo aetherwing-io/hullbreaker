@@ -24,6 +24,7 @@ export const kite = {
   onDie(run, f) { f.back.live = false; done(f); },
   onLost(run, f) { f.back.live = false; done(f); },
   step(run, f, dt) {
+    if (f.lead) return f.lead(run, f, dt);   // it has somewhere to be (the sledge in chills.js)
     const p = run.p, W = breeze(run), D = W.dir, on = p.on === f.back, cy = f.y + f.h / 2, blow = Math.abs(W.v); let vx = 0, vy = 0, k = 4, rot = 0;
     f.sick = Math.max(0, f.sick - dt * .7); f.face = -D;
     if (f.stun > 0) { f.vx = damp(f.vx, 0, 2, dt); f.vy = damp(f.vy, -6, 3, dt); f.rot += Math.sin(f.t * 21) * dt * 2; if (f.stun < .1) { f.line = null; to(f, 'spent'); } return drift(run, f, dt); }

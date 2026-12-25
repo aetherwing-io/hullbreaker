@@ -43,13 +43,13 @@ const bellow = (f, x0, x1, y, rise) => f.ledge(x0, x1, y, y, { look: 'none', sac
 const pad = (f, x0, x1, y) => f.ledge(x0, x1, y, y, { look: 'none', pad: true });
 
 export function fever() {
-  const L = new Level('fever', { title: 'FEVER', theme: 'ribs', gait: 11, breathing: BREATH, start: { x: 4, y: 0 }, ribs: [], air: [], views: [], view: 18 });
+  const L = new Level('fever', { title: 'FEVER', theme: 'ribs', gait: 11, breathing: BREATH, start: { x: 4, y: 0 }, enter: { lift: true, t: 1 }, ribs: [], air: [], views: [], view: 18 });
   const view = (f, x0, y0, x1, y1, v) => L.views.push({ box: [f.X(x0), y0, f.X(x1), y1], v });
 
   // 0. The waist. Out of the machinery and into the sky.
   let f = L.face(46, 60);
   f.block(-8, -16, 0, 10, { slick: true }).ledge(-1, 12, 0, 0, { look: 'plate' }).ledge(13.2, 15.8, 2.3).ledge(17, 27, 4.6, 4.6, { look: 'plate' }).ledge(3, 9, 9.8)
-    .item(6, 11.8, 'A')
+    .prop('lift', 4, 0).item(6, 11.8, 'A')
     .wave([6, -1, 24, 12], [['carrier', 24, 6.4]])
     .wave([26, 0, 46, 16], [['bulwark', 55, 15.2, { asleep: 1 }]])                               // the doorman, asleep on his feet with his back to you
     .wave([28, 4, 46, 16], [['ywing', 44, 17], ['ywing', 47, 19, { wait: .3 }]])
@@ -126,7 +126,7 @@ export function fever() {
   // 5. The quiet. A long shelf of the shoulder blade, and what's kept on it.
   f = L.face(48, 60);
   rib(f, [[4, 104], [6.6, 104.9], [14, 105.4], [28, 106], [40, 106.6]], { t: 2.2, base: [-6, 4, -14], tip: [5, -3, 5], shelf: true });
-  f.point(8, 105.1).prop('lastBanner', 3, 104, { d: -2.6 }).prop('ribBoots', 13, 105.3, { to: f.X(36) });
+  f.point(8, 105.1).prop('ribBoots', 13, 105.3, { to: f.X(36) });
   L.quiet = { x0: f.X(1), x1: f.X(39.5), y0: 101, y1: 114, boots: [f.X(15), f.X(34)] };
   view(f, 9, 103, 38, 111, 12);
   rib(f, [[43.5, 109], [48, 110.8], [52, 112.6], [56.5, 114]], { base: [-3, 4, -13], tip: [5, 2, 5] });
@@ -181,7 +181,7 @@ export function fever() {
   f.point(12, M + .3).item(13.4, M + 8.6, '?').item(29, M + 8.6, '?')
     .wave([4, M - 2, 50, M + 14], [], { do: r => { if (!r.boss && r.flags.wyrm !== 'dead') r.startBoss('wyrm', { phase: 4 }); } })
     .wave([41, M + 22, 54, M + 34], [], { do: r => { if (r.flags.wyrm === 'dead') r.won = true; } });
-  L.exit = { x: f.x0 + 51, y: M + 24.9 };
+  L.exit = { x: f.x0 + 51, y: M + 24.9, how: 'leap', edge: f.x0 + 52.4 };   // off the end of it, and the breath takes him
   L.lair = { nest: { x0: nest.x0, x1: nest.x0 + 46, y: 179 }, mouth: { x0: f.x0, x1: f.x0 + 54, y: M, hx: 48, hy: 6.5, seam: 25.6, lift: [21, 37] } };
 
   // Doing well brings more, one at a time and never the same kind twice running: out
@@ -197,7 +197,7 @@ export function fever() {
   // The same wind on a copy of RIG at some moment soon, for anyone planning a leap.
   L.push = (run, dt, time) => { now.titan.wind = windAt((((now.k + (time - now.t) / BREATH) % 1) + 1) % 1); now.p = run.p; now.T = run.T; carry(now, dt);
     // The plates you'd land on move on too. The planner puts them back.
-    if (now.ride) for (const f of run.T.driven.floors) if (f.live && f.wyrm !== undefined) { const v = now.ride.v; f.dx = v * dt; f.dy = f.dx * (f.y1 - f.y0) / (f.x1 - f.x0); f.px += f.dx; f.py += f.dy; }
+    if (now.ride) for (const f of run.T.driven.floors) if (f.live && f.wyrm !== undefined) { const v = now.ride.v; f.dx = v * dt; f.dy = f.dx * (f.rear ? now.ride.k : (f.y1 - f.y0) / (f.x1 - f.x0)); f.px += f.dx; f.py += f.dy; }
   };
   return L;
 }

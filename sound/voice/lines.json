@@ -253,50 +253,11 @@
    2.44
   ]
  },
- "rig_stop": {
-  "text": "Stop.",
-  "dur": 1.33,
-  "words": [
-   0.0
-  ]
- },
  "end_1": {
   "text": "Oh.",
-  "dur": 1.51,
+  "dur": 1.19,
   "words": [
    0.0
-  ]
- },
- "end_2": {
-  "text": "Is that all?",
-  "dur": 2.44,
-  "words": [
-   0.0,
-   0.77,
-   1.54
-  ]
- },
- "end_3": {
-  "text": "How long have you been asking?",
-  "dur": 4.59,
-  "words": [
-   0.0,
-   0.76,
-   1.71,
-   2.32,
-   3.06,
-   3.67
-  ]
- },
- "end_4": {
-  "text": "I could not hear you.",
-  "dur": 3.81,
-  "words": [
-   0.0,
-   0.91,
-   1.81,
-   2.58,
-   3.32
   ]
  },
  "adapt_1": {
@@ -521,6 +482,589 @@
    0.0,
    0.84,
    1.69
+  ]
+ },
+ "itch_5": {
+  "text": "I have had this before.",
+  "dur": 3.36,
+  "words": [
+   0.0,
+   0.66,
+   1.26,
+   1.9,
+   2.5
+  ]
+ },
+ "itch_6": {
+  "text": "It knows the way.",
+  "dur": 2.82,
+  "words": [
+   0.0,
+   0.73,
+   1.65,
+   2.42
+  ]
+ },
+ "hand_4": {
+  "text": "Left a bit.",
+  "dur": 2.39,
+  "words": [
+   0.0,
+   0.93,
+   1.64
+  ]
+ },
+ "hand_5": {
+  "text": "Hm. I was using that.",
+  "dur": 2.78,
+  "words": [
+   0.0,
+   1.62,
+   1.71,
+   1.96,
+   2.41
+  ]
+ },
+ "rash_6": {
+  "text": "It means well.",
+  "dur": 2.34,
+  "words": [
+   0.0,
+   0.47,
+   1.41
+  ]
+ },
+ "rash_8": {
+  "text": "It never walks.",
+  "dur": 2.41,
+  "words": [
+   0.0,
+   0.43,
+   1.87
+  ]
+ },
+ "fever_9": {
+  "text": "I should drink something.",
+  "dur": 3.12,
+  "words": [
+   0.0,
+   0.9,
+   1.65,
+   2.17
+  ]
+ },
+ "fever_11": {
+  "text": "None of them fit.",
+  "dur": 2.86,
+  "words": [
+   0.0,
+   0.76,
+   1.39,
+   2.21
+  ]
+ },
+ "fever_12": {
+  "text": "There is only me up there.",
+  "dur": 3.99,
+  "words": [
+   0.0,
+   0.56,
+   1.06,
+   2.29,
+   2.98,
+   3.45
+  ]
+ },
+ "chills_4": {
+  "text": "I should have gone south.",
+  "dur": 3.68,
+  "words": [
+   0.0,
+   0.79,
+   1.47,
+   2.04,
+   2.99
+  ]
+ },
+ "both_5": {
+  "text": "I was being careful.",
+  "dur": 2.93,
+  "words": [
+   0.0,
+   0.76,
+   1.46,
+   2.03
+  ]
+ },
+ "nausea_4": {
+  "text": "Excuse me.",
+  "dur": 1.89,
+  "words": [
+   0.0,
+   1.32
+  ]
+ },
+ "nausea_5": {
+  "text": "It was a nice town.",
+  "dur": 3.32,
+  "words": [
+   0.0,
+   0.6,
+   1.14,
+   1.63,
+   2.39
+  ]
+ },
+ "tenant_5": {
+  "text": "It said one week.",
+  "dur": 2.82,
+  "words": [
+   0.0,
+   0.64,
+   1.28,
+   2.07
+  ]
+ },
+ "tenant_6": {
+  "text": "It moves the furniture at night.",
+  "dur": 4.47,
+  "words": [
+   0.0,
+   0.34,
+   1.56,
+   2.09,
+   3.63,
+   4.21
+  ]
+ },
+ "sepsis_4": {
+  "text": "That is still my throat.",
+  "dur": 3.59,
+  "words": [
+   0.0,
+   0.83,
+   1.56,
+   2.32,
+   2.88
+  ]
+ },
+ "back_5": {
+  "text": "How many are there?",
+  "dur": 2.98,
+  "words": [
+   0.0,
+   0.74,
+   1.92,
+   2.52
+  ]
+ },
+ "down_3": {
+  "text": "I barely moved.",
+  "dur": 2.37,
+  "words": [
+   0.0,
+   0.53,
+   1.61
+  ]
+ },
+ "fall_1": {
+  "text": "Careful.",
+  "dur": 1.3,
+  "words": [
+   0.0
+  ]
+ },
+ "fall_3": {
+  "text": "People fall there.",
+  "dur": 2.55,
+  "words": [
+   0.0,
+   0.95,
+   1.86
+  ]
+ },
+ "idle_1": {
+  "text": "Did it fall off?",
+  "dur": 3.14,
+  "words": [
+   0.0,
+   0.92,
+   1.53,
+   2.35
+  ]
+ },
+ "gun_1": {
+  "text": "Is something burning?",
+  "dur": 2.63,
+  "words": [
+   1.05,
+   1.23,
+   2.03
+  ]
+ },
+ "gun_3": {
+  "text": "My teeth hurt.",
+  "dur": 2.33,
+  "words": [
+   0.0,
+   0.75,
+   1.61
+  ]
+ },
+ "rise_4": {
+  "text": "I should lie down.",
+  "dur": 3.0,
+  "words": [
+   0.0,
+   0.55,
+   1.17,
+   2.12
+  ]
+ },
+ "kt_5": {
+  "text": "It is not finished.",
+  "dur": 3.31,
+  "words": [
+   0.0,
+   0.64,
+   1.04,
+   1.69
+  ]
+ },
+ "kt_6": {
+  "text": "I was not sure about the arms.",
+  "dur": 4.58,
+  "words": [
+   0.0,
+   0.68,
+   1.15,
+   1.77,
+   2.41,
+   3.55,
+   4.12
+  ]
+ },
+ "kt_7": {
+  "text": "Is that the right way up?",
+  "dur": 4.08,
+  "words": [
+   0.0,
+   0.71,
+   1.4,
+   1.93,
+   2.6,
+   3.44
+  ]
+ },
+ "kt_8": {
+  "text": "I kept the others.",
+  "dur": 2.86,
+  "words": [
+   0.0,
+   0.46,
+   1.03,
+   1.6
+  ]
+ },
+ "shock_1": {
+  "text": "That was a leg.",
+  "dur": 2.68,
+  "words": [
+   0.0,
+   0.69,
+   1.31,
+   1.99
+  ]
+ },
+ "kt_1": {
+  "text": "He has been practicing.",
+  "dur": 2.82,
+  "words": [
+   0.0,
+   0.58,
+   1.17,
+   1.62
+  ]
+ },
+ "kt_4": {
+  "text": "I can make another.",
+  "dur": 2.91,
+  "words": [
+   0.0,
+   0.51,
+   0.9,
+   1.53
+  ]
+ },
+ "kt_9": {
+  "text": "How many arms do you have?",
+  "dur": 4.12,
+  "words": [
+   0.0,
+   0.57,
+   1.46,
+   2.14,
+   2.65,
+   3.37
+  ]
+ },
+ "kt_10": {
+  "text": "Which way up do you go?",
+  "dur": 4.07,
+  "words": [
+   0.0,
+   0.77,
+   1.5,
+   1.94,
+   2.54,
+   3.34
+  ]
+ },
+ "kt_11": {
+  "text": "Which one was that?",
+  "dur": 2.98,
+  "words": [
+   0.0,
+   1.01,
+   1.77,
+   2.36
+  ]
+ },
+ "kt_12": {
+  "text": "Which one are you?",
+  "dur": 2.91,
+  "words": [
+   0.0,
+   0.72,
+   1.59,
+   2.23
+  ]
+ },
+ "kt_13": {
+  "text": "Was that you?",
+  "dur": 2.29,
+  "words": [
+   0.0,
+   1.04,
+   1.87
+  ]
+ },
+ "end_felt": {
+  "text": "That one I felt.",
+  "dur": 2.82,
+  "words": [
+   0.0,
+   0.76,
+   1.76,
+   2.12
+  ]
+ },
+ "shock_falling": {
+  "text": "I am told this is falling.",
+  "dur": 4.0,
+  "words": [
+   0.0,
+   0.77,
+   1.42,
+   1.99,
+   2.63,
+   3.15
+  ]
+ },
+ "shock_falling2": {
+  "text": "Is this falling?",
+  "dur": 2.47,
+  "words": [
+   0.0,
+   0.84,
+   1.5
+  ]
+ },
+ "end_small": {
+  "text": "You are still very small.",
+  "dur": 4.09,
+  "words": [
+   0.0,
+   0.46,
+   1.17,
+   2.02,
+   3.13
+  ]
+ },
+ "hand_6": {
+  "text": "Did I get it?",
+  "dur": 2.69,
+  "words": [
+   0.0,
+   0.74,
+   1.38,
+   2.09
+  ]
+ },
+ "rash_10": {
+  "text": "Did it like you?",
+  "dur": 2.91,
+  "words": [
+   0.0,
+   0.81,
+   1.41,
+   2.21
+  ]
+ },
+ "fever_13": {
+  "text": "Have you two met?",
+  "dur": 2.85,
+  "words": [
+   0.0,
+   0.58,
+   1.22,
+   2.14
+  ]
+ },
+ "both_6": {
+  "text": "Was that too tight?",
+  "dur": 2.92,
+  "words": [
+   0.0,
+   0.68,
+   1.48,
+   2.24
+  ]
+ },
+ "fall_4": {
+  "text": "Are you all right?",
+  "dur": 2.96,
+  "words": [
+   0.0,
+   0.68,
+   1.39,
+   2.43
+  ]
+ },
+ "down_5": {
+  "text": "Was that me?",
+  "dur": 1.21,
+  "words": [
+   0.0,
+   0.54,
+   1.0
+  ]
+ },
+ "mutate_2": {
+  "text": "What was that?",
+  "dur": 2.37,
+  "words": [
+   0.0,
+   0.77,
+   1.66
+  ]
+ },
+ "rise_5": {
+  "text": "Now it itches.",
+  "dur": 2.65,
+  "words": [
+   0.0,
+   0.41,
+   1.36
+  ]
+ },
+ "rise_6": {
+  "text": "I thought it was the weather.",
+  "dur": 4.25,
+  "words": [
+   0.0,
+   0.76,
+   1.53,
+   2.0,
+   2.61,
+   3.3
+  ]
+ },
+ "adapt_3": {
+  "text": "That has stopped hurting.",
+  "dur": 3.03,
+  "words": [
+   0.0,
+   0.53,
+   1.02,
+   2.2
+  ]
+ },
+ "five_1": {
+  "text": "One. Two. Three. Four. Five.",
+  "dur": 4.56,
+  "words": [
+   0.0,
+   0.92,
+   1.84,
+   2.76,
+   3.68
+  ]
+ },
+ "five_2": {
+  "text": "Six?",
+  "dur": 1.34,
+  "words": [
+   0
+  ]
+ },
+ "five_3": {
+  "text": "Five.",
+  "dur": 0.63,
+  "words": [
+   0
+  ]
+ },
+ "five_4": {
+  "text": "Six.",
+  "dur": 1.59,
+  "words": [
+   0
+  ]
+ },
+ "five_5": {
+  "text": "One. Two. Three. Four. Five. Six.",
+  "dur": 7.53,
+  "words": [
+   0.0,
+   0.92,
+   1.84,
+   2.76,
+   3.68,
+   6.1
+  ]
+ },
+ "five_6": {
+  "text": "Six.",
+  "dur": 1.36,
+  "words": [
+   0
+  ]
+ },
+ "five_7": {
+  "text": "Five.",
+  "dur": 1.01,
+  "words": [
+   0
+  ]
+ },
+ "five_8": {
+  "text": "Four?",
+  "dur": 0.92,
+  "words": [
+   0
+  ]
+ },
+ "five_9": {
+  "text": "One. Two. Three. Four. ... Four.",
+  "dur": 6.51,
+  "words": [
+   0.0,
+   0.95,
+   1.9,
+   2.85,
+   4.4,
+   5.7
   ]
  }
 }

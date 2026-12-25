@@ -19,15 +19,21 @@ export class Hull {
     const L = this.level;
     this.lo = Math.min(...L.floors.map(f => f.y0)) - 26;
     this.hi = Math.max(...L.floors.map(f => Math.max(f.y0, f.y1))) + 34;
+    this.perFace = this.path.faces.map(() => []);   // decks, their posts and what lies about on them, face by face: a theme that puts far walls away puts these away too
     this.route(); const own = this.group.children.length;
     (THEMES[L.theme] || THEMES.leg)(this);
-    drawDamage(this); stencils(this); foreground(this);
-    const m = this.batch(); for (const q of L.props) PROPS[q.k] ? PROPS[q.k](this, m, q) : console.warn('no such prop', q.k); this.add(m);
+    stencils(this); foreground(this);
+    const lots = [];
+    for (const q of L.props) {
+      if (!PROPS[q.k]) { console.warn('no such prop', q.k); continue; }
+      const i = this.path.face(q.x).i, n = this.group.children.length; PROPS[q.k](this, lots[i] ||= this.batch(), q); if (STILL.has(q.k)) this.perFace[i].push(...this.group.children.slice(n));
+    }
+    lots.forEach((m, i) => this.perFace[i].push(this.add(m)));
     moor(this, own);
   }
   // A fresh batch of geometry. Batches are culled as units, so keep them local.
   batch() { return new Mesher(this.path); }
-  add(m, o) { const g = m.build(this.mats, o); this.group.add(g); return g; }
+  add(m, o) { const g = m.build(this.mats, o); if (m.wear || m.marks) decals(this, m, g); this.group.add(g); return g; }
   // Places to split anything long so it follows the corners.
   cuts(x0, x1, step = 3) {
     const xs = [x0, x1];
@@ -50,7 +56,7 @@ export class Hull {
       for (const b of T.blocks) if (mine(b) && !b.mv && !b.hp && !b.loose && b.look !== 'none') BLOCKS[b.look] ? BLOCKS[b.look](this, m, b) : block(m, b);
       for (const r of T.rungs) if (mine(r)) ladder(m, r);
       for (const b of T.bars) if (mine(b)) bar(m, b);
-      this.add(m);
+      this.perFace[face.i].push(this.add(m));
     }
     for (const o of [...T.floors, ...T.blocks]) if ((o.mv || o.hp || o.loose) && o.look !== 'none') {
       const m = this.batch(), solid = T.blocks.includes(o); solid ? (BLOCKS[o.look] || ((H, a, b) => block(a, b)))(this, m, o) : (o.mv || o.hp || o.loose < 60 ? [o] : this.laid(o)).forEach(q => walk(m, q));
@@ -65,7 +71,9 @@ export class Hull {
     // Where a ramp runs into a flat they share a line at one end; past it only the upper one shows.
     const hidden = q => { const d = [Math.max(q.x0, f.x0), Math.min(q.x1, f.x1)].map(x => at(q, x) - at(f, x)), flat = d.every(v => Math.abs(v) < .04); return flat ? rank(q) > rank(f) : d.some(v => Math.abs(v) < .04) && d.every(v => v > -.04 && v < .7); };
     return without(f.x0, f.x1, this.run.T.floors.filter(q => same(q) && q.x1 > f.x0 && q.x0 < f.x1 && hidden(q)))
-      .map(([x0, x1]) => x0 === f.x0 && x1 === f.x1 ? f : { ...f, x0, x1, y0: at(f, x0), y1: at(f, x1) });
+      .map(([x0, x1]) => x0 === f.x0 && x1 === f.x1 ? f : { ...f, x0, x1, y0: at(f, x0), y1: at(f, x1) })
+      // A ramp that comes in a hand's width under the deck it leads to: drawn, the two meet halfway.
+      .map(g => { const step = (x, s) => { const q = this.run.T.floors.find(q => same(q) && (s > 0 ? q.x0 < x + .01 && q.x1 > x + .3 : q.x1 > x - .01 && q.x0 < x - .3) && Math.abs(at(q, x) - at(f, x)) < .5); return q ? (at(q, x) - at(f, x)) / 2 : 0; }, a = step(g.x0, -1), b = step(g.x1, 1); return Math.abs(a) + Math.abs(b) > .04 ? { ...g, meet: [a, b] } : g; });
   }
   // The stretches of a block's top that no floor lies on.
   bare(x0, x1, y) { return without(x0, x1, this.run.T.floors.filter(q => !q.mv && !q.hp && !q.loose && q.look !== 'none' && q.x1 > x0 && q.x0 < x1 && Math.abs(q.y0 - y) < .04 && Math.abs(q.y1 - y) < .04)); }
@@ -96,7 +104,8 @@ export class Hull {
 
   walk(m, f) {
     if (f.loose < 60) return this.wreck(m, f);   // 60 and more: only moves when a boss says so
-    const look = f.look, wide = f.x1 - f.x0, xs = this.cuts(f.x0, f.x1, 2.4), y = x => lerp(f.y0, f.y1, (x - f.x0) / wide);
+    const look = f.look, wide = f.x1 - f.x0, [ma, mb] = f.meet || [0, 0], y = x => lerp(f.y0, f.y1, (x - f.x0) / wide) + ma * clamp(1 - (x - f.x0) / .8, 0, 1) + mb * clamp(1 - (f.x1 - x) / .8, 0, 1);
+    const xs = this.cuts(f.x0, f.x1, 2.4); if (f.meet) { xs.push(...[ma && f.x0 + .8, mb && f.x1 - .8].filter(x => x && !xs.some(q => Math.abs(q - x) < .01))); xs.sort((a, b) => a - b); }
     const deep = look === 'plate' ? 1.25 : look === 'rib' ? .8 : .7, back = look === 'plate' ? -4.6 : -3.1, th = look === 'plate' ? 1.25 : look === 'rib' ? .95 : .6;
     const seed = Math.floor(f.x0 * 7 + f.y0 * 13);
     // Tissue inside the throat; out on the Face, in daylight, it's plain steel again.
@@ -208,7 +217,7 @@ export class Hull {
     let k = o.k || (r.chance(.6) ? 'plate' : r.chance(.45) ? 'painted' : 'plate_dark');
     const at = Math.abs(Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453) % 1; // decided by place, so nothing else in the level moves
     if (k === 'plate' && at > .5) k = 'plate_b';
-    m.at(cx, cy, d, o.rot || 0);
+    m.at(cx, cy, d, o.rot || 0); const was = m.hue; m.hue = o.hue && k === 'painted' ? o.hue.map((c, i) => c * [.62, .82, 1.25][i]) : o.hue || was;   // that paint is brown: colder still, or it comes out olive
     const lift = (x, y) => -((x / hw) ** 2) * w * .06 + (.5 - (y + hh) / h) * .9;
     const pts = [[-hw + n, -hh], [hw - n, -hh], [hw, -hh + n], [hw, hh - n * .6], [hw - n * .6, hh], [-hw + n * .6, hh], [-hw, hh - n * .6], [-hw, -hh + n]];
     m.plate(k === 'painted' ? 'shell' : k, pts, -1.1, 0, .2, { lift, strips: 7, side: 'plate_dark', tint: (o.tint ?? 1) * r.range(.86, 1.1), du: r.next(), dv: r.next() });
@@ -222,15 +231,15 @@ export class Hull {
       const vx = -sx * hw * .4, vy = r.range(-hh * .3, hh * .35);
       for (let i = 0; i < 6; i++) { const y = vy - i * .3, q = z(vx, y); m.plate('plate_dark', [[vx - 1, y - .09], [vx + 1, y - .09], [vx + 1, y + .05], [vx - 1, y + .05]], q - .1, q + .1, .03, { tint: 1.1 }); }
       const ly = hh * r.range(.45, .62); m.plate('plate', [[-hw * .62, ly - .13], [hw * .62, ly - .13], [hw * .62, ly + .13], [-hw * .62, ly + .13]], lift(0, ly) - .6, lift(hw * .62, ly) + .3, .05, { tint: 1.2 });
-      this.marks?.push({ x: cx + sx * -hw * .1, y: cy + hh * .12, d: d + lift(-sx * hw * .1, hh * .12) + .03, w: r.range(1.8, 3), n: r.int(0, 11) });
+      (m.marks ||= []).push({ on: m.rigid, x: sx * -hw * .1, y: hh * .12, d: lift(-sx * hw * .1, hh * .12) + .03, w: r.range(1.8, 3), n: PLAIN[r.int(0, 10)] });
     }
-    if (DAMAGE && k !== 'bone' && k !== 'membrane' && w * h > 14) damage(this, cx, cy, hw - n * .5, hh - n * .5, d, lift, at, k);
+    if (DAMAGE && k !== 'bone' && k !== 'membrane' && w * h > 14) damage(m, hw - n * .5, hh - n * .5, lift, at, k);
     if (r.chance(.6)) { const y = -hh + .55, q = lift(0, y); for (let i = -1; i <= 1; i += 2) m.bolt(i * (hw - n - .3), y, lift(i * (hw - n - .3), y), .13); }
-    if (r.chance(.45)) { // a slit of lit windows: people used to live in here
+    if (r.chance(.45) && k !== 'painted') { // a slit of lit windows: people used to live in here
       const yy = r.range(-hh * .3, hh * .4), c = r.int(3, 7), z = lift(0, yy) + .03;
       for (let i = 0; i < c; i++) if (r.chance(.78)) m.lamp((i - c / 2) * .34, yy, z, .16, .24, WARM, r.range(1.5, 4));
     }
-    m.at();
+    m.hue = was; m.at();
   }
 
   // Themes can push functions to H.live: (run, t, dt, cam) => {} for moving scenery.
@@ -262,6 +271,7 @@ function without(a, b, list) {
   return out;
 }
 
+const STILL = new Set(['suit', 'paint', 'trace']);   // props that never show or hide themselves
 // What holds things up. Every strut that reaches back for a wall leaves a note where it ends
 // (H.feet). Once the level stands, look at it from the front with the ledges out of the way and
 // see what's really there: if the wall is further back, the strut goes on to it; if there's none,
@@ -270,7 +280,8 @@ function moor(H, own) {
   const r = H.view?.r, { path, feet, lo, hi } = H, T = H.run.T; if (!r || !feet.length) return;
   const PX = 4, NEAR = 1.9, DEEP = 9, maps = [], hid = [], room = new THREE.Scene(), kids = H.group.children, cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, DEEP), was = r.getRenderTarget(), color = new THREE.Color(), alpha = r.getClearAlpha(); r.getClearColor(color);
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying float z; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); z = -v.z; gl_Position = projectionMatrix * v; }', fragmentShader: `varying float z; void main(){ float v = clamp(z / ${DEEP}., 0., .999) * 255.; gl_FragColor = vec4(floor(v) / 255., fract(v), 0., 1.); }` });
-  kids.forEach((o, i) => { if (i < own && o.visible) { o.visible = false; hid.push(o); } }); H.group.traverse(o => { if (o.isMesh && (o.material.transparent || o.material.side === THREE.BackSide) && o.visible) { o.visible = false; hid.push(o); } });
+  kids.forEach((o, i) => { if ((i < own || o.userData.soft) && o.visible) { o.visible = false; hid.push(o); } });   // and nothing is tied to a hose
+  H.group.traverse(o => { if (o.isMesh && (o.material.transparent || o.material.side === THREE.BackSide) && o.visible) { o.visible = false; hid.push(o); } });
   room.add(H.group); room.overrideMaterial = mat; r.setClearColor(0xffffff, 1); const shade = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
   for (const f of path.faces) {
     const w = Math.ceil((f.w + 6) * PX), h = Math.min(4000, Math.ceil((hi - lo) * PX)), rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), px = new Uint8Array(w * h * 4), x = (f.x0 + f.x1) / 2, y = lo + h / PX / 2;
@@ -282,23 +293,30 @@ function moor(H, own) {
   const look = (x, y) => { const m = maps[path.face(x).i], i = Math.floor((x - m.x0) * PX), j = Math.floor((y - lo) * PX), k = (j * m.w + i) * 4; if (i < 0 || j < 0 || i >= m.w || j >= m.h || m.px[k] === 255) return null; return -NEAR - (m.px[k] + m.px[k + 1] / 255) / 255 * DEEP; };
   const near = (x, y) => { let best = null; for (const a of [0, -.25, .25]) for (const b of [0, -.25, .25]) { const d = look(x + a, y + b); if (d !== null && (best === null || d > best)) best = d; } return best; };
   const height = (f, x) => lerp(f.y0, f.y1, (x - f.x0) / (f.x1 - f.x0 || 1)), first = new Map(); for (const q of feet) { const l = first.get(q.of) || first.set(q.of, []).get(q.of); l.push(q); }
-  const m = H.batch(); let n = 0; const posts = new Map(), late = new Map();
+  const lots = [], lot = x => lots[path.face(x).i] ||= H.batch(); let n = 0; const posts = new Map(), late = new Map();
+  // Two posts carry a ledge. The brackets between them would end in the air, so a beam runs along under them.
+  const open = q => { const w = near(q.x, q.y); return !T.solid(q.x, q.y) && (w === null || w < q.d - 5.5); };
+  for (const l of first.values()) if (l.length > 2 && !l[0].up && !l[0].wall) {
+    const to = l[0].of.gate ? null : lot(l[0].x), hung = l.map((q, i) => i > 0 && i < l.length - 1 && open(q)); if (!to) continue; to.at();
+    for (let i = 1; i < l.length; i++) if (hung[i - 1] || hung[i]) { const a = l[i - 1], b = l[i], xs = H.cuts(a.x, b.x, 3); if (b.x - a.x > 12) continue; to.tube('plate_dark', xs.map(x => { const u = (x - a.x) / (b.x - a.x || 1); return [x, lerp(a.y, b.y, u) + .08, lerp(a.d, b.d, u)]; }), .1, 6); n++; }
+  }
   for (const l of first.values()) l.forEach((q, i) => {
-    const { x, y, d } = q, k = q.r || .1, wall = near(x, y + (q.past || 0)), to = q.of.gate ? late.get(q.of.id) || late.set(q.of.id, H.batch()).get(q.of.id) : m;   // what holds a ledge that isn't there yet comes with the ledge
-    if (T.solid(x, y) || (wall !== null && wall > d - .4)) { if (q.past) m.tube('plate_dark', [[x, y, d], [x, y + 3 * Math.sign(q.past), d]], k, 6, { tint: 1.1 }); return; }   // a hose goes on well behind the plate that hides its end
+    const { x, y, d } = q, k = q.r || .1, wall = near(x, y), to = q.of.gate ? late.get(q.of.id) || late.set(q.of.id, H.batch()).get(q.of.id) : lot(x);   // what holds a ledge that isn't there yet comes with the ledge
+    if (T.solid(x, y) || (wall !== null && wall > d - .4)) return;
     if (wall !== null && wall > d - 5.5) { // the wall is there, only further back
       to.tube('plate_dark', [[x, y, d], [x, y, wall - .25]], k, 6, { tint: 1.3, cap: false }); to.at(x, y, wall); to.box('bronze', -k * 2.6, -k * 2.6, -.3, k * 2.6, k * 2.6, .1, .04, { tint: 1.1 }); to.at(); n++; return;
     }
     if (q.wall || !q.up && i && i < l.length - 1) return;   // two posts carry a ledge
-    let best = null; for (const g of q.past ? [Math.sign(q.past)] : q.up ? [1, -1] : [-1, 1]) for (let s = q.past ? 1.5 : .5; s < (q.up ? 24 : g > 0 ? 5 : 13) && !best; s += .25) { // the nearest thing to hold on to
+    let best = null; for (const g of q.up ? [1, -1] : [-1, 1]) for (let s = .5; s < (q.up ? 24 : g > 0 ? 5 : 13) && !best; s += .25) { // the nearest thing to hold on to
       const v = y + g * s, f = T.floors.find(o => o !== q.of && !o.mv && !o.hp && !o.loose && o.look !== 'none' && o.x0 < x - .1 && o.x1 > x + .1 && Math.abs(height(o, x) - v) < .2), z = near(x, v);
-      if (f && (f.look === 'plate' || d > -3.2)) { best = [x, height(f, x) - (g > 0 ? .5 : .05), Math.max(d, f.look === 'plate' ? -4.3 : -2.9)]; break; } if (T.blocks.some(b => !b.gate && !b.mv && !b.hp && !b.loose && x > b.x0 && x < b.x1 && v > b.y0 && v < b.y1)) { best = [x, v, d]; break; } if (z !== null && z > d - (q.up && !q.past ? 6 : 2.6) && z < d + (d < -5 ? 4 : 1)) { best = [x, v + g * .3, z - .3]; break; }
+      if (f && (f.look === 'plate' || d > -3.2)) { best = [x, height(f, x) - (g > 0 ? .5 : .05), Math.max(d, f.look === 'plate' ? -4.3 : -2.9)]; break; } if (T.blocks.some(b => !b.gate && !b.mv && !b.hp && !b.loose && x > b.x0 && x < b.x1 && v > b.y0 && v < b.y1)) { best = [x, v, d]; break; } if (z !== null && z > d - (q.up ? 6 : 2.6) && z < d + (d < -5 ? 4 : 1)) { best = [x, v + g * .3, z - .3]; break; }
     }
-    if (!best) return; const key = [...best.map(v => v.toFixed(1)), best[1] > y, q.of.gate].join(), old = posts.get(key), l2 = Math.abs(best[1] - y);
+    if (!best) { const o = l[i - 1] || l[i + 1]; if (o && !q.up && !o.up && !q.of.gate && Math.abs(o.x - q.x) < 12 && !(i === 1 && l.length === 2 && l[0].tied)) { q.tied = true; to.at(); to.tube('plate_dark', H.cuts(Math.min(q.x, o.x), Math.max(q.x, o.x), 3).map(x => { const u = (x - q.x) / (o.x - q.x || 1); return [x, lerp(q.y, o.y, u) + .08, lerp(q.d, o.d, u)]; }), .1, 6); n++; } return; }   // nothing to stand on: at least the two hold each other
+    const key = [...best.map(v => v.toFixed(1)), best[1] > y, q.of.gate].join(), old = posts.get(key), l2 = Math.abs(best[1] - y);
     if (!old || old.l < l2) posts.set(key, { p: [x, y, d], best, k, l: l2, to });   // shelves in a stack share one post: the longest
   });
   for (const { p, best, k, to } of posts.values()) { const e = Math.min(Math.max(1.2, Math.abs(best[2] - p[2])), Math.abs(best[1] - p[1]) * .6) * Math.sign(p[1] - best[1]); to.tube('plate_dark', Math.abs(best[2] - p[2]) < .15 ? [p, best] : [p, [p[0], best[1] + e, p[2]], best], k, 6, { tint: 1.3 }); to.at(best[0], best[1], best[2]); to.box('bronze', -k * 2.2, -k * 1.6, -k * 2.2, k * 2.2, k * 1.6, k * 2.2, .03, { tint: 1.1 }); to.at(); n++; }
-  H.add(m); H.moored = n; for (const [id, b] of late) H.movers.find(v => !v.block && v.o.id === id)?.g.add(b.build(H.mats));
+  lots.forEach((m, i) => H.perFace[i].push(H.add(m))); H.moored = n; for (const [id, b] of late) H.movers.find(v => !v.block && v.o.id === id)?.g.add(b.build(H.mats));
 }
 
 // Ripped plate and bent bars along the top of a shell, wherever nothing covers it.
@@ -327,14 +345,18 @@ BLOCKS.rail = (H, m, b) => {
   m.at();
 };
 
+export const STEEL = [.4, .68, .86];
 export const THEMES = {
   // Open skeleton: corner spines, cross-girders, shells hung in patches, and a
   // core of pistons thirty metres back that works as the titan walks.
   leg(H) {
     const { path, rng, lo, hi } = H, faces = path.faces;
     // A limb may be circled more than once, so a spine only spans its own faces.
-    for (const c of path.corners) { const [a, b] = H.span(faces[c.i].x0, faces[c.i + 1].x1); spine(H, c.x, Math.max(lo, a - 24), Math.min(hi, b + 30)); }
+    for (const c of path.corners) { const [a, b] = H.span(faces[c.i].x0, faces[c.i + 1].x1); spine(H, c.x, Math.max(lo, a - 24), Math.min(hi, b + 30));
+      // Seen from the face before, further down, it would end in the air: thirty metres more, with dice of its own so that nothing else moves.
+      if (c.i < 9 && a - 27 > lo) { H.rng = new Rng(40 + c.i); spine(H, c.x, Math.max(lo, a - 24 - 3.3 * 9), a - 25); H.rng = rng; } }
     { const [a, b] = H.span(faces[0].x0, faces[0].x1); spine(H, -7, a - 24, b + 40, .9); }
+    { const e = faces.at(-1), [a, b] = H.span(e.x0, e.x1), was = H.rng; H.rng = new Rng(60); spine(H, e.x1 + 7.4, a - 34, b + 40, .9); H.rng = was; }   // and one at the far end, or the girders stop in the open
     for (const f of faces) {
       const x0 = f.x0 + (f.i ? 2.6 : -5), x1 = f.x1 - (f.i < faces.length - 1 ? 2.6 : -6), w = x1 - x0;
       const near = H.level.floors.filter(q => q.x1 > f.x0 && q.x0 < f.x1), yl = Math.min(...near.map(q => q.y0)) - 20, yh = Math.max(...near.map(q => q.y1)) + 26;
@@ -350,24 +372,26 @@ export const THEMES = {
       for (let y = yl; y < yh; y += 6.6, row++) {
         for (let c = 0; c < cols; c++) {
           const cx = x0 + cw * (c + .5 + (row % 2 ? .22 : -.22)), used = H.used(cx - cw * .45, y - 3, cx + cw * .45, y + 4.4);
-          if (!rng.chance(used ? .74 : .24)) continue;
-          const q = [clamp(cx, x0 + cw * .5, x1 - cw * .5), y + rng.range(-.5, .5), cw * rng.range(.9, 1.08), rng.range(7.4, 9), rng.range(-3.5, -3.1)]; hung.push(q); H.scute(m, ...q, {});
+          if (!rng.chance(used ? .58 : .17) || (H.level.open || []).some(([a, b, e, g]) => cx > a && cx < e && y > b && y < g)) continue;
+          // Rust is for what you stand on and climb. Behind it hangs cold steel, most of it a good way back, and here and there one old plate that kept its paint.
+          const near = rng.chance(used ? .4 : .2), warm = rng.chance(.2), d = near ? rng.range(-3.6, -3.2) : rng.range(-8.4, -6.8);
+          const q = [clamp(cx, x0 + cw * .5, x1 - cw * .5), y + rng.range(-.5, .5), cw * rng.range(.9, 1.08), rng.range(7.4, 9), d]; hung.push(q); H.scute(m, ...q, warm ? { tint: .8 } : { k: rng.chance(.62) ? 'plate_dark' : 'painted', hue: STEEL, tint: near ? 1.35 : 1.9 });
         }
         if (row % 3 === 2) { H.add(m); m = H.batch(); }
       }
       // A shell with open sky over it looks like something to stand on. Torn, it doesn't.
       for (const q of hung) torn(H, m, q, (x, y) => hung.some(o => o !== q && Math.abs(x - o[0]) < o[2] / 2 && Math.abs(y - o[1]) < o[3] / 2));
       H.add(m); m = H.batch();
-      for (let i = 0; i < 5; i++) { // hubs and hoses
-        const x = rng.range(x0 + 4, x1 - 4), y = rng.range(yl + 6, yh - 8), R = rng.range(1.4, 3.6);
-        m.at(x, y, -3.4 + rng.range(-1.6, 0)); m.hub(rng.chance(.5) ? 'plate' : 'bronze', R); m.at();
+      for (const q of hung.filter((_, i) => i % 7 === 3)) { // a wheel here and there, and always on a shell: in the open it would hang on nothing
+        const R = Math.min(q[2] * .34, rng.range(1.5, 2.9)); m.at(q[0] + rng.range(-1, 1), q[1] + rng.range(-.6, .6), q[4] + R * .16 + .15); m.hub(rng.chance(.4) ? 'bronze' : 'plate_dark', R); m.at();
       }
-      for (let i = 0; i < 12; i++) {
-        const x = rng.range(x0 + 1, x1 - 1), y = rng.range(yl, yh - 10), l = rng.range(8, 18), s = rng.range(-3, 3), r = rng.range(.12, .42);
-        m.tube(rng.chance(.3) ? 'bronze' : 'plate_dark', Array.from({ length: 9 }, (_, k) => [clamp(x + s * Math.sin(k / 8 * 3.1), x0, x1), y + l * k / 8, -4.7 - Math.sin(k / 8 * 3.1) * rng.range(.3, 1.2) - (k % 8 ? 0 : 2.6)]), r, 7);   // both ends go in behind the plates
-        for (const e of [y, y + l]) H.feet.push({ x, y: e, d: -7.3, up: e > y, past: e > y ? .9 : -.9, r: r * .8, of: {} });
+      H.add(m); m = H.batch();
+      for (let i = 0; i < 6; i++) { // hoses, from under the picture to over it: one that ends in the air was never connected to anything
+        const x = lerp(x0 + 2, x1 - 2, (i + rng.next()) / 6), s = rng.range(.6, 1.8), v = rng.range(.16, .3), a = rng.range(0, 6), n = Math.ceil((yh - yl + 24) / 3), r = rng.range(.12, .36);
+        const pts = Array.from({ length: n + 1 }, (_, k) => [clamp(x + s * Math.sin(k * 3 * v + a) + .4 * Math.sin(k * 2.1 + a), x0, x1), yl - 12 + k * 3, -5.4 - .7 * Math.sin(k * .8 + a)]); if (f.i < 9) pts.unshift([pts[0][0], pts[0][1] - 30, pts[0][2]]);
+        m.tube(rng.chance(.25) ? 'bronze' : 'plate_dark', pts, r, 7);
       }
-      H.add(m);
+      H.add(m).userData.soft = true;
     }
     core(H);
   },
@@ -378,21 +402,25 @@ export const THEMES = {
 function foreground(H) {
   const g = H.front = new THREE.Scene(), r = new Rng(77), P = [], C = [], N = [], I = [], V = new THREE.Vector3(), O = new THREE.Vector3(), L = H.level;
   if (L.front === false) return;
+  let face = null;   // which way the wall looks that a cable belongs to: the whole wall, or its end in a bend would still show round the corner
   const strip = (pts, w, d, a) => { // ribbon through hull points, softness across it
     const b = P.length / 3; pts.forEach(([x, y], i) => { const [nx, ny] = pts[Math.min(i + 1, pts.length - 1)], [qx, qy] = pts[Math.max(0, i - 1)], l = Math.hypot(nx - qx, ny - qy) || 1, ox = -(ny - qy) / l * w, oy = (nx - qx) / l * w; const out = .4 + (d - .4) * Math.sin(Math.PI * i / (pts.length - 1)) ** .7; for (const s of [-1, 1]) { H.path.at(x + ox * s, y + oy * s, out, V);   // both ends are tied to the hull
-    P.push(V.x, V.y, V.z); C.push(s, a); H.path.at(x + ox * s, y + oy * s, out + 1, O).sub(V).normalize(); N.push(O.x, O.y, O.z); } });
+    P.push(V.x, V.y, V.z); C.push(s, a); N.push(...face); } });
     for (let i = 0; i < pts.length - 1; i++) { const k = b + i * 2; I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
   };
   for (const f of H.path.faces) {
     if (L.theme === 'throat' && f.i >= 8) continue;   // nothing between you and the dawn
+    { const c = (f.x0 + f.x1) / 2; H.path.at(c, 0, 0, V); H.path.at(c, 0, 1, O); face = O.sub(V).normalize().toArray(); }
     const near = L.floors.filter(q => q.x1 > f.x0 && q.x0 < f.x1), y0 = Math.min(...near.map(q => q.y0)) - 6, y1 = Math.max(...near.map(q => q.y1)) + 10;
     for (let y = y0; y < y1; y += 21) { // a loose cable every screen or so
-      const w = Math.min(r.range(16, 26), f.x1 - f.x0 - 3), x = r.range(f.x0 + 1.5 + w / 2, f.x1 - 1.5 - w / 2), s = r.range(3, 6.5), h = r.range(-3, 5), d = r.range(3.2, 5.2); if (r.chance(.8)) strip(Array.from({ length: 21 }, (_, i) => { const u = i / 20; return [x + (u - .5) * w, y + h * u - Math.sin(u * Math.PI) * s]; }), r.range(.06, .13), d, .92);
+      const w = Math.min(r.range(16, 26), f.x1 - f.x0 - 3), x = r.range(f.x0 + 1.5 + w / 2, f.x1 - 1.5 - w / 2), s = r.range(3, 6.5), h = r.range(-3, 5), d = r.range(3.2, 5.2); if (!r.chance(.8)) continue; const thick = r.range(.06, .13); if (L.props.some(q => q.k === 'lift' && Math.abs(q.x - x) < w / 2 + 2 && y + 5 > q.y && y - 10 < q.y + 20)) continue;   // the air over a lift stays free
+      if (y === y0 && H.inside?.face === f) continue;   // under the lung there's only sky, and you'd see both its ends
+      strip(Array.from({ length: 21 }, (_, i) => { const u = i / 20; return [x + (u - .5) * w, y + h * u - Math.sin(u * Math.PI) * s]; }), thick, d, .92);
     }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('k', new THREE.Float32BufferAttribute(C, 2)); geo.setAttribute('out3', new THREE.Float32BufferAttribute(N, 3)); geo.setIndex(I);
   // Nothing hides them, so they hide themselves: a cable shows only on a wall that faces you, and not from far across a bend.
-  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: U.fogNear }, vertexShader: 'attribute vec2 k; attribute vec3 out3; varying vec2 q; void main(){ vec3 to = cameraPosition - position; q = vec2(k.x, k.y * smoothstep(.3, .6, dot(normalize(to), out3)) * (1. - smoothstep(50., 70., length(to)))); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ float e = 1. - smoothstep(.15, 1., abs(q.x)); gl_FragColor = vec4(c * .3 + e * c * .12, e * q.y); }' }));
+  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: U.fogNear }, vertexShader: 'attribute vec2 k; attribute vec3 out3; varying vec2 q; void main(){ vec3 to = cameraPosition - position; q = vec2(k.x, k.y * smoothstep(.45, .7, dot(normalize(to), out3)) * (1. - smoothstep(50., 70., length(to)))); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ float e = 1. - smoothstep(.15, 1., abs(q.x)); gl_FragColor = vec4(c * .3 + e * c * .12, e * q.y); }' }));
   m.frustumCulled = false; g.add(m);
 }
 // What nine hundred years do to a shell: blasts, claws, rust, patches welded on
@@ -400,37 +428,50 @@ function foreground(H) {
 let DAMAGE = null; const damageMap = tex('art/tex/decals.webp', { repeat: false, fall: '#00000000' }), damageNormal = tex('art/tex/decals_n.webp', { srgb: false, repeat: false, fall: '#8080ff' });
 try { DAMAGE = await get('art/tex/decals.json'); } catch { console.warn('no damage atlas'); }
 const KINDS = [['rust', 4, 'top'], ['gouge', 2.4], ['scorch', 2.6], ['patch', 2.6], ['dent', 1.8], ['oil', 1, 'top'], ['coolant', 1, 'top'], ['chevron', 1.4, 'low'], ['roller', .7]];
-function damage(H, cx, cy, hw, hh, d, lift, at, k) {
+function damage(m, hw, hh, lift, at, k) {
   const r = new Rng(Math.floor(at * 1e6) + 3), n = r.chance(.34) ? 0 : hw * hh > 9 && r.chance(.4) ? 2 : 1;
   for (let i = 0; i < n; i++) {
     let pick = r.next() * KINDS.reduce((s, q) => s + q[1], 0), kind = KINDS[0]; for (const q of KINDS) if ((pick -= q[1]) <= 0) { kind = q; break; }
     const of = Object.keys(DAMAGE).filter(q => q.startsWith(kind[0])), f = DAMAGE[of[r.int(0, of.length - 1)]]; if (!f) continue;
     const s = r.range(.8, 1.15), w = f.metres * s / 2, h = w * f.h / f.w; if (w > hw * .92 || h > hh * .96) continue;
     const x = r.range(-1, 1) * (hw - w), y = kind[2] === 'top' ? hh - h - r.range(.1, .4) : kind[2] === 'low' ? -hh + h + .3 : r.range(-1, 1) * (hh - h);
-    (H.wear ||= []).push({ f, x: cx + x, y: cy + y, w, h, flip: r.chance(.5) && kind[0] !== 'patch', rot: kind[2] ? 0 : r.range(-.2, .2), z: (u, v) => d + lift(x + u, y + v) + .035 + i * .012 });
+    (m.wear ||= []).push({ f, on: m.rigid, x, y, w, h, flip: r.chance(.5) && kind[0] !== 'patch', rot: kind[2] ? 0 : r.range(-.2, .2), z: (u, v) => lift(u, v) + .035 + i * .012 });
   }
 }
-function drawDamage(H) {
-  if (!H.wear?.length) return; const P = [], U2 = [], N = [], I = [], a = new THREE.Vector3(), G = 4, S = 2048;
-  for (const q of H.wear) {
-    const b = P.length / 3, s = H.path.span(q.x), c = Math.cos(q.rot), e = Math.sin(q.rot), f = q.f;
-    for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) { const u0 = (i / G * 2 - 1) * q.w, v0 = (j / G * 2 - 1) * q.h, u = u0 * c - v0 * e, v = u0 * e + v0 * c, k = q.flip ? 1 - i / G : i / G; H.path.at(q.x + u, q.y + v, q.z(u, v), a); P.push(a.x, a.y, a.z); N.push(s.s, .12, s.c); U2.push((f.x + f.w * k) / S, 1 - (f.y + f.h * (1 - j / G)) / S); }
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const o = b + j * (G + 1) + i; I.push(o, o + 1, o + G + 2, o, o + G + 2, o + G + 1); }
+// Paint and damage belong to the mesh they are on: same transform, same group. So a theme that
+// puts a wall away puts away what's written on it, and nothing is left hanging in the sky.
+function decals(H, m, g) {
+  const a = new THREE.Vector3(), was = m.rigid, sheet = () => ({ P: [], N: [], U: [], I: [] });
+  const build = (s, mat, order) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(s.P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(s.N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(s.U, 2)); geo.setIndex(s.I); const o = new THREE.Mesh(geo, mat); o.receiveShadow = true; o.renderOrder = order; g.add(o); };
+  const put = (s, q, x, y, z, up, u, v) => { m.rigid = q.on; m.map(x, y, z, a); s.P.push(a.x, a.y, a.z); s.N.push(q.on.q.s, up, q.on.q.c); s.U.push(u, v); };
+  if (m.wear) { const s = sheet(), G = 4, S = 2048;
+    for (const q of m.wear) {
+      const b = s.P.length / 3, c = Math.cos(q.rot), e = Math.sin(q.rot), f = q.f;
+      for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) { const u0 = (i / G * 2 - 1) * q.w, v0 = (j / G * 2 - 1) * q.h, x = q.x + u0 * c - v0 * e, y = q.y + u0 * e + v0 * c, k = q.flip ? 1 - i / G : i / G; put(s, q, x, y, q.z(x, y), .12, (f.x + f.w * k) / S, 1 - (f.y + f.h * (1 - j / G)) / S); }
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const o = b + j * (G + 1) + i; s.I.push(o, o + 1, o + G + 2, o, o + G + 2, o + G + 1); }
+    }
+    build(s, H.worn ||= hook(new THREE.MeshStandardMaterial({ map: damageMap, normalMap: damageNormal, transparent: true, depthWrite: false, roughness: .75, metalness: .25, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), -1);
   }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2)); geo.setIndex(I);
-  const m = new THREE.Mesh(geo, hook(new THREE.MeshStandardMaterial({ map: damageMap, normalMap: damageNormal, transparent: true, depthWrite: false, roughness: .75, metalness: .25, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))); m.receiveShadow = true; m.renderOrder = -1; H.group.add(m);
+  if (m.marks) { const s = sheet();
+    for (const q of m.marks) { const b = s.P.length / 3, w = q.w / 2, u = (q.n % 4) / 4, v = 1 - Math.floor(q.n / 4) / 3; for (const [x, y, uu, vv] of [[-w, -w, u, v - 1 / 3], [w, -w, u + .25, v - 1 / 3], [w, w, u + .25, v], [-w, w, u, v]]) put(s, q, q.x + x, q.y + y, q.d, 0, uu, vv); s.I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    build(s, ink(H), 0);
+  }
+  m.rigid = was;
 }
-// Shipyard stencils: numbers, arrows, stripes. Somebody serviced this once.
-function stencils(H) {
-  if (!H.marks.length) return;
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'), T = ['07', 'A-12', '\u2191\u2191', 'LIFT', '33', 'B-4', 'HOT', '\u2192', '119', 'VENT', 'C-9', '\u2193'], r = new Rng(12);
+// Shipyard stencils: numbers and names. Somebody serviced this once. An arrow means "go here", so
+// number 2 is never drawn by chance: a theme asks for it where the way really goes up.
+const PLAIN = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+function ink(H) {
+  if (H.inked) return H.inked; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'), T = ['07', 'A-12', '\u2191\u2191', 'LIFT', '33', 'B-4', 'HOT', 'D-3', '119', 'VENT', 'C-9', '21'], r = new Rng(12);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   T.forEach((t, i) => { const x = (i % 4) * 256 + 128, y = Math.floor(i / 4) * 256 + 128; g.font = '900 150px "Hull Plate", "Arial Black", Impact, sans-serif'; g.save(); g.translate(x, y); g.scale(Math.min(1, 220 / g.measureText(t).width), 1); g.fillText(t, 0, 0); g.restore(); });
   g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = r.range(.2, 1); g.fillRect(r.range(0, 1024), r.range(0, 768), r.range(1, 9), r.range(1, 7)); }
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; const P = [], U2 = [], N = [], I = [], a = new THREE.Vector3();
-  for (const q of H.marks) { const b = P.length / 3, w = q.w / 2, s = H.path.span(q.x), u = (q.n % 4) / 4, v = 1 - Math.floor(q.n / 4) / 3; for (const [x, y, uu, vv] of [[-w, -w, u, v - 1 / 3], [w, -w, u + .25, v - 1 / 3], [w, w, u + .25, v], [-w, w, u, v]]) { H.path.at(q.x, q.y + y, q.d, a); P.push(a.x + x * s.c, a.y, a.z - x * s.s); N.push(s.s, 0, s.c); U2.push(uu, vv); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2)); geo.setIndex(I);
-  const m = new THREE.Mesh(geo, hook(new THREE.MeshStandardMaterial({ map: t, color: '#e8dcc0', transparent: true, opacity: .78, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }))); m.receiveShadow = true; H.group.add(m);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8;
+  return H.inked = hook(new THREE.MeshStandardMaterial({ map: t, color: '#e8dcc0', transparent: true, opacity: .78, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+}
+// H.marks: stencils in level space, { x, y, d, w, n }, for walls that never go away.
+function stencils(H) {
+  if (!H.marks.length) return; const m = H.batch(), g = new THREE.Group(); m.marks = H.marks.map(q => { m.at(q.x, q.y, q.d); return { on: m.rigid, x: 0, y: 0, d: 0, w: q.w, n: q.n }; }); m.at(); decals(H, m, g); H.group.add(g);
 }
 // Vertebrae stacked up a corner. This is what the camera swings around.
 export function spine(H, x, lo, hi, scale = 1) {
@@ -438,7 +479,7 @@ export function spine(H, x, lo, hi, scale = 1) {
   for (let y = lo; y < hi; y += 3.3 * scale) {
     m.at(x, y, -2.1, 0, scale);
     const w = 1.75 + r.range(-.12, .12);
-    m.box('plate_dark', -w * .72, -1.6, -5, w * .72, 1.6, -.7, .2);
+    m.box('plate_dark', -w * .72, -1.6, -5, w * .72, 1.8, -.7, .2);   // up into the next one: no daylight between them
     m.plate(n % 4 === 1 ? 'painted' : 'plate', [[-w, -.9], [-w * .6, -1.42], [w * .6, -1.42], [w, -.9], [w, .8], [w * .72, 1.36], [-w * .72, 1.36], [-w, .8]], -1.1, .1, .2, { tint: r.range(.9, 1.1), du: r.next(), dv: r.next(), side: 'plate_dark' });
     m.box('bronze', -w * .5, 1.36, -1, w * .5, 1.86, -.12, .08);
     if (n % 3 === 0) { m.lathe('bronze', [[.55, .1], [.55, .3], [.4, .42], [0, .42]], 12); m.lamp(0, 0, .44, .3, .3, n % 2 ? WARM : RED, 5); }
@@ -451,16 +492,16 @@ export function spine(H, x, lo, hi, scale = 1) {
 }
 // A riveted box beam with lattice, from corner to corner.
 export function girder(H, m, x0, x1, ya, yb) {
-  const xs = H.cuts(x0, x1, 4.5), y = x => lerp(ya, yb, (x - x0) / (x1 - x0)), h = .55, d = -4;
+  const xs = H.cuts(x0, x1, 4.5), y = x => lerp(ya, yb, (x - x0) / (x1 - x0)), h = .55, d = -6.4;
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i], b = xs[i + 1], A = y(a), B = y(b);
     for (const [o, t] of [[1.1, .32], [-1.1, .32]]) {
-      m.poly('plate_dark', [[a, A + o - t, d + .5], [b, B + o - t, d + .5], [b, B + o + t, d + .5], [a, A + o + t, d + .5]], { tint: 1.35 });
-      m.poly('plate_dark', [[a, A + o + t, d + .5], [b, B + o + t, d + .5], [b, B + o + t, d - 1], [a, A + o + t, d - 1]], { tint: 1.7 });
+      m.poly('plate_dark', [[a, A + o - t, d + .5], [b, B + o - t, d + .5], [b, B + o + t, d + .5], [a, A + o + t, d + .5]], { tint: 1.5, hue: STEEL });
+      m.poly('plate_dark', [[a, A + o + t, d + .5], [b, B + o + t, d + .5], [b, B + o + t, d - 1], [a, A + o + t, d - 1]], { tint: 1.7, hue: STEEL });
       m.poly('plate_dark', [[a, A + o - t, d - 1], [b, B + o - t, d - 1], [b, B + o - t, d + .5], [a, A + o - t, d + .5]], { tint: .6 });
     }
     m.tube('plate_dark', i % 2 ? [[a, A - h, d], [b, B + h, d]] : [[a, A + h, d], [b, B - h, d]], .17, 6, { tint: 1.2 });
-    m.at(a, A, d + .4); m.plate('plate', [[-.6, -1.2], [.6, -1.2], [.85, 0], [.6, 1.2], [-.6, 1.2], [-.85, 0]], -.2, .16, .08); m.bolt(0, .7, .16, .1); m.bolt(0, -.7, .16, .1); m.at();
+    if (i % 2) continue; m.at(a, A, d + .4); m.plate('plate_dark', [[-.6, -1.2], [.6, -1.2], [.85, 0], [.6, 1.2], [-.6, 1.2], [-.85, 0]], -.2, .16, .08, { tint: 1.7, hue: [1.1, .86, .72] }); m.bolt(0, .7, .16, .1); m.bolt(0, -.7, .16, .1); m.at();
   }
 }
 export function core(H) {
@@ -473,8 +514,8 @@ export function core(H) {
   for (let y = lo - 20; y < hi + 40; y += 14) {
     const R = 8.4; m.at(0, y, 0);
     m.lathe('plate_dark', [[R * .82, 0], [R, 1.4], [R, 9.4], [R * .82, 11], [R * .74, 11.4], [R * .74, 14]], 18, { axis: 'y', tint: 1.5 });
-    m.lathe('bronze', [[R * .8, 11.6], [R * .94, 11.9], [R * .94, 13.2], [R * .8, 13.6]], 18, { axis: 'y', tint: 1.2 });
-    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; for (let k = 0; k < 4; k++) if (rng.chance(.5)) { m.at(Math.cos(a) * R * 1.005, y + 2.4 + k * 1.7, Math.sin(a) * R * 1.005, 0, 1, Math.PI / 2 - a); m.lamp(0, 0, .02, .5, .75, WARM, rng.range(1, 3.2)); } }
+    m.lathe('bronze', [[R * .8, 12.2], [R * .94, 12.35], [R * .94, 12.95], [R * .8, 13.1]], 18, { axis: 'y', tint: 1.2 });
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; for (let k = 0; k < 4; k++) if (rng.chance(.5)) { m.at(Math.cos(a) * R * 1.005, y + 2.4 + k * 1.7, Math.sin(a) * R * 1.005, 0, 1, Math.PI / 2 - a); m.lamp(0, 0, .02, .34, .62, WARM, rng.range(.35, 1.1)); } }
     m.at();
   }
   put(m);

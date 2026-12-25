@@ -17,3 +17,29 @@ export function covers(run, at, box) {
   }
   return n;
 }
+
+// Labels (a hint, a gun's name, CHECKPOINT) are small and can move. None of them lies on RIG,
+// on a shot that's here now or in a third of a second, or on somebody or something about to strike.
+const SHOT = [0, .15, .3], BLOW = [.1, .4], STAY = 2, HOME = 3, CLEAR = .25, OFF = 1000;
+export function busy(run, at, box) {
+  const p = run.p, o = at(p.x, p.y), m = Math.max(4, Math.abs(at(p.x, p.y + 1).y - o.y));
+  const on = (x, y, w, h) => { const X = o.x + (x - p.x) * m, Y = o.y - (y - p.y) * m; w = (w + .2) * m; h = (h + .2) * m; return X + w > box.left && X - w < box.right && Y + h > box.top && Y - h < box.bottom; };
+  let n = on(p.x, p.y + .9, .5, .9) ? 4 : 0;
+  for (const b of run.bolts) for (const t of SHOT) if (on(b.x + b.vx * t, b.y + b.vy * t, b.r || .3, b.r || .3)) { n += 2; break; }
+  for (const f of run.foes) if (!f.dead && !f.ghost && !f.part && f.st !== 'latch' && on(f.x, f.y + (f.h || 1) / 2, (f.w || 1) / 2, (f.h || 1) / 2)) n++;
+  if (run.boss) for (const u of [.1, .5, .9]) { const x = p.x + (box.left + (box.right - box.left) * u - o.x) / m, y = p.y + (o.y - (box.top + box.bottom) / 2) / m; if (BLOW.some(t => run.peril(x, y, t) > .3)) n += 2; }
+  return n;
+}
+// Where a label hangs: on its own side, on the other, or on either one a storey up. It moves when something
+// comes, but not for every shot, and goes home when it's quiet. With nowhere to go it fades (dim) until that has passed.
+export class Berth {
+  constructor() { this.i = 0; this.t = this.free = 0; this.dim = false; }
+  // area(i): its box there, in pixels. i & 1: the other side, i & 2: up. fresh: it has only just come up.
+  settle(run, dt, at, area, fresh) {
+    const cost = i => { const b = area(i); return busy(run, at, b) + (b.left < 0 || b.right > innerWidth || b.top < innerHeight * .04 || b.bottom > innerHeight ? OFF : 0); };
+    this.t += dt; let c = fresh ? 1e9 : cost(this.i);
+    if (c > 0 && (fresh || this.t > STAY)) { for (let i = 0; i < 4; i++) { const n = i === this.i && !fresh ? c : cost(i); if (n < c) { c = n; this.i = i; this.t = 0; } } if (fresh) this.dim = c % OFF > 0; }
+    else if (this.i && this.t > HOME && !cost(0)) { this.i = 0; this.t = 0; }
+    c %= OFF; this.free = c > 0 ? 0 : this.free + dt; if (c > 0) this.dim = true; else if (this.free > CLEAR) this.dim = false;
+  }
+}

@@ -5,9 +5,10 @@ import { when } from '../events.js';
 import { mesher } from '../foes/parts.js';
 import { WARM, ACID } from '../mesher.js';
 import { FINGERS } from '../../sim/bosses/hand.js';
-import { HOLE, palm, forearm, phalanx, pierce, drum, shield, wheels, Piston, Cable, WRIST } from './hand.js';
+import { HOLE, COLD, spur, palm, forearm, phalanx, pierce, drum, shield, wheels, Piston, Cable, WRIST } from './hand.js';
 import { clamp, lerp, damp, smooth, Rng } from '../../core/math.js';
 import { GLOW, RING, STAR } from '../draw.js';
+import { Mouth } from '../mouth.js';
 
 // BOTH HANDS, drawn. One set of armor, hung twice: the second hand is the first in a
 // mirror. Rime grows on whatever faces the sky and flies off when they hit each other.
@@ -47,7 +48,7 @@ class Pair {
     const kn = FINGERS.map(q => {
       const w = q.w / 2 * .96, k = mesher(1.2), c = mesher(1.2), g = mesher(1), pat = mesher(1.2);
       drum(k, 'plate_dark', w * 1.16, w * .74, { tint: 1.5 }); drum(k, 'plate_dark', w * .98, w * .98, { tint: 1.7 }); wheels(k, 0, 0, w * 1.02, w * 1.08, { depth: .2 });
-      shield(c, 'plate', w * 1.46, w * .86, PI * .12, PI * .78, .34, { n: 7 });
+      shield(c, 'plate', w * 1.46, w * .86, PI * .12, PI * .78, .34, { n: 7 }); spur(c, w, FINGERS.indexOf(q));
       for (let n = 0; n < 6; n++) { const a = PI * .14 + n / 5 * PI * .66, C = Math.cos(a), Q = Math.sin(a), e = (h, z) => [C * w * 1.19 - Q * h, Q * w * 1.19 + C * h, z]; g.poly('glow', [e(-.12, -w * .58), e(.12, -w * .58), e(.12, w * .58), e(-.12, w * .58)], { hue: [1, 1, 1] }); }
       for (const s of [1, -1]) { g.at(0, 0, s * w * 1.2, 0, 1, s > 0 ? 0 : PI); g.lathe('glow', [[w * .8, .02], [w * .72, .05]], 28, { hue: [1, 1, 1] }); }
       // Where you broke it the last time: straps of raw plate, bolted across the joint.
@@ -94,23 +95,25 @@ BOSS_VIEWS.hands = {
         rime = damp(rime, clamp((b.h[0].ice + b.h[1].ice) / 2, .42, 1), 2, dt); RIME.uPalmIce.value = rime;
         this.hunts = 0; for (const m of M.beams) m.visible = !M.warm; for (const r of M.rings) r.visible = !M.warm; M.warm = true;   // drawn once, unlit, before the level starts: a new shader costs a tenth of a second
         P.at(p.x, p.y + .9, 0, HOLE.uRig.value); hole = damp(hole, b.hp > 0 ? 4.4 : .02, b.hp > 0 ? 8 : 1.6, dt); HOLE.uHole.value = hole;   // whatever stands in front of RIG opens up around RIG. Not once they're holding RIG: then they are whole again
+        COLD.uCold.value = damp(COLD.uCold.value, b.cup ? .4 : 1, 1.5, dt);   // so close, and seen from above, their edges need no help
         for (const h of b.h) this.one(run, b, h, M.h[h.i], dt, fx, D);
-        if (H.throat) { H.throat.material.uniforms.t.value = t; H.throat.material.uniforms.shut.value = b.eaten ? smooth(.5, 1.9, b.t - b.eaten) : 0; }
-        view.rig.g.visible = !b.eaten; for (const m of view.rig.ribbons) m.visible = !b.eaten; view.rig.g.scale.setScalar(b.phase === 'gone' && !b.eaten ? clamp(.55 + (run.p.y - b.map.mouth.y) * .1, .55, 1) : 1); if (b.phase === 'cup' && b.lift > .5) D.glow(b.map.mouth.x, b.map.mouth.y + 5, 16, [1.4, .4, .12], .1 * (b.lift - .5) * (1 + .2 * Math.sin(t * 1.3)), 1);
+        { const d = b.cup?.d || 0, R = view.rig, s = P.span(p.x); R.g.position.x += s.s * d; R.g.position.z += s.c * d; for (const m of R.ribbons) m.position.set(s.s * d, 0, s.c * d); }   // carried toward you, clear of the wall
+        if (H.front) H.front.visible = !b.cup;   // no cable across the quietest minute
+        H.mouth?.swallow(view, run, b);
         if (b.strip) this.sweep(b, b.strip, D, fx); if (b.clap) this.jaws(b, b.clap, D, fx); if (b.cage) this.bars(b, b.cage, D);
       },
       one(run, b, h, m, dt, fx, D) {
         const th = head(h.O[0], h.O[2]); at(h.O[0], h.O[1], h.O[2], O); turn(h.F, th, F); turn(h.U, th, U); turn(h.S, th, S); turn(h.G, th, G);
         frame(m.palm, O, F, U, S);
-        Y.copy(U).addScaledVector(G, -U.dot(G)).normalize(); Z.crossVectors(G, Y).multiplyScalar(h.dir); frame(m.arm, O, G, Y, Z);
+        Y.copy(U).addScaledVector(G, -U.dot(G)).normalize(); Z.crossVectors(G, Y).multiplyScalar(h.mirror); frame(m.arm, O, G, Y, Z);
         const rel = (v, out) => { turn([v[0] - h.O[0], v[1] - h.O[1], v[2] - h.O[2]], th, out); return out.add(O); };
         for (const w of m.wp) w.p.set(loc(m.palm, ...w.a, a), loc(m.arm, 7.4, w.a[1] * 1.55, -w.a[2] * 1.1, c));
         X.copy(F).negate(); for (const w of m.wc) w.c.set(loc(m.palm, ...w.a, a), X, loc(m.arm, ...w.b, c), G, w.sag);
         h.f.forEach((f, i) => {
           const o = m.f[i], sh = m.sh[i]; rel(f.J[0], J[0]); for (let k = 1; k < 4; k++) at(f.J[k][0], f.J[k][1], f.J[k][2], J[k]);
-          turn(f.pole, head(f.J[1][0], f.J[1][2]), pole);
-          for (let s = 0; s < 3; s++) { X.subVectors(J[s + 1], J[s]); const l = X.length(); X.divideScalar(l); Z.crossVectors(X, pole); if (Z.lengthSq() < 1e-4) Z.copy(S); Z.normalize(); Y.crossVectors(Z, X); frame(o.seg[s], J[s], X, Y, Z, l / f.len[s]); }
-          X.subVectors(J[2], J[0]).normalize(); Z.crossVectors(X, pole).normalize(); Y.crossVectors(Z, X);
+          turn(f.axis, head(f.J[1][0], f.J[1][2]), pole);   // the pins of its hinges: all three point the same way
+          for (let s = 0; s < 3; s++) { X.subVectors(J[s + 1], J[s]); const l = X.length(); X.divideScalar(l); Z.copy(pole).addScaledVector(X, -X.dot(pole)).normalize(); Y.crossVectors(Z, X); frame(o.seg[s], J[s], X, Y, Z, l / f.len[s]); }
+          X.subVectors(J[2], J[0]).normalize(); Z.copy(pole).addScaledVector(X, -X.dot(pole)).normalize(); Y.crossVectors(Z, X);
           o.lift = damp(o.lift, f.lit ? .8 : f.warn * .25, 12, dt); frame(o.k, J[1], X, Y, Z); frame(o.glow, J[1], X, Y, Z); if (o.pat) { o.pat.visible = !f.lit; frame(o.pat, J[1], X, Y, Z); }
           frame(o.cap, a.copy(J[1]).addScaledVector(Y, o.lift * .8).addScaledVector(X, -o.lift * .9), X, Y, Z);
           const pulse = .5 + .5 * Math.sin(t * 16 + i), k = f.lit ? 1.5 + pulse * .8 + f.jolt * 2.6 : f.warn > 0 ? f.warn * (1 + pulse) : .07;
@@ -165,36 +168,18 @@ BOSS_VIEWS.hands = {
         D.glow(q.x, Y - .35, 1 + q.k, AMBER, q.k * (.5 + .5 * pulse), 2.7);
       },
       bars(b, q, D) { for (const s of [-1, 1]) D.glow(q.x + s * q.g, b.map.y + .3, 1.4, ICE, .16, 1); },
-      dispose() { over[0].depthTest = true; M.g.visible = false; view.rig.g.visible = true; for (const m of view.rig.ribbons) m.visible = true; view.rig.g.scale.setScalar(1); view.cam.cut = cut; view.sky.hemi.intensity = hemi; RIME.uPalmIce.value = 1; },
+      dispose() { if (H.front) H.front.visible = true; over[0].depthTest = true; M.g.visible = false; view.rig.g.visible = true; for (const m of view.rig.ribbons) { m.visible = true; m.position.set(0, 0, 0); } view.rig.g.scale.setScalar(1); view.cam.cut = cut; view.sky.hemi.intensity = hemi; RIME.uPalmIce.value = COLD.uCold.value = 1; },
     };
     const lit = o => { if (t - (o.lt || 0) < .16) return false; o.lt = t; return Math.random() < .5; };
     return V;
   },
 };
 
-// The way in. A jaw the size of a street, standing open.
+// The way in: the titan's own mouth (view/mouth.js). It hangs shut over the shoulder until they lift you up to it.
 PROPS.jaw = (H, m, q) => {
   if (!H.pair) { H.pair = new Pair(H.mats); H.group.add(H.pair.g); }   // built with the level, so the fight starts without a hitch
-  const at = (x, y, d, ...a) => m.at(q.x + x, q.y + y, d, ...a), r = new Rng(9);
-  at(0, 0, 0); m.poly('dark', [[-15, -4, -2.6], [15, -4, -2.6], [15, 15, -2.6], [-15, 15, -2.6]], { tint: .4 });
-  // Down there it is dark, ribbed, and warm.
-  const T = H.throat = new THREE.Mesh(new THREE.PlaneGeometry(30, 19), new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 }, shut: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 v; uniform float t, shut; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      void main(){ vec2 p = v * vec2(1.5, 1.) + vec2(0., .16); float a = atan(p.y, p.x), r = length(p) + .03 * sin(a * 5. + 1.) + .02 * n(vec2(a * 4., t * .3)), z = .42 / (r + .05), rib = smoothstep(.35, 1., sin(z * 7. - t * .5 + n(vec2(a * 3., z)) * .9) * .5 + .5);
-        float deep = exp(-r * 2.7), breath = .82 + .18 * sin(t * 1.3); vec3 c = mix(vec3(.02, .012, .012), vec3(.36, .06, .03), deep * breath) * (.35 + .85 * rib); c += vec3(1.5, .34, .08) * pow(max(0., 1. - r * 2.3), 2.2) * breath; c *= .75 + .5 * n(vec2(a * 9., z * 5.));
-        c *= 1. - shut * smoothstep(1.3 - 1.4 * shut, .1, 1. - r * .7); gl_FragColor = vec4(c * smoothstep(1.02, .86, max(abs(v.x), abs(v.y))), 1.); }`,
-  })); H.path.at(q.x, q.y + 5.5, -2.5, T.position); T.rotation.y = H.path.heading(q.x); H.group.add(T);
-  // Chin: three laps of plate, bowed out toward you.
-  const L = (x, y) => .1 - x * x * .012;
-  for (let k = 0; k < 3; k++) { at(0, -5 - k * 4.6, -.6 - k * .5); m.plate(k === 1 ? 'painted' : 'plate', [[-17 + k * 2, -2.6], [17 - k * 2, -2.6], [18 - k * 2, 0], [17 - k * 2, 2.6], [-17 + k * 2, 2.6], [-18 + k * 2, 0]], -.6, .4, .3, { lift: L, strips: 12, tint: 1.1 }); for (let i = 0; i < 9; i++) if (r.chance(.8)) m.lamp((i - 4) * 3.1, .4, .5 - ((i - 4) * 3.1) ** 2 * .012, .3, .5, WARM, r.range(1.5, 3)); }
-  at(0, -1.6, -1); m.plate('bronze', [[-16.5, -1], [16.5, -1], [16, .8], [-16, .8]], -.4, 1.2, .3, { lift: L, strips: 12, tint: 1.3 });
-  // Teeth, worn and not all there.
-  for (const s of [-1, 1]) for (let i = -5; i <= 5; i++) { if (s > 0 ? i === 3 : i === -2) continue; const x = i * 2.75, w = 1.12 - Math.abs(i) * .03, h = (s > 0 ? 3.5 : 2.6) - Math.abs(i) * .12 + r.range(-.25, .25); at(x, s > 0 ? 13.4 : -.9, .4 - x * x * .012, 0); m.plate('shell', s > 0 ? [[-w, .6], [w, .6], [w * .9, -h], [-w * .8, -h]].reverse() : [[-w, -.6], [w, -.6], [w * .85, h], [-w * .9, h]], -1, .5, .3, { tint: 1.25 }); }
-  // Upper lip, and the hinges on both sides.
-  at(0, 15.8, -.6); m.plate('plate', [[-17, -1.8], [17, -1.8], [16, 2.8], [-16, 2.8]], -.6, .8, .3, { lift: L, strips: 12, tint: 1.1 }); at(0, 20.4, -.9); m.plate('painted', [[-14, -1.8], [14, -1.8], [12, 3], [-12, 3]], -.6, .5, .3, { lift: L, strips: 10 });
-  for (const s of [-1, 1]) { at(s * 18.4, 5, -.6); m.hub('bronze', 4.2); m.box('plate_dark', -2.6, -11, -2.6, 2.6, 13, .4, .3, { tint: 1.3 }); m.tube('bronze', [[s * -1, -9, 1.6], [s * .6, 0, 2.6], [s * -1, 10, 1.6]], .7, 9, { tint: 1.5 }); }
-  m.at();
+  const M = H.mouth = new Mouth(H.mats), s = H.path.at(q.x, q.y, 0, new THREE.Vector3()); M.g.position.copy(s); M.g.rotation.y = H.path.heading(q.x); M.x = q.x; H.group.add(M.g);
+  H.live.push((run, t, dt) => M.over(H.view, run, t, dt));
 };
 
 // ---- what they do to the world --------------------------------------------
@@ -219,5 +204,7 @@ when('handsSet', (v, e, run, fx) => { const d = v.boss?.b?.map && e.y > v.boss.b
 when('handsUp', (v, e, run, fx) => { fx.smoke(e.x, e.y, 8, SNOW, 4, { w: .6, op: .45, life: .8 }); });
 when('handsShut', (v, e, run, fx, cam) => { for (const s of [-1, 1]) fx.smoke(e.x + s * e.g, e.y + .4, 8, SNOW, 4, { vx: -s * 5, w: .9, op: .5, life: 1 }); cam.kick = Math.max(cam.kick, .4); });
 when('handsBroken', (v, e, run, fx, cam) => { const B = v.boss; if (B?.pair) for (const h of B.b.h) for (const f of h.f) { const P = f.J[1]; fx.boom(P[0], P[1], 2.6, [.9, 1.4, 2], { chunks: 8 }); } fx.flash(fx.at(e.x, e.y, 3), 8, [.6, .8, 1], .12); cam.kick = 1; });
+when('handsBrush', (v, e, run, fx) => { const n = 5 + (e.x1 - e.x0 | 0); for (let i = 0; i < n * 2; i++) fx.puff(fx.at(R(e.x0, e.x1), e.y + R(-.4, .5), R(-1.5, 2)), fx.dir(e.x0, R(-2, 2), R(-7, 1), R(0, 3)), SNOW, R(.5, 1), R(.4, .9), 2, .5); });
+when('handsRob', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, 2), .4, 4.5, HOT, .3, .9); fx.burst(e.x, e.y, 24, HOT, 15, { a: e.dir > 0 ? .4 : PI - .4, arc: 1.2, life: .45, d: 1 }); fx.smoke(e.x, e.y, 8, SNOW, 4, { vx: e.dir * 10, w: .6, op: .5, life: .7 }); cam.kick = Math.max(cam.kick, .5); });
 when('handsCup', (v, e, run, fx) => { fx.smoke(e.x, e.y + .3, 14, SNOW, 3, { w: .8, op: .5, life: 1.3 }); });
 when('handsDrop', (v, e, run, fx) => { for (let i = 0; i < 24; i++) fx.puff(fx.at(e.x + R(-5, 5), e.y + R(-2, 1), R(0, 4)), fx.dir(e.x, R(-3, 3), R(-9, -2), R(-1, 2)), SNOW, 1, R(.3, .8), 2, .5); });

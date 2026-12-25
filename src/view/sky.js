@@ -23,6 +23,8 @@ export class Sky {
         c *= power * (1. + flash * .9 * smoothstep(.2, .6, v.y)); gl_FragColor = vec4(c, 1.); }`,
     }));
     this.dome.renderOrder = -10; this.dome.frustumCulled = false; this.group.add(this.dome);
+    // Its bottom, in the colour of its lower edge: from below the first deck you look past that edge.
+    const flat = new THREE.CircleGeometry(520, 48).rotateX(Math.PI / 2), under = new THREE.Mesh(flat, this.dome.material); flat.attributes.uv.array.fill(0); under.position.y = -310; under.renderOrder = -10; under.frustumCulled = false; this.dome.add(under);
 
     this.key = new THREE.DirectionalLight('#fff', 3); this.key.castShadow = true;
     const s = this.key.shadow; s.mapSize.set(3072, 3072); s.bias = -.0006; s.normalBias = .035; s.radius = 3; s.intensity = .84;
@@ -55,7 +57,7 @@ export class Sky {
     U.fogDepth.value.set(...m.fog, 0);
     this.key.color.set(m.key); this.key.intensity = m.keyP; this.hemi.color.set(m.hemi[0]); this.hemi.groundColor.set(m.hemi[1]); this.hemi.intensity = m.hemiP;
     this.rain.visible = !!m.rain;
-    this.cards.forEach(c => this.group.remove(c.g)); this.cards = [];
+    for (const { g } of this.cards) { this.group.remove(g); g.geometry.dispose(); g.material.dispose(); } this.cards = [];
     if (!m.inside) this.scenery(path, level);
   }
   card(k, w, h, x, y, z, o = {}) {

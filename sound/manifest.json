@@ -2784,13 +2784,6 @@
   }
  },
  "voice": {
-  "rig_stop": {
-   "file": "voice/rig_stop.m4a",
-   "who": "rig",
-   "text": "Stop.",
-   "gain": 1.15,
-   "speech": 1.33
-  },
   "itch_1": {
    "file": "voice/itch_1.m4a",
    "who": "titan",
@@ -2970,29 +2963,8 @@
    "file": "voice/end_1.m4a",
    "who": "titan",
    "text": "Oh.",
-   "gain": 0.58,
-   "speech": 1.51
-  },
-  "end_2": {
-   "file": "voice/end_2.m4a",
-   "who": "titan",
-   "text": "Is that all?",
-   "gain": 0.85,
-   "speech": 2.44
-  },
-  "end_3": {
-   "file": "voice/end_3.m4a",
-   "who": "titan",
-   "text": "How long have you been asking?",
-   "gain": 0.85,
-   "speech": 4.59
-  },
-  "end_4": {
-   "file": "voice/end_4.m4a",
-   "who": "titan",
-   "text": "I could not hear you.",
-   "gain": 0.8,
-   "speech": 3.81
+   "gain": 1.0,
+   "speech": 1.19
   },
   "adapt_1": {
    "file": "voice/adapt_1.m4a",
@@ -3168,6 +3140,419 @@
    "text": "Down you go.",
    "gain": 1.0,
    "speech": 2.61
+  },
+  "itch_5": {
+   "file": "voice/itch_5.m4a",
+   "who": "titan",
+   "text": "I have had this before.",
+   "gain": 1.0,
+   "speech": 3.36
+  },
+  "itch_6": {
+   "file": "voice/itch_6.m4a",
+   "who": "titan",
+   "text": "It knows the way.",
+   "gain": 1.0,
+   "speech": 2.82
+  },
+  "hand_4": {
+   "file": "voice/hand_4.m4a",
+   "who": "titan",
+   "text": "Left a bit.",
+   "gain": 1.0,
+   "speech": 2.39
+  },
+  "hand_5": {
+   "file": "voice/hand_5.m4a",
+   "who": "titan",
+   "text": "Hm. I was using that.",
+   "gain": 1.0,
+   "speech": 2.78
+  },
+  "rash_6": {
+   "file": "voice/rash_6.m4a",
+   "who": "titan",
+   "text": "It means well.",
+   "gain": 1.0,
+   "speech": 2.34
+  },
+  "rash_8": {
+   "file": "voice/rash_8.m4a",
+   "who": "titan",
+   "text": "It never walks.",
+   "gain": 1.0,
+   "speech": 2.41
+  },
+  "fever_9": {
+   "file": "voice/fever_9.m4a",
+   "who": "titan",
+   "text": "I should drink something.",
+   "gain": 1.0,
+   "speech": 3.12
+  },
+  "fever_11": {
+   "file": "voice/fever_11.m4a",
+   "who": "titan",
+   "text": "None of them fit.",
+   "gain": 1.0,
+   "speech": 2.86
+  },
+  "fever_12": {
+   "file": "voice/fever_12.m4a",
+   "who": "titan",
+   "text": "There is only me up there.",
+   "gain": 1.0,
+   "speech": 3.99
+  },
+  "chills_4": {
+   "file": "voice/chills_4.m4a",
+   "who": "titan",
+   "text": "I should have gone south.",
+   "gain": 1.0,
+   "speech": 3.68
+  },
+  "both_5": {
+   "file": "voice/both_5.m4a",
+   "who": "titan",
+   "text": "I was being careful.",
+   "gain": 1.0,
+   "speech": 2.93
+  },
+  "nausea_4": {
+   "file": "voice/nausea_4.m4a",
+   "who": "titan",
+   "text": "Excuse me.",
+   "gain": 1.0,
+   "speech": 1.89
+  },
+  "nausea_5": {
+   "file": "voice/nausea_5.m4a",
+   "who": "titan",
+   "text": "It was a nice town.",
+   "gain": 1.0,
+   "speech": 3.32
+  },
+  "tenant_5": {
+   "file": "voice/tenant_5.m4a",
+   "who": "titan",
+   "text": "It said one week.",
+   "gain": 1.0,
+   "speech": 2.82
+  },
+  "tenant_6": {
+   "file": "voice/tenant_6.m4a",
+   "who": "titan",
+   "text": "It moves the furniture at night.",
+   "gain": 1.0,
+   "speech": 4.47
+  },
+  "sepsis_4": {
+   "file": "voice/sepsis_4.m4a",
+   "who": "titan",
+   "text": "That is still my throat.",
+   "gain": 1.0,
+   "speech": 3.59
+  },
+  "back_5": {
+   "file": "voice/back_5.m4a",
+   "who": "titan",
+   "text": "How many are there?",
+   "gain": 1.0,
+   "speech": 2.98
+  },
+  "down_3": {
+   "file": "voice/down_3.m4a",
+   "who": "titan",
+   "text": "I barely moved.",
+   "gain": 1.0,
+   "speech": 2.37
+  },
+  "fall_1": {
+   "file": "voice/fall_1.m4a",
+   "who": "titan",
+   "text": "Careful.",
+   "gain": 1.0,
+   "speech": 1.3
+  },
+  "fall_3": {
+   "file": "voice/fall_3.m4a",
+   "who": "titan",
+   "text": "People fall there.",
+   "gain": 1.0,
+   "speech": 2.55
+  },
+  "idle_1": {
+   "file": "voice/idle_1.m4a",
+   "who": "titan",
+   "text": "Did it fall off?",
+   "gain": 1.0,
+   "speech": 3.14
+  },
+  "gun_1": {
+   "file": "voice/gun_1.m4a",
+   "who": "titan",
+   "text": "Is something burning?",
+   "gain": 1.0,
+   "speech": 2.63
+  },
+  "gun_3": {
+   "file": "voice/gun_3.m4a",
+   "who": "titan",
+   "text": "My teeth hurt.",
+   "gain": 1.0,
+   "speech": 2.33
+  },
+  "rise_4": {
+   "file": "voice/rise_4.m4a",
+   "who": "titan",
+   "text": "I should lie down.",
+   "gain": 1.0,
+   "speech": 3.0
+  },
+  "kt_5": {
+   "file": "voice/kt_5.m4a",
+   "who": "titan",
+   "text": "It is not finished.",
+   "gain": 1.0,
+   "speech": 3.31
+  },
+  "kt_6": {
+   "file": "voice/kt_6.m4a",
+   "who": "titan",
+   "text": "I was not sure about the arms.",
+   "gain": 1.0,
+   "speech": 4.58
+  },
+  "kt_7": {
+   "file": "voice/kt_7.m4a",
+   "who": "titan",
+   "text": "Is that the right way up?",
+   "gain": 1.0,
+   "speech": 4.08
+  },
+  "kt_8": {
+   "file": "voice/kt_8.m4a",
+   "who": "titan",
+   "text": "I kept the others.",
+   "gain": 1.0,
+   "speech": 2.86
+  },
+  "shock_1": {
+   "file": "voice/shock_1.m4a",
+   "who": "titan",
+   "text": "That was a leg.",
+   "gain": 1.0,
+   "speech": 2.68
+  },
+  "kt_1": {
+   "file": "voice/kt_1.m4a",
+   "who": "titan",
+   "text": "He has been practicing.",
+   "gain": 1.0,
+   "speech": 2.82
+  },
+  "kt_4": {
+   "file": "voice/kt_4.m4a",
+   "who": "titan",
+   "text": "I can make another.",
+   "gain": 1.0,
+   "speech": 2.91
+  },
+  "kt_9": {
+   "file": "voice/kt_9.m4a",
+   "who": "titan",
+   "text": "How many arms do you have?",
+   "gain": 1.0,
+   "speech": 4.12
+  },
+  "kt_10": {
+   "file": "voice/kt_10.m4a",
+   "who": "titan",
+   "text": "Which way up do you go?",
+   "gain": 1.0,
+   "speech": 4.07
+  },
+  "kt_11": {
+   "file": "voice/kt_11.m4a",
+   "who": "titan",
+   "text": "Which one was that?",
+   "gain": 1.0,
+   "speech": 2.98
+  },
+  "kt_12": {
+   "file": "voice/kt_12.m4a",
+   "who": "titan",
+   "text": "Which one are you?",
+   "gain": 1.0,
+   "speech": 2.91
+  },
+  "kt_13": {
+   "file": "voice/kt_13.m4a",
+   "who": "titan",
+   "text": "Was that you?",
+   "gain": 1.0,
+   "speech": 2.29
+  },
+  "end_felt": {
+   "file": "voice/end_felt.m4a",
+   "who": "titan",
+   "text": "That one I felt.",
+   "gain": 1.0,
+   "speech": 2.82
+  },
+  "shock_falling": {
+   "file": "voice/shock_falling.m4a",
+   "who": "titan",
+   "text": "I am told this is falling.",
+   "gain": 1.0,
+   "speech": 4.0
+  },
+  "shock_falling2": {
+   "file": "voice/shock_falling2.m4a",
+   "who": "titan",
+   "text": "Is this falling?",
+   "gain": 1.0,
+   "speech": 2.47
+  },
+  "end_small": {
+   "file": "voice/end_small.m4a",
+   "who": "titan",
+   "text": "You are still very small.",
+   "gain": 1.0,
+   "speech": 4.09
+  },
+  "hand_6": {
+   "file": "voice/hand_6.m4a",
+   "who": "titan",
+   "text": "Did I get it?",
+   "gain": 1.0,
+   "speech": 2.69
+  },
+  "rash_10": {
+   "file": "voice/rash_10.m4a",
+   "who": "titan",
+   "text": "Did it like you?",
+   "gain": 1.0,
+   "speech": 2.91
+  },
+  "fever_13": {
+   "file": "voice/fever_13.m4a",
+   "who": "titan",
+   "text": "Have you two met?",
+   "gain": 1.0,
+   "speech": 2.85
+  },
+  "both_6": {
+   "file": "voice/both_6.m4a",
+   "who": "titan",
+   "text": "Was that too tight?",
+   "gain": 1.0,
+   "speech": 2.92
+  },
+  "fall_4": {
+   "file": "voice/fall_4.m4a",
+   "who": "titan",
+   "text": "Are you all right?",
+   "gain": 1.0,
+   "speech": 2.96
+  },
+  "down_5": {
+   "file": "voice/down_5.m4a",
+   "who": "titan",
+   "text": "Was that me?",
+   "gain": 1.0,
+   "speech": 1.21
+  },
+  "mutate_2": {
+   "file": "voice/mutate_2.m4a",
+   "who": "titan",
+   "text": "What was that?",
+   "gain": 1.0,
+   "speech": 2.37
+  },
+  "rise_5": {
+   "file": "voice/rise_5.m4a",
+   "who": "titan",
+   "text": "Now it itches.",
+   "gain": 1.0,
+   "speech": 2.65
+  },
+  "rise_6": {
+   "file": "voice/rise_6.m4a",
+   "who": "titan",
+   "text": "I thought it was the weather.",
+   "gain": 1.0,
+   "speech": 4.25
+  },
+  "adapt_3": {
+   "file": "voice/adapt_3.m4a",
+   "who": "titan",
+   "text": "That has stopped hurting.",
+   "gain": 1.0,
+   "speech": 3.03
+  },
+  "five_1": {
+   "file": "voice/five_1.m4a",
+   "who": "brittle",
+   "text": "One. Two. Three. Four. Five.",
+   "gain": 1.0,
+   "speech": 4.56
+  },
+  "five_2": {
+   "file": "voice/five_2.m4a",
+   "who": "brittle",
+   "text": "Six?",
+   "gain": 1.0,
+   "speech": 1.34
+  },
+  "five_3": {
+   "file": "voice/five_3.m4a",
+   "who": "brittle",
+   "text": "Five.",
+   "gain": 1.0,
+   "speech": 0.63
+  },
+  "five_4": {
+   "file": "voice/five_4.m4a",
+   "who": "brittle",
+   "text": "Six.",
+   "gain": 1.0,
+   "speech": 1.59
+  },
+  "five_5": {
+   "file": "voice/five_5.m4a",
+   "who": "brittle",
+   "text": "One. Two. Three. Four. Five. Six.",
+   "gain": 1.0,
+   "speech": 7.53
+  },
+  "five_6": {
+   "file": "voice/five_6.m4a",
+   "who": "brittle",
+   "text": "Six.",
+   "gain": 1.0,
+   "speech": 1.36
+  },
+  "five_7": {
+   "file": "voice/five_7.m4a",
+   "who": "brittle",
+   "text": "Five.",
+   "gain": 1.0,
+   "speech": 1.01
+  },
+  "five_8": {
+   "file": "voice/five_8.m4a",
+   "who": "brittle",
+   "text": "Four?",
+   "gain": 1.0,
+   "speech": 0.92
+  },
+  "five_9": {
+   "file": "voice/five_9.m4a",
+   "who": "brittle",
+   "text": "One. Two. Three. Four. ... Four.",
+   "gain": 1.0,
+   "speech": 6.51
   }
  }
 }

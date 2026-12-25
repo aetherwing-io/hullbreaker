@@ -1,0 +1,227 @@
+import { THREE } from './shared.js';
+import { Mesher, WARM, ACID } from './mesher.js';
+import { clamp, lerp, smooth } from '../core/math.js';
+import { height, ARM } from '../sim/arm.js';
+
+// BRITTLE's arms. Hundreds of plates, all of them moving, so nothing here is built where it
+// lies: each part exists once and is drawn as often as there are plates of it (Flock). Where
+// a plate lies is read from its floor in every frame, never from the build.
+const V3 = THREE.Vector3, FREE = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) };
+export const free = (uvk = 1) => { const m = new Mesher(FREE); m.uvk = uvk; m.at(0, 0, 0); return m; };
+export const LINK = 3;   // a plate as it is modelled: 3 m along x, from 0. Its top is y = 0
+
+// Many of a few things. One draw for each material of a part, one list of places for all of them.
+export class Flock {
+  constructor(mats) { this.mats = mats; this.g = new THREE.Group(); this.p = {}; this.all = []; }
+  part(k, m, cap, o = {}) {
+    const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16), hue = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); at.setUsage(THREE.DynamicDrawUsage); hue.setUsage(THREE.DynamicDrawUsage);
+    const list = m.build(o.mats || this.mats, o).children.map(q => { const i = new THREE.InstancedMesh(q.geometry, q.material, 1); i.instanceMatrix = at; i.instanceColor = hue; i.castShadow = q.castShadow; i.receiveShadow = q.receiveShadow; i.frustumCulled = false; i.count = 0; this.g.add(i); return i; });
+    this.all.push(this.p[k] = { at, hue, list, cap, n: 0 }); return this;
+  }
+  begin() { for (const p of this.all) p.n = 0; }
+  put(k, M, r = 1, g = r, b = r) {
+    const p = this.p[k]; if (p.n >= p.cap) return; const i = p.n++, a = p.at.array, e = M.elements, h = p.hue.array; for (let j = 0, o = i * 16; j < 16; j++) a[o + j] = e[j]; h[i * 3] = r; h[i * 3 + 1] = g; h[i * 3 + 2] = b;
+  }
+  end() {
+    for (const p of this.all) { for (const m of p.list) { m.count = p.n; m.visible = p.n > 0; } if (!p.n) continue;
+      p.at.clearUpdateRanges(); p.at.addUpdateRange(0, p.n * 16); p.at.needsUpdate = true; p.hue.clearUpdateRanges(); p.hue.addUpdateRange(0, p.n * 3); p.hue.needsUpdate = true; }
+  }
+}
+
+// ---- where a plate lies ----------------------------------------------------------
+const A = new V3(), B = new V3(), X = new V3(), Y = new V3(), Z = new V3(), M = new THREE.Matrix4();
+// From A to B, its front turned toward N, as long as it has to be.
+export function between(a, b, nx, nz, s = 1, out = M, link = LINK) {
+  X.subVectors(b, a); const l = X.length() || 1; X.multiplyScalar(1 / l); Z.set(nx, 0, nz).addScaledVector(X, -(nx * X.x + nz * X.z)).normalize(); Y.crossVectors(Z, X); X.multiplyScalar(l / link);
+  return out.makeBasis(X, Y.multiplyScalar(s), Z.multiplyScalar(s)).setPosition(a);
+}
+export { A as PA, B as PB };
+// A thing on that plate, at (0, y, d) and turned about the edge it sits on.
+const E = new THREE.Matrix4();
+function edge(m, y, d, a) { const c = Math.cos(a), n = Math.sin(a), e = E.elements; e[0] = 1; e[1] = e[2] = e[3] = e[4] = e[7] = e[8] = e[11] = e[12] = 0; e[5] = c; e[6] = n; e[9] = -n; e[10] = c; e[13] = y; e[14] = d; e[15] = 1; return E.premultiply(m); }
+
+// ---- the parts --------------------------------------------------------------------
+// Half a barrel with a flat top: [out, up], from the machinery to the white edge. The seams lean, like scales.
+const SIDE = [[.44, -1.74], [.82, -1.55], [1.1, -1.18], [1.2, -.76], [1.13, -.36], [.97, -.1]], BACK = -2.75, lean = y => y * .17;
+// Four scales are painted on one sheet, two rust and two ivory (studio/tex/tools/cable.py). [u, v] of the lower left corner.
+const CELL = [[0, .5], [.5, .5], [0, 0], [.5, 0]];
+function plate(n) {
+  const m = free(), g = n > 1 ? .06 : 0, [cu, cv] = CELL[n], uv = (x, v) => [cu + .004 + x / 3 * .492, cv + .004 + v * .492];
+  const xs = [[0, -.2], [.03, -.03], [.14, .02], [1.2, .03], [2.4, .02], [2.45, .1], [2.95, .1], [3, -.14]];      // smooth, then a band that lies over the next one
+  m.grid('scales', SIDE.map(([d, y]) => xs.map(([x, o]) => [x + lean(y), y, d + g + o])), { shade: (r, c) => [.5, .72, .95, 1.1, 1.2, 1.3][r] * (c === 0 || c === 7 ? .4 : 1), uv: (r, c) => uv(xs[c][0], [0, .15, .36, .6, .83, .985][r]) });
+  // The belt: flat, with the same white edge as everything that carries you.
+  const top = (x0, x1, y, k) => m.poly('scales', [[x0, y, .86], [x1, y, .86], [x1, y, BACK], [x0, y, BACK]], { shade: [k, k, k * .4, k * .4], uv: [uv(x0, .9), uv(x1, .9), uv(x1, .25), uv(x0, .25)] }); top(0, 2.42, 0, 1.3); top(2.42, 2.98, .02, 1.5);
+  m.poly('trim_long', [[.02, -.1, 1 + g], [2.98, -.1, 1 + g], [2.98, .025, .85], [.02, .025, .85]], { uv: [[0, .93], [.25, .93], [.25, 1], [0, 1]], tint: 2.1 });
+  m.poly('dark', [[2.9, 0, BACK], [.1, 0, BACK], [.1, -1.5, BACK - .1], [2.9, -1.5, BACK - .1]]);
+  return m;
+}
+// The comb. Stiff, all alike, standing up behind you and hanging down in front. Modelled about its edge, so it can bristle.
+const spine = (m, P, r) => m.tube('bone_plain', P, u => lerp(r, .012, u ** 1.3), 6, { hue: [1.55, 1.42, 1.12] });
+const combs = { back() { const m = free(); for (let i = 0; i < 4; i++) { const x = .42 + i * .72, h = 1.16 + (i % 2) * .16; spine(m, [[x, -.25, -.1], [x + .03, .28, -.16], [x + .1, .74, -.12], [x + .27, h, 0]], .135); } return m; },
+  front() { const m = free(); for (let i = 0; i < 4; i++) { const x = .3 + i * .72, h = 1.12 + (i % 2) * .14; m.lathe('plate_dark', [[.2, -.1], [.2, .08], [.13, .14]], 7, { tint: 1.6 }); spine(m, [[x, .08, -.06], [x - .02, -.34, .17], [x - .1, -.76, .22], [x - .28, -h, .1]], .13); } return m; } };
+// What it's made of underneath: dark, piped, with a few windows lit. It reaches into the next plate, so a bend shows more of it, never a hole.
+function belly() {
+  const m = free(1.2), r = (x, s = 1) => [[.62, -.25], [.94, -.5], [.98, -1.1], [.66, -1.6]].map(([d, y]) => [x, y, d * s]);
+  m.grid('guts', [3.42, 2.7, .3, -.42].map(x => r(x)), { shade: (i, j) => [.55, 1, 1, .55][i] * [.8, 1.2, 1, .6][j] });
+  m.box('guts', -.3, -2.28, -2.1, 3.3, -1.55, .3, .12, { tint: 1.1 }); m.box('plate_dark', .5, -2.42, -1.8, 1, -1.5, .44, .08, { tint: 1.5 }); m.box('plate_dark', 2, -2.42, -1.8, 2.5, -1.5, .44, .08, { tint: 1.5 });
+  m.tube('plate_dark', [[-.1, -2.1, .4], [.75, -2.36, .5], [1.5, -2.44, .46], [2.25, -2.36, .5], [3.1, -2.1, .4]], .1, 6, { hue: [1.3, 1.2, 1.1] }); m.tube('bronze', [[-.1, -1.9, .42], [1.5, -2.08, .58], [3.1, -1.9, .42]], .06, 5);
+  for (let i = 0; i < 2; i++) m.lamp(1.36 + i * .28, -1.93, .45, .11, .22, [1, .5, .14], 2.2);
+  return m;
+}
+// The same from far away, and in the dark behind the rings: no white edge, so nobody takes it for a road.
+function dim(n) {
+  const m = free(), [cu, cv] = CELL[n], uv = (x, v) => [cu + .004 + x / 3 * .492, cv + .004 + v * .492], xs = [0, .08, 2.4, 2.5, 2.98];
+  m.grid('scales', [[-.9, -2.1], [.8, -1.6], [1.2, -.76], [.95, 0], [-2.75, 0], [-3, -.76], [-2.6, -1.6], [-.9, -2.1]].map(([d, y]) => xs.map((x, c) => [x + lean(y), y, d + (c === 0 ? -.2 : c > 2 ? .08 : 0) * (d > 0 ? 1 : -1)])), { shade: r => [.16, .5, 1, 1.2, .8, 1, .5, .16][r], uv: (r, c) => uv(xs[c], [0, .1, .5, .95, .6, .5, .1, 0][r]) });
+  const o = [[-.9, -2.1], [.8, -1.6], [1.15, -.76], [.9, 0], [-2.75, 0], [-3, -.76], [-2.6, -1.6]]; m.poly('dark', o.map(([d, y]) => [.06 + lean(y), y, d]).reverse(), { hue: [2.2, 1.2, .9] }); m.poly('dark', o.map(([d, y]) => [2.94 + lean(y), y, d]), { hue: [2.2, 1.2, .9] });
+  for (let i = 0; i < 4; i++) { const x = .4 + i * .72; for (const [y, d, h] of [[-.05, -2.7, 1.35], [-1.2, 1.1, -1.25]]) m.poly('bone_plain', h > 0 ? [[x - .14, y, d], [x + .14, y, d], [x + .3, y + h, d + .1]] : [[x + .14, y, d], [x - .14, y, d], [x - .3, y + h, d + .25]], { hue: [1.5, 1.4, 1.15] }); }
+  return m;
+}
+// Where the plates are gone there's only this left between two of them.
+// The end that was torn off: the plate bent open round what still burns inside it. Torn towards -x.
+function torn() {
+  const m = free(), P = [[-2.75, 0], [-1.5, .04], [0, .04], [.9, -.06], [1.18, -.7], [.9, -1.45], [.1, -2.2], [-1.2, -2.3], [-2.4, -1.9], [-2.95, -.9]], c = [-.9, -1.05], n = P.length;
+  P.forEach((p, i) => { const q = P[(i + 1) % n], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], l = [.9, .35, 1.25, .5, 1.4, .7, 1.1, .4, 1, .55][i], o = 1.12, tip = [-l, c[1] + (mid[1] - c[1]) * o, c[0] + (mid[0] - c[0]) * o], a = [.12, p[1], p[0]], b = [.12, q[1], q[0]];
+    m.poly('painted', [a, b, tip], { hue: [1.3, .8, .5], shade: [1, 1, .35] }); m.poly('dark', [b, a, tip], { hue: [2, .8, .3], shade: [1, 1, .3] });
+    const f = (v, k) => c[k] + (v - c[k]) * .82; m.poly('glow', [[-.06, f(p[1], 1), f(p[0], 0)], [-.06, f(q[1], 1), f(q[0], 0)], [.05, c[1], c[0]]], { hue: [2.4, .62, .1], shade: [.35, .35, 1.6] }); });
+  for (const [y, d, l, b] of [[-.8, -.4, 1.5, -.5], [-1.3, -1.2, 2.1, -.9], [-.6, -1.6, 1.2, .3], [-1.6, -.5, 1.7, -1.3]]) m.tube('plate_dark', [[.2, y, d], [-l * .5, y + b * .3, d + .1], [-l, y + b, d]], u => lerp(.17, .05, u), 6);
+  return m;
+}
+// ---- hooks. Five claws round a palm; it hangs from the arm by a dark, jointed stalk -------------------
+// A claw as it holds: down from its root and round what it's holding, which lies along x behind it.
+function claw() {
+  const m = free(); m.at(0, 0, 0); m.lathe('bronze', [[0, -.17], [.2, -.17], [.24, -.1], [.24, .1], [.2, .17], [0, .17]], 10, { axis: 'x' }); m.tube('plate_dark', [[0, .02, 0], [0, -.34, .17], [0, -.66, .2]], .15, 8, { hue: [1.4, 1.3, 1.2] });
+  m.tube('scales', [[0, -.12, .14], [0, -.34, .26], [0, -.6, .27]], u => .13 + .1 * Math.sin(u * 3.1), 8, { hue: [.8, .8, .8] });
+  m.tube('bone_plain', [[0, -.52, .2], [0, -.9, .34], [0, -1.32, .3], [0, -1.7, .04], [0, -1.92, -.38]], u => lerp(.24, .012, u ** 1.5), 9, { hue: [1.6, 1.46, 1.16] }); return m;
+}
+function palm() {
+  const m = free(); m.lathe('plate_dark', [[.5, -.6], [.74, -.3], [.8, .1]], 14, { hue: [1.3, 1.2, 1.1] }); m.lathe('painted', [[.8, .06], [.86, .16], [.8, .34], [.56, .48], [.44, .5]], 14, { hue: [1.8, .92, .48] }); m.lathe('bronze', [[.46, .44], [.47, .6], [.4, .66], [.32, .62], [.31, .5]], 14); m.lathe('dark', [[.33, .5], [0, .46]], 12);
+  for (let i = 0; i < 5; i++) { const a = Math.PI * (1.15 + i * .175); m.bolt(Math.cos(a) * .68, Math.sin(a) * .68, .4, .06); } m.box('bone_plain', -.62, .34, -.5, .62, .8, .42, .12, { hue: [1.5, 1.4, 1.15] }); for (const x of [-.4, .4]) m.bolt(x, .57, .42, .07);
+  m.at(0, 1.05, -.05); m.lathe('bronze', [[0, -.4], [.26, -.36], [.36, -.16], [.36, .16], [.26, .36], [0, .4]], 12, { axis: 'x' }); m.at(0, 0, 0); return m;
+}
+const eye = () => { const m = free(); m.lathe('glow', [[.3, .5], [.24, .6], [.12, .66], [0, .67]], 12); return m; };
+// A metre of stalk, along x.
+const stalk = () => { const m = free(); m.tube('plate_dark', [[-.05, 0, 0], [.5, 0, 0], [1.05, 0, 0]], .2, 8, { hue: [1.3, 1.2, 1.1] }); for (const x of [.15, .5, .85]) { m.at(x, 0, 0); m.lathe('bronze', [[.2, -.06], [.27, -.04], [.27, .04], [.2, .06]], 9, { axis: 'x', tint: .8 }); } m.at(0, 0, 0); for (const [y, d] of [[.24, .12], [-.2, .2]]) m.tube('bronze', [[-.05, y, d], [.5, y * 1.25, d], [1.05, y, d]], .05, 5); return m; };
+const cord = () => { const m = free(); for (const [y, d, r, h] of [[-.9, -.5, .2, 1], [-1.25, -1.1, .3, 1.3], [-.85, -1.6, .17, 1], [-1.5, -.4, .13, 1.6]]) m.tube(h > 1.4 ? 'bronze' : 'plate_dark', [[-.2, y, d], [.8, y - .16, d + .1], [1.5, y - .2, d + .12], [2.2, y - .16, d + .1], [3.2, y, d]], r, 7, { hue: [h, h, h] }); for (const x of [.6, 1.5, 2.4]) { m.at(x, -1.2, -1); m.lathe('bronze', [[.5, -.12], [.62, -.08], [.62, .08], [.5, .12]], 9, { axis: 'x' }); m.at(0, 0, 0); } return m; };
+
+export class Arms {
+  // off: how far the world has moved while the arm stood still (themes/cable.js).
+  constructor(H, off) {
+    this.H = H; this.off = off; const f = this.f = new Flock(H.mats); H.view.scene.add(f.g);
+    ['rust', 'rust_b', 'ivory', 'ivory_b'].forEach((k, i) => f.part(k, plate(i), i > 1 ? 60 : 130)); f.part('belly', belly(), 240).part('back', combs.back(), 240).part('front', combs.front(), 240).part('cord', cord(), 40).part('dim', dim(0), 620).part('dim_b', dim(2), 170)
+      .part('torn', torn(), 14).part('claw', claw(), 90).part('palm', palm(), 18).part('eye', eye(), 18).part('stalk', stalk(), 48); this.coils(); this.seen = new WeakMap();
+  }
+  // Two arms, wound round the cable like the threads of a screw. X runs along a thread: every 180 metres it has been round once
+  // and is 36 higher. Where one of them is a road the plates of the level lie there. Everywhere else it runs dark: behind
+  // the rings where you come past, further out where you don't.
+  coils() {
+    const { path, level: L } = this.H, C = path.at(15, 0, -26.38, new V3()), N = 700; this.T = [0, 1].map(p => {
+      const road = L.arms.filter(a => a.n % 2 === p).map(a => [a.x0 + 90 * (a.n - p), a.x1 + 90 * (a.n - p), 90 * (a.n - p)]), R = [], J = []; const X0 = p ? -72 : 14, X1 = p ? L.ramp0 ?? 534 : 1e9;
+      for (let i = 0; i <= N; i++) { const X = -90 + i * 3, y = 5 + 18 * p + .2 * X, near = [-180, 0, 180, 360].some(q => { const x = ((X % 180) + 180) % 180 + q; return this.H.used(x - 5, y - 13, x + 5, y + 13); }); R.push(near ? 20.4 : 26.5); }
+      for (let i = 0; i <= N; i++) {
+        const X = -90 + i * 3, y = 5 + 18 * p + .2 * X; let r = 0, w = 0; for (let k = -6; k <= 6; k++) { const q = R[clamp(i + k, 0, N)], v = 7 - Math.abs(k); r += q * v; w += v; } r /= w;
+        const a = (X - 15) * Math.PI / 90, v = new V3(C.x + Math.sin(a) * r, y, C.z + Math.cos(a) * r); let on = X >= X0 && X <= X1, lit = 0, inside = false;
+        for (const [a0, a1, o] of road) { if (X > a0 - 1 && X < a1 - 2) inside = true; const d = X < a0 ? a0 - X : X > a1 ? X - a1 : 0; if (d < 15) { const k = 1 - smooth(0, 15, d); path.at(X - o, y, 0, A); v.lerp(A, k); lit = Math.max(lit, k); } }
+        J.push({ v, a, on: on && !inside, lit });
+      }
+      return J;
+    });
+  }
+  scenery(cam) {
+    const lo = cam.y - this.off.y - 38, hi = lo + 84 + 110 * (this.H.up || 0);
+    this.T.forEach((J, p) => { const i0 = Math.max(0, Math.floor(((lo - 5 - 18 * p) / .2 + 90) / 3)), i1 = Math.min(J.length - 1, Math.ceil(((hi - 5 - 18 * p) / .2 + 90) / 3));
+      for (let i = i0; i < i1; i++) { const q = J[i], e = J[i + 1]; if (!q.on) continue; A.copy(q.v).add(this.off); B.copy(e.v).add(this.off); const a = (q.a + e.a) / 2, k = .34 + .22 * q.lit; this.f.put(i % 5 === 2 ? 'dim_b' : 'dim', between(A, B, Math.sin(a), Math.cos(a)), k * .6, k * .9, k * 1.12); } });
+  }
+  // Click: the comb stands up, joint after joint, and lies down again.
+  prickle(q) { const s = q.s; if (s.st !== 'click') return s.st === 'swing' ? .6 * (1 - s.t / ARM.swing) : 0; const u = s.t % (ARM.tell / 3) - Math.abs((q.x0 + q.x1 - s.x0 - s.x1) / 2) * .012; return u < 0 ? 0 : Math.exp(-u * 7); }
+  // Where a Rider is up, the two plates at his joint stand ajar until he has pulled them shut. Only in the picture.
+  ajar(run, dt) {
+    const D = this.doors ||= [], S = this.held ||= new WeakMap(); D.length = 0; for (const f of run.foes) { if (f.k !== 'rider' || f.dead) continue; let r = S.get(f); if (!r) S.set(f, r = { x: 0, y: 0, k: 0 }); const to = AJAR[f.st] ?? 0; r.x = f.x; r.k += (to - r.k) * (1 - Math.exp(-dt * (to < r.k ? 30 : 9))); if (r.k > .004) D.push(r); }
+  }
+  // One plate with everything on it. bristle: how far its spines are spread, 0 to 1.
+  lay(x0, y0, x1, y1, d, i, dim, world, bristle = 0) {
+    for (const r of this.doors) { if (Math.abs(r.x - x0) < .4) y0 += r.k; if (Math.abs(r.x - x1) < .4) y1 += r.k; }
+    const P = this.H.path, o = world ? this.off : NONE, f = this.f; P.at(x0, y0, d, A).add(o); P.at(x1, y1, d, B).add(o); const h = (P.heading(x0) + P.heading(x1)) / 2;
+    between(A, B, Math.sin(h), Math.cos(h)); f.put(i % 5 === 2 ? i % 2 ? 'ivory' : 'ivory_b' : i * 7 % 3 ? 'rust' : 'rust_b', M, dim); f.put('belly', M, dim); f.put('back', edge(M, 0, BACK, -bristle * .5 - .12), dim); f.put('front', edge(M, -1.2, 1.12, bristle * .8), dim);
+  }
+  // One plate from here to there, wherever that is, s times its size.
+  link(x0, y0, d0, x1, y1, d1, s, i, dim = 1, bristle = 0) {
+    const P = this.H.path, f = this.f, h = P.heading(x0); P.at(x0, y0, d0, A); P.at(x1, y1, d1, B); between(A, B, Math.sin(h), Math.cos(h), s); f.put(i % 5 === 2 ? 'ivory' : i % 3 ? 'rust' : 'rust_b', M, dim); f.put('belly', M, dim); f.put('back', edge(M, 0, BACK, -.12 - bristle * .5), dim); f.put('front', edge(M, -1.2, 1.12, bristle * .8), dim);
+  }
+  // Five hooks: what the arm does about it. A ripple is told by its edge glowing, from where it will come;
+  // the tip by a mark that fills where it will land. Returns how far each plate bristles.
+  fight(run, t, dt) {
+    const b = run.boss, D = this.H.view.draw, L = run.level, R = L.ramp; this.wave = null; if (b?.k !== 'grip' || !R || L.fall) return; const P = R.P, y = x => { const q = P[clamp(Math.floor((x - R.x0) / 4), 0, P.length - 1)].f; return lerp(q.y0, q.y1, clamp((x - q.x0) / (q.x1 - q.x0), 0, 1)); };
+    const q = b.ripple; if (q) { this.wave = q; const k = q.left > 0 ? 1 - q.left / .65 : 1; for (let i = 0; i < 10; i++) { const f = P[i].f, far = Math.abs(i + .5 - q.at), w = q.left > 0 ? clamp(k * 1.7 - far * .1, 0, 1) * (.55 + .45 * Math.sin(t * 30 - far * 1.4)) : clamp(1.6 - far, 0, 1); if (w < .02) continue; D.streak(f.x0, f.y0 + .02, f.x1, f.y1 + .02, .1, .1, AMBER, w, 1.05, 1); D.glow((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 1.5, AMBER, w * .3, 1.1); } if (!q.left && Math.random() < .7) { const x = R.x0 + q.at * 4; this.H.view.fx.smoke(x, y(x) - .2, 1, DUST, 2, { w: .3, op: .4, life: .5, vx: q.dir * -3 }); this.H.view.fx.burst(x, y(x), 2, AMBER, 7, { a: 1.57, arc: .7, life: .3 }); } }
+    const m = b.tip; if (m) { const g = y(m.x), r = 1.9; let h = 0; if (m.st === 'mark') { h = m.left > .15 ? 12.5 - 1.5 * Math.min(1, (1.05 - m.left) * 3) + 1.4 * smooth(.34, .16, m.left) : 12.4 * (m.left / .15) ** .7;
+        D.streak(m.x - r, y(m.x - r) + .06, m.x + r, y(m.x + r) + .06, .05, .05, AMBER, .7, 1.1, 1); const w = r * m.k; D.streak(m.x - w, y(m.x - w) + .06, m.x + w, y(m.x + w) + .06, .17, .17, AMBER, .75 + .25 * Math.sin(t * 24), 1.12, 1); for (const e of [-1, 1]) D.streak(m.x + e * r, g - .1, m.x + e * r, g + .5, .06, .06, AMBER, .9, 1.1, 1); D.glow(m.x, g + .1, 1 + 1.5 * m.k, AMBER, .16 + .3 * m.k, 1); }
+      else if (m.st === 'up') h = 15 * smooth(0, 1, m.k); this.fist(m.x, g + h, t, m.st === 'down' ? Math.exp(-m.k * 9) : 0); }
+  }
+  // The rolled-up end of the arm, come round from behind the cable.
+  fist(x, y, t, jolt) {
+    let a = 1.75, r = 1.75, px = x + Math.cos(a) * r, py = y + 1.95 + Math.sin(a) * r, d = -.7; const sx = px, sy = py, sq = 1 - jolt * .14;
+    for (let i = 0; i < 13; i++) { a -= .5; r *= .925; const qx = x + Math.cos(a) * r * (2 - sq), qy = y + (1.95 + Math.sin(a) * r) * sq; this.link(px, py, d, qx, qy, d, .5 * .95 ** i, i + 9, 1, jolt); px = qx; py = qy; }
+    px = sx; py = sy * 1; for (let i = 0; i < 9; i++) { const u = (i + 1) / 9, qx = lerp(sx, x - 9, u * u) + .25 * Math.sin(t * 1.7 + i), qy = sy + 19 * u - 3 * u * u, qd = lerp(-.7, -9, u); this.link(qx, qy, qd, px, py, d, lerp(.52, 1, u), 8 - i, lerp(1, .5, u), jolt * .5); px = qx; py = qy; d = qd; }
+  }
+  // It has found something to hold on to: itself. Plates of the road are the lower half; this is the rest, come over from behind.
+  ring(run, t) {
+    const G = run.level.fall?.ring; if (!G || G.k <= .01) return; const D = this.H.view.draw, n = Math.max(6, Math.round((Math.PI * 2 - 2 * G.rim) * G.r / 4.1)), st = (Math.PI * 2 - 2 * G.rim) / n, end = n * smooth(0, .92, G.k), back = u => -1.4 - 13 * (1 - G.k) * u; let px = 0, py = 0, pd = 0;
+    for (let i = 0; i <= Math.ceil(end); i++) { const e = Math.min(i, end), a = G.rim + e * st, r = G.r + 9 * (1 - G.k) * (e / n), x = G.x + Math.sin(a) * r, y = G.y - Math.cos(a) * r, d = back(e / n); if (i && e > i - 1 + .02) { this.link(px, py, pd, x, y, d, 1, i + 2, .92); if (i % 5 === 0) { const N = this.open(this.own ||= {}, 5, .016), c = Math.atan2(y - py, x - px); N.feel = 1; this.hook((x + px) / 2 + Math.sin(c) * 3.1, (y + py) / 2 - Math.cos(c) * 3.1, d - .6, c, .9, N, false, false, false, t + i); } } px = x; py = y; pd = d; }
+    // Where the two ends meet, two hooks have hold of each other, very gently.
+    if (G.k > .9) { const a = -G.rim, x = G.x + Math.sin(a) * G.r, y = G.y - Math.cos(a) * G.r, N = this.open(this.pair ||= {}, 0, .016); for (const s of [-1, 1]) this.hook(x + s * .55, y + 1.1 + s * .15, .5, s * 1.57 + .06 * Math.sin(t * 1.2), 1.15, N, false, false, false, t); D.glow(x, y + 1, 2.4, [1.6, .8, .3], .18, 1.2); }
+  }
+  update(run, t, dt, cam) {
+    const L = run.level, f = this.f, P = this.H.path, oy = this.off.y; f.begin(); this.scenery(cam); this.fight(run, t, dt);
+    this.ajar(run, dt); for (const q of L.plates || []) { const a = q.f; if (Math.abs((a.y0 + a.y1) / 2 + oy - cam.y) < 40) this.lay(a.x0, a.y0, a.x1, a.y1, 0, q.i, 1, true, q.s ? this.prickle(q, t) : 0); }
+    // The last stretch on face 13 and all that comes after it. That's the piece that falls, so it never moves with the world.
+    for (const q of L.ramp?.P || []) { const a = q.f; if (Math.abs((a.x0 + a.x1) / 2 - cam.x) > 70) continue; if (!q.cord) this.lay(a.x0, a.y0, a.x1, a.y1, 0, q.i, 1, false, this.wave && !this.wave.left ? clamp(1.5 - Math.abs(q.i + .5 - this.wave.at), 0, 1) : L.fall?.st === 'tell' ? .5 + .5 * Math.sin(t * 18 - q.i) : 0); else { P.at(a.x0, a.y0, 0, A); P.at(a.x1, a.y1, 0, B); f.put('cord', between(A, B, 0, 1)); } }
+    this.tip(run, t); this.ends(run, t); this.ring(run, t); this.hooks(run, t, dt, cam); f.end();
+  }
+  // Where the first arm begins: rolled up on the deck like the tail of a cat, and as calm.
+  tip(run, t) {
+    const q = run.level.plates?.[0], f = this.f, P = this.H.path; if (!q || Math.abs(q.f.y0 + this.off.y - this.H.view.cam.y) > 40) return; const h = P.heading(q.x0), nx = Math.sin(h), nz = Math.cos(h), k = Math.max(0, Math.sin(t * 1.7) * Math.sin(t * .63) - .45);
+    let x = q.f.x0, y = q.f.y0, a = Math.PI + Math.atan2(q.f.y1 - q.f.y0, q.f.x1 - q.f.x0), l = 2.2, s = .92, d = 0; P.at(x, y, d, B).add(this.off);
+    for (let i = 0; i < 17; i++) { a -= (i < 2 ? .1 : .3 + i * .014) + k * .05 * Math.sin(t * 9 - i * .6); x += Math.cos(a) * l; y += Math.sin(a) * l; d = Math.max(-2.6, d - (i < 5 ? .52 : 0)); P.at(x, y, d, A).add(this.off);
+      between(A, B, nx, nz, s); f.put(i % 5 === 2 ? 'ivory' : i % 3 ? 'rust' : 'rust_b', M); f.put('belly', M); f.put('back', edge(M, 0, BACK, -.12)); f.put('front', edge(M, -1.2, 1.12, 0)); B.copy(A); l *= .915; s *= .915; }
+  }
+  // Every place where it's torn, and the fire in it.
+  ends(run, t) {
+    const L = run.level, R = L.ramp?.P, F = L.fall; if (!F || !R) return; const D = this.H.view.draw, P = this.H.path;
+    const at = (x0, y0, x1, y1, big) => { P.at(x0, y0, 0, A); P.at(x1, y1, 0, B); X.subVectors(B, A).normalize(); const back = x1 < x0; between(A, B, 0, back ? -1 : 1, 1, M, A.distanceTo(B)); if (back) M.multiply(BACKWARD); this.f.put('torn', M); D.glow(x0, y0 - 1, big * (2.6 + .4 * Math.sin(t * 23 + x0)), FIRE, .3, .6); if (Math.random() < .16 * big) this.H.view.fx.burst(x0, y0 - 1.2, 2, FIRE, 5, { life: .7, g: F.st === 'bite' ? 26 : -14 }); };
+    at(R[0].f.x0, R[0].f.y0, R[0].f.x1, R[0].f.y1, 1.5); for (let i = 1; i < R.length; i++) { const a = R[i - 1], b = R[i]; if (a.cord === b.cord || Math.abs(b.f.x0 - this.H.view.cam.x) > 45) continue; if (b.cord) at(a.f.x1, a.f.y1, a.f.x0, a.f.y0, .6); else at(b.f.x0, b.f.y0, b.f.x1, b.f.y1, .6); }
+  }
+  // One hook: its palm at (x, y) in hull space, turned by rz, its claws as open as S.o says.
+  hook(x, y, d, rz, s, S, lit, hot, world, t) {
+    const P = this.H.path, f = this.f, h = P.heading(x); P.at(x, y, d, A); if (world) A.add(this.off); K.makeRotationFromEuler(EU.set(0, h, rz, 'YXZ')).scale(X.set(s, s, s)).setPosition(A); const w = hot ? 2.4 : 1; f.put('palm', K, w);
+    const g = lit ? 1.5 + .5 * Math.sin(t * 7) : .05; f.put('eye', K, g * .55, g, g * .14);
+    for (let i = 0; i < 5; i++) { const o = S.o[i], back = i === 4, wob = S.feel * o * .16 * Math.sin(t * 6.3 + i * 1.9); Q.makeRotationFromEuler(EU.set(-o * .85 + wob, back ? Math.PI : 0, (back ? .3 : (i - 1.5) * .52) * o + wob * .6, 'ZYX')).setPosition(back ? 0 : (i - 1.5) * .42, -.28, back ? -.3 : .3); f.put('claw', Q.premultiply(K), w); }
+  }
+  // want: how many claws should be open, 0 to 5. They go one after the other.
+  open(h, want, dt, fast = 1) {
+    let S = this.seen.get(h); if (!S) this.seen.set(h, S = { o: [0, 0, 0, 0, 0], feel: 0, dead: 0, sway: 0, v: 0 }); for (let i = 0; i < 5; i++) { const to = want > i ? 1 : 0, v = (to ? 11 : 26) * fast; S.o[i] += clamp(to - S.o[i], -v * dt, v * dt); } return S;
+  }
+  // The stalk from the arm to a palm: up over an elbow.
+  arm(x0, y0, d0, x1, y1, d1, bend, world, s = 1) {
+    const P = this.H.path, o = world ? this.off : NONE, h = P.heading(x0), nx = Math.sin(h), nz = Math.cos(h); P.at(x0, y0, d0, A).add(o); P.at((x0 + x1) / 2 + bend[0], (y0 + y1) / 2 + bend[1], (d0 + d1) / 2 + bend[2], B).add(o); this.f.put('stalk', between(A, B, nx, nz, s, M, 1)); P.at(x1, y1, d1, A).add(o); this.f.put('stalk', between(B, A, nx, nz, s, M, 1));
+  }
+  hooks(run, t, dt, cam) {
+    const L = run.level, D = this.H.view.draw, F = L.fall, oy = this.off.y;
+    for (const q of L.spans || []) { const mid = (q.x0 + q.x1) / 2, s = .85; if (Math.abs(mid - run.p.x) > 70) continue;
+      for (const h of q.hooks) { const over = h.over, y = over ? h.y + h.h / 2 : this.level(q, h.x) - 3; if (Math.abs(y + oy - cam.y) > 26) continue; const lit = !h.dead && !h.ghost; let want = 0;
+        const S = this.seen.get(h); if (h.dead) want = 5; else if (q.st === 'click') want = q.clicks > h.i ? 5 : 0; else if (q.st === 'swing') want = 5; else if (q.st === 'sink') want = 3; else if (h.hp < ARM.hook) want = (1 - h.hp / ARM.hook) * 5;
+        const N = this.open(h, want, dt); N.feel = q.st === 'swing' ? 1 : .15; if (h.dead) { N.dead += dt; N.feel = N.dead < 3 ? 1.4 : .1; } const k = N.dead ? (N.dead < 3 ? 1 : Math.exp((3 - N.dead) * 1.5)) : 0, e = .4, sl = Math.atan2(this.level(q, h.x + e) - this.level(q, h.x - e), e * 2);
+        const px = h.x + k * .5 * Math.sin(N.dead * 3.1), g = over && N.dead ? smooth(0, .5, N.dead) : 0, py = y - g * 1.1 + k * .35 * Math.sin(N.dead * 4.3), d = over ? -3 : -.6; this.hook(px, py, d, (over ? Math.PI + .04 * Math.sin(t * 1.3 + h.i) : 0) + sl + k * .5 * Math.sin(N.dead * 2.7), over ? 1 : s, N, lit, lit && h.flash > 0, true, t);
+        if (over) this.arm(h.x + (h.i % 2 ? .4 : -.4), this.level(q, h.x) - .8, -2.7, px, py - 1, -3.05, [h.i % 2 ? .4 : -.4, .1, -.5], true, 1.2); else this.arm(h.x, y + 1.75, -.9, px, py + .85, -.65, [.12, 0, .1], true, 1.1);
+        if (lit) D.glow(px, py + oy, 1.7 + .2 * Math.sin(t * 7), GREEN, .34, over ? -2.2 : .2); } }
+    const G = L.grip; if (G?.big && !F) for (const h of G.big) { const y = h.y + h.h / 2, k = h.dead ? 5 : (1 - h.hp / 90) * 4.99, N = this.open(h, k, dt, .7), i = h.i; if (h.dead) N.dead += dt; N.feel = h.dead ? 1.2 : .2; if (h.hold && run.p.caught) { const c = run.p.caught, M2 = this.open(h, 0, dt, 2); M2.feel = 0; this.hook(c.x, c.y + .85, .1, .1 * Math.sin(t * 6), .95, M2, false, false, false, t); this.arm(h.x + (i % 2 ? .5 : -.5), G.y - .9, -2.7, c.x, c.y + 1.8, .05, [i % 2 ? 1.6 : -1.6, 1.2, -.6], false, 1.4); continue; } const g = N.dead ? smooth(0, .5, N.dead) : 0, px = h.x + g * (.9 * Math.sin(N.dead * 2.2 + i)), py = y - g * (1 + .5 * Math.sin(N.dead * 3 + i));
+        this.hook(px, py, -1.1 + g * .9, Math.PI + g * .7 * Math.sin(N.dead * 2 + i) + .03 * Math.sin(t * 1.3 + i), 1.35, N, !h.dead, h.flash > 0 && !h.dead, false, t); this.arm(h.x + (i % 2 ? .5 : -.5), G.y - .9, -2.7, px, py - 1.35, -1.2 + g * .8, [i % 2 ? .5 : -.5, .1, -.5], false, 1.5); if (!h.dead) D.glow(px, py, 1.9 + .2 * Math.sin(t * 7 + i), GREEN, .3, .5); }
+    if (!F) return;
+    // While it falls: a hook under every ivory plate, feeling for something, and shut with a clack when there is something.
+    for (const q of F.P) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - cam.x) < 40) { const a = q.f, x = (a.x0 + a.x1) / 2, y = (a.y0 + a.y1) / 2, sl = Math.atan2(a.y1 - a.y0, a.x1 - a.x0), n = Math.sin(sl), c = Math.cos(sl), N = this.open(q, F.st === 'bite' ? 0 : F.st === 'tell' ? 2 : 5, dt), z = .8 * (1 - F.tight) ; N.feel = F.st === 'loose' ? 1.3 : .2;
+      const px = x + n * 3.2 + z * Math.sin(t * 2.3 + q.i), py = y - c * 3.2 + z * .5 * Math.sin(t * 3.1 + q.i); this.hook(px, py, -.6, sl + z * .4 * Math.sin(t * 1.9 + q.i * 2), 1, N, false, false, false, t); this.arm(x + n * 1.5, y - c * 1.5, -.9, px - n * 1, py + c * 1, -.65, [.15, 0, .1], false, 1.1); }
+    // The one that has him by the boot.
+    const h = F.held, at = h?.at; if (h && at) { const N = this.open(h, h.t < .12 || h.t > 1.12 ? 5 : 0, dt), q = F.P[h.k].f, x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2; N.feel = .4; this.hook(at.x, at.y + .75, .1, .15 * Math.sin(t * 5), .8, N, false, false, false, t); this.arm(x, y - 1.6, -.9, at.x, at.y + 1.6, .05, [at.x < x ? -1.2 : 1.2, .4, -.4], false, 1.1); }
+    const c = F.cab; if (c && !c.gone) { const N = this.open(c.hook, c.hook.dead ? 5 : (1 - c.hook.hp / 40) * 5, dt); this.hook(c.hook.x, c.hook.y + .9, .1, 0, 1.15, N, !c.hook.dead && !c.hook.ghost, c.hook.flash > 0 && !c.hook.dead, false, t); const e = F.P.at(-1).f; this.arm(e.x1 - .3, e.y1 - .8, -.9, c.hook.x, c.hook.y + 1.9, .05, [-.2, 1.3, -.2], false, 1.4); if (!c.hook.dead && !c.hook.ghost) D.glow(c.hook.x, c.hook.y + .9, 1.9, GREEN, .34, .6); }
+  }
+  level(s, x) { return height(s.n, s, x); }
+}
+const AJAR = { crack: .1, claws: .24, out: .42, stun: .42, pull: 0 }, NONE = new V3(), K = new THREE.Matrix4(), Q = new THREE.Matrix4(), EU = new THREE.Euler(), GREEN = ACID.map(c => c * 1.3), AMBER = [2.6, 1.05, .22], DUST = [.34, .31, .27], FIRE = [2.4, .75, .16], BACKWARD = new THREE.Matrix4().makeTranslation(0, 0, 1.8);

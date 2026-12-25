@@ -3,9 +3,9 @@ import { get, picture } from '../core/net.js';
 
 // Painted tiling surfaces. size = metres covered by one tile.
 export const SIZE = { plate: 6, plate_b: 6, plate_dark: 6, guts: 5, deck: 3, deck_calm: 6, trim: 3, trim_long: 12, trim_brass: 6, trim_flesh: 6, gullet: 6, lung: 5, shell: 12, enamel: 6, enamel_b: 6, bone_plain: 6, bronze: 3, painted: 6, bone: 6.5, membrane: 5, crust: 4,
-  stomach: 11, gut: 11, corroded: 6, hulk: 6, acid: 8, trim_wreck: 6, stone: 4, planks: 3, salvage: 10, frost: 6, frost_b: 6, ice: 5, snow: 6, trim_ice: 6, ice_tall: 7.5, chitin: 6, softflesh: 4 };
+  stomach: 11, gut: 11, corroded: 6, hulk: 6, acid: 8, trim_wreck: 6, stone: 4, planks: 3, salvage: 10, frost: 6, frost_b: 6, ice: 5, snow: 6, trim_ice: 6, ice_tall: 7.5, chitin: 6, softflesh: 4, wire: 9, scales: 3 };
 const FALL = { plate: '#7a3a1c', plate_b: '#7a3a1c', plate_dark: '#1d2326', guts: '#17191b', deck: '#4a3a2c', deck_calm: '#775a47', trim: '#8a4a22', trim_long: '#744a33', trim_brass: '#5a4a3b', trim_flesh: '#432d2b', gullet: '#5e3228', lung: '#501919', shell: '#70472f', enamel: '#ae9776', enamel_b: '#ac9573', bone_plain: '#af9876', bronze: '#7a5a2c', painted: '#8a4220', bone: '#b7a98a', membrane: '#3a1216', crust: '#26351a',
-  stomach: '#454029', corroded: '#514c45', acid: '#8d6c29', trim_wreck: '#4b4037', stone: '#6b6151', planks: '#6a5644', salvage: '#6a5c4c', frost: '#3b404a', frost_b: '#39424f', ice: '#26485e', snow: '#8a9cb4', trim_ice: '#614e4e', ice_tall: '#26485e', chitin: '#3a1a22', softflesh: '#d6b49a' };
+  stomach: '#454029', corroded: '#514c45', acid: '#8d6c29', trim_wreck: '#4b4037', stone: '#6b6151', planks: '#6a5644', salvage: '#6a5c4c', frost: '#3b404a', frost_b: '#39424f', ice: '#26485e', snow: '#8a9cb4', trim_ice: '#614e4e', ice_tall: '#26485e', chitin: '#3a1a22', softflesh: '#d6b49a', wire: '#3a4a50', scales: '#a4501e' };
 // Whole pictures on 'salvage', to draw once each: [u0, v0, u1, v1, width, height in metres].
 export const SALVAGE = { see: [.00098, .50195, .49902, .99805, 10, 5], stay: [.50098, .50195, .99902, .99805, 10, 5], clock: [.00098, .00195, .24902, .49805, 3.4, 3.4], tram: [.25098, .16895, .74902, .49805, 9, 3], name: [.25098, .00195, .49902, .16504, 3.6, 1.2] };
 // Cut-outs on 'swallowed', drawn the same way: what the titan ate, seen against the light, windows open.
@@ -19,13 +19,15 @@ const GLOW = { guts: 3.2, crust: 2.2, lung: 3.2, ice: .7, ice_tall: .7, acid: .6
 // order in which things load; whatever gets drawn asks for itself, listed or not.
 const BASE = 'bone bronze deck deck_calm plate plate_dark trim trim_long';
 const PLAN = {
-  itch: [`${BASE} crust guts painted plate_b shell`, 'sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 ending/stop ending/banner_a ending/banner_b tex/decals'],
+  itch: [`${BASE} crust enamel guts painted plate_b shell`, 'sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/titan tex/decals'],
   rash: [`${BASE} crust gullet guts membrane painted plate_b shell trim_brass`, 'sky/sky_storm tex/decals'],
-  nausea: [`${BASE} acid bone_plain chitin corroded crust enamel enamel_b painted planks salvage softflesh stomach stone swallowed trim_wreck`, 'sky/sky_haze'],
   fever: [`${BASE} guts lung membrane`, 'sky/sky_above sky/city'],
-  chills: [`${BASE} frost frost_b guts ice ice_tall painted plate_b shell snow trim_ice`, 'sky/sky_aurora'],
-  sepsis: [`${BASE} bone_plain enamel enamel_b guts membrane painted trim_flesh`, 'sky/sky_fever sky/sky_dawn ending/eye'],
-  ending: ['', 'ending/stand ending/brow ending/sit ending/rig_sit ending/vista'],
+  chills: [`${BASE} enamel enamel_b frost frost_b gullet guts ice ice_tall painted plate_b shell snow trim_ice`, 'sky/sky_aurora ending/eye'],
+  nausea: [`${BASE} acid bone_plain chitin corroded crust enamel enamel_b painted planks salvage softflesh stomach stone swallowed trim_wreck`, 'sky/sky_gut'],
+  sepsis: [`${BASE} bone_plain enamel enamel_b gullet guts membrane painted trim_flesh`, 'sky/sky_fever sky/sky_dawn ending/eye'],
+  shock: [`${BASE} bone_plain enamel enamel_b guts membrane painted plate_b shell`, 'sky/sky_dawn sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/city tex/decals'],
+  five: [`${BASE} bone_plain guts painted scales wire`, 'sky/sky_tower sky/brittle sky/cloud_1 sky/cloud_2 sky/cloud_4 sky/sky_dawn'],
+  ending: ['', 'ending/stand ending/plain ending/gaze ending/morning ending/claw ending/far ending/fall'],
 };
 const HOME = { hand: 'itch', tenant: 'nausea', hands: 'chills' };   // the test arenas
 const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.split(' ').filter(Boolean));

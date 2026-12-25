@@ -33,7 +33,7 @@ export class Hud {
     this.root = root; this.input = input;
     root.innerHTML = `<div class="tl"><div class="armor">${'<i><b></b></i>'.repeat(5)}</div><div class="gun">${capsule()}<div class="mut"><i></i></div></div><div class="name"></div><div class="word"><b></b><span></span></div></div>
       <div class="tr"><div class="dx">ITCH</div><canvas class="pulse"></canvas><div class="score">0</div><div class="chain"><b></b><i></i></div></div>
-      <div class="boss"><div class="bname"></div><div class="bbar"><i class="lag"></i><i class="hp"></i></div></div>`;
+      <div class="boss"><div class="bname"></div><div class="bbar"><i class="lag"></i><i class="hp"></i><i class="lock"></i><b class="pad"></b></div></div>`;
     for (const k of ['armor', 'gun', 'name', 'word', 'dx', 'score', 'chain', 'boss', 'bname', 'mut']) this[k] = $('.' + k, root);
     this.cap = $('.cap', root); this.plates = [...this.armor.children]; this.pulse = $('.pulse', root); this.g = this.pulse.getContext('2d');
     this.on = {}; this.tr = $('.tr', root);
@@ -47,7 +47,7 @@ export class Hud {
     this.on = {}; this.show('armor', 4); this.show('gun', 4); this.show('tr', 4);
   }
   // A new try starts with a full bar, and the old one is gone at once: seeing it slide off at 40% gives false hope.
-  bar() { const s = this.boss.style; s.transition = 'none'; this.boss.className = 'boss'; s.setProperty('--hp', 1); s.setProperty('--lag', 1); this.bk = 1; void this.boss.offsetWidth; s.transition = ''; }
+  bar() { const s = this.boss.style; s.transition = 'none'; this.boss.className = 'boss'; this.lk = 0; this.hd = false; s.setProperty('--hp', 1); s.setProperty('--lag', 1); this.bk = 1; void this.boss.offsetWidth; s.transition = ''; }
   // Everything is hidden unless it has just changed or still matters.
   show(k, t = 2.6) { this.on[k] = Math.max(this.on[k] || 0, t); }
 
@@ -130,6 +130,8 @@ export class Hud {
     if (k < this.bk - .002) kick(this.boss, 'hit');
     this.bk = k; this.lag = k > this.lag ? k : damp(this.lag, k, 3, dt);
     this.boss.style.setProperty('--hp', k); this.boss.style.setProperty('--lag', this.lag);
+    // Health nobody can get at yet (b.lock, a share of the whole) is barred, with a padlock on it. b.held: you're down to it.
+    const L = b.lock || 0; if (L !== this.lk) { this.lk = L; if (L) this.boss.style.setProperty('--lock', L); this.boss.classList.toggle('locked', L > 0); } if (!!b.held !== this.hd) this.boss.classList.toggle('held', this.hd = !!b.held);
   }
   // The titan's pulse. It is not yours.
   trace(run, dt) {

@@ -202,12 +202,13 @@ class Herd extends THREE.Object3D {
   // Runs once per render, after every foe has been stamped.
   updateMatrixWorld(force) {
     const now = this.view && this.view.t === this.t;
-    for (const s of this.sets) { const n = now ? s.n : 0, m = s.mesh; if (m.count !== n || n) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; } } }
+    for (const s of this.sets) { const n = now ? s.n : 0, m = s.mesh; if (m.count !== n || n) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; } s.idle = 0; }
+      else if (m.visible && (s.idle = (s.idle || 0) + 1) > 120) m.visible = false; }   // built ahead and never filled: drawn empty a while, for its shader, and then not set up in every frame for nothing
     super.updateMatrixWorld(force);
   }
 }
 let herd = null;
-function herdOf(view) { if (!herd || herd.parent !== view.scene) { herd = new Herd(); view.scene.add(herd); } herd.view = view; herd.begin(view.t); return herd; }
+function herdOf(view) { if (!herd || herd.parent !== view.scene) { for (const s of herd?.sets || []) s.mesh.dispose(); herd = new Herd(); view.scene.add(herd); } herd.view = view; herd.begin(view.t); return herd; }
 export function stamp(view, o, f) {
   const g = o.g, H = herdOf(view); g.visible = false;
   if (!o.meshes) { o.meshes = []; g.traverse(m => { if (m.isMesh) o.meshes.push(m); }); }

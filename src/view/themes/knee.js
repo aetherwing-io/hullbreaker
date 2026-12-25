@@ -1,5 +1,5 @@
 import { THREE, U, AIR_GLSL, airUniforms } from '../shared.js';
-import { THEMES, Hull } from '../hull.js';
+import { THEMES, Hull, STEEL } from '../hull.js';
 import { PROPS } from '../props.js';
 import { MOODS } from '../sky.js';
 import { Mesher, WARM, CYAN, RED } from '../mesher.js';
@@ -13,11 +13,11 @@ import { offset } from '../../sim/terrain.js';
 // machinery at -8 and -20, and something enormous at -50. The air, the lamps
 // and the sun all change as you move from one to the next.
 const PALE = [.8, .78, .68]; // by the Macrophage nothing glows orange but the arm that's about to hit you
-const AQUA = [.18, .95, .82], AMBER = [1, .55, .2], IVORY = [1.05, 1.02, .9];
+const AQUA = [.16, .74, .95], AMBER = [1, .55, .2], IVORY = [1.05, 1.02, .9];
 const HUES = { red: RED, cyan: CYAN, aqua: AQUA };
 
 const AIR = {
-  tear:  { near: '#101518', far: '#2c4a55', glow: '#b8673a', key: '#ffc690', keyP: 2.7, sky: '#7fb2bd', gnd: '#4a2c1c', hemi: 1.3, rim: '#6fb6c4', fog: [30, 190, .74], fill: .7 },
+  tear:  { near: '#13242c', far: '#2c4a55', glow: '#b8673a', key: '#ffc690', keyP: 2.7, sky: '#7fb2bd', gnd: '#4a2c1c', hemi: 1.3, rim: '#6fb6c4', fog: [30, 190, .74], fill: .7 },
   crawl: { near: '#0a0709', far: '#24110e', glow: '#6a2412', key: '#ff9d62', keyP: 1.05, sky: '#8a7468', gnd: '#5a2014', hemi: 1, rim: '#c0683c', fog: [27, 60, .9], fill: .3 },
   gears: { near: '#150e0d', far: '#472a20', glow: '#ff7a28', key: '#ffc08a', keyP: 2.5, sky: '#a49482', gnd: '#8f3e17', hemi: 1.6, rim: '#ffb067', fog: [27, 110, .74], fill: .5 },
   wheel: { near: '#130d0e', far: '#40272a', glow: '#ff6a2c', key: '#ffbc88', keyP: 2.5, sky: '#a4968a', gnd: '#8a3a1e', hemi: 1.75, rim: '#ffa860', fog: [27, 112, .74], fill: .5 },
@@ -164,10 +164,10 @@ THEMES.knee.walk = function (m, f) {
     m.poly('trim_brass', [[a, ya - .09, deep], [b, yb - .09, deep], [b, yb, deep - .1], [a, ya, deep - .1]], { uv: [[u(a), .93], [u(b), .93], [u(b), 1], [u(a), 1]], tint: 2.2 });
     if (plate) { // a channel beam: flange, dark web with pipes in it, flange
       m.poly('bronze', [[a, ya - .3, deep - .04], [b, yb - .3, deep - .04], [b, yb - .09, deep], [a, ya - .09, deep]], { tint: 1.15 });
-      m.poly('trim_brass', [[a, ya - .82, deep - .2], [b, yb - .82, deep - .2], [b, yb - .28, deep - .16], [a, ya - .28, deep - .16]], { tint: 1.35, uv: [[u(a), .04], [u(b), .04], [u(b), .93], [u(a), .93]] });
+      m.poly('trim_brass', [[a, ya - .82, deep - .2], [b, yb - .82, deep - .2], [b, yb - .28, deep - .16], [a, ya - .28, deep - .16]], { tint: 1.9, hue: [1.06, .95, .82], uv: [[u(a), .04], [u(b), .04], [u(b), .93], [u(a), .93]] });
       m.poly('bronze', [[a, ya - 1, deep - .06], [b, yb - 1, deep - .06], [b, yb - .78, deep - .04], [a, ya - .78, deep - .04]], { tint: .9 });
       m.poly('bronze', [[a, ya - .78, deep - .04], [b, yb - .78, deep - .04], [b, yb - .78, deep - .34], [a, ya - .78, deep - .34]], { tint: 1.6 });
-    } else m.poly('trim_brass', [[a, ya - th, deep - .14], [b, yb - th, deep - .14], [b, yb - .09, deep], [a, ya - .09, deep]], { uv: [[u(a), .04], [u(b), .04], [u(b), .93], [u(a), .93]], tint: 1.05, hue: food ? [1.1, 1, .8] : [.95, .92, .9] });
+    } else m.poly('trim_brass', [[a, ya - th, deep - .14], [b, yb - th, deep - .14], [b, yb - .09, deep], [a, ya - .09, deep]], { uv: [[u(a), .04], [u(b), .04], [u(b), .93], [u(a), .93]], tint: food ? 1.05 : 1.75, hue: food ? [1.1, 1, .8] : [1.08, .94, .78] });
     m.poly('plate_dark', [[a, ya - th, back], [b, yb - th, back], [b, yb - th, deep - .14], [a, ya - th, deep - .14]], { shade: [.25, .25, .8, .8] });
   }
   for (const [x, s] of [[f.x0, -1], [f.x1, 1]]) { const yy = y(x), q = [[x, yy - th, back], [x, yy - th, deep - .1], [x, yy, deep - .1], [x, yy, back]]; m.poly('plate_dark', s < 0 ? q : q.reverse(), { tint: 1.4, shade: s < 0 ? [.4, 1, 1, .4] : [.4, 1, 1, .4] }); }
@@ -334,8 +334,13 @@ const SETS = {
   tear(H, S) {
     const r = S.r, w = S.w; let m = S.mesh();
     // The knee plate itself: huge scales, whole on the left, torn open on the right.
-    for (let y = -20, row = 0; y < 34; y += 7.4, row++) for (let i = 0; i < 4; i++) { const x = -6 + i * 8.6 + (row % 2) * 3.4; if (x > 21 - Math.abs(y - 10) * .1) continue; H.scute(m, x + S.f.x0, y, 9, 8.8, -3.4, { k: r.chance(.6) ? 'plate' : 'painted' }); }
-    S.add(m); m = S.mesh();
+    for (let y = -20, row = 0; y < 34; y += 7.4, row++) {
+      for (let i = 0; i < 4; i++) { const x = -6 + i * 8.6 + (row % 2) * 3.4, k = r.chance(.6) ? 'plate' : 'painted', cold = r.chance(.72); if (x > 21 - Math.abs(y - 10) * .1 || (Math.abs(x - 11.2) < 1 && Math.abs(y - 9.6) < 1)) continue; H.scute(m, x + S.f.x0, y, 9, 8.8, -3.4, cold ? { k: k === 'plate' ? 'plate_dark' : k, hue: STEEL, tint: 1.5 } : { k }); }
+      if (row % 2) H.scute(m, 21.8 + S.f.x0, y, 5.8, 8.8, -3.55, { k: 'plate', tint: .85 });   // the row that fell short: the torn strips grow out of this
+    }
+    // One plate is gone: the last of the evening, and what used to run behind it.
+    for (const [a, b, q, k] of [[6.4, 9.4, .24, 'plate_dark'], [9.6, 8.2, .15, 'bronze'], [14.2, 12.8, .34, 'plate_dark'], [13.2, 15.4, .12, 'plate_dark']]) m.tube(k, Array.from({ length: 11 }, (_, i) => [lerp(a, b, i / 10) + Math.sin(i * .9 + a) * .3, 2 + i * 1.6, -5.2 - Math.sin(i * .7) * .5]), q, 8, { tint: 1.2 });
+    m.box('plate_dark', 4.6, 11.2, -6.2, 17.4, 11.9, -5.6, .08, { tint: 1.6 }); m.box('plate_dark', 4.6, 13.2, -6.2, 17.4, 13.8, -5.6, .08, { tint: 1.6 }); for (let i = 0; i < 6; i++) m.tube('plate_dark', [[5 + i * 2.1, i % 2 ? 11.6 : 13.5, -5.9], [7.1 + i * 2.1, i % 2 ? 13.5 : 11.6, -5.9]], .13, 6); S.add(m); m = S.mesh();
     // The plate goes on past the tear. From inside, the camera's near plane cuts this away,
     // and while the camera swings round it would be a thin sheet on edge, so it goes as the swing starts.
     for (let y = -20, row = 0; y < 66; y += 7.4, row++) { for (let i = 0; i < 6; i++) { const x = w + 12.6 + i * 8.6 + (row % 2) * 3.4; if (y < 22 || i > 0) H.scute(m, x, y, 9, 8.8, -3.4, { k: r.chance(.6) ? 'plate' : 'painted' }); } if (y > 30) for (let i = 0; i < 6; i++) H.scute(m, -6 + i * 8.6 + (row % 2) * 3.4, y, 9, 8.8, -3.4, {}); }
@@ -352,7 +357,7 @@ const SETS = {
     S.add(m); m = S.mesh();
     // What's behind the plate.
     const fo = folds(1.3, 3.2, 1.3, 6), cr = crease(1.3, 3.2);
-    skin(m, 'membrane', 12, w + 2, -20, 34, (x, y) => -6.4 + fo(x, y), { tint: (x, y) => cr(x, y) * .9 }); S.add(m, { cast: false });
+    skin(m, 'membrane', 16, w + 2, -20, 34, (x, y) => -6.4 + fo(x, y), { tint: (x, y) => cr(x, y) * .9 }); S.add(m, { cast: false });
     H.lamps.push({ x: S.f.x0 + 33, y: 13, d: -1.4, c: WARM, p: 40, r: 15 });
   },
   crawl(H, S) {
@@ -368,7 +373,7 @@ const SETS = {
   gears(H, S) { backlight(H, S, 17.8, 32.4, 12.5, 14.5, AMBERY); backlight(H, S, 14.5, 53.5, 13, 10, AMBERY); hall(H, S, { clear: [17.4, 32.6, 11], clear2: [12, 55, 9], big: [[26, 46, -46, 27, -1], [66, 20, -40, 18, 1], [-14, 30, -34, 15, 1]] }); },
   wheel(H, S) { backlight(H, S, 28.6, 72.6, 17, 17.5); hall(H, S, { clear: [28.6, 72.6, 13], big: [[22, 70, -52, 30, 1], [-10, 96, -40, 17, -1], [58, 88, -38, 16, 1]] }); },
   shaft(H, S) { const pit = H.level.faces[S.i - 1].set === 'wheel' ? 30 : 0; if (pit) depths(H, S, S.y0 - 36);
-    gullet(H, S, { d: -9, k: 'gullet', ring: 'bronze', yl: S.y0 - 20 - pit }); flank(H, S, S.y0 - 20 - pit, S.y1 - 1.4); flank(H, S, S.y0 + 5.4, S.y1 + 18, true);
+    gullet(H, S, { d: -9, k: 'gullet', ring: 'bronze', yl: S.y0 - 20 - pit, hue: [.62, .82, .92] }); for (const [x, y, R, a] of pit ? [[15.6, 100.4, 5.8, 1], [18.6, 117.6, 4.4, -1]] : [[15.4, 131.6, 7.4, 0], [14.2, 150.4, 5, 1]]) vent(H, S, x, y, R, a); flank(H, S, S.y0 - 20 - pit, S.y1 - 1.4); flank(H, S, S.y0 + 5.4, S.y1 + 18, true);
     const m = S.mesh(), fo = folds(7, 2.4, .7, 5), cr = crease(7, 2.4); skin(m, 'membrane', -18, 3, S.y0 - 3, S.y0 + 8, (x, y) => -10.5 + fo(x, y), { tint: (x, y) => cr(x, y) * 1.5 }); S.add(m, { cast: false }); }, // the way in, closed behind you
   maw(H, S) { gullet(H, S, { d: -13, k: 'gullet', ring: 'bone', yh: S.y1 - 1, lit: 1.7 }); summit(H, S); },
   vista(H, S) { vista(H, S); },
@@ -377,15 +382,22 @@ const SETS = {
 // Daylight from the balcony ahead, coming in through a round vent. The wheel,
 // the mast on its hub and anything flying read as dark shapes against it.
 const TEAL = [[.31, .45, .43], [.10, .22, .22]], AMBERY = [[.46, .215, .055], [.15, .066, .026]];
-function backlight(H, S, x, y, rx, ry, hue = TEAL) {
+function backlight(H, S, x, y, rx, ry, hue = TEAL, d = -7.1, soft = .62) {
   const uni = { uTm: U.time, hot: { value: new THREE.Vector3(...hue[0]) }, rim: { value: new THREE.Vector3(...hue[1]) } }, g = new THREE.Mesh(new THREE.PlaneGeometry(rx * 2, ry * 2), new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false,
     vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 v; uniform float uTm; uniform vec3 hot, rim; float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1., 1.)), f.x), f.y); }
       void main(){ float r = length(v), a = atan(v.y, v.x); if (r > 1.) discard;
         float mist = .5 * ns(v * 2.6 + vec2(uTm * .05, -uTm * .09)) + .5 * ns(v * 6. - vec2(uTm * .07, uTm * .05)), ray = .5 + .5 * sin(a * 8. + sin(a * 3.) + uTm * .1);
         vec3 c = mix(hot, rim, smoothstep(.0, .85, r)) * (.78 + .34 * mist) + vec3(.07, .07, .04) * ray * smoothstep(.9, .3, r);
-        gl_FragColor = vec4(c, smoothstep(1., .62, r) * .96); }` }));
-  S.P.mitre(x, y, -7.1, g.position); g.rotation.y = S.th; g.renderOrder = -2; H.group.add(g); H.sets[S.i].push(g);
+        gl_FragColor = vec4(c, smoothstep(1., ${soft.toFixed(2)}, r) * .96); }` }));
+  S.P.mitre(x, y, d, g.position); g.rotation.y = S.th; g.renderOrder = -2; H.group.add(g); H.sets[S.i].push(g);
+}
+// A hole in the shaft with a fan in it, and the day behind the fan.
+function vent(H, S, x, y, R, way = 1) {   // way 0: no fan, something else turns there. Dim: a pale mite has to show against it
+  backlight(H, S, x, y, R * 1.02, R * 1.02, [[.17, .33, .32], [.05, .16, .165]], -7.9, .97); H.live.push(run => { if (Math.abs(run.p.y - y) < 26) H.view.draw.glow(S.f.x0 + x, y, R * 2.3, AQUA, .1, -7.2); }); const m = S.mesh(); m.at(x, y, -7.7);
+  m.lathe('bronze', [[R * 1.16, -1.4], [R * 1.16, .1], [R * 1.1, .45], [R, .5], [R * .95, .2], [R * .95, -.3]], 36, { tint: .8 }); for (let i = 0; i < 16; i++) { const a = i * .3927; m.bolt(Math.cos(a) * R * 1.05, Math.sin(a) * R * 1.05, .48, .13); }
+  for (const a of [.5, 1.57, 2.64]) m.tube('plate_dark', [[Math.cos(a) * R, Math.sin(a) * R, .3], [-Math.cos(a) * R, -Math.sin(a) * R, .3]], .16, 6); m.at(); S.add(m, { cast: false });
+  if (way) turning(H, S.part(q => { for (let i = 0; i < 5; i++) { const a = i * 1.2566, p = (r, b) => [Math.cos(a + b) * r, Math.sin(a + b) * r]; q.plate('plate_dark', [p(R * .16, -.5), p(R * .86, -.06), p(R * .9, .2), p(R * .82, .44), p(R * .2, .5)], -.1, .08, .06, { tint: .8 }); } q.lathe('plate_dark', [[R * .2, -.3], [R * .2, .3], [R * .14, .45], [0, .5]], 18, { tint: 1.2 }); }, x, y, -7.5), { v: way * .55 });
 }
 // The gear hall. Columns and patches of wall near you, then nothing but moving parts.
 function hall(H, S, o) {
@@ -458,7 +470,7 @@ function gullet(H, S, o) {
   const r = S.r, w = S.w, yl = o.yl ?? S.y0 - 20, yh = o.yh || S.y1 + 24, c = w / 2, R = w / 2 - 1.4, bend = x => Math.sqrt(Math.max(0, 1 - ((x - c) / (R * 1.06)) ** 2)), D = x => o.d * (.32 + .68 * bend(x)) - 1.6;
   for (let y = yl; y < yh; y += 12) {
     const m = S.mesh(), s = r.range(0, 9), fo = folds(s, 3.1, 1.1, 6), cr = crease(s, 3.1);
-    skin(m, o.k, 1, w - 1, y, y + 12.1, (x, z) => D(x) + fo(x, z) * .7 + Math.sin((z - yl) / 4 * Math.PI) ** 2 * .9, { sx: .9, sy: .95, tint: (x, z) => cr(x, z) * (o.lit || 2.1) * (.7 + .5 * Math.sin((z - yl) / 4 * Math.PI) ** 2) });
+    skin(m, o.k, 1, w - 1, y, y + 12.1, (x, z) => D(x) + fo(x, z) * .7 + Math.sin((z - yl) / 4 * Math.PI) ** 2 * .9, { sx: .9, sy: .95, hue: o.hue, tint: (x, z) => cr(x, z) * (o.lit || 2.1) * (.7 + .5 * Math.sin((z - yl) / 4 * Math.PI) ** 2) });
     for (let z = Math.ceil((y - yl) / 4) * 4 + yl; z < y + 12; z += 4) { // hoops
       const pts = Array.from({ length: 19 }, (_, i) => { const x = lerp(1.6, w - 1.6, i / 18); return [x, z + Math.sin(i * .5 + s) * .16, D(x) + 1.25]; });
       m.tube(o.ring, pts, .46, 9, { tint: o.ring === 'bone' ? .3 : 1.15, hue: o.ring === 'bone' ? [1, .86, .74] : undefined });
@@ -497,10 +509,8 @@ function summit(H, S) {
   // Outside again: the lip of the hatch, burst upward, and the thigh going on up out of sight.
   m = S.mesh(); for (let i = 0; i < 12; i++) { const x = lerp(1.2, w - 1.2, i / 11), h = r.range(2.4, 4.6) * (.6 + Math.abs(i - 5.5) * .1), b = (x - w / 2) * .16; m.at(x, top - .4, -4.4 - r.range(0, 3), -b * .16, 1, 0, .3); m.plate(i % 3 ? 'plate' : 'painted', [[-1.5, 0], [1.5, 0], [1.2 + b * .2, h * .7], [.2 + b, h], [-1.1 + b * .2, h * .8]], -.3, .1, .14, { tint: r.range(.9, 1.2), side: 'plate_dark', du: r.next(), dv: r.next() }); } m.at(); S.add(m);
   m = S.mesh(.6); m.at(-7, top - 8, -30, .16); m.lathe('plate_dark', [[17, 0], [18, 14], [17, 34], [18.5, 52], [17, 76]], 26, { axis: 'y', tint: 1.1 }); m.at(); S.add(m, { cast: false });
-  const marks = H.marks; H.marks = null; // stencils are placed in level space; these plates aren't
   // The thigh, on a gentle curve: a plate far behind the rest would fade out and look like glass.
   for (let row = 0; row < 8; row++) { m = S.mesh(); for (let i = 0; i < 5; i++) { const x = -20 + i * 8.4 + (row % 2) * 4.2 - row * 1.3, y = top + 5 + row * 7.6; const k = r.chance(.7) ? 'plate' : 'painted'; if (i === 4 && row % 2) continue; H.scute(m, x, y, 9, 9, -10 - ((x + 6 + row * 1.3) / 15) ** 2 * 2.6, { k }); } m.at(); S.add(m); }
-  H.marks = marks;
 }
 // The bearing. The leg's whole weight goes round on this.
 function vista(H, S) {
@@ -586,6 +596,7 @@ function tend(H, run, t, dt, cam) {
   if (key !== H.on) {
     H.on = key; const crawl = H.level.faces[f].set === 'crawl', near = i => key < 0 || i === f || Math.abs(i - f) < 2 && !(crawl && (lx > 24 ? i < f : i > f));
     H.sets.forEach((l, i) => { for (const g of l) g.visible = near(i) && !(g.userData.flat && (cam.turn || cam.face !== i)); });
+    H.perFace.forEach((l, i) => { for (const g of l) g.visible = near(i); });   // or decks two corners on hang in the sky without their wall
     // Pieces that move are updated one by one, so those of far-off faces leave the scene altogether.
     for (const q of H.movers) if (q.o.hp && (q.o.look === 'food' || q.o.crown)) q.g.traverse(o => { o.castShadow = false; });
     for (const q of H.movers) { const i = run.path.face((q.o.x0 + q.o.x1) / 2).i; if (key < 0 || Math.abs(i - f) < 2) { if (!q.g.parent) H.group.add(q.g); } else if (q.g.parent) q.g.removeFromParent(); }
@@ -666,16 +677,3 @@ PROPS.lamp = (H, m, q) => { // a caged work lamp hung from whatever is above it
   H.live.push((run, t) => { if (Math.abs(run.p.y - q.y) > 18 || Math.abs(run.p.x - q.x) > 24) return; const k = q.flicker || q.hue === 'red' ? (Math.sin(t * 31 + q.x) > -.7 ? 1 : .3) : 1; H.view.draw.glow(q.x, q.y - .75, 1.5, c, .16 * k, d + .1); });
 };
 PROPS.chain = (H, m, q) => { chain(m, q.x, q.y, q.d ?? -1.5, q.l || 10, q.s || .7); };
-const signs = {};
-// STOP, and an arrow pointing the way they were going.
-PROPS.stop = (H, m, q) => {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 768; const g = c.getContext('2d'), r = new Rng(q.x | 0); g.strokeStyle = g.fillStyle = '#efe3c8'; g.lineCap = 'round';
-  const stroke = (pts, w = 40) => { for (let k = 0; k < 18; k++) { g.lineWidth = 7; g.globalAlpha = r.range(.35, .95); g.beginPath(); pts.forEach(([x, y], i) => { const X = x + (k - 9) * w / 18 + r.range(-2, 2), Y = y + (k - 9) * w / 40 + r.range(-3, 3); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); } };
-  stroke([[256, 400], [262, 70]], 46); stroke([[130, 220], [260, 60], [392, 224]], 46);
-  const W = [[[110, 480], [50, 470], [36, 520], [104, 570], [98, 640], [30, 632]], [[140, 474], [236, 470]], [[190, 474], [186, 640]], [[300, 472], [256, 520], [262, 610], [310, 640], [350, 590], [342, 500], [300, 472]], [[386, 642], [382, 474], [452, 478], [468, 530], [430, 562], [386, 558]]]; for (const s of W) stroke(s, 22);
-  g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 500; i++) { g.globalAlpha = r.range(.2, .9); const s = r.next() ** 4 * 22 + 1; g.beginPath(); g.ellipse(r.range(0, 512), r.range(0, 768), s, s * r.range(.2, 1), r.range(0, 3), 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const h = q.h || 5.4, w = h * .667, d = q.d ?? -2.9;
-  m.at(q.x, q.y, d - .1, .03); m.plate('plate_dark', [[-w * .62, -h * .52], [w * .6, -h * .5], [w * .66, h * .44], [w * .5, h * .55], [-w * .62, h * .52]], -.5, 0, .14, { tint: 1.35 }); for (const [x, y] of [[-.52, -.44], [.5, -.42], [.5, .4], [-.52, .44]]) m.bolt(x * w, y * h, 0, .1); m.at();
-  const me = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); H.path.at(q.x, q.y, d + .02, me.position); me.rotation.set(0, H.path.heading(q.x), 0); me.rotateZ(.03); me.receiveShadow = true; H.group.add(me);
-  H.lamps.push({ x: q.x + 1.5, y: q.y + 2.5, d: 2.4, c: WARM, p: 16, r: 10 });
-};

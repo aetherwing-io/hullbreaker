@@ -15,6 +15,7 @@ import * as HAND from './hand.js';
 import { FINGERS as BONES } from '../../sim/bosses/hand.js';
 import { Rng } from '../../core/math.js';
 import { brow, flat } from '../themes/throat.js';
+import { gullet, flesh, saying } from '../mouth.js';
 
 BOSS_VIEWS.face = { make: () => ({ update() {}, dispose() {} }) };
 const R = HEAD.R, D0 = -12, DEEP = 3.6, rnd = (a, b) => a + (b - a) * Math.random();
@@ -87,7 +88,9 @@ export class FaceView {
     return e;
   }
   jaw() {
-    const f = this.H.path.faces[AT.head], g = this.stand(AT.head, f.x0 + 22, HEAD.lip + 9, 0), m = mesher(5), top = HEAD.lip + 9;
+    const f = this.H.path.faces[AT.head], g = this.stand(AT.head, f.x0 + 22, HEAD.lip + 9, 0), m = mesher(5), top = HEAD.lip + 9; this.H.sets.front.add(g);
+    { // Behind the teeth: down its throat. It glows, and more when it speaks.
+      const G = this.stand(AT.head, f.x0 + 22, HEAD.lip + 4, 0), t = mesher(1), own = flesh(this.H.mats.get('gullet'), this.ember = { value: 1 }, [-9, -22], .3); this.H.sets.front.add(G); gullet(t, 8.9, 6.5, -8.7, -34, 3.4, { hue: [.4, .66, .5] }); G.add(t.build({ get: () => own }, { cast: false })); }
     for (let i = 0; i < 3; i++) hang(m, -4.7 + i * 4.4, -1.2, 3.5, 4.4, 3.7 + (i % 2) * .3);
     for (let i = 0; i < 6; i++) hang(m, -7.6 + i * 3.05, -5.4, 2.9, 2.8, 4.6 + (i % 2) * .4, .7);
     m.at(0, 0, 0); m.tube('membrane', Array.from({ length: 13 }, (_, i) => [-7.6 + i * 1.27, .2 + .2 * Math.sin(i * 1.7), -.7]), 1.05, 10, { tint: 1.45 });
@@ -201,6 +204,7 @@ export class FaceView {
     for (const q of this.gates) this.lift(run, q, dt, fx, cam);
     this.ways.forEach((w, i) => this.lead(run, w, F && F.stage === i + 1 && F.opened, t, dt, D, fx));
     const j = F && run.boss ? F.jaw.k : 0; this.teeth.g.position.y = this.teeth.y - j * 3.35 + .06 * Math.sin(t * 1.1) + (F?.jaw.st === 'warn' ? Math.sin(t * 60) * .07 : 0);
+    { const k = saying(V.t) || 0; this.word = damp(this.word || 0, k, 10, dt); this.ember.value = 1.25 + .2 * Math.sin(t * 1.5) + .7 * this.word; }
     this.way(run, F, D, fx);
     for (const q of this.falls) { q.t += dt; q.v.y -= 26 * dt; q.g.position.addScaledVector(q.v, dt); q.g.rotation.x += q.w[0] * dt; q.g.rotation.z += q.w[1] * dt; if (q.t > 2.4) q.g.visible = false; }
     this.falls = this.falls.filter(q => q.g.visible);

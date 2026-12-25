@@ -47,7 +47,7 @@ export class Cards {
     const rows = [['TIME', clock(t.time), up.time], ['HITS TAKEN', t.hits], ['BEST CHAIN', '×' + Math.max(1, t.chain)], ['KILLS', t.kills], ['SCORE', commas(t.score), up.score]];
     if (t.deaths) rows.splice(2, 0, ['DEATHS', t.deaths]);
     const s = el('chart');
-    s.innerHTML = `<div class="who"><span>YOU ARE ${ARTICLE[g]}</span><b>${GRADES[g]}</b></div><dl>${rows.map(([k, v, n], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}${n ? '<em>BEST</em>' : ''}</dd></div>`).join('')}</dl><div class="on"></div>`;
+    s.innerHTML = `<div class="who"><span>YOU ARE ${ARTICLE[g]}<i>${level.title}, ${PLACE[level.id] || ''}</i></span><b>${GRADES[g]}</b></div><dl>${rows.map(([k, v, n], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}${n ? '<em>BEST</em>' : ''}</dd></div>`).join('')}</dl><div class="on"></div>`;
     rows.forEach((_, i) => setTimeout(() => this.sound?.ui?.('row'), 260 + i * 90)); setTimeout(() => this.sound?.ui?.('grade'), 360 + rows.length * 90);
     s.style.setProperty('--n', rows.length);
     return { s, g, fit: () => this.fill($('.who b', s), .94) };

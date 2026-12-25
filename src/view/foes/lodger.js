@@ -57,7 +57,7 @@ VIEWS.lodger = {
   },
   update(v, f, o, dt) {
     const st = f.st, shut = st === 'shut' || st === 'cower', rear = st === 'rear', stuck = st === 'stuck', lunge = st === 'lunge', flee = st === 'flee', air = !f.on, t = v.t + f.id;
-    v.place(o.g, f.x, f.y, .1); o.flip.rotation.set(0, 0, 0); swing(o.flip, o, f.dir, dt, 12, .25);
+    v.place(o.g, f.x, f.y, f.d ?? .1); if (f.up) o.g.rotateZ(f.up); if (f.big) o.g.scale.setScalar(1.6 * f.big); o.flip.rotation.set(0, 0, 0); swing(o.flip, o, f.dir, dt, 12, .25);
     const s = o.flip.scale.x, d = Math.abs(f.x - o.lx); o.travel += d < 1.5 ? d : 0; o.lx = f.x;
     // In like a drawer slamming; out again a bit at a time.
     o.out = damp(o.out, shut ? 0 : st === 'peek' ? .45 + .2 * Math.sin(t * 9) : 1, shut ? 40 : 7, dt); const out = o.out;

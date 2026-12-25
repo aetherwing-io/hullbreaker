@@ -59,7 +59,7 @@ export class View {
   enter(run, fresh) {
     this.ending?.dispose?.(); this.ending = null;
     if (this.level !== run.level.id || fresh || !this.hull) {
-      if (this.hull) { this.hull.leave?.(); this.scene.remove(this.hull.group); this.hull.group.traverse(o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isCanvasTexture) v.dispose(); }); }   // the lettering too: it was painted for this level only, 23 MB a round
+      if (this.hull) { this.hull.leave?.(); this.scene.remove(this.hull.group); for (const g of [this.hull.group, this.hull.front, ...this.hull.movers.map(m => m.g)]) g?.traverse(away); }   // a theme may have taken movers out of the group while they're out of sight
       // Anything a level or a boss put in the scene goes with it. Shared pools of
       // instances (casings, saws, small enemies) and `userData.keep` stay.
       this.residents ||= new Set(this.scene.children);
@@ -69,7 +69,7 @@ export class View {
       this.hull = new Hull(run, this.mats, this); this.scene.add(this.hull.group); this.post.front = this.hull.front; this.level = run.level.id;
       this.sky.set(run.level.theme, run.path, run.level);
     } else this.hull.rebind?.(run);
-    this.hull.run = run; this.hull.known = undefined; this.hull.movers = this.hull.movers.filter(m => { if (m.late) this.hull.group.remove(m.g); return !m.late; }); this.hull.movers.forEach(m => { m.o = (m.block ? run.T.blocks : run.T.floors)[m.o.id] || m.o; });
+    this.hull.run = run; this.hull.known = undefined; this.hull.movers = this.hull.movers.filter(m => { if (m.late) { this.hull.group.remove(m.g); m.g.traverse(o => o.geometry?.dispose()); } return !m.late; }); this.hull.movers.forEach(m => { m.o = (m.block ? run.T.blocks : run.T.floors)[m.o.id] || m.o; });
     this.draw.path = this.fx.path = run.path; this.fx.clear(); this.foes.clear(); this.boss?.dispose?.(); this.boss = null; this.cam.snap(run); this.cam.update(run, 0, this.aspect); this.fade = 0; this.hurt = 0;
     const cd = this.sky.m; this.post.final.uniforms.expo.value = cd.expo;
     if (fresh !== false) { this.warm(run); if (run.level.reveal !== false && !new URLSearchParams(location.search).has('at')) this.cam.reveal(); }
@@ -125,6 +125,8 @@ export class View {
   tide() {}
 }
 const tmp = new THREE.Vector3();
+// Off the graphics card with it. The lettering too: it was painted for one level only, 23 MB a round.
+const away = o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isCanvasTexture) v.dispose(); };
 const DUST = [.3, .26, .22], STEAM = [.5, .62, .66];
 
 const ON = {

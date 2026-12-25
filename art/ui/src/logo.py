@@ -59,10 +59,7 @@ def d(s):
             out.append('M' + 'L'.join(f'{x} {y}' for x, y in c) + 'Z')
     return ''.join(out)
 
-# RIG, to scale: standing on the foot of the last L, aiming up. Drawn 100 tall, feet at 0,0.
-RIG = '''<g class="rig" transform="translate(4800 %d) scale(2.5)"><path fill="#54646a" d="M-15 0L-13-18L-9-38L8-38L16-20L24-2L24 0L10 0L4-18L0-24L-2 0Z"/><path fill="#ff8a2a" d="M-16 0L-15-14L-5-14L-3 0ZM11 0L8-13L18-17L26-3L26 0ZM-13-36L-17-62L-9-72L10-72L17-62L12-36ZM-8-74L-10-88L-4-98L8-98L13-90L12-74Z"/><path fill="#7defff" d="M2-90L14-90L13-82L2-82Z"/><path fill="#8fa0a2" d="M-3-64L4-68L46-100L52-92L12-58L2-52Z"/><path fill="#efe6d2" d="M38-98L46-104L55-93L47-87Z"/></g>'''
-
-svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -40 {W + 200} {round(HT) + 240}" role="img" aria-label="HULLBREAKER"><g fill="#efe6d2" fill-rule="evenodd"><path class="l" d="{d(left)}"/><g class="r"><path d="{d(right)}"/>{RIG % (HT * 0 + foot)}</g><path class="s" d="{''.join(d(s) for s in shards)}"/></g></svg>'''
+svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -40 {W + 200} {round(HT) + 240}" role="img" aria-label="HULLBREAKER"><g fill="#efe6d2" fill-rule="evenodd"><path class="l" d="{d(left)}"/><g class="r"><path d="{d(right)}"/></g><path class="s" d="{''.join(d(s) for s in shards)}"/></g></svg>'''
 open(os.path.join(HERE, '..', 'logo.svg'), 'w').write(svg); print(len(svg), 'HT', HT, 'foot', foot)
 
 page = os.path.join(HERE, '..', '..', '..', 'index.html'); t = open(page).read()

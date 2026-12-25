@@ -4,13 +4,15 @@ import { THREE, U, hook } from '../shared.js';
 import { THEMES, BLOCKS } from '../hull.js';
 import { PROPS } from '../props.js';
 import { Mesher, WARM, RED } from '../mesher.js';
-import { surface, tex } from '../materials.js';
-import { Rng, lerp, clamp, damp, smooth } from '../../core/math.js';
+import { surface } from '../materials.js';
+import { Rng, lerp, clamp, damp, smooth, angDiff } from '../../core/math.js';
 import { HEAD, RING, FLOOR, AT } from '../../levels/sepsis.js';
 import { FaceView } from '../bosses/face.js';
 import { when } from '../events.js';
 import { GLOW, SMOKE, STAR } from '../draw.js';
 import { prepare } from '../ending.js';
+import { mesher } from '../foes/parts.js';
+import { tusk, stub, molar, flesh, saying } from '../mouth.js';
 
 const EMBER = [2.6, .8, .16], HOT = [1, .3, .07], PALE = [1.12, 1.08, .98], rnd = (a, b) => a + (b - a) * Math.random();
 
@@ -22,7 +24,7 @@ export function flat(path, i) {
 const world = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) };
 
 THEMES.throat = Object.assign(H => {
-  const set = (H.sets = { throat: new THREE.Group(), silo: new THREE.Group(), mouth: new THREE.Group(), head: new THREE.Group() });
+  const set = (H.sets = { throat: new THREE.Group(), silo: new THREE.Group(), mouth: new THREE.Group(), head: new THREE.Group(), front: new THREE.Group() });   // mouth: from inside. front: the same place with the lips and the cheek on
   for (const k in set) H.group.add(set[k]);
   const put = (k, m, o) => { const g = H.add(m, o); set[k].add(g); return g; };
   gullet(H, put); mouth(H, put); skull(H, put); ear(H, put); crown(H, put);
@@ -84,8 +86,8 @@ function gullet(H, put) {
           for (let i = 0; i < 3; i++) { const x = a + r.range(.8, bw - .8), l = r.range(3, 7.8); cords.push({ row, b, p: [[x, y1 + .5, -5.6], [x + r.range(-.7, .7), y1 - l * .5, -5.8], [x + r.range(-.9, .9), y1 - l, -5.4]] }); }
         }
         if (r.chance(.4)) { // an artery, lit by what's in it
-          const x = a + r.range(1.4, bw - 1.4), p = Array.from({ length: 7 }, (_, k) => [x + Math.sin(k * 1.1 + b) * .7, y0 + 7.8 * k / 6, -4.7 + .3 * Math.cos(k)]);
-          p[0][2] = p[6][2] = -6.6; if (!open) m.tube('membrane', p, .3, 8, { tint: 1.5 }); const hue = HOT.map(q => q * r.range(.9, 2)); if (!open) m.tube('glow', p.map(q => [q[0] + .02, q[1], q[2] + .28]), .045, 5, { hue });
+          const x = a + r.range(1.4, bw - 1.4), p = Array.from({ length: 25 }, (_, i) => { const k = i / 4, end = 1 - smooth(0, 1, Math.min(k, 6 - k)); return [x + Math.sin(k * 1.1 + b) * .7, y0 + 7.8 * k / 6, -4.7 + .3 * Math.cos(k) - 1.9 * end]; });
+          if (!open) m.tube('membrane', p, .3, 8, { tint: 1.5 }); const hue = HOT.map(q => q * r.range(.9, 2)); if (!open) m.tube('glow', p.map(q => [q[0] + .02, q[1], q[2] + .28]), .045, 5, { hue });
         }
       }
       // Cartilage hoops, one on every other fold, with bronze stays.
@@ -206,28 +208,59 @@ function bile(H, set) {
 }
 
 // ---------------------------------------------------------------- the mouth
+// The low end of the skull, and you're in it (view/mouth.js is the same thing from outside): a cage of tusks. RIG walks on
+// the stumps along the near side of the ring they close on. Behind him the throat, across from him the bars, with the morning
+// between them. X runs toward the way out, d across; the three stumps are blocks in the level.
+const CAGE = { A: 12.5, B: 37, X: 41, d: -17.5, root: 41, ring: 14 };
 function mouth(H, put) {
-  const f = H.path.faces[AT.mouth], r = H.rng, m = H.batch(), z = FLOOR + 24;
-  // The roof ends at the gum, where the cheek takes over. Any higher and it curls out past it, a sheet in the wind.
-  const rows = Array.from({ length: 21 }, (_, i) => H.cuts(f.x0, f.x1 - 1.6, 1.5).map(x => { const h = z - 14 + i * 1.45, k = (h - z) / 13; return [x, h, -9.5 + 5 * k * k + .5 * Math.sin(x * .8 + h * .4) + .35 * Math.sin(h * 2.2)]; }));
-  m.grid('membrane', rows, { shade: (i, j) => .7 + .4 * Math.abs(Math.sin(i * .9)), hue: [1, .86, .84] });
-  wet(put('mouth', m), H.muscle);
-  // Back teeth: rows of them behind you, above and below.
-  const t = H.batch();
-  for (let x = f.x0 + 3; x < f.x1 - 3; x += 4.1) {
-    molar(t, x + r.range(-.2, .2), z - 8, -5.4 + r.range(-.4, .4), 3.7, 3, 8.4 + r.range(-.5, .8), 1); molar(t, x + r.range(-.3, .3), z + 18, -5.6 + r.range(-.4, .4), 3.6, 3, 8.6 + r.range(-.6, .7), -1);
-  }
-  const g = H.batch(); g.tube('membrane', H.cuts(f.x0 + 1, f.x1 - 2, 2).map(x => [x, z - 4.6 + .4 * Math.sin(x), -4.4]), 1.9, 12, { tint: 1.3 }); g.tube('membrane', H.cuts(f.x0 + 1, f.x1 - 2, 2).map(x => [x, z + 14.6 + .5 * Math.sin(x * .8), -4.8]), 2.3, 12, { tint: 1.2 });
-  for (let i = 0; i < 9; i++) { const x = r.range(f.x0 + 4, f.x1 - 4), l = r.range(2, 5); g.tube('membrane', [[x, z + 13.2, -2.9], [x + .2, z + 13 - l, -2.7]], k => .13 * (1 - k * .7), 6); }
-  put('mouth', t); wet(put('mouth', g), H.muscle);
-}
-// A tooth: broad, worn, stained at the root. s = 1 grows up from y, -1 hangs down.
-function molar(m, x, y, d, w, dep, h, s, o = {}) {
-  const prof = [[.86, 0], [.9, .12], [.98, .3], [1, .62], [.97, .82], [.88, .94], [.6, 1], [0, .985]], N = 20;
-  m.at(x, y, d);
-  m.grid(Math.abs(Math.round(x * 7)) % 11 === 4 ? 'enamel_b' : 'enamel', prof.map(([k, t]) => Array.from({ length: N + 1 }, (_, j) => { const a = j / N * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), e = .62, X = Math.sign(c) * Math.abs(c) ** e, D = Math.sign(q) * Math.abs(q) ** e; return [X * w * .5 * k, s * h * t, D * dep * .5 * k * (s > 0 ? -1 : 1)]; })), { wrap: true, hue: PALE, shade: i => lerp(.42, 1.12, prof[i][1]) * (o.tint || 1), uv: (i, j) => [j / N * 2 + x * .37, .03 + prof[i][1] * .94] });
-  m.lathe('bronze', [[w * .5, s * h * .02], [w * .56, s * h * .05], [w * .56, s * h * .1], [w * .48, s * h * .13]], 18, { axis: 'y', flip: s < 0 });
-  m.at();
+  for (let i = 0; i < 66; i++) H.rng.next();   // the plates of the head are laid with what comes after: they stay where they were
+  const f = H.path.faces[AT.mouth], fr = flat(H.path, AT.mouth), r = new Rng(808), O = CAGE, z = FLOOR, make = () => new Mesher(fr), group = H.sets.mouth, th = fr.span().th;
+  H.oral = { value: 1 }; const wetness = H.maw = flesh(H.mats.get('gullet'), H.oral, [-1e6, -2e6], .75), lay = m => wet(put('mouth', m, { cast: false }), wetness);
+  // Where the oval is, k outside it, and which way is out. 0 is the front, positive the far side; past the back it runs straight on.
+  const at = (a, k = 0) => { const nx = Math.sin(a) / O.A, nz = Math.cos(a) / O.B, l = Math.hypot(nx, nz); return [f.x0 + O.X - O.B * (1 - Math.cos(a)) + nz / l * k, O.d - O.A * Math.sin(a) - nx / l * k, Math.atan2(nz, -nx)]; };
+  const along = (a0, a1, n, k, y) => Array.from({ length: n + 1 }, (_, i) => { const [x, d] = at(lerp(a0, a1, i / n), k); return [x, typeof y === 'function' ? y(i / n) : y, d]; });
+  // The tusks. Each on its own, so the cage can breathe, and part when it speaks.
+  const bars = [[-.78, 21, 3], [-.52, 25, 3.2], [-.3, 26.6, 3.4], [-.08, 24, 3.3, { snap: .5 }], [.13, 27, 3.5], [.33, 26, 3.4], [.51, 27.4, 3.5], [.67, 25, 3.2, { sleeve: 1 }], [.815, 26.6, 3.3], [.95, 24.6, 3.1, { snap: .66 }], [1.075, 26, 3.2]].map(([a, L, w, o], n) => {
+    const [x, d, ry] = at(a, .4), g = new THREE.Group(), q = new THREE.Group(), m = mesher(1); fr.mitre(x, z + O.root + r.range(-.3, .6), d, g.position); g.rotation.y = th + ry; g.add(q); group.add(g); tusk(m, L, w, { bow: 1.7 + r.range(-.4, .5), lean: -.7, side: r.range(-.4, .4), n: n + 3, tint: .96, ...o }); q.add(m.build(H.mats, { cast: false })); return { q, ph: r.next() * 6 };
+  });
+  const m = make(); m.hue = [1.14, 1.04, .92]; m.uvk = .6; m.at();
+  // What they're rooted in, and the ring they come down to: a street of bronze with a rail, stumps of teeth on it.
+  for (const [y, k, w, mat] of [[O.root + .4, .4, 1.1, 'bronze'], [O.root + 2.4, 1, 1.5, 'plate_dark'], [O.ring - .6, .6, 1.15, 'bronze'], [O.ring - 2.5, -.2, 1.4, 'plate_dark']]) m.tube(mat, along(-.95, 1.6, 48, k, z + y), w, 10, { hue: mat === 'bronze' ? [1.1, .95, .7] : [1.3, 1.25, 1.25] });
+  for (const h of [.7, 1.35]) m.tube('bronze', along(-.9, 1.5, 48, 1.8, z + O.ring + .2 + h), .06, 5); for (let i = 0; i < 25; i++) { const [x, d] = at(lerp(-.9, 1.5, i / 24), 1.8); m.tube('bronze', [[x, z + O.ring, d], [x, z + O.ring + 1.6, d]], .06, 5); }
+  // The near side of the ring carries the three he walks on; and all of it narrows downward to a point, dark.
+  m.at(f.x0 + 17.6, z + O.ring, -1.1); m.box('plate_dark', -9.4, -1.7, -3.4, 9.4, .1, 3, .3, { tint: 1.5 }); for (const y of [-.25, -1.35]) m.box('bronze', -9.5, y - .16, -3, 9.5, y + .16, 3.16, .08, { tint: 1.3 }); for (let i = 0; i < 6; i++) m.lamp((i - 2.5) * 3.2, -.8, 3.02, .8, .3, WARM, 3); m.at();
+  m.grid('plate_dark', [[1, -1.6], [.86, -5], [.8, -5.4], [.5, -14], [.42, -14.6], [.12, -26]].reverse().map(([k, h]) => Array.from({ length: 41 }, (_, i) => { const a = i / 40 * Math.PI * 2; return [f.x0 + 19 + Math.cos(a) * 17 * k, z + O.ring + h, O.d + 1.5 + Math.sin(-a) * 15 * k]; })), { wrap: true, flip: true, tint: 1.1 });
+  put('mouth', m, { cast: false });
+  { const t = make(); let n = 0; for (let a = -.62; a < 1.32; a += .13 + .03 * (n++ % 4)) { const [x, d] = at(a, -1.3), w = r.range(1.5, 3); if (n % 5 !== 3) stub(t, x, z + O.ring - .3, d, w, w, r.range(1.6, 8.4), { rz: r.range(-.13, .13), n, tint: .95 }); } put('mouth', t, { cast: false }); }
+  // Its palate: ridge after ridge, low at the back where the throat begins. And the cheek at that end: there it's a wall, not bars.
+  const P = make(), NX = 96, ND = 20; P.at();
+  P.grid('gullet', Array.from({ length: NX + 1 }, (_, i) => { const x = lerp(1, O.X + 1.5, i / NX), a = Math.acos(clamp((x - O.X + O.B) / O.B, 0, 1)), w = (O.A + 1.6) * Math.sin(a) + 1.5, rib = Math.abs(Math.sin(x * .62)) ** .6; return Array.from({ length: ND + 1 }, (_, j) => { const v = j / ND * 2 - 1; return [f.x0 + x, z + O.root - .5 + 6 * (1 - Math.abs(v) ** 2.2) * smooth(-9, 9, x) - 1.5 * rib * (1 - v ** 6), O.d + v * w]; }); }), { hue: [.56, .33, .36], shade: i => .25 + 1 * Math.abs(Math.sin(lerp(1, O.X + 1.5, i / NX) * .62)) ** .7, uv: (i, j) => [j / ND * 2.2, i / NX * 5] });
+  P.grid('gullet', Array.from({ length: 25 }, (_, i) => Array.from({ length: 33 }, (_, j) => { const v = i / 24, a = lerp(1.66, 1.0 + .07 * Math.sin(v * 9) + .04 * Math.sin(v * 23), j / 32), [x, d] = at(a, .8 + 3 * Math.sin(v * Math.PI) - .5 * Math.abs(Math.sin(v * 13))); return [x, z + lerp(O.ring - 2, O.root + 2, v), d]; })), { hue: [.47, .27, .3], shade: (i, j) => (.35 + .9 * Math.abs(Math.sin(i / 24 * 13)) ** .7) * (.6 + .4 * j / 32) * smooth(-1, 4, j), uv: (i, j) => [j / 32 * 1.4, i / 24 * 1.2] });
+  for (let i = 0; i < 15; i++) { const [x, d] = at(r.range(-.6, 1.3), r.range(-2.4, -.8)), l = r.range(2, 8); P.tube('gullet', [[x, z + O.root, d], [x + .2, z + O.root - l * .6, d + .1], [x, z + O.root - l, d]], k => .2 * (1 - k * .75) + (k > .9 ? .08 : 0), 6, { hue: [.9, .5, .52] }); }
+  lay(P);
+  // Behind you, when you've turned into the mouth: rings of the throat, cut open toward us, closing on an ember.
+  const B = make(); B.grid('gullet', Array.from({ length: 41 }, (_, i) => Array.from({ length: 25 }, (_, j) => { const u = i / 40, a = lerp(-.12, 1.12, j / 24) * Math.PI, k = (1 - u) ** 1.3, rib = 1.1 * Math.abs(Math.sin(u * 15)) ** .6; return [f.x0 + 5 - 27 * u, z + 27 + Math.cos(a) * (3.4 + 15 * k - rib), O.d - 1 - Math.sin(a) * (3 + 13 * k - rib)]; })), { hue: [.54, .31, .34], shade: i => (.3 + .9 * Math.abs(Math.sin(i / 40 * 15)) ** .7) * (1 + 1.3 * (i / 40) ** 3), uv: (i, j) => [j / 24 * 2.4, i / 40 * 2] });
+  const back = lay(B); back.visible = false;
+  // The rest of the skull behind that: dark, and no sky in it.
+  const N = make(); N.grid('guts', Array.from({ length: 5 }, (_, i) => Array.from({ length: 13 }, (_, j) => { const u = j / 12; return [f.x0 + lerp(-95, 9, u), z + lerp(-50, 90, i / 4), -47 - 30 * (1 - u)]; }))); const dark = put('mouth', N, { cast: false }); dark.traverse(o => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: '#170a0e', side: THREE.DoubleSide }); });
+  // The tongue: long and narrow, nearly black, with a spine of plates. It lies there, and lifts when it speaks.
+  const T = make(), LN = 46, CN = 18, spine = l => [lerp(33, 1, l), z + 16.6 + 3.4 * smooth(0, .25, l) + 1.1 * Math.sin(l * 7) - 3 * smooth(.85, 1, l) + 1.6 * smooth(.16, 0, l), O.d + 1.5 + 1.6 * Math.sin(l * 5), 4.6 * Math.min(1, .12 + 2.6 * l) * lerp(1, 1.25, l)]; T.at();
+  T.grid('gullet', Array.from({ length: LN + 1 }, (_, i) => { const [x, y, d, w] = spine(i / LN); return Array.from({ length: CN + 1 }, (_, j) => { const u = j / CN * 2 - 1; return [f.x0 + x, y - w * .62 * Math.abs(u) ** 2.4 - .5 * Math.exp(-((u / .16) ** 2)), d + u * w]; }); }), { hue: [.72, .36, .4], shade: (i, j) => 1.2 - .5 * Math.abs(j / CN * 2 - 1), uv: (i, j) => { const u = Math.abs(j / CN * 2 - 1); return [.3 + .67 * i / LN, .335 + .15 * (.16 + .7 * (j * 2 < CN ? u : 1 - u))]; } });
+  for (let i = 1; i < 15; i++) { const [x, y, d, w] = spine(i / 15), k = Math.min(1, w / 4); T.at(f.x0 + x, y - .35, d, .12, k); T.box('plate_dark', -.75, -.2, -1.5, .75, .34, 1.5, .14, { tint: 1.7 }); T.box('bronze', -.12, .2, -.5, .12, .95 + .3 * (i % 3), .1, .05, { tint: 1.1 }); }
+  const tongue = lay(T);
+  // Morning between the bars.
+  const L = make(); [[-.19, 9, 7], [.03, 11, 8], [.235, 12, 9], [.42, 13, 9.5], [.59, 13, 10], [.745, 12, 9.5], [.885, 11, 9]].forEach(([a, dx, dy], i) => { const [x, d] = at(a, .4), y = z + 34 - (i % 3) * 2.4; L.poly('glow', [[x - .9, y - 6, d], [x + .9, y - 5, d], [x + 1.6 - dx, y - 5.6 - dy, d + 15], [x - 1.8 - dx, y - 7 - dy, d + 15]], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); });
+  const rays = put('mouth', L, { cast: false }); rays.traverse(o => { if (o.isMesh) { o.renderOrder = 3; o.receiveShadow = false; o.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: U.time }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float t; void main(){ float a = max(0., sin(v.x * 3.1416)), k = smoothstep(0., .08, v.y) * pow(max(0., 1. - v.y), 1.6); gl_FragColor = vec4(vec3(1., .74, .42) * a * a * k * (.3 + .04 * sin(t * .8 + v.x * 4.)), 1.); }' }); } });
+  { const k = H.batch(); for (const b of H.level.blocks) if (b.x0 < f.x1 && (b.look === 'tooth' || b.look === 'jam')) BLOCKS[b.look](H, k, b, true); put('mouth', k); }
+  let part = 0;
+  H.live.push((run, t, dt, cam) => {
+    if (!H.sets.mouth.visible) return; const off = Math.abs(angDiff(cam.head, H.path.faceHeading(AT.mouth))); back.visible = run.p.x > f.x0 - 1 && off < .6; dark.visible = !H.sets.silo.visible && off < .42;
+    const k = saying(H.view.t); part = damp(part, k || 0, 9, dt); H.oral.value = .8 + .12 * Math.sin(t * 1.5) + .5 * part;
+    tongue.position.y = .14 * Math.sin(t * 1.1) + 1.5 * part;
+    for (const b of bars) b.q.rotation.x = -.016 * (1 + Math.sin(t * 1.1 + b.ph * .3)) - .085 * part;
+    if (back.visible) H.view.draw.sprite(GLOW, f.x0 - 17, z + 28, 11, [1.4, .36, .08], .24 * H.oral.value, O.d);
+    if (Math.random() < dt * 5) { const x = f.x0 + rnd(4, 30), d = rnd(-22, -8); H.view.fx.puff(H.view.fx.at(x, z + rnd(22, 30), d), H.view.fx.dir(x, rnd(3, 6), rnd(.2, 1), 0), [.5, .36, .32], rnd(1.6, 3), rnd(2, 3.4), 1.5, .1); }
+  });
 }
 
 // ---------------------------------------------------------------- the head
@@ -251,24 +284,27 @@ function skull(H, put) {
     }
     put('head', m);
     if (eye) socket(H, put, fr, eye, i === h + 2);
-    if (i === h) jawline(H, put, fr, f, y0);
+    if (i === h) jawline(H, (k, q) => put('front', q), fr, f, y0);
   }
   { // The cheek over the mouth. From the face you look down on the roof of the mouth, and it needs a head round it.
     const keep = H.rng, f = path.faces[AT.mouth], lo = FLOOR + 38; H.rng = new Rng(404); const m = H.batch();
     for (const [z, a, b] of [[-6.2, lo, lo + 17], [-10.6, lo - 1, lo + 17]]) { const xs = H.cuts(f.x0, f.x1, 4); for (let j = 0; j < xs.length - 1; j++) m.poly('guts', [[xs[j], a, z], [xs[j + 1], a, z], [xs[j + 1], b, z], [xs[j], b, z]], { tint: .9 }); }
-    put('head', m); hide(H, put, f, lo, lo + 17, null, () => false, false); H.rng = keep;
+    put('head', m); hide(H, put, f, lo, lo + 17, null, () => false, false);
+    // And the cheek below it, down to the jaw. While you're inside the mouth it's cut away.
+    { const w = H.batch(), xs = H.cuts(f.x0, f.x1, 4), a = FLOOR + 4; for (let j = 0; j < xs.length - 1; j++) w.poly('guts', [[xs[j], a, -6.2], [xs[j + 1], a, -6.2], [xs[j + 1], lo + 1, -6.2], [xs[j], lo + 1, -6.2]], { tint: .9 }); const on = (k, q, o) => put('front', q, o); on('', w); hide(H, on, f, a + 2, lo, null, () => false, false); }
+    H.rng = keep;
   }
   // The bridge of the nose and the ridge of the temple, where the head turns.
   for (const [c, y0, y1, s] of [[h + 1, HEAD.lip - 20, HEAD.brow1 + 36, 2.1], [h + 2, HEAD.brow1 + 4, HEAD.crown, 1.7], [h + 3, HEAD.brow2 - 6, HEAD.crown + 18, 1.5], [h, HEAD.lip - 24, HEAD.lip - 1.4, 1.5], [h, HEAD.lip + 12, HEAD.brow1 + 6, 1.6]]) {
-    const x = path.faces[c].x0; let m = H.batch(), n = 0; m.uvk = .5; m.hue = [1.14, 1.04, .92];
+    const x = path.faces[c].x0, to = c > h ? 'front' : 'head'; let m = H.batch(), n = 0; m.uvk = .5; m.hue = [1.14, 1.04, .92];
     for (let y = y1; y > y0;) { // lames: each one tucked under the next, long and short, wide at the brow and the base
       const h = s * r.range(1.9, 4.6), u = (y - y0) / (y1 - y0), w = s * (1.25 + .55 * Math.abs(2 * u - 1) ** 1.6) * r.range(.92, 1.08), k = n % 4 === 1 ? 'bone_plain' : 'plate', dd = -2.9 * s + 1.1 * s;
       m.at(x, y - h / 2, dd, r.range(-.05, .05));
       m.plate(k, [[-w * .8, -h * .56], [w * .8, -h * .56], [w, -h * .3], [w * 1.04, h * .3], [w * .82, h * .56], [-w * .82, h * .56], [-w * 1.04, h * .3], [-w, -h * .3]], -1.6 * s, 0, .3 * s, { lift: (X, Y) => -((X / w) ** 2) * .75 * s - Y / h * .8 * s, strips: 7, tint: r.range(.85, 1.02), du: r.next(), dv: r.next(), side: 'plate_dark' });
       for (const q of [-1, 1]) m.bolt(q * w * .62, -h * .3, .24 * s - .28 * s, .15 * s);
-      m.at(); y -= h * .92; if (++n % 5 === 0) { put('head', m); m = H.batch(); m.uvk = .5; m.hue = [1.14, 1.04, .92]; }
+      m.at(); y -= h * .92; if (++n % 5 === 0) { put(to, m); m = H.batch(); m.uvk = .5; m.hue = [1.14, 1.04, .92]; }
     }
-    put('head', m);
+    put(to, m);
   }
 }
 // One slab of it: worn round, bent both ways, no two alike.
@@ -317,11 +353,13 @@ function jawline(H, put, fr, f, y) {
   const m = new Mesher(fr), r = H.rng, x0 = f.x0; m.uvk = .5; m.hue = [1.14, 1.04, .92];
   const lip = (yy, d, w, t) => m.tube('membrane', Array.from({ length: 15 }, (_, i) => [x0 + 13 + i * 1.3, yy + .25 * Math.sin(i * 1.3), d]), w, 12, { tint: t });
   lip(y - 1.6, -1.2, 1.9, 1.3); lip(y + 9.4, -2.2, 1.7, 1.2);
-  m.poly('membrane', [[x0 + 6, y - 10, -11], [x0 + 38, y - 10, -11], [x0 + 38, y + 18, -11], [x0 + 6, y + 18, -11]], { tint: .55 });
+  m.grid('membrane', [0, .5, 1].map(k => Array.from({ length: 33 }, (_, j) => { const a = j / 32 * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), e = 1 / Math.max(Math.abs(c), Math.abs(q)); return [x0 + 22 + lerp(c * 8.8, clamp(c * e, -1, 1) * 16, k), y + 4 + lerp(q * 6.4, clamp(q * e, -1, 1) * 14, k), -8.8 - k * 2.2]; })), { wrap: true, flip: true, tint: .55, uv: (i, j, f) => [f[0] / 5, f[1] / 5] });   // round the throat (bosses/face.js)
   for (let i = 0; i < 5; i++) { molar(m, x0 + 15.6 + i * 3.3, y - 3.5, -6.4, 3, 2.6, 6 + r.range(-.4, .5), 1, { tint: .72 }); }
-  for (let i = 0; i < 8; i++) m.tube('glow', [[x0 + 14 + i * 2.2, y - 3, -10.6], [x0 + 14.6 + i * 2.2, y + 5 + r.range(-2, 4), -10.4]], .06, 5, { hue: HOT.map(q => q * 1.6) });
-  // chin
-  for (let k = 0; k < 4; k++) for (let j = -2; j < 6; j++) { if (r.chance(.12)) continue; slab(m, r, x0 + 4 + j * 8.2 + (k % 2) * 3 + r.range(-1, 1), y - 6.5 - k * 5.4 + r.range(-.8, .8), r.range(8, 13), r.range(5.6, 7.6), -2.4 - k * 1.5 + r.range(-.3, .3), r.range(-.16, .16), skin(r), r.range(1, 1.2)); }
+  for (let i = 0; i < 8; i++) r.next();   // the chin below keeps its plates
+  // The chin that never was: width, height and depth are swapped in this call, so its plates hung ten metres before the wall, inside out,
+  // and one cut edge showed in the sky. The wall behind is covered without it. It's thrown away, but the dice still fall: the face above keeps its plates.
+  const away = new Mesher(fr);
+  for (let k = 0; k < 4; k++) for (let j = -2; j < 6; j++) { if (r.chance(.12)) continue; slab(away, r, x0 + 4 + j * 8.2 + (k % 2) * 3 + r.range(-1, 1), y - 6.5 - k * 5.4 + r.range(-.8, .8), r.range(8, 13), r.range(5.6, 7.6), -2.4 - k * 1.5 + r.range(-.3, .3), r.range(-.16, .16), skin(r), r.range(1, 1.2)); }
   put('head', m);
 }
 
@@ -406,31 +444,35 @@ function machines(H, set) {
 
 // ---------------------------------------------------------------- air and light
 const MOOD = {
-  throat: { near: '#1f080c', far: '#a8391d', glow: '#ff7a30', key: '#fff0dc', keyP: 3.5, hemi: ['#a08f98', '#8a240c'], hemiP: 1.5, rim: '#ff9a72', wet: .55, fog: [30, 130, .8], expo: 1.3, sky: .5, fire: 2.6 },
-  voice: { near: '#17131c', far: '#7d4a45', glow: '#ffb27c', key: '#f4ecff', keyP: 3.9, hemi: ['#a6a4c0', '#5c3030'], hemiP: 1.65, rim: '#ffc6a4', wet: .55, fog: [30, 120, .84], expo: 1.28, sky: .5, fire: .9 },
-  grey: { near: '#22323a', far: '#93a7ab', glow: '#dcb98c', key: '#fbeed6', keyP: 3.3, hemi: ['#b4c8d0', '#6a5140'], hemiP: 1.9, rim: '#b4ced4', wet: .35, fog: [30, 210, .82], expo: 1.2, sky: .72, fire: 0 },
-  dawn: { near: '#2b4a58', far: '#e0b27a', glow: '#ffd48a', key: '#ffdca0', keyP: 3.5, hemi: ['#a9ccd4', '#6a4628'], hemiP: 1.45, rim: '#ffe0a8', wet: .2, fog: [34, 260, .8], expo: 1.25, sky: 1.1, fire: 0 },
+  throat: { near: '#1f080c', far: '#a8391d', glow: '#ff7a30', key: '#fff0dc', keyP: 3.5, hemi: ['#a08f98', '#8a240c'], hemiP: 1.5, rim: '#ff9a72', wet: .55, fog: [30, 130, .8], expo: 1.3, sky: .5, fire: 2.6, side: '#c4603e', sideP: .5 },
+  voice: { near: '#17131c', far: '#7d4a45', glow: '#ffb27c', key: '#f4ecff', keyP: 3.9, hemi: ['#a6a4c0', '#5c3030'], hemiP: 1.65, rim: '#ffc6a4', wet: .55, fog: [30, 120, .84], expo: 1.28, sky: .5, fire: .9, side: '#b5807c', sideP: .6 },
+  grey: { near: '#22323a', far: '#93a7ab', glow: '#dcb98c', key: '#fbeed6', keyP: 3.3, hemi: ['#b4c8d0', '#6a5140'], hemiP: 1.9, rim: '#b4ced4', wet: .35, fog: [30, 210, .82], expo: 1.2, sky: .72, fire: 0, side: '#7fd6e4', sideP: .9 },
+  dawn: { near: '#2b4a58', far: '#e0b27a', glow: '#ffd48a', key: '#ffdca0', keyP: 3.5, hemi: ['#a9ccd4', '#6a4628'], hemiP: 1.45, rim: '#ffe0a8', wet: .2, fog: [34, 260, .8], expo: 1.25, sky: 1.1, fire: 0, side: '#7fd6e4', sideP: .9 },
 };
-for (const k in MOOD) for (const c of ['near', 'far', 'glow', 'key', 'rim']) MOOD[k][c] = new THREE.Color(MOOD[k][c]);
+for (const k in MOOD) for (const c of ['near', 'far', 'glow', 'key', 'rim', 'side']) MOOD[k][c] = new THREE.Color(MOOD[k][c]);
 for (const k in MOOD) MOOD[k].hemi = MOOD[k].hemi.map(c => new THREE.Color(c));
 export function mix(sky, post, a, b, k) {
   const m = sky.m = sky.mine ||= { rain: 0 }, A = MOOD[a], B = MOOD[b], n = q => lerp(A[q], B[q], k);
   U.fogNear.value.lerpColors(A.near, B.near, k); U.fogFar.value.lerpColors(A.far, B.far, k); U.fogGlow.value.lerpColors(A.glow, B.glow, k); U.rim.value.lerpColors(A.rim, B.rim, k);
   U.wet.value = n('wet'); U.fogDepth.value.set(lerp(A.fog[0], B.fog[0], k), lerp(A.fog[1], B.fog[1], k), lerp(A.fog[2], B.fog[2], k), 0);
-  sky.key.color.lerpColors(A.key, B.key, k); m.keyP = n('keyP'); sky.hemi.color.lerpColors(A.hemi[0], B.hemi[0], k); sky.hemi.groundColor.lerpColors(A.hemi[1], B.hemi[1], k); sky.hemi.intensity = n('hemiP');
+  sky.key.color.lerpColors(A.key, B.key, k); m.keyP = n('keyP'); sky.hemi.color.lerpColors(A.hemi[0], B.hemi[0], k); sky.hemi.groundColor.lerpColors(A.hemi[1], B.hemi[1], k); sky.hemi.intensity = n('hemiP'); sky.fill.color.lerpColors(A.side, B.side, k); sky.fill.intensity = n('sideP');
   sky.dome.material.uniforms.power.value = n('sky'); if (post) post.final.uniforms.expo.value = n('expo');
   return n('fire');
 }
 const tv = new THREE.Vector3();
 function weather(H, set) {
-  let k = null, voice = null, far = false, shelves = null; const fire = new THREE.DirectionalLight('#ff5418', 0); H.group.add(fire, fire.target);
+  let k = null, voice = null, far = false, shelves = null, round = null; const fire = new THREE.DirectionalLight('#ff5418', 0); H.group.add(fire, fire.target);
   H.live.push((run, t, dt, cam) => {
     const p = run.p, F = run.path.faces, v = H.view; if (!v) return;
     v.sky.dome.position.y = cam.y + 64; // you're at the top of the world: the horizon is below you
-    const M = F[AT.mouth].x0; set.throat.visible = p.x < M + 16; set.silo.visible = p.x < M + 1.5; set.mouth.visible = p.x > M - 37 && p.x < F[AT.head].x1 && p.y < FLOOR + 52; set.head.visible = p.x > M - 6;
+    const M = F[AT.mouth].x0; set.throat.visible = p.x < M + 16; set.silo.visible = p.x < M + 1.5; const out2 = p.x > F[AT.head].x0 - 12 && Math.abs(angDiff(cam.head, run.path.faceHeading(AT.head))) < .62 || p.x > F[AT.head].x0 + 8; set.front.visible = out2; set.mouth.visible = p.x > M - 13 && !out2 && p.y < FLOOR + 52; set.head.visible = p.x > M - 6;
     // The hull draws the ledges, so they aren't in a set. Outside, the throat's would hang in the sky.
     if (!shelves) { const box = new THREE.Box3(), own = Object.values(set); shelves = H.group.children.filter(o => !own.includes(o) && !o.isLight && !H.movers.some(m => m.g === o) && !box.setFromObject(o).isEmpty() && box.max.y < FLOOR + 21); }
     for (const o of shelves) o.visible = set.throat.visible;
+    // The skull's plates have no back. Two turns on, you'd see right through it to loose rims and decks in the sky: those faces go.
+    if (!round) { const box = new THREE.Box3(), c = new THREE.Vector3(), a = new THREE.Vector3(), of = o => { box.setFromObject(o).getCenter(c); let i = AT.mouth, best = 1e9; for (const f of F) if (f.i >= AT.mouth) { const l = run.path.at((f.x0 + f.x1) / 2, c.y, -4, a).distanceToSquared(c); if (l < best) { best = l; i = f.i; } } return i; };
+      H.group.updateMatrixWorld(true); round = F.map(() => []); for (const o of [...set.head.children, ...set.front.children]) if (o !== H.face.hand?.g) round[of(o)].push(o); H.perFace.forEach((l, i) => { if (i >= AT.mouth) for (const o of l) if (!shelves.includes(o)) round[i].push(o); }); }
+    const seen = i => Math.abs(angDiff(cam.head, run.path.faceHeading(i))) < 1.75 || !far; for (let i = AT.mouth; i < round.length; i++) { const on = seen(i); if (on !== round[i].on) { round[i].on = on; for (const o of round[i]) if (on ? o.userData.away : o.visible) { o.visible = on; o.userData.away = !on; } } }
     // 0 in the throat, 1 in the grey before dawn, 2 with the sun coming.
     const out = smooth(M + 6, F[AT.head].x0 + 3, p.x), want = run.flags.still ? 1 + .25 + .55 * smooth(F[AT.head + 2].x0, F[AT.head + 3].x0 + 24, p.x) : out;
     k = k === null || Math.abs(k - want) > 1.2 ? want : damp(k, want, run.flags.still ? .5 : 3, dt); H.mood = k;
@@ -450,7 +492,7 @@ function weather(H, set) {
 }
 
 // ---------------------------------------------------------------- blocks
-BLOCKS.tooth = (H, m, b) => { molar(m, (b.x0 + b.x1) / 2, b.y0, -1.1, b.x1 - b.x0 + .1, 4.4, b.y1 - b.y0 + .02, 1); };
+BLOCKS.tooth = (H, m, b, own) => { const x = (b.x0 + b.x1) / 2; if (own) stub(m, x, b.y0, -1.1, b.x1 - b.x0 + .1, 4.4, b.y1 - b.y0, { flat: 1, n: Math.round(b.x0) }); else if (b.x0 > H.level.head[0]) molar(m, (b.x0 + b.x1) / 2, b.y0, -1.1, b.x1 - b.x0 + .1, 4.4, b.y1 - b.y0 + .02, 1); };   // those in the mouth belong to its set
 BLOCKS.lip = (H, m, b) => {
   const w = b.x1 - b.x0, h = b.y1 - b.y0, c = (b.x0 + b.x1) / 2, n = 4; m.at(c, b.y0, 0);
   m.box('plate_dark', -w / 2, .4, -5, w / 2, h, .7, .2, { top: 'deck_calm', tint: 1.3 });
@@ -477,6 +519,13 @@ export function brow(H, m, x0, x1, y0, y1) {
   for (const q of H.path.corners) if (q.x > x0 && q.x < x1) { m.at(q.x, y0, .15); m.plate('plate', [[-2.5, .5], [-1.8, -.75], [1.8, -.75], [2.5, .5], [2.5, h - .6], [1.9, h - .08], [-1.9, h - .08], [-2.5, h - .6]], -1.4, 1.35, .34, { tint: 1.02, du: r.next(), dv: r.next(), side: 'plate_dark', strips: 6, lift: (X, Y) => -(X * X) * .12 }); for (const s of [-1, 1]) m.bolt(s * 1.5, h * .45, 1.1, .18); m.at(); }
   for (const [x, s] of [[x0, -1], [x1, 1]]) { const q = [[x, y0, -5], [x, y0, 1], [x, y1, 1], [x, y1, -5]]; m.poly('plate_dark', s < 0 ? q : q.reverse()); }
 }
+// What got stuck between two teeth: a splinter as long as a man, a girder, scrap. It holds.
+BLOCKS.jam = (H, m, b, own) => {
+  if (!own && b.x0 < H.level.head[0]) return; const w = b.x1 - b.x0, c = (b.x0 + b.x1) / 2, h = b.y1 - b.y0, r = new Rng(Math.round(b.x0 * 10)); m.at(c, b.y0, 0);
+  m.box('plate_dark', -w / 2 - .06, -.5, -3, w / 2 + .06, h - .1, .55, .08, { tint: 1.3, top: 'deck_calm' }); m.at(c, b.y1 - .42, .5, r.range(-.12, .12)); m.box('bronze', -w / 2 - .3, -.2, -.5, w / 2 + .3, .16, .3, .06, { tint: 1.2 });
+  for (let i = 0; i < 3; i++) { m.at(c + r.range(-.3, .3) * w, b.y1 - r.range(.5, 1.1), .62 + i * .1, r.range(-.9, .9)); m.plate(i % 2 ? 'plate' : 'enamel', [[-.32, -.7], [.24, -.8], [.38, .1], [.05, .62], [-.3, .3]], -.3, .16, .07, { tint: 1, hue: i % 2 ? null : [.95, .8, .6], dv: .3 }); }
+  m.at(c, b.y1, 0); m.poly('deck_calm', [[-w / 2, 0, .95], [w / 2, 0, .95], [w / 2, 0, -3], [-w / 2, 0, -3]], { shade: [1.25, 1.25, .5, .5] }); H.lip(m, -w / 2, w / 2, 0, 1.02); m.at();
+};
 // Cover. Reads as a shield from across the screen: orange, framed, scorched.
 BLOCKS.cheek = (H, m, b) => {
   const w = (b.x1 - b.x0) / 2, h = b.y1 - b.y0; m.at((b.x0 + b.x1) / 2, b.y0, 0);
@@ -492,22 +541,6 @@ BLOCKS.valve = (H, m, b) => {
   for (let i = 0; i < n; i++) { const y = h * (i + .5) / n; m.tube('membrane', [[0, y, -5], [0, y, 0], [0, y + .05, 1.2]], k => (h / n) * .62 * (1 - .25 * k), 12, { tint: 1.5 }); m.box('bronze', -w - .12, y - .2, -2, w + .12, y + .2, 1.5, .08, { tint: 1.3 }); }
   m.box('plate_dark', -w, 0, -5, w, h, .3, .2); m.at();
 };
-
-// ---------------------------------------------------------------- props
-// What people hung on it. { k: 'banner', kind: 'tall' | 'wide' | 'paint', h, d, rot }
-const CLOTH = {};
-function cloth(kind) {
-  if (CLOTH[kind]) return CLOTH[kind];
-  const mat = new THREE.MeshStandardMaterial({ map: tex(`art/ending/${{ tall: 'banner_a', wide: 'banner_b', paint: 'stop' }[kind]}.webp`, { repeat: false }), transparent: true, alphaTest: .2, roughness: .95, metalness: 0, side: THREE.DoubleSide, depthWrite: kind !== 'paint' });
-  return (CLOTH[kind] = hook(mat, Object.assign(s => {
-    s.uniforms.uTime = U.time;
-    if (kind !== 'paint') s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float q = 1. - uv.y; vec4 o = modelMatrix * vec4(0., 0., 0., 1.); transformed.z += q * q * (.5 + .4 * sin(uTime * 1.9 + uv.x * 3. + q * 4. + o.x + o.y)) * ${kind === 'tall' ? '1.' : '.4'}; transformed.x += q * .18 * sin(uTime * 1.3 + q * 3. + o.y); }`);
-  }, { key: 'cloth' + kind })));
-}
-const ASPECT = { tall: 458 / 1400, wide: 1400 / 469, paint: 1200 / 598 };
-export function banner(kind, h) { const w = h * ASPECT[kind], g = new THREE.PlaneGeometry(w, h, 8, 14); g.translate(0, -h / 2, 0); const m = new THREE.Mesh(g, cloth(kind)); m.receiveShadow = true; m.renderOrder = kind === 'paint' ? 1 : 0; return m; }
-PROPS.banner = (H, m, q) => { const g = banner(q.kind || 'tall', q.h || 7), s = H.path.at(q.x, q.y, q.d ?? -2.3, new THREE.Vector3()); g.position.copy(s); g.rotation.set(0, H.path.heading(q.x), q.rot || 0, 'YXZ'); H.group.add(g); (H.banners ||= []).push(g); };
 
 // ---------------------------------------------------------------- reactions
 when('ringShut', (v, e, run, fx, cam) => {
