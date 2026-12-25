@@ -1,0 +1,273 @@
+import { THREE, hook } from './shared.js';
+import { tex } from './materials.js';
+import { damp, clamp } from '../core/math.js';
+import { GLOW } from './draw.js';
+import { eye } from '../sim/player.js';
+import { REACH } from '../sim/guns/index.js';
+
+// A lit painted sprite: one quad, cut from an atlas, facing the camera.
+//   ghost    show him, a little darker, through whatever covers him
+//   outline  a thin light edge, about two screen pixels at any zoom
+//   light    not lit at all: a painted flash or flame that glows. hue() recolours it
+export class Sprite {
+  constructor(sheet, o = {}) {
+    this.sheet = sheet;
+    const g = this.geo = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(12, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(8, 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.flash = { value: new THREE.Vector4(1, 1, 1, 0) };
+    if (o.light) {
+      const m = this.mat = new THREE.MeshBasicMaterial({ map: sheet.map, transparent: true, depthWrite: false, side: THREE.DoubleSide }), hue = this.flash, pow = { value: o.light };
+      m.onBeforeCompile = q => { q.uniforms.uHue = hue; q.uniforms.uPow = pow; q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uHue; uniform float uPow;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n { float l = dot(diffuseColor.rgb, vec3(.3, .59, .11)); vec3 q = mix(uHue.rgb * l * 1.5, vec3(1.), smoothstep(.62, .95, l)); diffuseColor.rgb = mix(diffuseColor.rgb, q, uHue.a) * uPow; }'); };
+      this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order || 16; this.mesh.visible = false; return;
+    }
+    const m = this.mat = new THREE.MeshStandardMaterial({ map: sheet.map, normalMap: sheet.normal, alphaTest: .42, roughness: .62, metalness: .1, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: sheet.map, emissiveIntensity: o.glow ?? .3, normalScale: new THREE.Vector2(.9, .9) });
+    const extra = s => { s.uniforms.uTintUp = this.flash; s.uniforms.uKey = { value: o.key ?? 1 }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uTintUp; uniform float uKey;').replace('#include <opaque_fragment>', `
+      { vec3 wn = inverseTransformDirection(normal, viewMatrix); float e = pow(1. - clamp(normal.z, 0., 1.), 1.6); outgoingLight += uRim * e * (.3 + clamp(wn.y, 0., 1.)) * .9; }
+      // The world's light models and colours him, but he carries his own exposure:
+      // never lost in the dark, never bleached by a furnace or his own muzzle.
+      // Divide the paint out, squeeze the light into a narrow range, put it back.
+      { vec3 paint = max(diffuseColor.rgb, vec3(.012)), L = outgoingLight / paint; float m = max(L.r, max(L.g, L.b));
+        L = mix(L, vec3(dot(L, vec3(.3, .59, .11))), .8) / max(m, 1e-4); paint = max(mix(vec3(dot(paint, vec3(.3, .59, .11))), paint, 1.04), 0.); outgoingLight = paint * L * (uKey + .8 * m / (m + .7)); }
+      outgoingLight = mix(outgoingLight, uTintUp.rgb, uTintUp.a);
+      #include <opaque_fragment>`); };
+    extra.key = 'sprite'; hook(m, extra);
+    this.mesh = new THREE.Mesh(g, m); this.mesh.castShadow = true; this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order || 2;
+    // Drawn again over glare and smoke, so an explosion can wash across him but
+    // never bury him. Same paint, same light: with nothing in the way it's invisible.
+    if (o.over) {
+      const v = hook(m.clone(), extra); v.transparent = true; v.opacity = o.over; v.depthWrite = false; v.polygonOffset = true; v.polygonOffsetFactor = v.polygonOffsetUnits = -1;
+      this.over = new THREE.Mesh(g, v); this.over.frustumCulled = false; this.over.renderOrder = 24 + (o.order || 2) * .1; this.mesh.add(this.over);
+    }
+    // Seen through anything that covers him: a flat cool silhouette.
+    if (o.ghost) {
+      this.ghost = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: sheet.map, alphaTest: .5, transparent: true, opacity: .95, color: '#ffffff', side: THREE.DoubleSide, depthFunc: THREE.GreaterDepth, depthWrite: false }));
+      this.ghost.material.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= .86;'); };
+      this.ghost.frustumCulled = false; this.ghost.renderOrder = 12; this.ghost.position.z = .16; this.mesh.add(this.ghost);
+    }
+    if (o.outline) {
+      // Sits just behind him, soft-edged, so it also smooths the cut-out's steps.
+      const px = new THREE.Vector2(1 / (sheet.width || 4), 1 / (sheet.height || 4)), e = this.edgeMat = new THREE.MeshBasicMaterial({ map: sheet.map, side: THREE.DoubleSide, color: o.outline, transparent: true, depthWrite: false });
+      // The atlas leaves 7 clear texels round every frame, so 6 is as wide as it goes.
+      e.onBeforeCompile = q => { q.uniforms.uPx = { value: px }; q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uPx;')
+        .replace('#include <map_fragment>', `{ vec2 r = uPx * clamp(length(fwidth(vMapUv / uPx)) * 1.15, 1., 6.); float a = texture2D(map, vMapUv).a * 3.; for (int i = 0; i < 12; i++) { float t = float(i) * .5236; vec2 d = vec2(cos(t), sin(t)); a += texture2D(map, vMapUv + r * d).a * .5; } diffuseColor.a = min(1., a * .5) * opacity; }`); };
+      this.edge = new THREE.Mesh(g, e); this.edge.frustumCulled = false; this.edge.renderOrder = 13;
+    }
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: sheet.map, alphaTest: .4, side: THREE.DoubleSide });
+  }
+  // Draw frame `name` with its anchor at the origin, turned by rot. skew slides
+  // each side up or down with its distance from the anchor: both boots on a ramp.
+  show(name, flip = 1, rot = 0, sx = 1, sy = 1, skew = 0) {
+    const S = this.sheet, f = S.frames[name];
+    this.mesh.visible = !!f; if (!f) return null;
+    const k = 1 / S.ppu, l = -f.ax * k, r = (f.w - f.ax) * k, t = f.ay * k, b = -(f.h - f.ay) * k, c = Math.cos(rot), s = Math.sin(rot);
+    const P = this.geo.attributes.position, put = (i, x, y) => { x *= sx; y *= sy; const X = (x * c - y * s) * flip; P.setXYZ(i, X, x * s + y * c + X * skew, 0); };
+    // Mirrored, the corners swap places so the quad still faces the camera;
+    // back-to-front, every normal points away and the lighting goes wrong.
+    const o = flip < 0 ? [1, 0, 3, 2] : [0, 1, 2, 3];
+    put(o[0], l, b); put(o[1], r, b); put(o[2], r, t); put(o[3], l, t); P.needsUpdate = true;
+    const U = this.geo.attributes.uv, W = S.width, H = S.height, u0 = f.x / W, u1 = (f.x + f.w) / W, v0 = 1 - (f.y + f.h) / H, v1 = 1 - f.y / H;
+    U.setXY(o[0], u0, v0); U.setXY(o[1], u1, v0); U.setXY(o[2], u1, v1); U.setXY(o[3], u0, v1); U.needsUpdate = true;
+    return f;
+  }
+  tint(r, g, b, a) { this.flash.value.set(r, g, b, a); }
+}
+export async function sheet(name) {
+  let j; try { j = await (await fetch(`art/sprites/${name}.json`)).json(); } catch { console.warn('missing sheet', name); return { frames: {}, ppu: 160, width: 4, height: 4, map: new THREE.Texture(), normal: null }; }
+  const s = { ...j, map: tex(`art/sprites/${name}.webp`, { repeat: false }), normal: tex(`art/sprites/${name}_n.webp`, { srgb: false, repeat: false, fall: '#8080ff' }) };
+  const size = async () => { const i = new Image(); i.src = `art/sprites/${name}.webp`; await i.decode(); s.width = i.naturalWidth; s.height = i.naturalHeight; };
+  await size(); return s;
+}
+
+// Which upper body goes with which aim, in degrees above the way he faces.
+const AIM = {
+  free: [['aim_dn', -90], ['aim_dnfwd', -45], ['aim_fwd', 0], ['aim_upfwd', 45], ['aim_up', 90]],
+  rungs: [['ladder_dnfwd', -45], ['ladder_fwd', 0], ['ladder_upfwd', 45], ['ladder_up', 90]],
+  hang: [['hang_dnfwd', -45], ['hang_fwd', 0], ['hang_upfwd', 45], ['hang_up', 90]],
+  cling: [['cling_dn', -90], ['cling_backdn', -45], ['cling_back', 0], ['cling_backup', 45], ['cling_up', 90]],   // measured away from the wall
+};
+// The climbs, near boot low first. 4 to 7 were painted later, between 0 to 3.
+const CYCLE = [0, 4, 1, 5, 2, 6, 3, 7], CLIMB = CYCLE.map(i => 'climb_' + i), LADDER = CYCLE.map(i => 'ladder_' + i);
+const EDGE = '#cfe9ea', RAD = Math.PI / 180, GRAB = 2, RUNG = 1.8;   // metres climbed per full cycle, on a wall and on a ladder
+const spinV = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+// Painted flash at the end of the barrel: size and colour, by what was fired.
+const FLASH = { rivet: [.8, 0], hammerstorm: [.95, 0], nailbomb: [1.15, 0], flak: [1.7, 0], firefly: [.55, 0], bolt: [.9, [.35, 1.5, 2.2]], railsplitter: [1.5, [.35, 1.5, 2.2]], dart: [.6, [1.3, .5, 2.2]], swarm: [1.4, [1.3, .5, 2.2]], ripsaw: [1.1, [1.3, .5, 2.2]] };
+
+export class RigView {
+  constructor(scene, S, draw) {
+    this.S = S; this.draw = draw; this.g = new THREE.Group(); scene.add(this.g);
+    const o = { ghost: true, over: .6, outline: EDGE, glow: .34 };
+    this.lo = new Sprite(S, { ...o, order: 2 }); this.hi = new Sprite(S, { ...o, order: 3 }); this.hi.mesh.position.z = .035;
+    this.g.add(this.lo.mesh, this.hi.mesh, this.lo.edge, this.hi.edge);   // both outlines go behind both halves, or one would cross his belt
+    this.lo.edge.position.z = this.hi.edge.position.z = -.03;
+    this.star = new Sprite(S, { light: 2.6 }); this.jets = [0, 1].map(() => new Sprite(S, { light: 2.2, order: 1.5 })); this.g.add(this.star.mesh, ...this.jets.map(j => j.mesh)); this.star.mesh.position.z = .3;
+    this.lean = 0; this.squash = 0; this.t = 0; this.trail = []; this.tail = []; this.flipNow = 1; this.turn = 0; this.landT = 0; this.jetT = 0; this.push = 0; this.heave = 0; this.swing = 0; this.hold = 0; this.ramp = 0; this.step = 0; this.shot = null; this.neck = { x: 0, y: 0 };
+    this.tip = { x: 0, y: 0 };   // the painted muzzle, in hull space
+    // A soft patch of shade on the wall behind him, so whatever he's in front of steps back.
+    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: .62 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float k; void main(){ float r = length(v); gl_FragColor = vec4(.004, .014, .02, k * pow(max(0., 1. - r), 1.3)); }' }));
+    this.shade.frustumCulled = false; this.shade.renderOrder = 12.5; this.shade.scale.set(5, 4.2, 1); this.g.add(this.shade);
+    this.cloth(scene);
+  }
+  on(e) {
+    if (e.type === 'land') { this.squash = -.12; this.landT = .07; } if (e.type === 'landHard') { this.squash = -.26; this.landT = .17; }
+    if (e.type === 'jump' || e.type === 'kick') { this.squash = .16; this.landT = 0; } if (e.type === 'spin') { this.squash = .1; this.jetT = .2; } if (e.type === 'dash') this.jetT = .2;
+    if (e.type === 'fire') {
+      // The sim fires from a simple arm's length. Everything drawn about the shot
+      // belongs at the muzzle you can see, unless a wall is what cut it short.
+      const F = FLASH[e.k], q = this.p && eye(this.p); if (q && Math.hypot(e.x - q.x, e.y - q.y) > REACH - .06) { e.x = this.p.x + this.tip.x - this.was.x; e.y = this.p.y + this.tip.y - this.was.y; }
+      if (F && !e.quiet) this.shot = { t: 0, a: e.a, size: F[0] * (.9 + Math.random() * .25), hue: F[1] };
+    }
+  }
+  update(run, cam, dt) {
+    const p = run.p, S = this.S, K = 1 / S.ppu, F = S.frames; this.t += dt; this.landT -= dt; this.jetT -= dt;
+    const has = n => !!F[n], cyc = (n, k) => ((Math.floor(k) % n) + n) % n, st = p.st;
+    // Pushing one way while still sliding the other: boots braced, not running,
+    // and braced until the slide is over, or his legs would run backwards for a step.
+    const skid = st === 'ground' && !p.low && Math.abs(p.vx) > (this.lo0 === 'land' ? .01 : 2.5) && p.dir !== Math.sign(p.vx) && p.hurtT <= 0;
+    if (dt > 0) { this.push = damp(this.push, clamp((p.vx - (this.vx0 ?? p.vx)) / dt / 130, -1, 1), 16, dt); this.vx0 = p.vx; }
+    let lo = 'idle', full = null, set = 'free', loRot = 0;
+    this.squash = damp(this.squash, 0, 13, dt);
+    if (st === 'down') full = p.stT < .5 && !p.on ? 'hurt' : 'down';
+    else if (p.hurtT > 0 || st === 'recover') full = 'hurt';
+    else if (run.won && has('victory') && p.on) full = 'victory';
+    else if (run.ending?.t > .3 && has('lower') && p.on) full = run.ending.t < .95 ? 'lower_0' : 'lower';   // the last scene: he lets the gun down
+    else if (p.spin > 0 && st === 'air') full = 'spin_' + cyc(4, (1 - p.spin / .42) * 8);
+    else if (st === 'dash') { lo = 'dash'; loRot = Math.asin(clamp(p.dy, -1, 1)) * .7; }
+    else if (st === 'cling') { set = 'cling'; lo = p.vy > 1.6 ? CLIMB[cyc(8, p.stride / GRAB * 8)] : 'cling'; }   // going down he slides
+    else if (st === 'rungs') { set = 'rungs'; lo = LADDER[Math.hypot(p.vx, p.vy) > 1 ? cyc(8, p.stride / RUNG * 8) : 0]; }
+    else if (st === 'hang') { set = 'hang'; lo = 'hang'; }
+    else if (st === 'air') lo = p.vy > 6 ? 'jump_up' : p.vy > -5 ? 'jump_apex' : 'fall';
+    else if (p.low) lo = 'duck_' + (Math.abs(p.vx) > .6 ? cyc(4, p.stride / .38 * (Math.sign(p.vx) !== p.aimDir ? -1 : 1)) : 0);
+    else if (p.crouch) lo = 'crouch';
+    else if (skid) lo = 'land';
+    else if (Math.abs(p.vx) > 1.2) lo = 'run_' + cyc(8, p.stride / (S.run_stride_m || 3.7) * 8 * (Math.sign(p.vx) !== p.aimDir ? -1 : 1));
+    else if (this.landT > 0) lo = 'land';
+    if (!has(lo)) lo = has('idle') ? 'idle' : 'run_2';
+    if (this.lo0 === 'land' && lo !== 'land' && st === 'ground' && !full && !p.low && !p.crouch) this.squash = Math.min(this.squash, -.18);   // up out of the crouch through his legs, not in one frame
+    this.lo0 = lo;
+
+    // Facing follows the gun, except on a wall or when his whole body is thrown.
+    const flip = st === 'cling' ? p.side : st === 'dash' ? p.dir : full ? (full === 'hurt' && Math.abs(p.vx) > 1 ? -Math.sign(p.vx) : p.dir) : p.aimDir;
+    if (flip !== this.flipNow) { this.flipNow = flip; if (!full && st === 'ground') this.turn = 1; }
+    this.turn = damp(this.turn, 0, 24, dt);
+
+    // Aim: the nearest painted pose, then turn it the last few degrees. Not on a
+    // wall, where the hand would leave it; on a bar the whole body swings instead.
+    let up = null, hiRot = 0, swing = 0;
+    if (!full) {
+      const deg = Math.atan2(Math.sin(p.aim), Math.cos(p.aim) * (set === 'cling' ? -flip : flip)) / RAD, L = AIM[set].some(u => has(u[0])) ? AIM[set] : AIM.free;
+      let best = null, bd = 999; for (const u of L) { const d = Math.abs(u[1] - deg); if (d < bd && has(u[0])) { bd = d; best = u; } }
+      if (best) { up = best[0]; const ma = F[up].ma ?? best[1], off = deg - (set === 'cling' ? 180 - ma : ma), max = set === 'free' ? 26 : set === 'rungs' ? 10 : 0; hiRot = clamp(off, -max, max) * RAD; if (set === 'hang') swing = clamp(off, -22, 22) * RAD; }
+    }
+    const want = st === 'ground' ? (p.low ? -.2 : clamp(-p.vx * flip * .011 - this.push * flip * .1, -.2, .18)) : st === 'air' ? clamp(-p.vx * flip * .008, -.1, .08) : 0;
+    this.lean = damp(this.lean, set === 'free' ? want : 0, 10, dt); this.swing = damp(this.swing, swing + (st === 'hang' ? -p.vx * flip * .035 : 0), 14, dt);
+    const sq = set === 'free' ? this.squash : 0, rest = full?.startsWith('lower'), still = st === 'ground' && (!full || rest) && Math.abs(p.vx) < 1, br = still ? Math.sin(this.t * 2.4) : 0;
+    const sy = 1 + sq + (rest ? br * .009 : 0), sx = (1 - sq * .7) * (1 - .5 * this.turn);   // painted whole he has no chest to lift, so all of him breathes, boots planted
+    // Leaning tips the barrel off his aim, so while he's shooting he mostly
+    // shifts his weight instead and the shots leave along the gun.
+    this.hold = damp(this.hold, run.gun?.firing ? 1 : 0, 18, dt); const lean = this.lean * (1 - .85 * this.hold), shift = -this.lean * .45 * this.hold * flip;
+    // Breath lifts the chest and tips the gun; a shot kicks it up and lets it fall.
+    const bob = br * .017, a = hiRot + lean + br * .012 + (set === 'free' ? p.recoil * .05 : 0);
+    // Climbing goes hand over hand: nearly still while he reaches, then a heave.
+    const climbs = (st === 'cling' && p.vy > 1.6) || (st === 'rungs' && Math.abs(p.vy) > 1), cy = p.stride / (st === 'rungs' ? RUNG : GRAB) * Math.PI * 2;
+    this.heave = damp(this.heave, climbs ? 1 : 0, 14, dt); const surge = -Math.sin(cy * 2) * .1 * this.heave * Math.sign(p.vy || 1), sway = st === 'rungs' ? Math.sin(cy) * this.heave : 0;
+
+    // Where the anchor goes. On his feet, by the soles. On a wall, so the boots
+    // rest on it. On a bar, so the fist closes round it.
+    let ramp = 0, step = 0;
+    if (!full && st === 'ground') { // the floor under each boot, not just under his middle: ramps, and where they meet the flat
+      const under = d => { const g = run.T.ground(p.x + d, p.y + .5, .02), y = g ? g.y - p.y : 0; return y > -.45 ? y : 0; }, l = under(-.45), r = under(.45);
+      ramp = clamp((r - l) / .9, -.7, .7); step = (l + r) / 2;
+    }
+    // The sim takes a knee-high ledge in one tick. He takes it in a few frames:
+    // give back what the floor jumped, beyond its slope, and let it ease in.
+    if (st === 'ground' && this.st0 === 'ground' && dt > 0) { const hop = p.y - this.was.y - this.ramp * (p.x - this.was.x); if (Math.abs(hop) > .08 && Math.abs(hop) < .7 && Math.abs(p.x - this.was.x) < .7) this.step -= hop; }
+    this.st0 = st;
+    this.ramp = st === 'ground' ? damp(this.ramp, ramp, 26, dt) : 0; this.step = st === 'ground' ? damp(this.step, step, 26, dt) : 0;
+    const f = this.lo.show(full || lo, flip, loRot, sx, sy, this.ramp), u = up ? this.hi.show(up, flip, a, 1 - .5 * this.turn, 1 + sq * .4) : null; if (!u) this.hi.mesh.visible = false;
+    const stands = f?.foot && (!full || p.on), foot = (f?.foot || 160) * K;
+    let ox = 0, oy = stands ? foot * sy + this.step : full ? .86 : .92, gx = 0, gy = 0, roll = 0;
+    if (!full) {
+      if (st === 'air' || st === 'dash') oy = .95; if (st === 'dash' && p.on) oy = foot;
+      if (st === 'cling') { ox = -flip * ((f?.wall || 85) * K - p.hw + .05); oy = .92; }
+      if (st === 'rungs') { oy = .95; ox = sway * .05; roll = -sway * .05; }
+      if (st === 'cling' || st === 'rungs' || st === 'air') oy += surge;   // in the air it fades out, so topping a wall doesn't jolt him
+      if (st === 'hang') { oy = 1.95; gx = -(u?.hx || 0) * K * flip; gy = -(u?.hy || 231) * K; roll = this.swing * flip; }
+    }
+    const x = p.x + ox, y = p.y + oy, w = run.path.at(x, y, 0, tmp);
+    this.g.position.copy(w); this.g.rotation.set(0, cam.head, roll); this.at0 = { x, y };
+    const rec = p.recoil * .09, [rx, ry] = [-Math.cos(p.aim) * rec, -Math.sin(p.aim) * rec];
+    this.lo.mesh.position.set(gx, gy, 0); this.hi.mesh.position.set(gx + rx + shift, gy + ry + bob, .035);
+    for (const s of [this.lo, this.hi]) { s.edge.visible = s.mesh.visible; s.edge.position.set(s.mesh.position.x, s.mesh.position.y, -.03); }
+
+    this.shade.position.set(gx + flip * .25, gy + .2, -.35);
+
+    // From a point on the upper body (metres, facing right) to hull space.
+    const spot = (px, py, r = a) => { let [qx, qy] = spinV(px, py, r); [qx, qy] = spinV(qx * flip + gx, qy + gy, roll); return { x: x + qx, y: y + qy }; };
+    if (u) this.tip = spot(u.mx * K, u.my * K);
+    this.p = p; this.was = { x: p.x, y: p.y };
+    this.flames(run, p, spot, u, full, dt);
+
+    // Untouchable: he shimmers. He never blinks out; losing sight of him is worse
+    // than being hit. A dash is too short to need saying.
+    const safe = p.grace > .24 && st !== 'dash' && st !== 'recover' && run.over === null && p.hurtT <= 0, sh = safe ? .5 + .5 * Math.sin(this.t * 34) : 0;
+    const fl = p.hurtT > .16 ? .85 : 0, mu = run.mutate > 0 ? .1 + .1 * Math.sin(this.t * 18) : 0;
+    for (const s of [this.lo, this.hi]) { fl ? s.tint(3, 1.4, .9, fl) : safe ? s.tint(.3, .85, 1, .02 + .1 * sh) : mu ? s.tint(2.4, .5, 2, mu) : s.tint(0, 0, 0, 0); s.edgeMat.color.set(safe ? '#ffffff' : EDGE); }
+
+    // After-images, and the scarf that says which way you went.
+    const D = this.draw;
+    if (st === 'dash' || p.spin > .1) this.trail.push({ x: p.x, y: p.y + .95, t: 0 });
+    this.trail = this.trail.filter(q => { q.t += dt; if (q.t > .22) return false; D.sprite(GLOW, q.x, q.y, .95, [.25, .9, 1.2], .5 * (1 - q.t / .22), -.1); return true; });
+    const T = { aim_up: 8, aim_upfwd: 6, aim_dnfwd: -14, aim_dn: -28 }[up] || 0;
+    this.scarf(p, full ? (full === 'down' ? spot(-.75, .1, 0) : full.startsWith('spin') ? { x, y } : spot(-.12, .55, 0)) : set === 'cling' ? spot(.13, .55) : set === 'rungs' ? spot(-.05, .66) : spot(-.12, .62, a + T * RAD), dt);
+  }
+  // Painted light: the star on the barrel, and the boot jets that push a double
+  // jump or a dash.
+  flames(run, p, spot, u, full, dt) {
+    const q = this.shot, s = this.star; s.mesh.visible = false;
+    if (q && u) { q.t += dt; const i = Math.floor(q.t / .018); if (i > 2) this.shot = null; else { const g = this.local(this.tip); s.show('muzzle_' + i, Math.cos(q.a) < 0 ? -1 : 1, Math.atan2(Math.sin(q.a), Math.abs(Math.cos(q.a))), q.size, q.size); s.mesh.position.set(g[0], g[1], .3); q.hue ? s.tint(...q.hue, 1) : s.tint(0, 0, 0, 0); } }
+    const spin = full?.startsWith('spin'), dash = p.st === 'dash';
+    this.jets.forEach((j, i) => {
+      j.mesh.visible = false; if (this.jetT <= 0 || !(spin || dash)) return;
+      const k = clamp(this.jetT / .2, 0, 1), n = 'jetflame_' + ((Math.floor(this.t * 40) + i) % 3), at = dash ? { x: p.x - p.dx * (1 + i * .1) + p.dy * (i - .5) * .3, y: p.y + .5 - p.dy * .5 - p.dx * (i - .5) * .3 } : { x: p.x + (i - .5) * .5, y: p.y + .42 };
+      const g = this.local(at); j.show(n, 1, dash ? Math.atan2(p.dy, p.dx) - Math.PI / 2 : (i - .5) * .35, 1.1 + k * .5, (dash ? 2.6 : 2) * (.35 + .65 * k)); j.mesh.position.set(g[0], g[1], dash ? -.02 : .06); j.tint(0, 0, 0, 0);
+    });
+  }
+  // Hull space to the group's own space (he is flat to the camera, so this is plain).
+  local(q) { return spinV(q.x - this.at0.x, q.y - this.at0.y, -this.g.rotation.z); }
+
+  cloth(scene) {
+    const n = this.links = 10, mk = (color, w, d, em) => {
+      const g = new THREE.BufferGeometry(), ix = []; g.setAttribute('position', new THREE.Float32BufferAttribute(n * 6, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 6).map((_, i) => i % 3 === 2 ? 1 : 0), 3));
+      for (let i = 0; i < n - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix);
+      const m = new THREE.Mesh(g, hook(new THREE.MeshStandardMaterial({ color, roughness: .8, metalness: 0, emissive: color, emissiveIntensity: em, side: THREE.DoubleSide }))); m.frustumCulled = false; m.renderOrder = 1.6; m.w = w; m.d = d; scene.add(m); return m;
+    };
+    this.ribbons = [mk('#120a08', .022, -.075, 0), mk('#ff4316', 0, -.06, .42)];
+  }
+  scarf(p, at, dt) {
+    const T = this.tail, n = this.links, L = .125, v = -this.flipNow;
+    if (!T.length || Math.hypot(T[0].x - at.x, T[0].y - at.y) > 6) { T.length = 0; for (let i = 0; i < n; i++) T.push({ x: at.x + v * i * L * .6, y: at.y - i * L * .6 }); }
+    // Cloth keeps its own momentum: it trails a run, streams up in a fall, and
+    // drops behind his shoulder when he stops.
+    const h = Math.min(dt, 1 / 30), keep = Math.exp(-10 * h);
+    T[0].x = at.x; T[0].y = at.y;
+    if (h > 0) for (let i = 1; i < n; i++) {
+      const q = T[i], vx = (q.x - (q.ox ?? q.x)) * keep, vy = (q.y - (q.oy ?? q.y)) * keep, g = Math.sin(this.t * 7 - i * .8);
+      q.ox = q.x; q.oy = q.y; q.x += clamp(vx, -.5, .5) + (v * 14 + g * 9) * h * h; q.y += clamp(vy, -.5, .5) + (-34 + g * 11) * h * h;
+    }
+    for (let k = 0; k < 2; k++) for (let i = 1; i < n; i++) { const q = T[i], r = T[i - 1], dx = q.x - r.x, dy = q.y - r.y, d = Math.hypot(dx, dy) || 1; if (d > L) { q.x = r.x + dx / d * L; q.y = r.y + dy / d * L; } }
+    for (const m of this.ribbons) {
+      const P = m.geometry.attributes.position;
+      // In his own plane, not the wall's, so it stays behind him through a turn.
+      const G = this.g.position, cH = Math.cos(this.g.rotation.y), sH = Math.sin(this.g.rotation.y), fast = clamp(Math.hypot(p.vx, p.vy) / 10, .25, 1.3);
+      for (let i = 0; i < n; i++) {
+        const a = T[Math.max(0, i - 1)], b = T[Math.min(n - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, u = i / (n - 1);
+        const rip = Math.sin(this.t * (11 + 9 * fast) - i * 1.15) * .085 * fast * u, h = (.06 + .055 * Math.sin(Math.min(1, u * 1.5) * 2.2)) * (1 - .45 * u * u) * (1 + .22 * Math.sin(this.t * 13 - i * 1.7) * u) + m.w;
+        for (const s of [0, 1]) { const k = s ? 1 : -1, end = i === n - 1 ? m.w + (s ? .11 : -.02) : 0, qx = T[i].x + dx / d * end - dy / d * (h * k + rip) - this.at0.x, qy = T[i].y + dy / d * end + dx / d * (h * k + rip) - this.at0.y; P.setXYZ(i * 2 + s, G.x + qx * cH + m.d * sH, G.y + qy, G.z - qx * sH + m.d * cH); }
+      }
+      P.needsUpdate = true;
+    }
+  }
+}
+const tmp = new THREE.Vector3();

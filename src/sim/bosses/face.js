@@ -1,0 +1,407 @@
+import { clamp, damp, angDiff, hypot, smooth } from '../../core/math.js';
+import { HEAD } from '../../levels/sepsis.js';
+
+// The Face. It isn't fighting; it's frightened, and it is a face, so it does
+// what a face does: stares, snaps, blows, weeps, and claws at itself.
+//
+// Two eyes, one per side of the nose, each under three clamped plates. Shoot the
+// clamps off, then the eye, until it can't bear to look. Then the temple, and the
+// last eye, hurt already, with nothing to hide it but a hand.
+// run.face keeps the state after the fight, because the view (and the ending)
+// still need to know what its face is doing.
+const CLAMP = 78, EYE = 230, LAST = 690, BITE = 58, STARE = 2.35;
+const CLOSED = 1.1, PEEK = 2.1;                                   // the hand over the eye: how long shut, how long it looks
+const WAY = 2.8, NEXT = 1.15, LIFT = [.6, 2.6], SOLID = .42;          // the ledges to the ear: seconds each, between one and the next, how far up (the first pair comes out right over RIG's head), and when they'll carry you
+const PRESS = 1.8, REST = 3, SETTLED = 8;                         // its hand on your ledge: the warning, how long it stays, how long you have to have been there
+const POSTS = [[-10.4, -4.9], [10.4, -4.9], [0, 10.6]];           // clamps, from the eye's centre
+export const DUCTS = [-19.5, -14.6, -5.2, 5.2, 14.6, 19.5];       // where it weeps, from the eye's centre
+export const FINGERS = [-4.8, -1.6, 1.6, 4.8];
+
+function makeEye(run, i, shut) {
+  const L = run.level, [dx, y] = [HEAD.eye1, HEAD.eye2, HEAD.eye3][i], last = i === 2;
+  return { i, x: L.head[i] + dx, y, R: HEAD.R, gx: 0, gy: -.3, lid: 1, want: 1, pupil: .35, squint: 0, clamps: POSTS.map(() => !shut && !last), done: shut, bare: shut || last, hurt: 0, flinch: 0, shake: 0 };
+}
+
+export const face = {
+  start(run, o) {
+    const stage = o.stage || 1;
+    const b = {
+      name: 'THE FACE', stage, st: 'wake', stT: 0, t: 0, hp: 0, max: 3 * CLAMP * 2 + EYE * 2 + LAST, view: 5.5, focus: null, wait: 1.2, turn: 0,
+      eyes: [makeEye(run, 0, stage > 1), makeEye(run, 1, stage > 2), makeEye(run, 2, false)], parts: [], beam: null, jaw: { k: 0, st: '', t: 0, rest: 2 }, breath: { k: 0, st: '', t: 0, x: run.level.head[0] + 22, y: HEAD.lip + 4 },
+      tears: [], camp: { s: 0, t: 0 }, broke: {}, hand: { st: '', t: 0, x: 0, y: 0, k: 0, cov: 0, part: 0 }, fear: stage > 1 ? .7 : .35, said: stage > 1,
+    };
+    run.face = b;
+    arm(run, b, b.eyes[stage - 1]);
+    b.hp = left(run, b);
+    run.level.save?.(run, stage); run.emit('faceWake', { stage });
+    return b;
+  },
+  step(run, b, dt) {
+    const p = run.p, L = run.level;
+    b.t += dt; b.stT += dt;
+    const e = b.eyes[b.stage - 1], last = b.stage === 3;
+    for (const q of b.eyes) look(run, b, q, dt);
+    if (b.stage === 1 && b.t > 1.9 && !b.said) { b.said = true; run.emit('say', { id: 'face_1' }); }
+    b.hp = left(run, b);
+    if (!b.pleaded && b.hp < b.max * .52) { b.pleaded = true; b.fear = 1; run.emit('say', { id: 'face_2' }); run.emit('faceHalf', {}); }
+    b.focus = { x: e.x, y: e.y, k: last ? .45 : .5, ky: last ? .5 : .3 }; b.view = last ? 7 : 5.5;
+    jaw(run, b, dt); weep(run, b, dt); hand(run, b, dt);
+
+    // Between the eyes, and at the end, it does nothing at all.
+    if (b.st === 'shut') {
+      e.want = 1; e.pupil = damp(e.pupil, .2, 2, dt);
+      if (b.stT > 1.6 && !b.opened) { b.opened = true; gate(run, b.stage); }
+      if (b.stT > .8) show(run, b, b.stT - .8, dt);   // looking first, so it opens in front of you
+      const next = L.head[b.stage];
+      if (b.stT > 2.4 && p.x > next + .8 && p.y > (b.stage === 1 ? HEAD.brow1 : HEAD.brow2) - .5) {
+        b.stage++; b.opened = false; b.st = 'wake'; b.stT = 0; b.wait = 1; b.turn = 0; b.fear = 1;
+        arm(run, b, b.eyes[b.stage - 1]);
+        L.save?.(run, b.stage); run.emit('faceWake', { stage: b.stage });
+      }
+      return;
+    }
+    if (b.st === 'still') {
+      if (b.stT > 1.4 && !b.yes) { b.yes = true; run.emit('say', { id: 'face_3' }); }
+      // It goes in with the eye wide open. One wince. Then it opens again, and it isn't frightened any more.
+      if (b.stT < .3) e.lid = .03; e.want = b.stT < .3 ? .03 : b.stT < 1.1 ? .84 : .14; e.pupil = damp(e.pupil, 1, 1.4, dt); b.fear = damp(b.fear, 0, .8, dt);
+      if (b.stT > 1.6) mend(run, dt);
+      if (b.stT > 4.4) { run.flags.still = true; b.way = way(run); run.boss = null; }
+      return;
+    }
+    if (b.st === 'wake') { e.want = 0; if (last && b.stT > 1.3 && !b.hand.st) cover(b, e); if (b.stT > (b.stage === 1 ? 2.6 : last ? 1.9 : 1.2)) idle(b, .3); return; }
+
+    // Bare, it tires: heavy-lidded after every stare, for longer the longer this goes on.
+    // So hiding from each one and shooting in between always gets there.
+    { const lash = last && (b.hand.st === 'warn' || b.hand.st === 'rake'); e.want = e.flinch > 0 ? .86 : .04 + b.fear * .06 + (lash ? .26 : b.rest > 0 ? .24 : 0); e.flinch = Math.max(0, e.flinch - dt); b.rest = Math.max(0, (b.rest || 0) - dt); if (e.bare) e.bareT = (e.bareT || 0) + dt; }
+    if (b.st === 'idle') {
+      e.pupil = damp(e.pupil, .3 + b.fear * .15 + Math.sin(b.t * 9) * .04, 5, dt);
+      b.wait -= dt;
+      if (last) { dwell(run, b, e, dt); peek(run, b, e, dt); } else if (b.wait <= 0 && e.flinch <= 0) choose(run, b);
+    } else if (b.st === 'gazeWarn') {
+      e.pupil = damp(e.pupil, 1, 5, dt);
+      const m = b.beam; m.a0 = aimAt(run, e); m.a = m.a0 - m.dir * m.arc;
+      if (b.stT > .95) { to(b, 'gaze'); m.on = true; m.a1 = m.a; run.emit('gaze', { eye: e.i, x: e.x, y: e.y }); }
+    } else if (b.st === 'gaze') gaze(run, b, e, dt);
+    else if (b.st === 'breathIn' || b.st === 'breathOut') breathe(run, b, dt);
+    else if (b.stT > 3) idle(b, .4);
+  },
+};
+// What anyone looking at the screen could tell you about standing at (x, y) in t seconds.
+face.danger = (run, b, x, y, t) => {
+  let d = 0; const e = b.eyes[b.stage - 1], m = b.beam, h = b.hand, j = b.jaw;
+  if (m && (b.st === 'gazeWarn' || b.st === 'gaze')) {
+    const u = b.st === 'gaze' ? b.stT + t : t - (.95 - b.stT), T = m.T;
+    if (u > -.15 && u < T) {
+      const q = m.on ? m : pupilAt(e), a = m.a0 + m.dir * m.arc * (smooth(0, 1, clamp(u / T, 0, 1)) * 2 - 1), dx = x - q.x, dy = y + .85 - q.y, off = Math.abs(dx * Math.sin(a) - dy * Math.cos(a)), l = dx * Math.cos(a) + dy * Math.sin(a);
+      if (l > 0 && off < 2.4 && !run.T.ray(q.x, q.y, x, y + .85) && !run.path.bendBetween(q.x, x)) d = Math.max(d, off < 1.1 ? 1 : .5);
+    }
+  }
+  for (const q of b.tears) { const u = q.t + t; if (u > -.12 && u < q.on + .3 && y < q.y1 && y + 1.7 > q.y0) { const o = Math.abs(x - q.x); if (o < 1.5) d = Math.max(d, 1); else if (o < 2) d = Math.max(d, .3); } }
+  if (h.st === 'warn' || h.st === 'rake') {
+    const u = h.st === 'rake' ? h.t + t : t - (h.W - h.t);
+    if (u > -.12 && u < .45) {
+      if (h.side) { if (y < h.sy + 1.1 && y + 1.7 > h.sy - .9 && x > Math.min(h.xa, h.xb) - 1.6 && x < Math.max(h.xa, h.xb) + 1.6) d = Math.max(d, 1); }
+      else if (y < h.y0 + 2 && y + 1.7 > h.y1 - .5) for (const f of FINGERS) { const o = Math.abs(x - h.x - f); if (o < .95) d = Math.max(d, 1); else if (o < 1.3) d = Math.max(d, .35); }
+    }
+  }
+  if (j.st === 'warn' || j.st === 'snap') { const x0 = run.level.head[0] + 15, u = j.st === 'warn' ? t - (.78 - j.t) : j.t + t; if (u > -.15 && u < .35 && x > x0 - .6 && x < x0 + 14.6 && y > HEAD.lip - 1 && y < HEAD.lip + 8.8) d = 1; }
+  return d;
+};
+// Where someone who knows this fight would be: behind a plate while it stares or
+// blows, otherwise on the landing that looks straight at the next thing to break.
+// null once it shuts, because then the way on is up.
+face.stand = (run, b) => {
+  const p = run.p;
+  if (b.st === 'shut' || b.st === 'still') return null;
+  const e = b.eyes[b.stage - 1]; let q = null;
+  for (const f of b.parts) if (!f.dead && !f.ghost && (!q || f.y < q.y)) q = f;
+  if (!q) return null;
+  let s = q.clamp === 1 ? 1 : q.clamp === 0 ? -1 : p.x < e.x ? -1 : 1;
+  // A ledge it has pushed down, or has its hand on, is no place to be. Other side; failing that, the floor.
+  const lost = d => b.broke[d] || (b.hand.st === 'press' && b.hand.s === d);
+  if (lost(s)) { if (lost(-s)) return { x: e.x + s * (b.beam ? 14.6 : 8.5), y: HEAD.brow2 }; s = -s; }
+  if (b.beam || b.st === 'breathIn' || b.st === 'breathOut') return { x: e.x + s * 13.8, y: e.y + (p.y > e.y + 1.5 ? 4.7 : -3.7) };
+  // The inner edge of a landing: from there every gun can hit. The top clamp is out of reach of fire and saws except from the perch.
+  if (q.clamp === 2) return ['B', 'BB', 'RB', 'RS'].includes(run.gun.key) ? { x: e.x + 5.3, y: e.y + 9.2 } : { x: e.x + (s > 0 ? 11 : -14.6), y: e.y + 8.9 };
+  const right = s > 0 || (q.pupil && ['B', 'BB', 'RB'].includes(run.gun.key));
+  return { x: e.x + (right ? 11.6 : -15), y: e.y - 7.9 };
+};
+const to = (b, st) => { b.st = st; b.stT = 0; };
+const idle = (b, wait) => { to(b, 'idle'); b.beam = null; b.wait = wait; };
+const foe = (run, x, y, r, o) => run.addFoe('part', x, y - r, { w: r * 2, h: r * 2, r, touch: 0, weak: true, shape(x0, y0, x1, y1, q) { return circle(this.x, this.y + this.r, this.r + q, x0, y0, x1, y1); }, ...o });
+
+function circle(cx, cy, r, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, n = dx * dx + dy * dy, k = n ? clamp(((cx - x0) * dx + (cy - y0) * dy) / n, 0, 1) : 0, x = x0 + dx * k, y = y0 + dy * k;
+  return hypot(x - cx, y - cy) < r ? { x, y } : null;
+}
+function left(run, b) {
+  let hp = 0;
+  for (const f of b.parts) if (!f.dead && f.hp > 0) hp += f.hp / f.max * f.worth;
+  if (b.stage < 2) hp += 3 * CLAMP + EYE;
+  if (b.stage < 3) hp += LAST;
+  return hp;
+}
+
+// --- The eyes -------------------------------------------------------------
+function arm(run, b, e) {
+  b.parts = [];
+  POSTS.forEach(([dx, dy], i) => {
+    if (!e.clamps[i]) return;
+    const f = foe(run, e.x + dx, e.y + dy, 1.25, { hp: CLAMP, worth: CLAMP, points: 800, heat: .12, clamp: i, eye: e.i });
+    f.onDie = () => { e.clamps[i] = false; b.fear = Math.min(1, b.fear + .1); e.shake = .6; run.emit('platePop', { x: f.x, y: f.y + 1.2, i, eye: e.i }); run.shake(f.x, f.y, .5); if (!e.clamps.some(Boolean)) bare(run, b, e); };
+    b.parts.push(f);
+  });
+  const last = e.i === 2, hp = last ? LAST : EYE, h = b.hand;
+  const f = b.iris = foe(run, e.x, e.y, 2.9, { hp, worth: hp, points: last ? 6000 : 3000, heat: .3, ghost: !last, eye: e.i, pupil: true });
+  f.guard = () => e.lid > .5 || (h.cov > .5 && h.part < .5);        // shut, or behind its fingers
+  f.onHit = (r, q, dmg) => {
+    if (f.hp <= 0) return quietly(run, f, last ? laid : spent);
+    e.hurt += dmg; e.shake = Math.max(e.shake, .15);
+    if (e.hurt > (last ? BITE * 1.5 : BITE) && f.hp > 0) { e.hurt = 0; e.flinch = last ? .5 : 1.15; e.shake = .5; b.fear = 1; run.emit('eyeHurt', { x: f.x, y: f.y + 2.9, eye: e.i }); if (b.st === 'gaze' || b.st === 'gazeWarn') { run.emit('gazeEnd', {}); idle(b, 1.2); } }
+  };
+  const spent = () => {
+    e.done = true; e.want = 1; run.emit('eyeShut', { x: e.x, y: e.y, eye: e.i });
+    if (b.beam?.on) run.emit('gazeEnd', {});
+    b.beam = null; b.tears = []; b.hand.st = ''; to(b, 'shut');
+  };
+  // The last shot. Nothing left to hide, so it stops hiding.
+  const laid = () => {
+    if (b.beam?.on) run.emit('gazeEnd', {});
+    b.beam = null; b.tears = []; h.st = 'stop'; h.t = 0; h.side = false; to(b, 'still'); run.bolts.length = 0;
+    e.lid = .03; run.emit('faceStill', { x: f.x, y: f.y + f.r });
+  };
+  b.parts.push(f);
+}
+// These don't blow up. They stop.
+function quietly(run, f, then) { f.dead = true; run.kills++; run.score += f.points * (1 + run.diagnosis); run.chain++; run.chainT = 2.4; then(); }
+function bare(run, b, e) { e.bare = true; b.iris.ghost = false; run.emit('eyeBare', { x: e.x, y: e.y, eye: e.i }); }
+function look(run, b, e, dt) {
+  const p = run.p, a = Math.atan2(p.y + 1 - e.y, p.x - e.x), d = Math.min(1, hypot(p.x - e.x, p.y - e.y) / 13), jit = b.fear * .05;
+  // Small quick jumps, then holds, the way eyes really move.
+  e.nextLook = (e.nextLook || 0) - dt;
+  if (e.nextLook < 0) { e.nextLook = run.rng.range(.12, .5); e.tx = Math.cos(a) * d + run.rng.range(-jit, jit); e.ty = Math.sin(a) * d + run.rng.range(-jit, jit); }
+  if (b.st === 'gaze' && b.beam && b.eyes[b.stage - 1] === e) { e.tx = Math.cos(b.beam.a) * .8; e.ty = Math.sin(b.beam.a) * .8; }
+  e.gx = damp(e.gx, e.tx || 0, 16, dt); e.gy = damp(e.gy, e.ty || 0, 16, dt);
+  e.lid = damp(e.lid, e.want, e.want > e.lid ? (e.done ? 2.2 : 14) : 3.4, dt); e.shake = Math.max(0, e.shake - dt);
+  const f = b.iris; if (f && !f.dead && f.eye === e.i) { f.x = e.x + e.gx * 4.9; f.y = e.y + e.gy * 4.9 - f.r; }
+}
+const weary = (b, e) => (e.bare ? (b.rest = 1 + Math.min(2.2, (e.bareT || 0) / 22)) : 0);
+const pupilAt = e => ({ x: e.x + e.gx * 4.9, y: e.y + e.gy * 4.9 });
+const aimAt = (run, e) => { const q = pupilAt(e); return Math.atan2(run.p.y + .9 - q.y, run.p.x - q.x); };
+
+// The stare: a burning line that sweeps across where you are. Plates stop it.
+function gaze(run, b, e, dt) {
+  const m = b.beam, p = run.p, T = m.T, u = b.stT / T;
+  if (u >= 1) { run.emit('gazeEnd', {}); idle(b, (b.stage === 1 ? 1.2 : 1) + weary(b, e)); return; }
+  e.pupil = damp(e.pupil, .9, 8, dt);
+  m.a0 += clamp(angDiff(m.a0, aimAt(run, e)), -1, 1) * .3 * dt;
+  m.a = m.a0 + m.dir * m.arc * (smooth(0, 1, u) * 2 - 1) + Math.sin(b.t * 31) * .008 * b.fear;
+  cast(run, m, e);
+  const r = hypot(m.hx - m.x, m.hy - m.y), c = Math.cos(m.a), s = Math.sin(m.a);
+  for (const h of [.35, .85, 1.35]) {
+    const dx = p.x - m.x, dy = p.y + h * p.h / 1.7 - m.y, l = dx * c + dy * s;
+    if (l > 1 && l < r + .3 && Math.abs(dx * s - dy * c) < .5) { run.hurt(1, m.x, m.y, 'gaze'); break; }
+  }
+}
+function cast(run, m, e) {
+  const q = pupilAt(e), F = run.path.face(e.x), c = Math.cos(m.a), s = Math.sin(m.a);
+  let l = 46;
+  if (c > 0) l = Math.min(l, (F.x1 - 1.6 - q.x) / c); else if (c < 0) l = Math.min(l, (F.x0 + 1.6 - q.x) / c);
+  m.x = q.x; m.y = q.y; m.hx = q.x + c * l; m.hy = q.y + s * l; m.wall = false;
+  const w = run.T.ray(q.x, q.y, m.hx, m.hy);
+  if (w) { m.hx = w.x; m.hy = w.y; m.wall = true; m.o = w.o; }
+}
+
+// --- What it does next ----------------------------------------------------
+function choose(run, b) {
+  const p = run.p, e = b.eyes[b.stage - 1], n = b.turn++;
+  const open = e.clamps.filter(q => !q).length, list = b.stage === 1 ? (open < 1 ? ['gaze', 'breath'] : open < 3 ? ['gaze', 'breath', 'tears'] : ['tears', 'gaze', 'breath', 'gaze']) : ['tears', 'gaze', 'claw', ...(open > 1 ? ['tears+', 'gaze', 'claw'] : [])];
+  let k = list[n % list.length];
+  if (k === 'breath' && p.y > HEAD.lip + 26) k = 'gaze';
+  if (k === 'gaze') stare(run, b, e, .72, STARE);
+  else if (k === 'breath') { to(b, 'breathIn'); run.emit('breathIn', { x: b.breath.x, y: b.breath.y }); }
+  else if (k === 'claw') { claw(run, b); b.wait = 2.7; }
+  else { tears(run, b, e, k === 'tears+' ? 3 : 2); b.wait = b.stage === 1 ? 1.7 : 1.5; }
+}
+
+function stare(run, b, e, arc, T) {
+  const p = run.p; b.beam = { on: false, dir: p.y < e.y ? run.rng.sign() : -Math.sign(p.x - e.x) || 1, arc, T, a0: aimAt(run, e), a: 0, x: 0, y: 0, hx: 0, hy: 0 };
+  to(b, 'gazeWarn'); run.emit('gazeWarn', { eye: e.i, x: e.x, y: e.y });
+}
+
+// --- The last eye ---------------------------------------------------------
+// It can't look and it can't not look. The hand comes down over the eye. The
+// fingers part, to see if you're still there. You are, so it lashes out, and while
+// the hand is busy with you there is nothing over the eye at all. Past half, what
+// looks out between the fingers is the stare.
+function cover(b, e) { const h = b.hand; h.fx = h.st ? h.px : e.x; h.fy = h.st ? h.py : e.y + 26; h.st = 'cover'; h.t = 0; h.side = h.again = h.near = h.open = h.slap = h.over = h.stared = false; h.cT = 0; }
+function peek(run, b, e, dt) {
+  const h = b.hand; if (h.st !== 'cover') return;
+  h.cT += dt;
+  if (h.over) { if (h.cT > .35) { b.turn++; if (b.camp.t > SETTLED && !b.broke[b.camp.s]) press(run, b); else claw(run, b); } }
+  else if (!h.open) { if (h.cT > CLOSED) { h.open = true; h.cT = 0; run.emit('facePeek', { x: e.x, y: e.y }); } }
+  else if (e.flinch > 0 || h.cT > PEEK) { h.open = false; h.over = true; h.cT = 0; run.emit('faceHide', { x: e.x, y: e.y }); }
+  else if (!h.stared && h.cT > .4 && b.iris.hp < LAST * .55) { h.stared = true; stare(run, b, e, .5, 1.7); }
+}
+
+// Stay up on one side too long and it moves you. It doesn't hit: it lays its hand
+// on your two ledges, they groan, and it leans until they go. Then it rests there,
+// and the eye, with nothing over it, watches where you went.
+function dwell(run, b, e, dt) {
+  const c = b.camp, p = run.p, s = p.x < e.x ? -1 : 1; if (s !== c.s) { c.s = s; c.t = 0; }
+  if (p.on) c.up = p.y > HEAD.brow2 + 3; c.t = Math.max(0, c.t + (c.up ? dt : -dt));
+}
+function press(run, b) {
+  const h = b.hand, l = run.T.floors.filter(f => f.soft === b.camp.s); if (!l.length) return claw(run, b);
+  h.ls = l; h.s = b.camp.s; h.top = Math.max(...l.map(f => f.y0)); h.x = l.reduce((a, f) => a + (f.x0 + f.x1) / 2, 0) / l.length;
+  h.fx = h.px; h.fy = h.py; h.st = 'press'; h.t = 0; h.side = h.again = h.near = h.fell = false;
+  run.emit('facePress', { x: h.x, y: h.top }); for (const f of l) run.emit('creak', { x: (f.x0 + f.x1) / 2, y: f.y0 });
+}
+// It puts them back.
+function mend(run, dt) {
+  let n = 0;
+  for (const f of run.T.floors) if (f.soft && f.live) { if (f.wear > 1) f.wear = 1; } else if (f.soft) {
+    if (f.gone) { f.gone = 0; f.fall = Math.min(f.fall, 1.35); run.emit('faceMend', { x: (f.x0 + f.x1) / 2, y: f.y0, t: f.fall / .62, n: n++ }); }   // t: seconds until it's home
+    f.fall -= dt * .62; if (f.fall <= 0) { f.fall = f.wear = 0; f.live = true; }
+  }
+}
+
+// Then it makes you a path to its ear, a step at a time. Each ledge slides out of the
+// wall, low, and lifts into place, and if you're already on it, it lifts you too.
+function way(run) {
+  run.level.tick = lay;   // the fight is over, so the level carries this on
+  return run.T.floors.filter(f => f.gate === 'gate3').sort((a, c) => a.y0 - c.y0 || a.x0 - c.x0).map((f, n) => ({ f, n, t: -n * NEXT - .01, out: 0 }));
+}
+function lay(run, dt) {
+  const W = run.face?.way; if (!W) return;
+  for (const q of W) {
+    const f = q.f, was = q.t; f.dy = 0; if (q.home) continue;
+    if ((q.t += dt) < 0) continue;
+    const u = Math.min(1, q.t / WAY), y = -LIFT[q.n < 2 ? 0 : 1] * (1 - smooth(.22, 1, u)), at = { x: (f.x0 + f.x1) / 2, y: f.y0, w: f.x1 - f.x0, n: q.n, of: W.length };
+    if (was < 0) run.emit('facePath', { ...at, t: WAY }); else f.dy = y - f.py;   // t: seconds until it's home
+    f.py = y; q.out = smooth(0, SOLID, u); f.live = u > SOLID; f.fall = f.live ? 0 : 1e-6;   // in sight before it's solid
+    if (u >= 1) { q.home = true; run.emit('facePathHome', at); }
+  }
+}
+
+// Tears: hot coolant out of the ducts under its lids. It pours over everything below.
+function tears(run, b, e, n) {
+  const p = run.p, pool = DUCTS.map(d => e.x + d).sort((a, c) => Math.abs(a - p.x) - Math.abs(c - p.x)).slice(0, n + 1);
+  pool.splice(run.rng.int(1, pool.length - 1), 1); // always leave a dry side
+  const base = b.stage === 1 ? HEAD.lip : HEAD.brow1, top = b.stage === 1 ? HEAD.brow1 : HEAD.brow2;
+  pool.forEach((x, i) => {
+    const d = Math.abs(x - e.x), y = d < 9 ? e.y - Math.sqrt(e.R ** 2 - d * d) : top - 3;
+    b.tears.push({ x, y1: y, y0: base, t: -1 - i * .18, on: 1.5, head: y }); run.emit('tearWarn', { x, y });
+  });
+}
+function weep(run, b, dt) {
+  const p = run.p;
+  for (const q of b.tears) {
+    const was = q.t; q.t += dt;
+    if (was < 0 && q.t >= 0) run.emit('tear', { x: q.x, y: q.y1 });
+    if (q.t < 0) continue;
+    q.head = Math.max(q.y0, q.y1 - q.t * 46); q.tail = q.t > q.on ? q.y1 - (q.t - q.on) * 46 : q.y1;
+    if (Math.abs(p.x - q.x) < 1.02 && p.y + p.h > q.head && p.y < q.tail) run.hurt(1, q.x, p.y, 'tear');
+  }
+  b.tears = b.tears.filter(q => !(q.t > q.on && q.tail <= q.y0));
+}
+
+// Breath: a long pull toward the mouth, then a gale out of it. Hold on, or get behind something.
+function breathe(run, b, dt) {
+  const p = run.p, w = b.breath, out = b.st === 'breathOut';
+  w.k = out ? smooth(0, .15, b.stT) * (1 - smooth(1.7, 2.1, b.stT)) : -smooth(0, .3, b.stT) * .5;
+  const dx = p.x - w.x, dy = p.y + 1 - w.y, d = Math.max(4, hypot(dx, dy)), safe = d > 32 || run.T.ray(w.x, w.y, p.x, p.y + 1) || run.path.bendBetween(w.x, p.x) || ['cling', 'rungs', 'dash', 'down', 'recover'].includes(p.st);
+  b.sheltered = !!safe;
+  if (!safe) {
+    const k = w.k * (1.2 - d / 40), ux = dx / d, uy = Math.max(.1, dy / d);
+    run.air = { x: ux * k * 60, y: uy * k * 60 };
+    if (p.st === 'air' || p.st === 'hang') { p.vx = clamp(p.vx + ux * k * 105 * dt, -19, 19); p.vy = Math.min(16, p.vy + uy * k * 58 * dt); }
+    else if (p.on) { const nx = p.x + (Math.sign(ux) || 1) * k * 6.4 * dt; if (!run.T.solid(nx + Math.sign(ux * k) * p.hw, p.y + .8)) p.x = nx; }
+  }
+  if (!out && b.stT > .95) { to(b, 'breathOut'); run.emit('breathOut', { x: w.x, y: w.y }); }
+  if (out && b.stT > 2.1) { w.k = 0; run.air = null; run.emit('breathEnd', {}); idle(b, .7 + weary(b, b.eyes[b.stage - 1]) * .7); }
+}
+
+// The jaw. Linger between its teeth and they close.
+function jaw(run, b, dt) {
+  const j = b.jaw, p = run.p, x0 = run.level.head[0] + 15, x1 = x0 + 14, y0 = HEAD.lip + 1, y1 = HEAD.lip + 8.6, inside = p.x > x0 - .3 && p.x < x1 + .3 && p.y > y0 - 1 && p.y < y1;
+  j.t += dt; j.rest -= dt;
+  if (!j.st) { j.k = damp(j.k, 0, 5, dt); if (b.stage === 1 && b.st !== 'shut' && inside && j.rest < 0) { j.st = 'warn'; j.t = 0; run.emit('jawWarn', { x: (x0 + x1) / 2, y: y1 }); } return; }
+  if (j.st === 'warn') { j.k = -.22 * smooth(0, .3, j.t); if (j.t > .78) { j.st = 'snap'; j.t = 0; } return; }
+  if (j.st === 'snap') {
+    j.k = Math.min(1, j.t / .07);
+    if (j.t >= .05 && !j.bit) { j.bit = true; run.emit('jawSnap', { x: (x0 + x1) / 2, y: y0 }); run.shake((x0 + x1) / 2, y0, .7); }
+    if (j.t > .03 && j.t < .3 && inside && run.hurt(1, p.x, p.y, 'jaw')) { p.vx = (p.x < (x0 + x1) / 2 ? -1 : 1) * 15; p.vy = 7; }
+    if (j.t > .55) { j.st = ''; j.bit = false; j.rest = 2.2; }
+  }
+}
+
+// --- The hand -------------------------------------------------------------
+// It rakes its own face to get you off.
+function claw(run, b, again) {
+  const h = b.hand, p = run.p, F = run.path.face(b.eyes[b.stage - 1].x);
+  h.side = b.stage === 3 && !again && b.turn % 3 === 0;             // every third one comes across instead of down
+  h.again = !!again; h.W = again ? .74 : b.stage === 3 ? 1 : 1.12; h.near = b.stage === 3 && !again; h.fx = h.px; h.fy = h.py;   // near: it comes from the eye, not from off the screen
+  // A finger comes down on you, so the gap is a step to one side. It stops at your feet.
+  h.x = clamp(p.x + clamp(p.vx * .35, -2, 2) + run.rng.sign() * FINGERS[2], F.x0 + 6.5, F.x1 - 6.5); h.y0 = p.y + 9.5; h.y1 = p.y - (b.stage === 3 ? .3 : 7);
+  h.dir = p.x > (F.x0 + F.x1) / 2 ? -1 : 1; h.xa = clamp(p.x - h.dir * 15, F.x0 + 2, F.x1 - 2); h.xb = clamp(p.x + h.dir * 13, F.x0 + 2, F.x1 - 2); h.sy = p.y + 1.1;
+  h.st = 'warn'; h.t = 0; h.hit = false;
+  run.emit('clawWarn', { x: h.x, y: h.y0, side: h.side });
+}
+function hand(run, b, dt) {
+  const h = b.hand, p = run.p; h.t += dt;
+  h.cov = damp(h.cov, h.st === 'cover' && h.t > .25 ? 1 : 0, h.st === 'cover' ? 9 : 14, dt); h.part = damp(h.part, h.open && h.st === 'cover' ? 1 : 0, 10, dt);
+  if (!h.st) return;
+  if (h.st === 'cover') {
+    const e = b.eyes[2], k = smooth(0, .5, h.t); h.px = h.fx + (e.x + e.gx * 3.6 - h.fx) * k;   // over where it's looking
+    h.py = h.fy + (e.y - 5.5 - h.fy) * k;
+    if (k >= 1 && !h.slap) { h.slap = true; run.emit('faceCover', { x: e.x, y: e.y }); run.shake(e.x, e.y, .35); }
+    return;
+  }
+  if (h.st === 'press') {
+    const k = smooth(0, .9, h.t), lean = smooth(PRESS, PRESS + .7, h.t); h.px = h.fx + (h.x - h.fx) * k; h.py = h.fy + (h.top + .4 - h.fy) * k - lean * 6;
+    if (!h.fell) for (const f of h.ls) f.wear = f.loose * .95 * clamp((h.t - .5) / (PRESS - .5), .001, 1);   // never quite 0: a ledge that isn't worn yet creaks underfoot, every step
+    if (h.t > PRESS && !h.fell) { h.fell = b.broke[h.s] = true; b.camp.t = 0; for (const f of h.ls) { f.live = false; f.gone = Infinity; f.fall = 0; run.emit('shear', { x: (f.x0 + f.x1) / 2, y: f.y0, w: f.x1 - f.x0 }); } run.shake(h.x, h.top, .4); }
+    if (h.t > PRESS + REST) cover(b, b.eyes[2]);
+    return;
+  }
+  if (h.st === 'warn') {
+    h.k = 0; h.px = h.side ? h.xa : h.x; h.py = h.side ? h.sy : h.y0;
+    if (h.again || h.near) { const k = smooth(0, .5, h.t); h.px = h.fx + (h.px - h.fx) * k; h.py = h.fy + (h.py - h.fy) * k; }
+    if (h.t > h.W) { h.st = 'rake'; h.t = 0; run.emit('claw', { x: h.x, y: h.y0, side: h.side, dir: h.dir }); }
+  } else if (h.st === 'rake') {
+    h.k = clamp(h.t / .34, 0, 1);
+    const k = h.k * h.k;
+    if (h.side) {
+      h.px = h.xa + (h.xb - h.xa) * k; h.py = h.sy;
+      if (Math.abs(p.x - h.px) < 1.5 && p.y < h.sy + 1 && p.y + p.h > h.sy - .8) run.hurt(1, h.px - h.dir, p.y, 'claw');
+    } else {
+      h.px = h.x; h.py = h.y0 + (h.y1 - h.y0) * k;
+      for (const d of FINGERS) if (Math.abs(p.x - h.x - d) < .74 && p.y < h.py + 2.4 && p.y + p.h > h.py - .4) run.hurt(1, h.x + d, p.y, 'claw');
+      // It doesn't care what it tears off, as long as it's you.
+      for (const q of b.parts) if (q.clamp !== undefined && !q.dead && !h.hit && Math.abs(q.x - h.x) < 6.2 && Math.abs(q.y + 1.2 - h.py) < 1.6) { h.hit = true; run.strike(q, 60, 'R', { x: q.x, y: q.y + 1.2, vx: 0, vy: -20 }); }
+    }
+    if (h.k >= 1) { h.st = 'dug'; h.t = 0; run.shake(h.px, h.py, .55); run.emit('clawDug', { x: h.px, y: h.py }); }
+  } else if (h.st === 'dug') {
+    // Past half it can't stop: down, straight up, down again. Then it's stuck for longer.
+    if (b.stage === 3 && !h.side && !h.again && h.t > .3 && b.iris.hp < LAST * .5) { claw(run, b, true); return; }
+    if (h.t > (b.stage < 3 ? .7 : h.again ? 1.9 : 1.45)) { if (b.stage === 3) cover(b, b.eyes[2]); else { h.st = 'back'; h.t = 0; } }
+  } else if (h.st === 'back') { h.k = 1 - clamp(h.t / .7, 0, 1); if (h.t > .7) h.st = ''; }
+}
+// The way on is up in a corner, and a shut eye looks like nothing is happening. So the
+// picture widens until you and the gap are both in it: once when it opens, and once more
+// if you're still down there. Past the gap it leans round the corner instead.
+function show(run, b, t, dt) {
+  const p = run.p, G = doorway(run, b.stage), dx = Math.abs(p.x - G.x), dy = G.y - p.y; b.view = 5.5;
+  if (dy < .5) { b.focus = { x: run.level.head[b.stage] + 5, y: G.y + 3, k: .4, ky: .2 }; return; }
+  for (const at of [0, 9]) if (t >= at && t < at + dt && Math.max(dx, dy) > 13) { b.glance = at ? 2 : 2.5; if (at) run.emit('browCall', { x: G.x, y: G.y, stage: b.stage }); }
+  const far = b.glance > 0; b.glance -= dt; b.focus = { x: G.x, y: G.y - 3, k: far ? .5 : .25, ky: far ? .6 : .3 };
+  if (far) b.view = clamp(Math.max(dx / 1.2 + 3, (dy + 6) / .85), 22.5, 53) - 17;
+}
+export const doorway = (run, stage) => ({ x: run.level.head[stage - 1] + 40.8, y: stage === 1 ? HEAD.brow1 : HEAD.brow2 });
+function gate(run, stage) {
+  const id = 'gate' + stage;
+  for (const o of run.T.floors) if (o.gate === id) o.live = true;
+  for (const o of run.T.blocks) if (o.gate === id) o.live = false;
+  run.emit('browLift', { stage, ...doorway(run, stage) });
+}

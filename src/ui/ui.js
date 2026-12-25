@@ -1,0 +1,248 @@
+import { damp } from '../core/math.js';
+import { $, el, kick, calm, clock, commas } from './dom.js';
+import { save } from './save.js';
+import { Hud, capsule, dose } from './hud.js';
+import { Voice } from './voice.js';
+import { Teach, hushed } from './teach.js';
+import { Offer } from './offer.js';
+import { Cards, GRADES, PLACE, grade } from './cards.js';
+import { Menu, way } from './menu.js';
+import { Touch } from './touch.js';
+import { Attract } from './attract.js';
+import { glyph, line, picture, press } from './glyphs.js';
+
+// A boss's last moments belong to it: from no health left until it says it's over
+// (bossDead) or is simply gone. Two are different. The Hand can still land a blow
+// before its valve goes, and is over when the door opens. KILLER T dies on its feet
+// with a sliver left. And if RIG went down with it, he needs to see that.
+const dying = (run, buried) => {
+  const b = run.boss; if (!b || b === buried || run.over) return false;
+  return b.k === 'hand' ? !b.done && (b.phase === 'die' || b.phase === 'gone') : b.hp <= 0 || b.f?.st === 'dying';
+};
+
+const meet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+// Everything drawn over the game: title, HUD, captions, cards, pause, touch.
+// `game` is what main.js offers: { run, mode, level, order, view, sound, input,
+// start(id, from, carry), title(), pause(on) }.
+export class Ui {
+  constructor(game) {
+    this.game = game; const { view, sound, input } = game, body = this.body = document.body;
+    this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near);
+    this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view);
+    this.menu = new Menu($('#title .menu'), sound); this.sheetMenu = new Menu($('#pause .menu'), sound);
+    this.scheme = null; this.state = 'boot'; this.dead = 0;
+    const size = () => { this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize); }; size(); addEventListener('resize', size);
+    this.touch = input.touch = new Touch($('#touch'), input); this.touch.game = game;
+    this.cards.onGone = () => { this.hud.root.classList.add('live'); for (const k of ['armor', 'gun', 'tr']) this.hud.show(k, 3.4); };
+    this.hud.onDry = run => this.dry(run);
+    this.hud.onCrust = (run, bad, late) => { if (late) sound.ui?.('crust'); this.crust(run, bad); };
+    // Browsers only let sound start inside a real gesture.
+    const wake = () => sound.wake?.(); for (const t of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(t, wake, { capture: true, passive: true });
+    addEventListener('touchstart', e => { input.scheme = 'touch'; }, { capture: true, passive: true });
+    for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
+    document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    $('#title').addEventListener('click', e => { if (this.state === 'title' && this.first() && !e.target.closest('.row')) this.menu.rows[0].go(); });
+    $('#done').addEventListener('click', () => this.next?.());
+    $('#turn').innerHTML = '<svg viewBox="0 0 80 80"><path d="M26 8h28l4 4v56l-4 4H26l-4-4V12z"/></svg><b>TURN IT SIDEWAYS</b>';
+    sound.mix?.({ sfx: save.set.sfx, music: save.set.music, voice: save.set.voice });
+    this.set('boot');
+  }
+  // The script is a few KB; wait for it, but never let it hold up the game.
+  async ready() { await Promise.race([this.script, new Promise(r => setTimeout(r, 2500))]); this.body.classList.add('ready'); }
+  set(s) { this.state = s; this.body.dataset.ui = s; }
+  // Nobody asked for a title: a tool or a link went straight to a level.
+  hideTitle() { this.attract.stop(); this.set('play'); }
+
+  // ---- Title
+  title(run) {
+    this.set('title'); this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
+    Object.assign(run.director, { waves: [], lines: [], items: [] }); run.level.ambient = null;   // RIG, rain and the leg, nothing else
+    this.attract.start(run); this.pick = Math.min(save.far, this.game.order.length - 1); if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
+    this.body.classList.remove('credits'); if (save.done) { this.past(); run.titan.walk = false; }
+    this.titleRows(0); $('#title').classList.remove('go'); kick($('#title'), 'in');
+  }
+  past() { const t = $('#title .tag'); t.textContent = 'YOU WERE THE INFECTION.'; t.classList.add('past'); }
+  // Never been here: one big word, and anywhere on the screen will do.
+  first() { return !save.far && !save.climb; }
+  titleRows(i) {
+    const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
+    const turn = far ? by => { const n = save.far + 1; this.pick = (this.pick + by + n) % n; sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
+    const levels = { note: `<u>‹</u><span>${name(id)}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
+    this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, { label: 'OPTIONS', go: () => this.options(true) }] : [
+      ...(C ? [{ label: 'CONTINUE', note: `<span>${name(C.level)}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }] : []),
+      ...(far ? [{ label: C ? 'START AT' : 'CONTINUE', ...levels }] : []),
+      ...(C && far ? [] : [{ label: 'FROM THE START', go: () => this.climb(order[0]) }]),
+      { label: 'OPTIONS', go: () => this.options(true) },
+    ], i);
+    this.menu.root.classList.toggle('one', this.first()); this.scheme = null;
+    const u = this.menu.root.querySelectorAll('u'); u.forEach((q, n) => q.addEventListener('click', e => { e.stopPropagation(); turn(n ? 1 : -1); }));
+  }
+  // Back to the last checkpoint, exactly as a death would put you there.
+  resume() {
+    const C = save.climb; if (!C || this.state !== 'title') return;
+    this.leave(); this.restored = C;
+    setTimeout(() => this.cutTo(C.level, false, { cells: C.cells, score: C.score, flags: structuredClone(C.flags || {}), seed: C.seed, heat: C.from ? 0 : C.heat || 0, from: C.from || undefined }), 260);
+  }
+  leave() { this.set('leaving'); $('#title').classList.remove('in'); $('#title').classList.add('go'); }
+  climb(id) {
+    if (this.state !== 'title') return;
+    this.leave();
+    // The leg is already standing there: fly in. Anywhere else has to be built first.
+    if (id === this.game.order[0]) setTimeout(() => { this.attract.dive(); this.game.start(id); }, calm() ? 0 : 230);
+    else setTimeout(() => this.cutTo(id), 260);
+  }
+  cutTo(id, from, carry) {
+    this.attract.stop(); this.cards.black(true); this.set('cut');
+    requestAnimationFrame(() => setTimeout(() => { this.game.start(id, from, carry); }, 60));
+  }
+
+  // ---- Play
+  enter(run, fresh = true, card = true) {
+    this.set('play'); this.dead = 0; this.next = null; const L = run.level;
+    this.stage(run);
+    const back = fresh && this.restored?.level === L.id ? this.restored : null; this.restored = null;
+    if (fresh || this.tally?.id !== L.id) this.tally = back?.tally ? { ...back.tally } : { id: L.id, time: 0, hits: 0, chain: 0, kills: 0, deaths: 0, base: run.score };
+    if (fresh) this.carry = back?.carry || { cells: [...run.cells], score: run.score, flags: structuredClone(run.flags || {}) };
+    this.hud.root.classList.toggle('live', !(fresh && card)); this.hud.enter(run); this.teach.enter(run); this.near.querySelectorAll('.cap.loose,.empty').forEach(e => e.remove());
+    save.reach(this.game.order.indexOf(L.id)); this.point = run.checkpoint;
+    if (this.advance || !fresh) this.keep(run); this.advance = false;
+    if (fresh) this.voice.clear();
+    if (fresh && card) this.cards.level(L.title, PLACE[L.id] || '', () => { const c = this.game.view.cam; if (!calm()) c.trauma = Math.min(1, c.trauma + .55); });
+    this.cards.black(false);
+  }
+  on(e, run) {
+    if (this.state !== 'play') return;
+    if (e.type === 'say') this.voice.cue(e.id);
+    if (e.type === 'bossDead') this.buried = run.boss;
+    if (e.type === 'checkpoint') this.stamp(run, e);
+    if (e.type === 'endTitle') this.credits(run);
+    if (e.type === 'down') { const t = this.tally; t.deaths++; this.add(run); this.dead = .0001; }
+    this.hud.event(e, run); this.teach.event(e, run);
+  }
+  // Write the climb down: here, with these guns, and this much behind you.
+  keep(run) {
+    const t = this.tally, L = run.level, at = run.checkpoint, start = L.start || {}, from = at.i >= 0 || at.x !== start.x || at.y !== start.y ? { x: at.x, y: at.y, i: at.i } : null, live = run.over ? 0 : 1;
+    save.hold({ level: L.id, from, cells: run.cells, score: run.score, flags: run.flags, seed: (run.rng.s % 997) + 1, heat: run.heat, carry: this.carry, tally: { ...t, time: t.time + run.time * live, hits: t.hits + run.hits * live, kills: t.kills + run.kills * live } });
+  }
+  add(run) { const t = this.tally; t.time += run.time; t.hits += run.hits; t.kills += run.kills; t.score = run.score - t.base; }
+  // It stopped. The name again, and one word of the tagline changed.
+  credits(run) {
+    this.voice.hush();
+    this.add(run); const t = this.tally; save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.done = true; save.hold(null);
+    this.past(); this.body.classList.add('credits'); $('#title').classList.remove('go'); kick($('#title'), 'in');
+  }
+  // The dead half slams on beside RIG, then flies home to its corner, so the eye
+  // learns where to look.
+  crust(run, bad) {
+    if (calm()) return;
+    const at = this.game.view.shoulder(run), home = this.hud.cap.getBoundingClientRect(), c = el('', capsule()).firstChild, k = home.width || 90;
+    c.setAttribute('class', 'cap loose slam'); c.style.width = k + 'px'; dose(c, run.cells, bad); this.near.append(c); this.loose = c;
+    const x = at.x - k * 1.5, y = at.y - k * 1.05;
+    c.animate([
+      { transform: `translate(${x}px,${y}px) scale(2.1)`, opacity: 0 }, { transform: `translate(${x}px,${y}px) scale(1.25)`, opacity: 1, offset: .1 },
+      { transform: `translate(${x}px,${y}px) scale(1.25)`, opacity: 1, offset: .66, easing: 'cubic-bezier(.6,0,.9,.4)' }, { transform: `translate(${home.left}px,${home.top}px) scale(1)`, opacity: 1 },
+    ], { duration: 1050, fill: 'both' }).finished.then(() => c.remove(), () => c.remove());
+  }
+  // Nothing to throw: the same capsule, over his head, rattling its empty half.
+  dry(run) {
+    this.near.querySelector('.cap.empty')?.remove();
+    const at = this.game.view.shoulder(run), box = el('cap empty', capsule() + '<b>ONLY ONE CELL</b>'), c = box.firstChild, k = (this.hud.cap.getBoundingClientRect().width || 90) * 1.7;
+    c.setAttribute('class', 'cap dry'); c.style.width = k + 'px'; box.style.transform = `translate(${at.x}px,${at.y - k * .62}px)`; dose(c, run.cells, this.hud.bad); this.near.append(box);
+    this.rattle = 1.1;
+  }
+  // The one word that says you won't have to climb this again.
+  stamp(run, e) { this.flag?.el.remove(); const c = el('stamp', '<b>CHECKPOINT</b>'); this.near.append(c); this.flag = { el: c, x: e.x, y: e.y + 4.1, t: 1.9 }; }
+  // The height for CHECKPOINT at x: as near to y as it can be without printing over the corners, the boss's name or the titan.
+  aside(x, y) {
+    const h = this.hud, u = this.rem, w = 11.5 * u, k = 1.8 * u, box = e => e.getBoundingClientRect(), taken = [h.armor, h.gun, h.name, h.word, h.tr].map(box); if (h.bossOn) taken.push(box(h.boss)); if (this.voice.line) taken.push(this.voice.line.box);
+    for (const r of taken.sort((a, b) => a.top - b.top)) if (r.width && meet(r, { left: x - w, right: x + w, top: y - k, bottom: y + k })) y = r.top > innerHeight / 2 ? r.top - k : r.bottom + k;
+    return y;
+  }
+  // Where a point of the level is on the screen.
+  screen(run, x, y) { const v = this.game.view, q = run.path.at(x, y, 0, this.spot ||= v.cam.look.clone()).project(v.cam.c); return { x: (q.x * .5 + .5) * v.w, y: (.5 - q.y * .5) * v.h }; }
+  // Who has the stage? A dying boss, for a moment. And from the Face's last breath on, nobody but
+  // the titan and RIG, to the end of the game: no numbers, no names, and one key if he's lost.
+  stage(run) {
+    const on = !!run && (this.state === 'play' || this.state === 'paused'), last = on && dying(run, this.buried);
+    if (last !== this.last) { this.last = this.hud.hold = this.teach.mute = last; this.body.classList.toggle('dying', last); if (!last) this.hud.show('tr', 4); }
+    this.body.classList.toggle('farewell', on && (!!run.flags.still || last && run.boss.k === 'face'));
+    return last;
+  }
+  frame(run, dt) {
+    const { input, view, mode } = this.game;
+    if (input.scheme !== this.scheme || input.padKind !== this.padKind) this.dress();
+    const last = this.stage(run);
+    this.body.classList.toggle('ending', !!run?.ending); this.voice.frame(run, dt); this.cards.frame(dt);
+    if (!run || this.state !== 'play') return;
+    const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain;
+    this.hud.frame(run, dt); this.touch.frame(run); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
+    const at = (x, y) => this.screen(run, x, y); this.teach.frame(run, dt, view.shoulder(run), at); this.offer.frame(run, last || hushed(run), at);
+    // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
+    const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
+    this.offer.box.classList.toggle('under', !!said && !!this.offer.c && meet(said, this.offer.area(u)));
+    if (run.checkpoint !== this.point) { this.point = run.checkpoint; if (!run.over) this.keep(run); }
+    if (this.flag) {
+      const f = this.flag, q = this.screen(run, f.x, f.y), y = Math.max(90, q.y), off = this.aside(q.x, y) - y; f.off = Math.abs(off) >= Math.abs(f.off || 0) ? off : this.aside(q.x, y + damp(f.off, off, 9, dt)) - y;   // out of the way at once, back gently, and never back through the words
+      f.el.style.transform = `translate(${q.x.toFixed(1)}px,${(y + f.off).toFixed(1)}px)`; if ((f.t -= dt) <= 0) { f.el.remove(); this.flag = null; }
+    }
+    if (this.rattle > 0 && (this.rattle -= dt) <= 0) this.near.querySelector('.cap.empty')?.remove();
+    if (this.dead) { const was = this.dead; this.dead += dt; if (was < .56 && this.dead >= .56) this.cards.black(true, true); }
+  }
+  // Every key on screen follows whatever was touched last.
+  dress() {
+    const { input } = this.game; this.scheme = input.scheme; this.padKind = input.padKind; this.body.dataset.scheme = input.scheme;
+    $('#title .keys').innerHTML = line(input); $('#pause .how').innerHTML = picture(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
+    $('#pause .menu').classList.toggle('touch', input.scheme === 'touch');
+  }
+
+  // ---- Between levels
+  results(run) {
+    this.set('done'); this.add(run); const { order, level } = this.game, i = order.indexOf(level), last = i === order.length - 1;
+    this.voice.hush();
+    if (!last) { save.reach(i + 1); save.hold({ level: order[i + 1], from: null, cells: run.cells, score: run.score, flags: run.flags, seed: (run.rng.s % 997) + 1, heat: run.heat * .6 }); }
+    const { s, fit } = this.cards.results(this.tally, run.level); $('#done').replaceChildren(s);
+    $('.on', s).innerHTML = '<span class="okkey"></span><b>CLIMB ON</b>'; this.scheme = null; fit();
+    const from = performance.now();
+    this.next = () => { if (performance.now() - from < 900) return; this.next = null; this.game.sound.ui?.('go'); if (last) this.game.title(); else { this.advance = true; this.cutTo(order[i + 1], 'next'); } };
+  }
+
+  // ---- Pause, and options, which are the same sheet
+  anchored(run) { const c = run.checkpoint, s = run.level.start || {}; return c.i >= 0 || c.x !== s.x || c.y !== s.y; }
+  settings() {
+    const { sound, input } = this.game, S = save.set, bar = k => ({ get: () => S[k], set: v => { S[k] = v; save.put(); sound.mix?.({ [k]: v }); } });
+    const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.taught = {}; save.put(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
+    return [{ label: 'SOUND', gap: true, bar: bar('sfx') }, { label: 'MUSIC', bar: bar('music') }, { label: 'VOICE', bar: bar('voice') },
+      ...(input.scheme === 'touch' ? [{ label: 'AUTO FIRE', flag: { get: () => S.auto, set: v => { S.auto = v; save.put(); } } }] : []), hints];
+  }
+  options(on) {
+    this.set(on ? 'options' : 'title');
+    if (!on) { this.titleRows(this.menu.rows.length - 1); return; }
+    this.sheetMenu.open([...this.settings(), { label: 'BACK', gap: true, go: () => this.options(false) }]);
+    $('#pause .where').innerHTML = '<b>OPTIONS</b>'; this.scheme = null; kick($('#pause'), 'in');
+  }
+  pause(on) {
+    this.set(on ? 'paused' : 'play'); this.game.sound.hush?.(on);
+    if (!on) return;
+    const g = this.game, run = g.run, again = g.input.scheme === 'touch' ? 'TAP AGAIN.' : 'PRESS AGAIN.', saved = !!save.climb;
+    this.restart = { label: 'RESTART LEVEL', ask: { label: 'RESTART LEVEL?', note: `${again} YOU LOSE THIS CLIMB.` }, go: () => { g.pause(false); if (!this.carry.score && g.level === g.order[0]) save.hold(null); else this.advance = true; this.cutTo(g.level, false, this.carry); } };
+    this.sheetMenu.open([
+      { label: 'RESUME', go: () => g.pause(false) },
+      ...(this.anchored(run) ? [{ label: 'LAST CHECKPOINT', go: () => { g.pause(false); this.add(run); this.cutTo(g.level, true); } }] : []),
+      this.restart, ...this.settings(),
+      { label: 'QUIT', gap: true, ask: { label: 'QUIT?', note: `${again} ${saved ? 'YOUR LAST CHECKPOINT IS SAVED.' : 'NO CHECKPOINT YET.'}` }, go: () => { g.pause(false); g.title(); } },
+    ]);
+    const r = this.game.run, L = r.level; $('#pause .where').innerHTML = `<b>${L.title}</b><span>${PLACE[L.id] || ''}</span><span>${clock(this.tally.time + r.time)}</span>`;
+    this.scheme = null; kick($('#pause'), 'in');
+  }
+
+  // Returns true if the key was for a menu.
+  key(k) {
+    const w = way(k), s = this.state;
+    if (s === 'title') { if (k === 'Click') { if (this.first()) this.menu.rows[0].go(); return true; } if (w === 'start') { this.menu.ok(); return true; } return this.menu.key(k); }
+    if (s === 'paused') { if (w === 'back' || w === 'start') { this.game.sound.ui?.('back'); this.game.pause(false); } else if (k === 'KeyR') this.sheetMenu.press(this.restart); else this.sheetMenu.key(k); return true; }
+    if (s === 'options') { if (w === 'back' || w === 'start') { this.game.sound.ui?.('back'); this.options(false); } else this.sheetMenu.key(k); return true; }
+    if (s === 'done') { if (w === 'ok' || w === 'start' || k === 'Click') this.next?.(); return true; }
+    return s === 'cut' || s === 'leaving';
+  }
+}

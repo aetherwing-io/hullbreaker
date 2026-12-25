@@ -1,0 +1,129 @@
+# Working on this codebase
+
+Read DESIGN.md first. This is the short version of how the code fits together.
+
+## Loop
+
+- `node tools/smoke.mjs itch` runs 40 s of simulation in well under a second.
+- `node tools/shot.mjs out.jpg "level=itch&god" "HB.advance(1,{x:1})" "HB.advance(.5,{x:1,jump:true,fire:true})"`
+  runs the real game on the GPU in about 3 s and saves a contact sheet: one picture
+  after each script. **Look at your pictures.** That is the test that matters.
+  Scripts are JavaScript; `HB.run` is the sim, `HB.view` the view,
+  `HB.advance(seconds, input | t => input)` plays. Query options: `level`, `god`,
+  `at=x,y` (spawn there), `cells=RB`, `seed`. `HB.view.cam.hold = {view: 8}` zooms in
+  (17 is normal). `HB.run.addFoe('mite', x, y)` drops an enemy anywhere.
+  Put your pictures in your own scratch folder, never in the repo.
+- `node tools/bot.mjs itch --seeds 4 [--skill .7] [--god] [--at x,y] [--v]` plays a level by itself:
+  how far it gets, how long it takes, where it's hit and where it dies.
+- `node tools/film.mjs x itch --sheet out.jpg --seconds 24 --every 1.5` shows the bot playing as a
+  contact sheet; without `--sheet`, `node tools/film.mjs out.mp4 itch --seconds 20` makes a video.
+- Never start long-running servers or leave browsers open.
+
+## Simulation (`src/sim`)
+
+Pure, deterministic, 120 steps a second. No DOM, no three.js, no `Math.random`
+or clocks: use `run.rng` and `run.time`. `Run` in `run.js` holds everything:
+
+- `run.p` RIG: `x, y` (feet), `vx, vy, h, on, st` ('ground' 'air' 'cling' 'rungs'
+  'hang' 'dash' 'recover' 'down'), `aim`, `hp`.
+- `run.T` terrain: `ground(x, y)`, `solid(x, y)`, `ray(x0, y0, x1, y1)`, `floors`, `blocks`.
+- `run.foes`, `run.shots` (ours), `run.bolts` (theirs), `run.pickups`, `run.boss`.
+- `run.strike(foe, dmg, els, at)`, `run.hurt(n, x, y, why)`, `run.burst(x, y, r, dmg, els)`,
+  `run.landing()` (where RIG will come down), `run.sees(x0, y0, x1, y1)`, `run.shake(x, y, power)`.
+- `askToken(run, foe)` / `giveToken(foe)` from `director.js`: hold a token to attack.
+- `run.emit(type, data)` tells the view and the sound something happened.
+- `x` runs along the path around the body. Nothing sees or shoots round a corner
+  (`run.path.bendBetween`). Walking things use `move()` from `body.js`.
+
+Every attack needs a tell the player can read (at least .3 s, longer for bigger
+hits), a way to avoid it by moving, and a window to punish it.
+
+RIG's reach: jump 3.6 up, double jump 6.3 up, running gap 7.5, running double 12.3,
+dash adds about 4 in any of 8 directions, climbs block sides at 7.4/s. The main
+route should never need more than 3.2 up or 6 across on one jump, or 5.5 up with a
+double. RIG runs at 10.2/s and is 1.7 tall, .72 wide. The screen shows about 30 x 17.
+
+## View (`src/view`)
+
+Reads the sim, never writes to it.
+
+- `Mesher` (`mesher.js`) builds painted geometry in hull space: x along the path,
+  y up, d out toward the camera. Bent by default; `m.at(x, y, d, rz, scale, ry, rx)` places
+  a rigid piece. `box plate grid lathe tube hub bolt lamp poly`. Materials: plate,
+  plate_dark, guts, deck, trim, bronze, painted, bone, membrane, crust, glow (light),
+  dark. Vertex tint and `hue` colour it. Outlines are counter-clockwise from the front.
+- `H` in a theme is the `Hull`: `H.batch()` gives a Mesher, `H.add(m)` puts it in the
+  world, `H.scute(...)`, `H.used(box)`, `H.cuts(x0, x1, step)`, `H.live.push(fn)`,
+  `H.pumps`. Batches are culled as units, so keep each one local (about a screen).
+- Small machines: `foes/parts.js` (`mesher`, `shell`, `orb`, `Limb` with foot IK, `gait`,
+  `flash`, `resist`). `foes/mite.js` is the worked example. Real 3D bodies, planted feet.
+- `view.draw` is immediate-mode light, pushed each frame in hull space:
+  `streak, beam, glow, sprite(shape, ...)`. Colours above 1 bloom.
+- `view.fx`: `burst, smoke, boom, chunks, ring, flash, light, spark, puff, ember`.
+- `when('event', (view, e, run, fx, cam, near) => {})` from `events.js` reacts to events.
+- The camera cuts away everything more than 7 m in front of the play plane.
+
+Look: ivory and acid green for the immune system, rust and gunmetal for the titan,
+warm lamps, cyan and orange for RIG, magenta only for mutation. Keep glows small
+and tight; bloom does the rest. RIG and incoming fire must always read first.
+Budget: 60 fps at 2560x1440 on a laptop. Merge geometry, reuse materials, no
+per-frame allocation in hot loops, at most a few hundred draw calls.
+
+## Releases
+`tools/site.mjs` packs what a player needs; a tag `v*` on `main` puts it on hullbreaker.app
+(`.github/workflows/deploy.yml`). Every release lives in its own folder, so a page from the
+cache never mixes two of them. Keep the code in the style that's here: small, direct, no
+dependencies, no build step, comments only where the why isn't obvious.
+
+## Engine features worth knowing about
+
+- Movers: `mv: { kind: 'sine' | 'lift' | 'piston' | 'wheel', x, y, r, period, phase, dir }` on any
+  floor or block. `wheel` rides a circle of radius `r`; author it at the hub.
+- `run.T.addBlock({...})` adds a block mid-run and the view draws it. Give a `look` and
+  register `BLOCKS[look] = (H, m, block) => {}` (exported by `view/hull.js`) for a custom one.
+  Blocks with `hp` can be shot down.
+- `run.T.addDriven('floor' | 'block', { x0, y0, x1, y1 })` then `run.T.place(o, x0, y0, x1, y1)` every
+  step: terrain a boss moves by hand. RIG rides it. `look: 'none'` leaves drawing to you.
+- `face.wind(box, x, y, { breath: true })`: moving air in m/s^2 (gravity is 60).
+  `run.air` is what RIG feels now. `level.breathing` sets the breath period.
+- `run.tide = { y, v, max }`: something rising from below that burns and bounces RIG.
+- `level.view` sets framing height; `run.boss.view` adds to it; `run.boss.focus = { x, y, k }`.
+- `run.arenaKill = y` fixes the fall line during a boss.
+
+- A floor with `loose: .55` gives way after that many seconds underfoot and is drawn as a wreck.
+  60 or more means it only moves when a boss says so, and it's drawn whole.
+- Nothing that looks like floor may lack floor. Bots can't tell you: they read the floors, not the
+  picture. After changing how something is drawn, walk it by eye, or have somebody who doesn't know it.
+- The camera leans up to a quarter of the turn round the next corner (`PEEK` in `view/camera.js`), so
+  a jump round a corner is never blind.
+- Railings are placed by rule at corners where nothing is in reach of a double jump (`rails()` in
+  `levels/kit.js`). Don't draw them by hand; give the player somewhere to go instead.
+- Anything that opens after a boss needs its `gate`, small ledges included. `tools/promises.mjs`
+  leaps at the last one a few hundred times.
+- `run.beaten` is true while a boss is dying: nothing hurts RIG then. `run.stranded` is true with only
+  one cell left, the one the titan is immune to; a new one comes flying after four seconds.
+
+## Drawing never changes the game
+The same level, seed and inputs always give the same run, in Node and in the browser. View, UI and sound read the sim and never write to it. The one exception is `run.stop = Math.max(run.stop, seconds)`, a freeze-frame on a big hit: the whole sim holds and no input is used up, so nothing after it changes. In `src/sim`, use `run.rng`, never `Math.random` or a clock. Because of this, `tools/film.mjs` shows exactly the run `tools/bot.mjs` reports for the same `--seed`, `--skill`, `--at` and `--god`.
+
+## Bosses tell the bot what a player can see
+A boss may export `danger(run, b, x, y, t)` next to `step`: how dangerous the point (x, y) is, t seconds from now (0 to about 1.6), from 0 (safe) to 1 (a hit). Report only what a player can already see: an attack whose tell is showing, a beam and where it is sweeping, a body moving in. Nothing before its tell starts. It must be pure and cheap (called thousands of times a second): no events, no `run.rng`, no writes. The bot then dodges like someone who reads tells, so its win rate says something about fairness.
+
+A level may export the same `level.danger(run, x, y, t)` for hazards that belong to no boss. A boss may also export `stand(run, b)` returning `{ x, y }` (or null): where a sensible player would be right now, to hide, to reach a weak spot or to climb. The bot heads there while the boss lives.
+
+## Tools that open a page
+Start the server with `const { port, srv } = await own();` from `tools/own.mjs`, never on a port you
+picked yourself: two tools on one port quietly show each other's copy of the game.
+
+## Before you say it's done
+Run `node tools/check.mjs` (about ten seconds): syntax of every module, the sim on all four levels, and the real page starting the title and every level. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
+
+## Yardsticks (24 December, evening)
+Same seed, same game, so a change that moves these numbers really moved them. Compare
+committed versions only (`git archive <commit> . | tar -x -C <folder>`): somebody may be editing.
+- **Use `--human expert|average|novice` for difficulty** (reaction time, drifting aim, late thumbs, threats noticed late). The plain bot reads every tell at once, whatever its `--skill`: its wins say something is possible, not that it's fair. Even the human ones know the way and never panic, so expect a person's first run to be harder.
+- **Each level, seeds 2001-2020, average / novice, deaths a run**, all 160 climbs finished: ITCH 0 / .1, RASH .8 / 1.3, FEVER .3 / .7, SEPSIS 1.0 / 2.0. FEVER is the soft one, on purpose until people have played it.
+- **The whole game**, `tools/full.mjs --human ...`, seeds 41-43: 12 to 14 minutes, 1 or 2 deaths, always finished.
+- **Who you kill**, average players, without boss parts and pods: mites and Y-wings 37% (ITCH 37, RASH 36, FEVER 33, SEPSIS 43); they were 67% that morning. Bulwark, mast and platelet each at least 5% on every level.
+- **Bosses**, winning fights: the Hand 70-90 s, the Macrophage about 80 s, the Wyrm 80-105 s. Killer T, 96 duels each, won within one / two / three tries: average 68 / 95 / 99%, novice 47 / 79 / 94%.
+- **Frame time**: 0.2% of about 9,000 frames missed at 3440x1440 on an M4 Max, in 13 places with every boss among them. Count missed frames in the real loop. Timing single frames with readPixels bunches up at 16.6 ms however light the frame is.

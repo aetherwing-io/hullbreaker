@@ -1,0 +1,14 @@
+{
+  "ppu": 180,
+  "size": [1024, 512],
+  "frames": {
+    "boots": {"x": 706, "y": 223, "w": 165, "h": 133, "ax": 78, "ay": 66, "layer": "full", "era": 1, "years": 900, "foot": 59},
+    "sit": {"x": 765, "y": 0, "w": 217, "h": 221, "ax": 97, "ay": 118, "layer": "full", "era": 1, "years": 900, "foot": 95},
+    "side": {"x": 0, "y": 0, "w": 358, "h": 113, "ax": 166, "ay": 61, "layer": "full", "era": 2, "years": 700, "foot": 44},
+    "kneel": {"x": 516, "y": 215, "w": 188, "h": 215, "ax": 101, "ay": 108, "layer": "full", "era": 3, "years": 400, "foot": 100, "hx": 60.7, "hy": 65.7},
+    "hang": {"x": 0, "y": 115, "w": 266, "h": 279, "ax": 149, "ay": 7, "layer": "full", "era": 4, "years": 200, "drop": 265, "hangs": true},
+    "hang_1": {"x": 268, "y": 115, "w": 246, "h": 277, "ax": 131, "ay": 7, "layer": "full", "era": 4, "years": 200, "drop": 262, "hangs": true},
+    "painter": {"x": 516, "y": 0, "w": 247, "h": 213, "ax": 111, "ay": 106, "layer": "full", "era": 5, "years": 30, "foot": 99},
+    "helmet": {"x": 360, "y": 0, "w": 100, "h": 92, "ax": 51, "ay": 44, "layer": "full", "era": 5, "years": 30, "foot": 41, "lx": -5.4, "ly": -6.0}
+  }
+}

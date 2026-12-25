@@ -1,0 +1,59 @@
+// Pictures of the controls: single keys for prompts, and one drawing per scheme.
+const S = (box, body, cls = '') => `<svg viewBox="${box}" class="${cls}" aria-hidden="true">${body}</svg>`;
+const key = (t, w = '') => `<kbd class="key ${w}">${t}</kbd>`;
+const arrow = r => `<svg viewBox="0 0 24 24" style="transform:rotate(${r}deg)"><path d="M12 4l8 9h-5v7H9v-7H4z"/></svg>`;
+const mouse = b => S('0 0 40 56', `<path class="ln" d="M12 2h16l10 10v32L28 54H12L2 44V12z"/><path class="${b === 'l' ? 'on' : 'off'}" d="M12 4.500h6.500V22H4.500V13z"/><path class="${b === 'r' ? 'on' : 'off'}" d="M28 4.500h-6.500V22h14v-9z"/>`, 'mouse');
+const face = { // pad face buttons
+  xb: ['A', 'B', 'X', 'Y'].map(t => `<b>${t}</b>`),
+  ps: ['<path d="M7 7l10 10M17 7L7 17"/>', '<circle cx="12" cy="12" r="6"/>', '<path d="M6.500 6.500h11v11h-11z"/>', '<path d="M12 6l7 12H5z"/>'].map(p => `<svg viewBox="0 0 24 24" class="st">${p}</svg>`),
+};
+const pad = (i, kind) => `<kbd class="pad">${face[kind][i]}</kbd>`;
+const stick = `<kbd class="pad"><svg viewBox="0 0 24 24"><path d="M12 1l4 5H8zM12 23l4-5H8zM1 12l5-4v8zM23 12l-5-4v8z"/><path d="M9 7.500h6l1.500 1.500v6L15 16.500H9L7.500 15V9z"/></svg></kbd>`;
+
+// Marks shared by the touch buttons and the touch drawing.
+export const ICON = {
+  jump: S('0 0 48 48', '<path d="M24 6l15 15-5 5L24 16 14 26l-5-5zM24 21l15 15-5 5-10-10-10 10-5-5z"/>'),
+  dash: S('0 0 48 48', '<path d="M42 24L27 39l-5-5 10-10-10-10 5-5zM27 24L12 39l-5-5 10-10L7 14l5-5z"/>'),
+  purge: S('0 0 48 48', '<path d="M24 2l4 11 9-7-3 11 12 1-10 6 10 6-12 1 3 11-9-7-4 11-4-11-9 7 3-11-12-1 10-6-10-6 12-1-3-11 9 7z"/>'),
+  fire: S('0 0 48 48', '<path d="M21 3h6v10h-6zM21 35h6v10h-6zM3 21h10v6H3zM35 21h10v6H35zM20 20h8v8h-8z"/>'),
+  pause: S('0 0 48 48', '<path d="M13 9h8v30h-8zM27 9h8v30h-8z"/>'),
+};
+
+const MAP = {
+  mouse: { move: [key('W'), key('A'), key('S'), key('D')].join(''), up: key('W'), down: key('S'), left: key('A'), right: key('D'), aim: mouse(), fire: mouse('l'), jump: key('SPACE', 'wide'), dash: key('SHIFT', 'mid'), purge: key('E') },
+  keys: { move: [270, 0, 180, 90].map(r => key(arrow(r))).join(''), up: key(arrow(0)), down: key(arrow(180)), left: key(arrow(270)), right: key(arrow(90)), fire: key('X'), jump: key('Z'), dash: key('C'), purge: key('V') },
+};
+export function glyph(input, a) {
+  const s = input.scheme;
+  if (s === 'pad') { const k = input.padKind; return { move: stick, up: stick, down: stick, left: stick, right: stick, aim: stick, jump: pad(0, k), ok: pad(0, k), dash: pad(1, k), back: pad(1, k), fire: pad(2, k), purge: pad(3, k), pause: '<kbd class="pad"><b>≡</b></kbd>' }[a] || ''; }
+  if (s === 'touch') return ICON[a] ? `<kbd class="pad">${ICON[a]}</kbd>` : '';
+  if (a === 'ok') return s === 'mouse' ? mouse('l') : key('ENTER', 'mid');
+  if (a === 'back' || a === 'pause') return key('ESC', 'mid');
+  return MAP[s]?.[a] || '';
+}
+export const press = input => ({ touch: 'TAP', mouse: 'CLICK' })[input.scheme] || 'PRESS';
+
+// One line of controls for the title.
+export function line(input) {
+  const w = { mouse: [['move', 'MOVE'], ['aim', 'AIM'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']] }[input.scheme] || [['move', 'MOVE'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']];
+  return w.map(([a, t]) => { const g = a === 'move' && input.scheme === 'touch' ? '<kbd class="pad"><i class="thumb"></i></kbd>' : glyph(input, a); return `<span>${g}${t}</span>`; }).join('');
+}
+
+// The whole scheme as a drawing, for the pause sheet.
+export function picture(input) {
+  const s = input.scheme, note = (a, t) => `<span class="n">${glyph(input, a)}<em>${t}</em></span>`, drop = `<span class="n">${glyph(input, 'down')}${glyph(input, 'jump')}<em>DROP DOWN</em></span>`;
+  if (s === 'mouse') return `<div class="pic pm"><div class="wasd"><kbd class="key k1">W</kbd><kbd class="key k2">A</kbd><kbd class="key k3">S</kbd><kbd class="key k4">D</kbd><em>MOVE, CLIMB</em></div><div class="col">${note('jump', 'JUMP, AGAIN IN AIR')}${drop}${note('dash', 'DASH')}${note('purge', 'THROW A CELL, AS A BOMB')}</div><div class="big">${mouse('l')}<em>AIM, FIRE</em></div></div>`;
+  if (s === 'keys') return `<div class="pic pm"><div class="wasd"><kbd class="key k1">${arrow(0)}</kbd><kbd class="key k2">${arrow(270)}</kbd><kbd class="key k3">${arrow(180)}</kbd><kbd class="key k4">${arrow(90)}</kbd><em>MOVE, CLIMB, AIM</em></div><div class="col">${note('jump', 'JUMP, AGAIN IN AIR')}${drop}${note('fire', 'FIRE')}${note('dash', 'DASH')}${note('purge', 'THROW A CELL, AS A BOMB')}</div></div>`;
+  const t = (x, y, w, a = 'start') => `<text x="${x}" y="${y}" text-anchor="${a}">${w}</text>`, ln = d => `<path class="lead" d="${d}"/>`;
+  if (s === 'pad') {
+    const k = input.padKind === 'ps' ? ['✕', '○', '□', '△'] : ['A', 'B', 'X', 'Y'], c = [[430, 172], [462, 140], [398, 140], [430, 108]];
+    return S('0 0 620 300', `<path class="ln" d="M170 66h64l14 16h124l14-16h64l44 40 34 126-26 30h-36l-52-62H206l-52 62h-36l-26-30 34-126z"/>
+      <path class="ln" d="M170 122l14-14h28l14 14v28l-14 14h-28l-14-14z"/><path class="on" d="M184 128l8-8h12l8 8v14l-8 8h-12l-8-8z"/><path class="ln" d="M330 200l10-10h22l10 10v20l-10 10h-22l-10-10z"/>
+      ${c.map(([x, y], i) => `<path class="${i === 0 ? 'on' : 'ln'}" d="M${x - 14} ${y - 6}l8-8h12l8 8v12l-8 8h-12l-8-8z"/>`).join('')}
+      ${ln('M198 108V30h-60')}${t(130, 35, 'MOVE, CLIMB, AIM', 'end')}${ln('M444 172h88')}${t(538, 177, 'JUMP')}${ln('M476 140h56')}${t(538, 145, 'DASH')}${ln('M430 94V30h102')}${t(538, 35, 'THROW CELL')}${ln('M398 126V52h134')}${t(538, 57, 'FIRE')}${ln('M351 230v44h181')}${t(538, 279, 'AIM AND FIRE')}
+      ${c.map(([x, y], i) => `<text class="in" x="${x}" y="${y + 5}" text-anchor="middle">${k[i]}</text>`).join('')}`, 'pic');
+  }
+  const b = (x, y, r, a) => `<path class="ln" d="M${x - r} ${y - r * .45}l${r * .55} ${-r * .55}h${r * .9}l${r * .55} ${r * .55}v${r * .9}l${-r * .55} ${r * .55}h${-r * .9}l${-r * .55} ${-r * .55}z"/><svg x="${x - r * .5}" y="${y - r * .5}" width="${r}" height="${r}" viewBox="0 0 48 48" class="fill">${ICON[a].replace(/<\/?svg[^>]*>/g, '')}</svg>`;
+  return S('0 0 620 300', `<path class="ln" d="M70 40h480l20 20v180l-20 20H70l-20-20V60z"/><path class="ln" d="M130 158l22-22h38l22 22v38l-22 22h-38l-22-22z"/><path class="on" d="M176 146l12-12h16l12 12v16l-12 12h-16l-12-12z"/>${t(171, 100, 'MOVE, CLIMB, AIM', 'middle')}
+    ${b(504, 196, 34, 'jump')}${b(424, 206, 25, 'dash')}${b(500, 112, 25, 'fire')}${b(424, 136, 22, 'purge')}${t(504, 250, 'JUMP', 'middle')}${t(424, 250, 'DASH', 'middle')}${t(500, 78, 'FIRE', 'middle')}${t(392, 141, 'THROW CELL', 'end')}`, 'pic');
+}

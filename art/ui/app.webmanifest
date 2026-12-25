@@ -1,0 +1,1 @@
+{ "name": "HULLBREAKER", "short_name": "HULLBREAKER", "id": "/", "start_url": "/", "scope": "/", "display": "fullscreen", "orientation": "landscape", "background_color": "#071218", "theme_color": "#071218", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }, { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

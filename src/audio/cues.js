@@ -1,0 +1,182 @@
+// What each event sounds like. An entry is [sample, gain, rate, options] or a
+// function (S, e, run) for anything that needs a decision. A list of entries
+// plays them together. Position comes from the event, or from e.f, whoever did it.
+// options: far (carries this many times further), self (RIG's own: no pan or
+// falloff), at (seconds late), gap (seconds before it may sound again), cut.
+const self = { self: true }, wide = { far: 3 }, vast = { far: 9 }, miles = { far: 30 };
+// Damage that arrives many times a second already has a loop to its name.
+const TICK = new Set(['burn', 'fire', 'flame', 'sun', 'web', 'wisp', 'saw']);
+// Killer T's copies: the same guns, too low and too rough.
+const UGLY = { R: 'rivet', A: 'bolt', S: 'dart', B: 'torch', RR: 'hammerstorm', RA: 'nailbomb', RS: 'ripsaw', RB: 'flak', AS: 'wisp', AB: 'sunlance', SS: 'swarm', SB: 'firefly', BB: 'furnace' };
+// It moves like RIG because it is built like RIG. Slightly wrong.
+const GAIT = { jump: ['jump', .6, .8], spin: ['spin_jump', .6, .8], kick: ['jump', .6, .9], dash: ['dash', .6, .82], land: ['land', .5, .82], landHard: ['land_hard', .7, .85], step: ['step', .6, .8], climb: ['climb', .5, .8], cling: ['cling', .5, .8], mantle: ['climb', .5, .75] };
+// Descending D minor, moved up to where the throat's music sits.
+const FALL = [0, -2, -4, -5, -7, -9, -10], RISE = [-12, -10, -9, -7, -5, -4, -2, 0], semi = n => 2 ** (n / 12);
+
+// Guns that speak shot by shot. The rest are held loops, in sound.js.
+export const GUN = {
+  rivet: ['rivet', .6], bolt: ['bolt', .9], dart: ['dart', .85], hammerstorm: ['hammerstorm', .72], nailbomb: ['nail', 1], ripsaw: ['saw_throw', .9], flak: ['flak', 1],
+  swarm: ['swarm', .9], firefly: ['firefly', .8], wisp: ['tesla', .5, .8], sunlance: ['tesla', .55, .7], spinup: ['spinup', .8], torch: ['firefly', .8, .8], furnace: ['mast_lob', .8, .8],
+};
+
+// A kill sounds like the gun that made it: the first instant now, and the rest when the picture gets there (view/bodies.js).
+// Big ones freeze the game for a moment as they die, so everything after the hit waits for that, and their weight comes with it.
+const HEAVY = new Set(['hound', 'bulwark', 'carrier', 'mast']), FREEZE = .045;
+const DIE = { pin: 'die_pin', bones: 'die_zap', cut: 'die_cut', husk: 'die_husk' }, THEN = { bones: ['die_drop', .33], cut: ['die_halves', .08], husk: ['crumble', .5] };
+const BIG = { pin: ['debris', .16, .8, .85, .75], bones: [null, 0, 0, 1, .15, 'die_short'], cut: ['die_halves', .125, 1.1, .85, .25, 'die_part'], husk: [null, 0, 0, 1, .15, 'die_burn'] };   // sample, when, gain, rate, how much of the low end, and its own first instant
+function kill(S, e) {
+  const f = e.f || {}, h = (f.w || 1) * (f.h || 1), way = DIE[e.way] && e.way;
+  if (!way) { if (h > 3) S.play('boom_m', e, .9); else S.play('boom_s', e, .55 + Math.min(.35, h * .2), 1.12 - Math.min(.2, h * .06)); if (h > 1) S.play('debris', e, .5, 1, { at: .1 }); return; }
+  const big = HEAVY.has(f.k), then = THEN[way], g = big ? 1.3 : .62 + Math.min(.3, h * .13), r = big ? .82 : 1.14 - Math.min(.16, h * .07), crowd = S.clock - (S.died ?? -9) < .05; S.died = S.clock;
+  S.play(big && BIG[way][5] || DIE[way], e, g, way === 'bones' || big && way !== 'pin' ? 1 : r);
+  // What killed it goes in front and its weight behind, or every big one is just a big bang.
+  // It lands, or falls apart, only at the bottom.
+  // The weight comes with the blow, when the halves fly, or as a burning one goes over the edge: any thump at the start of a fire makes it an explosion.
+  if (big) {
+    S.jolt(.35); const [n, a, v, q, low] = BIG[way]; if (n) S.play(n, e, v, q, { at: a + FREEZE }); S.play('die_low', e, low, 1, { at: { cut: .12, husk: .365 }[way] || FREEZE }); (S.falls ||= []).push({ x: e.x, t: S.clock, way }); if (S.falls.length > 8) S.falls.shift(); return;
+  }
+  if (crowd) return; if (then) S.play(then[0], e, g, r, { at: then[1] }); else if (h > 1) S.play('debris', e, .5, 1.05, { at: .14 });
+}
+export const CUES = {
+  // ---- RIG
+  step: ['step', .8, 1, self], climb: ['climb', .8, 1, self], jump: ['jump', .9, 1, self], spin: ['spin_jump', .9, 1, self], drop: ['jump', .4, .8, self], land: (S, e) => S.play('land', e, Math.min(1, .35 + e.v * .03), 1, self),
+  landHard: ['land_hard', 1, 1, self], mantle: ['climb', .8, .85, self], cling: ['cling', .8, 1, { ...self, gap: .12 }], kick: ['jump', .9, 1.1, self], dash: ['dash', 1, 1, self], reel: ['dash', .8, .7, self],
+  heal: [['revive', .55, 1.5, self], ['plate_in', .8, 1, self]], checkpoint: [['ui_ok', 1, .9, self], ['plate_in', .8, 1, { ...self, at: .12 }], ['plate_in', .8, 1.06, { ...self, at: .2 }]],
+  hurt: (S, e) => { S.play('hurt', e, 1, 1, self); S.jolt(.5); }, down: (S, e) => { S.play('down', e, 1, 1, self); S.jolt(.8); },
+  // ---- the gun
+  fire: (S, e) => {
+    if (e.k === 'railsplitter') { S.play('rail_fire', e, .35 + .65 * e.charge, 1.25 - .25 * e.charge, self); if (e.charge > .6) S.jolt(.45); return; }
+    if (e.big) return S.play('rivet_big', e, .85, 1, self);
+    if (e.k === 'swarm') { for (let i = 0; i < 4; i++) S.play('swarm', e, .8 - i * .12, 1 + i * .05, { ...self, at: i * .055 + .001 }); return; }
+    const g = GUN[e.k]; if (g) S.play(g[0], e, g[1] * (1 - .28 * S.barrel), (g[2] || 1) * (e.spin ? .92 + .14 * e.spin : 1), self);
+  },
+  charged: ['cycle', .9, 1.3, self], cell: ['pickup', 1, 1, self], cycle: ['cycle', .9], dry: S => { S.play('dry', null, 1, 1, { ...self, gap: .1 }); S.jolt(.45); }, purge: ['purge_throw', 1, 1, self],
+  gun: (S, e) => { if (e.key.length > 1) S.play('fuse', null, .75, 1, { ...self, at: .05 }); }, mutate: S => { S.play('mutate', null, 1, 1, self); S.jolt(.4); S.quip('mutate'); }, mutateEnd: ['revive', .25, .6, self],
+  stick: (S, e) => S.play('nail_stick', e, e.hull ? .35 : .9, e.hull ? .85 : 1), web: ['tesla', .8, 1.1, { gap: .06 }], zap: (S, e) => S.play('tesla', e, Math.min(.6, .35 + e.n * .06), 1.3, { gap: .1 }), dive: ['firefly', .6, 1.3], swarmTurn: ['dart', .3, 1.4, { gap: .08 }],
+  pop: (S, e) => S.play(e.k === 'nail' ? 'tesla' : 'boom_s', e, e.k === 'missile' ? .75 : e.k === 'flak' ? .4 : e.half ? .3 : .5, e.half ? 1.7 : e.k === 'firefly' ? 1.35 : 1.1, { gap: e.k === 'flak' ? .035 : .04 }),
+  // A rivet stopping on a wall sends a spark and a dent. The dent does the talking.
+  spark: (S, e) => { if (e.saw) S.play('saw_bounce', e, .9); else if (e.skip) S.play('saw_bounce', e, .3, 1.5, { gap: .06 }); else if (e.els !== 'R') S.play('hit', e, e.big ? .6 : .32, 1.15, { gap: .045 }); },
+  dent: (S, e) => S.play('dent', e, e.big ? 1 : .6, (e.big ? .68 : 1) * (e.through ? 1.18 : 1), { gap: .05 }), stray: () => {}, strayFlame: () => {},
+  // ---- hits
+  hit: (S, e) => {
+    if (TICK.has(e.k)) { if (e.shrug) S.play('resist', e, .3, 1.1, { gap: .4 }); else if (e.k === 'saw' || e.k === 'wisp') S.play('hit', e, .22, .85, { gap: .13 }); return; }
+    if (e.shrug) return S.play('resist', e, .65, e.k === 'rivetBig' ? .85 : 1, { gap: .13 });
+    const big = e.dmg > 14 || e.k === 'rivetBig'; S.play(e.f?.shield > 0 || e.f?.k === 'bulwark' ? 'hit_shell' : 'hit', e, big ? 1 : .75, 1, { gap: .035 }); if (e.dmg > 14) S.play('crit', e, Math.min(.9, e.dmg / 45), 1, { gap: .12 });
+  },
+  ping: ['resist', .8, 1.15, { gap: .07 }], ktPlate: ['resist', .8],
+kill, crash: (S, e) => {
+    S.play('crash', e, .8, 1, wide); S.jolt(.4);
+    const b = (S.falls ||= []).findIndex(q => Math.abs(q.x - e.x) < 9 && S.clock - q.t < 3); if (b < 0) return;   // whose body was this?
+    if (S.falls[b].way === 'husk') S.play('crumble', e, 2, .72, { ...wide, at: .22 }); S.falls.splice(b, 1);
+  },
+  boom: (S, e) => {
+    if (e.size === 'purge') { S.play('purge_blast', e, 1, 1, wide); S.jolt(1); return; }
+    if (e.k === 'wisp') S.play('tesla', e, 1, .7, wide);
+    S.play('boom_' + e.size, e, e.size === 's' ? .8 : 1, 1, e.size === 'l' ? wide : undefined); if (e.size !== 's') S.jolt(e.size === 'l' ? .8 : .3);
+  },
+  break: [['shield_break', .8], ['debris', .8, 1, { at: .15 }]], chip: ['hit_shell', .5, .9, { gap: .06 }], shed: ['shield_break', .9, .9],
+  // ---- the immune system
+  foe: (S, e) => { const f = e.f; if (f.k === 'hound') S.play('hound_growl', f, .5); else if (f.k === 'ywing') S.play('ywing_latch', f, .25, 1.4, { gap: .3 }); else if (f.k === 'carrier') S.play('carrier', f, .8); },
+  chitter: ['mite_chitter', .9, 1, { gap: .15 }], leap: ['mite_leap', 1], tap: ['tap', .5, 1, { gap: .05 }], hop: ['mite_leap', .35, .7, { gap: .1 }], fizz: ['orb', .4, 1.2, { gap: .06 }],
+  phageAim: ['phage_aim', .9], phageLock: (S, e) => { S.play('lock', e, 1, 1, wide); S.jolt(.2); }, phageShot: ['phage_shot', 1], phageHop: ['phage_perch', .8, 1.1], phageLand: ['phage_perch', .8], phageTumble: ['yelp', .5, .7], phageFlop: ['land', .7, 1.1], needleStick: ['stick', .8],
+  feint: ['hound_growl', .7, 1.15], pounce: ['hound_pounce', 1], skid: ['hand_drag', .25, 1.5, { cut: .7 }], yelp: ['yelp', .9], thud: (S, e) => S.play(e.f?.k === 'bulwark' ? 'bulwark_step' : 'land', e, .5 * e.v, .85),
+  ywingDive: ['ywing_latch', .8, 1.25], ywingLatch: ['ywing_latch', 1], ywingBind: ['mast_lob', .7, 1.2], ywingCrash: ['boom_s', .7, 1.1], ywingDodge: ['dash', .25, 1.6, { gap: .15 }], ywingFling: [['ywing_latch', .7, 1.3], ['saw_bounce', .6]], ywingSplit: ['alert', .6, 1.2], ywingPeel: ['alert', .35, 1.5],
+  slam: (S, e) => e.f || e.v ? S.play(e.wall ? 'door_slam' : 'bulwark_step', e, Math.min(1, .75 * (e.v || 1)), 1) : S.play('hammer', e, 1, 1, { gap: .08 }),
+  ram: [['bulwark_step', 1, 1.2], ['dash', .5, .7]], kickSlab: ['resist', 1, .7], swell: ['steam', .5, .7], lob: ['mast_lob', 1], podPop: ['mast_lob', .7, 1.5], gas: ['gas', .8],
+  weld: ['tesla', .3, 1.4, { gap: .3 }], refit: ['ui_ok', .5, 1.3], unseal: ['door_open', .5, 1.3], seal: ['door_slam', .8, 1.1], squeal: ['carrier', .8, 1.35],
+  irisOpen: ['iris_open', 1], irisBeam: [['tesla', .6, .6], ['gaze_warn', .3, 1.6, { cut: .3 }]], irisShot: ['iris_shot', .9], orbPop: ['orb', .7, 1, { gap: .05 }],
+  carrierYelp: ['yelp', .9, 1.3], carrierCaught: [['carrier', .9, 1.2], ['pickup', .7]], carrierTaunt: ['carrier', .6, .9], carrierPant: ['carrier', .2, .7, { gap: 1.4 }], raspberry: ['raspberry', 1], carrierBolt: ['carrier', .8, 1.15], carrierStartle: ['yelp', .8, 1.1],
+  // ---- the other marine
+  nemesis: (S, e) => { if (e.mode === 'watch') return S.play('watch', null, 1, 1, self); S.play('killer_in', null, 1, 1, self); S.jolt(.6); }, ktLand: ['land_hard', .9], ktTell: (S, e) => S.play('phage_aim', e, .85, Math.min(1.9, Math.max(.6, .9 / (e.T || .9))), wide),
+  ktFire: (S, e) => { const g = GUN[UGLY[e.key]] || GUN.rivet; S.play(g[0], e, g[1] * .95, (g[2] || 1) * .74, { gap: .04, far: 1.6 }); S.play('resist', e, .3, .7, { gap: .08 }); },
+  ktRail: (S, e) => { S.play('rail_fire', { x: e.x0, y: e.y0 }, .95, .82, wide); S.jolt(.4); }, ktGun: ['cycle', .8, .8], ktMend: ['revive', .5, .8], ktDodge: ['dash', .6, .85], ktTear: (S, e) => { S.play('rip_s', e, .6, 1.15, { far: 1.6 }); e.nails.slice(0, 4).forEach(([x, y], i) => S.play('ping', { x, y }, .4, semi(i * 2 - 3), { at: i * .045 })); }, ktFlinch: ['hurt', .5, .85], ktReel: ['dash', .8, .65], ktFeint: ['ui_move', .8, .8], ktVent: ['steam', .45, 1.3], ktSalute: ['plate_in', .9, .8],
+  nemesisHurt: ['hurt', .7, .8, { gap: .2 }], nemesisPhase: (S, e) => { S.play('shield_break', e, 1); S.play('sting_up', null, .8, 1, self); S.jolt(.5); }, nemesisDown: (S, e) => { S.play('down', e, 1, .8); S.play('boom_m', e, .8, .8); S.jolt(.7); }, nemesisGone: ['dash', .8, .6],
+  // ---- the body
+  footfall: S => { S.play('footfall', null, S.mode === 'title' ? .55 : .85, 1, self); S.jolt(.18); if (S.gears) S.play('turn_wind', S.gears, .5, .75, { far: 1.5, at: .06 }); }, // Once the Face has given up (flags.still), the turning is only a murmur under the notes and the wind.
+  turnWind: (S, e, run) => S.play('turn_wind', null, run.flags?.still ? .2 : .8, run.flags?.still ? 1.2 : 1.5, self),
+  turnClank: (S, e, run) => { const q = run.flags?.still; S.play('turn_clank', e, (e.n ? 1 : .85) * (q ? .14 : 1), q ? .8 : 1, { ...self, pick: e.n }); if (!q) S.jolt(.25 + .2 * e.n); },
+  breath: (S, e) => S.play(e.dir < 0 ? 'breath_in' : 'breath_out', null, .8, 1.12, self), creak: ['creak', .9, 1, { gap: .45 }], shear: (S, e, run) => { const sad = run.boss?.hand?.st === 'press'; S.play('shear', e, sad ? .45 : 1, sad ? .82 : 1); S.play('debris', e, sad ? .22 : .5, sad ? .85 : 1, { at: .3 }); },
+  adapt: S => { S.play('crust', null, 1, .8, self); S.play('sting_up', null, .7, .9, self); S.quip('adapt'); }, adaptEnd: ['shield_break', .4, 1.3, self],
+  diagnosis: (S, e) => { if (!e.up || S.saying) return; S.play('sting_up', null, .8, semi([0, -2, -1, 2][e.level] ?? 0), self); S.play('groan', null, .5, 1, self); S.play('shiver', null, .6, 1, { ...self, at: .35 }); S.quip('rise', e.level); },
+  flood: S => { S.play('valve', null, .9, 1, self); S.play('alert', null, .7, .8, self); S.jolt(.6); }, surge: ['vent', .7, .6, vast], ebb: S => { S.play('ebb', null, 1, 1, self); S.jolt(.3); }, hammerTell: ['hammer_tell', .7], say: (S, e) => S.say(e.id),
+  shake: (S, e) => { if (e.power > .7) S.jolt(e.power * .3); },
+  // ---- the Hand
+  handNear: [['groan', 1, .8, self], ['breath_out', .8, .7, self]], handGate: ['door_slam', 1, .8, wide], handTell: (S, e) => S.play('servo', e, 1, [1.12, 1.04, .97, 1.2, .8][e.f] || 1, wide), handTouch: ['bulwark_step', .8, .7, wide], handRoll: [['servo', 1, .88, wide], ['servo', .7, 1.02, { ...wide, at: .12 }], ['servo', .6, 1.18, { ...wide, at: .24 }]],
+  handSlam: (S, e) => { S.play('hand_slam', e, [.92, .97, 1, .82, 1.1][e.f] ?? 1, [1.06, 1, .95, 1.16, .84][e.f] ?? 1, wide); if (e.self) S.play('eye_hurt', e, .6, 1.35, wide); S.jolt(.45); }, handSwat: [['hand_whoosh', 1, 1.3, wide], ['bulwark_step', 1, .8, wide]], handPhase: [['groan', 1, 1.25, self], ['roar', .7, .8, self]], handHook: ['claw', 1, .9, wide], handSnag: [['door_slam', 1, .8, wide], ['knuckle', 1, .8, wide]],
+  handFree: ['rip', 1, 1, wide], handYelp: ['eye_hurt', .8, 1.2, wide], handClang: (S, e) => { S.play('turn_clank', e, 1, .9, { ...wide, pick: 1 }); S.jolt(.6); }, handReach: ['hand_whoosh', 1, .9, wide], handRide: ['land_hard', .6, .9, self],
+  handRollTell: [['alert', .8, .75, wide], ['alert', .8, .8, { ...wide, at: .42 }], ['servo', 1, .8, wide]], handFlip: [['hand_whoosh', 1, .8, wide], ['groan', .8, 1.1, wide]], handBuck: ['knuckle', .9, .8, wide], handHeave: ['hand_whoosh', 1, 1.1, wide], handValve: ['valve', .8, 1.1, wide], handPop: [['knuckle', 1, 1, wide], ['steam', .8, .8, wide]],
+  handBurst: (S, e) => { S.play('boom_m', e, 1, .9, wide); S.play('vent', e, .9, .8, wide); S.jolt(.5); }, handClutch: [['claw', 1, .8, wide], ['hand_slam', .7, 1.2, wide]], handTear: (S, e) => S.play(e.how === 2 ? 'rip' : 'rip_s', e, e.how ? 1 : .7, e.how ? .92 : 1.1, { ...wide, gap: .09 }), handTorn: (S, e) => { S.play('rip', e, 1, .75, wide); S.play('hand_slam', e, 1, .85, wide); S.play('boom_l', e, .9, .85, wide); S.jolt(1); }, handOpen: (S, e) => { S.lull = false; S.play('valve', e, .9, 1.1, vast); },
+  handScrape: (S, e) => { S.play('scrape', e, 1.1, 1.25 / (e.t || 1.2), vast); S.play('servo', e, .8, .75, wide); },
+  handSweep: (S, e) => { S.play('rip', e, .9, 1.1, { ...wide, cut: .62 }); S.play('claw', e, .7, .9, { ...wide, cut: .62 }); },
+  // The band stops while it's in the air, so the biggest blow of the fight lands in a gap.
+  handVault: (S, e) => { S.play('hand_whoosh', e, 1, .7, vast); S.play('groan', null, .7, .9, self); S.hole = 1.5; },
+  handPounce: (S, e) => { S.play('hand_slam', e, 1, .8, vast); S.play('door_slam', e, 1, .7, vast); S.play('claw', e, .8, .9, { ...vast, at: .03 }); S.play('boom_l', e, .5, .85, vast); S.jolt(.9); },
+  wake: (S, e) => { S.play('vent', e, .45, 1.35); S.play('alert', e, .4, .7, { at: .08 }); },
+  // It's coming back. Held on an empty room it does this every two seconds, so each one in a row is quieter than the last.
+  wispHome: (S, e) => { const h = S.homes ||= { t: -9, n: 0 }; h.n = S.clock - h.t < 6 ? Math.min(3, h.n + 1) : 0; h.t = S.clock; S.play('wisp_home', e, [1, .4, .2, .12][h.n], 1, { far: 3, gap: .2 }); if (!h.n) S.jolt(.4); },
+  throatGone: () => {},   // the burst is `throat`, in the same instant
+  throat: (S, e) => { S.play('splat', e, 1, .7); S.play('boom_m', e, .8, 1.12); S.play('screech', e, .35, 1.5); },
+  handLetGo: (S, e) => { S.play('ping', e, 1, semi(3 * (e.left - 4)), wide); S.play('hit_shell', e, .6, .7, wide); }, handCloud: ['breath_out', .35, .6, self], handHush: S => { S.lull = true; },
+  handPass: S => { S.play('doppler', null, 1, 1.15, self); S.jolt(.8); }, handFlick: ['hand_whoosh', .7, 1.4, wide], handLunge: [['hand_whoosh', 1, 1, wide], ['claw', .8, .9, wide]], handFlinch: ['knuckle', .8, 1.2, wide],
+  hammerSlam: ['hammer', 1, 1, { gap: .08 }], scorch: ['firefly', .3, .7, { gap: .08 }], ktMove: (S, e) => { const m = GAIT[e.move]; if (m) S.play(m[0], e, m[1], m[2], { gap: .05 }); }, ktSmoke: ['steam', .4, 1.2, { gap: .5 }], ktMendEnd: (S, e) => S.play(e.broken ? 'shield_break' : 'ui_ok', e, .6, 1.1), ktPunish: ['cycle', .7, .7], boss: S => S.jolt(.4),
+  bossDead: S => { S.lull = false; S.play('sting_up', null, .7, 1.12, self); },
+  // ---- the Macrophage
+  mawRumble: (S, e) => { S.play('footfall', null, 1, .9, self); S.play('maw_groan', e, .6, .8, vast); }, mawBurst: (S, e) => { S.play('boom_l', e, 1, 1, vast); S.play('maw_groan', e, 1, 1, vast); S.jolt(1); }, mawSpit: ['mast_lob', 1, .8, wide], mawBelch: ['maw_belch', 1, 1, vast],
+  mawInhale: [['maw_groan', 1, .85, vast], ['breath_in', .9, 1, self]], mawSnap: ['jaw_snap', .8, 1.15, vast], mawHush: (S, e, run) => { S.lull = true; if (run.boss?.st === 'fall') { S.stop(); S.shut(.98); S.sky = true; } else S.play('maw_belch', null, .35, .6, self); }, mawLunge: (S, e) => { S.lull = false; S.play('maw_groan', e, 1, 1.25, vast); S.play('rip', e, .8, .9, vast); S.jolt(.7); },
+  mawPry: [['creak', 1, .55, vast], ['maw_groan', .8, 1.1, vast]], mawRip: (S, e) => { S.play('rip', e, 1, .8, vast); S.play('boom_m', e, .9, .8, vast); S.jolt(.6); },
+  mawGag: ['maw_gag', 1, 1, { ...vast, gap: 2.4 }], canFeed: [['servo', .8, .7, vast], ['plate_in', .7, .8, { ...vast, at: .5 }]], mawSwallow: (S, e) => { S.play('gulp', e, 1, 1, vast); S.play('door_slam', e, .7, .7, vast); S.jolt(.8); }, mawDrip: ['splat', .5, .8, { gap: .1 }], splat: ['splat', .8, 1, { gap: .06 }], mawHeave: (S, e) => { S.play('maw_gag', e, 1, .9, vast); S.play('maw_belch', e, .9, 1.2, vast); S.jolt(.6); },
+  mawJam: ['door_slam', .9, .75, vast], mawDay: [['valve', .9, 1.2, vast], ['breath_out', .5, 1.4, self]], mawThump: S => { S.part(.45); S.play('footfall', null, 1.1, .8, self); S.play('boom_l', null, .45, .7, self); S.play('die_low', null, .8, .75, self); S.jolt(.7); },
+  mawRage: ['maw_groan', 1, 1.15, vast], mawChoke: (S, e) => { S.play('maw_gag', e, 1, .8, vast); S.jolt(.6); }, mawStagger: ['maw_gag', .7, 1.15, { ...vast, gap: 1.2 }], mawChomp: [['maw_crunch', 1], ['jaw_snap', .7, 1.3]], mawCrunch: (S, e) => S.play('maw_crunch', e, e.big ? 1 : .75, e.big ? .88 : 1.05, { ...wide, gap: .16 }), mawGulp: (S, e) => { S.play('gulp', e, 1, 1.1, vast); if (e.can) S.play('maw_crunch', e, .8, .8, { ...vast, at: .12 }); },
+  mawEye: [['plate_pop', .8, 1, wide], ['maw_groan', .7, 1.35, vast]], mawArm: [['rip', .9, 1, wide], ['maw_groan', .7, 1.2, vast]], mawClamp: ['claw', .6, 1.2, wide], mawTear: ['rip', .8, 1.1, wide], mawWind: ['knuckle', .8, .8, wide], mawSwipe: ['hand_whoosh', .9, 1.25, wide], mawReach: ['creak', .8, .7, wide], canDrop: (S, e) => { if (Math.abs(e.x - S.loose) < .3) { S.stop(.012, 'chain'); S.loose = NaN; } S.play('shear', e, .7, 1.2); },
+  // ---- the Wyrm
+  wyrmFar: ['screech', .5, .75, vast], wyrmRoar: (S, e) => { S.play('screech', e, 1, .9, vast); S.jolt(.4); }, wyrmBreach: (S, e) => { S.play('screech', e, .8, 1.1, vast); S.play('hand_whoosh', e, .9, .9, vast); }, wyrmLane: ['wyrm_breath', .9, .8, vast], wyrmCharge: ['screech', 1, 1.2, vast],
+  wyrmGape: ['wyrm_breath', 1, 1, vast], wyrmSpit: ['mast_lob', 1, .75, wide], wyrmFlinch: ['screech', .9, 1.35, vast], wyrmHeave: ['groan', 1, .9, self], wyrmGrind: (S, e) => { S.grind = { t: .5, x: e.x, y: e.y, k: Math.min(1, (S.grind?.k || 0) + .07) }; }, ribSnap: (S, e) => { S.play('rib_snap', null, 1, 1, self); S.jolt(.9); },
+  wyrmGate: (S, e) => { S.play('turn_clank', e, 1, 1.05, { ...vast, pick: 1 }); S.play('rip', e, .7, 1, vast); S.jolt(.5); }, ktRam: [['dash', .8, .75], ['bulwark_step', .6, 1.2]],
+  wyrmRipple: ['tap', 1, .6, { ...wide, gap: .05 }], wyrmGill: ['iris_open', .8, .8, wide], wyrmSpine: ['stick', .7, .8, { gap: .05 }], wyrmShed: ['plate_in', .5, .8, { gap: .06 }], wyrmTail: ['shear', .8, .9, wide], wyrmPop: (S, e) => { S.play('boom_m', e, .9, 1.05, wide); S.play('screech', e, .7, e.left ? 1.2 : 1, vast); S.jolt(.4); },
+  wyrmRoll: [['groan', .7, 1.2, self], ['hand_whoosh', 1, .8, self]], wyrmBuck: ['bulwark_step', .8, .8, self], wyrmStrike: ['screech', .9, 1.25, vast], wyrmBite: (S, e) => { S.play('jaw_snap', e, 1, 1.05, vast); S.jolt(.5); }, wyrmAnchor: ['claw', 1, .8, vast], wyrmInhale: ['breath_in', 1, .8, self], wyrmSlip: ['skitter', .8, 1.1, vast],
+  wyrmTorn: (S, e) => { S.play('screech', e, 1, .8, vast); S.play('rip', e, 1, .8, vast); S.jolt(.7); }, wyrmCrunch: (S, e) => S.play('maw_crunch', e, .8, 1.1 - (e.i || 0) * .015, vast), wyrmCough: (S, e) => { S.play('maw_gag', e, e.small ? .5 : 1, .75, vast); S.play('breath_out', null, .9, 1.4, self); }, wyrmWay: ['breath_out', .6, 1.2, self],
+  // ---- the throat
+  gag: S => { S.play('maw_gag', null, 1, .8, self); S.play('gulp', null, .8, .8, self); S.jolt(.6); }, gagEnd: ['breath_out', .8, .9, self],
+  swallow: (S, e) => { S.up = e.up; S.play('gulp', null, 1, e.up ? 1.25 : 1, self); }, ringWarn: (S, e) => S.play('ring_warn', e, .55, 1 - e.n * .05, { ...wide, gap: .05 }), ringShut: (S, e) => { S.play('ring_slam', e, 1, semi((S.up ? RISE[Math.min(e.n, 7)] : FALL[e.n] ?? -12) + 3), { ...wide, gap: 0, pick: 0 }); S.jolt(.22); }, ringOpen: ['creak', .6, .6, wide],
+  ventWarn: ['vent_warn', .7], vent: ['vent', .8], valve: ['valve', 1, 1, vast], duel: S => S.jolt(.4), quiet: S => S.jolt(1), jawOut: ['breath_out', .7, .9, self],
+  // ---- the Face
+  faceWake: (S, e) => { S.still = false; S.play('face_wake', null, 1, 1 - (e.stage || 1) * .04, self); S.jolt(.7); }, gazeWarn: ['gaze_warn', 1, 1, vast], gaze: (S, e) => { S.gaze = e; }, gazeEnd: S => { S.gaze = null; },
+  jawWarn: ['jaw_warn', 1, 1, vast], jawSnap: (S, e) => { S.play('jaw_snap', e, 1, 1, vast); S.jolt(.5); }, breathIn: ['breath_in', 1, 2.6, self], breathOut: ['breath_out', 1, 1.3, self], breathEnd: () => {}, tearWarn: ['steam', .5, .6, vast], tear: ['tear', .9, 1, wide],
+  clawWarn: ['hand_whoosh', 1, .8, vast], claw: (S, e) => { S.play('claw', e, 1, 1, vast); S.jolt(.4); }, clawDug: ['knuckle', 1, .8, wide], platePop: ['plate_pop', 1, 1, wide], eyeHurt: ['eye_hurt', 1, 1, vast], eyeBare: (S, e) => { S.gasp = .5; S.play('eye_shut', e, .4, 1.6, vast); }, eyeShut: ['eye_shut', 1, 1, vast],
+  // The hurt sound comes after the word, never over it.
+  nailed: ['nailed', 1, 1, { far: 1.6 }],
+  mawLand: ['nailed', .4, .72, { ...wide, gap: .05 }], mawLook: [['splat', 1, 1.45, vast], ['iris_open', .45, 1.25, { ...vast, at: .04 }]],
+  // Out it comes, one snap, and then nothing at all for the moment before the hatch: the slam can't be louder than the fight, so the fight gets out of its way.
+  mawTop: (S, e) => { S.play('maw_groan', e, 1, 1.35, { ...vast, cut: .5 }); S.play('boom_m', e, .9, .8, { ...vast, cut: .5 }); S.play('rip', e, .8, .85, { ...vast, cut: .45 }); S.play('jaw_snap', e, 1, 1.05, { ...vast, at: .22, cut: .24 }); S.hole = 1.2; S.shut(.4, .56); },
+  mawSlam: (S, e) => {
+    S.part(.95); S.play('guillotine', e, 1, 1, { far: 30 }); S.jolt(1);
+    // The game holds its breath for .4 s, and then the head comes apart.
+    [['debris', .42, 1.6, .7], ['splat', .46, 1.2, .8], ['plate_pop', .55, .7, .8], ['debris', .64, 1.3, .9], ['splat', .72, 1, 1.1], ['die_drop', .8, 1, .8]].forEach(([n, at, g, q]) => S.play(n, e, g, q, { ...vast, at }));
+  },
+  // It doesn't hit. It lays its weight on your ledges and leans; later it puts them back.
+  facePress: (S, e) => { S.play('hand_whoosh', e, .55, .5, vast); S.play('hand_slam', e, .3, .66, { ...vast, at: .9 }); S.play('groan', null, 1.5, .7, { ...self, at: .95 }); S.play('breath_out', null, .7, .75, { ...self, at: 1.5 }); },
+  // Up to four at once: the first speaks for them. The servo stays well under "All right.", and the click, as the ledge gets home, answers it.
+  faceMend: (S, e) => { if (e.n) return; S.play('servo', e, .28, .6, vast); S.play('plate_in', e, 1.5, .75, { ...vast, at: e.t ?? 2.2, clear: true }); },
+  browLift: (S, e) => { S.play('brow', e, 2, 1, miles); S.play('groan', e, .35, .85, { ...miles, at: .1 }); S.jolt(.8); },
+  // The way on, opening far above, and the same iron again if RIG is still down there: up here. Both have to carry fifty metres.
+  browCall: (S, e) => { S.play('brow_knock', e, 1.9, 1, miles); S.play('debris', e, .7, .9, { ...miles, at: .55 }); S.jolt(.6); },
+  // A canister works loose, rattling on its chain for .75 s before it drops.
+  canLoose: (S, e) => { S.loose = e.x; S.play('chain', e, 1, 1, vast); },
+  // It makes RIG a way to its ear. Each ledge has a note, the opening of the tune the rest of the score is built on,
+  // hummed for 1.4 s before the ledge is home and landing when it is. Its slow breathing waits until it's done.
+  facePath: (S, e) => { S.calm = Math.max(S.calm, e.t + 3); S.tender = S.clock + (e.t ?? 2.8) + 2; S.play('path_slide', e, .8, 1, { ...vast, clear: true }); S.play('path_note', null, 1, 1, { ...self, at: Math.max(0, (e.t ?? 2.8) - 1.4), pick: Math.min(4, e.n || 0), clear: true, gap: 0 }); },
+  facePathHome: () => {},   // its note has just landed
+  // The hand claps over the eye, two fingers part to look, and they shut again.
+  faceCover: (S, e) => { S.play('hand_slam', e, .55, .8, vast); S.play('splat', e, 1, .55, vast); S.jolt(.25); },
+  facePeek: (S, e) => { S.play('peek', e, 1.1, 1, vast); S.jolt(.6); }, faceHide: (S, e) => { S.play('knuckle', e, 1, .8, vast); S.play('servo', e, .9, 1.35, { ...vast, cut: .3 }); },
+  // The look is over: its guard goes up, and it starts.
+  ktBegin: (S, e) => { S.play('cycle', e, 1, .7, wide); S.play('alert', e, .6, .75, { ...wide, at: .06 }); S.jolt(.3); },
+  faceHalf: S => S.play('eye_hurt', null, .55, .8, { ...self, at: 2.4 }), faceStill: S => { S.still = true; S.gaze = null; S.stop(); S.gasp = 1.1; },
+  // ---- the ending
+  endLower: ['plate_in', .4, .7, self], endHold: () => {}, endRise: () => {}, endBrow: () => {}, endTitle: () => {}, endDone: () => {}, endSit: ['sit_groan', 1, 1, self], endSitDown: S => { S.play('sit_down', null, 1, 1, self); S.jolt(1.6); },
+};
+// A level still being built can play anything by name: run.emit('sfx', { n: 'roar', x, y, g, r }).
+CUES.sfx = (S, e) => S.play(e.n, e.x === undefined ? null : e, e.g ?? 1, e.r ?? 1, e.x === undefined ? self : { far: e.far || 1 });
+
+// The menus.
+export const UI = { move: ['ui_move', 1], go: ['ui_ok', 1], back: ['ui_move', 1, .75], slam: ['card', 1], row: ['ui_move', 1.4, .8], grade: ['card', .8, 1.12], plate: ['plate_in', 1], crust: ['crust', .7] };

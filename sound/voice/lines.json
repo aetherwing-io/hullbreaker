@@ -1,0 +1,399 @@
+{
+ "itch_1": {
+  "text": "Hm.",
+  "dur": 0.86,
+  "words": [
+   0.0
+  ]
+ },
+ "itch_2": {
+  "text": "Something is on my leg.",
+  "dur": 3.96,
+  "words": [
+   0.0,
+   1.58,
+   2.26,
+   3.01,
+   3.63
+  ]
+ },
+ "itch_3": {
+  "text": "It is moving.",
+  "dur": 2.56,
+  "words": [
+   0.0,
+   0.74,
+   1.35
+  ]
+ },
+ "itch_4": {
+  "text": "It is moving up.",
+  "dur": 3.28,
+  "words": [
+   0.0,
+   0.47,
+   1.21,
+   2.67
+  ]
+ },
+ "hand_1": {
+  "text": "Hold still.",
+  "dur": 1.69,
+  "words": [
+   0.0,
+   0.79
+  ]
+ },
+ "hand_2": {
+  "text": "I said hold still.",
+  "dur": 2.97,
+  "words": [
+   0.0,
+   0.58,
+   1.37,
+   2.2
+  ]
+ },
+ "hand_3": {
+  "text": "Ow.",
+  "dur": 1.58,
+  "words": [
+   0.0
+  ]
+ },
+ "rash_1": {
+  "text": "It is under the skin now.",
+  "dur": 4.35,
+  "words": [
+   0.0,
+   0.63,
+   1.26,
+   2.53,
+   3.16,
+   3.86
+  ]
+ },
+ "rash_2": {
+  "text": "I can hear it running.",
+  "dur": 3.6,
+  "words": [
+   0.0,
+   0.97,
+   1.62,
+   2.24,
+   2.79
+  ]
+ },
+ "rash_3": {
+  "text": "I have not felt anything in nine hundred years.",
+  "dur": 7.01,
+  "words": [
+   0.0,
+   0.58,
+   1.26,
+   1.95,
+   2.41,
+   3.88,
+   4.24,
+   5.12,
+   6.39
+  ]
+ },
+ "rash_4": {
+  "text": "This usually works.",
+  "dur": 2.84,
+  "words": [
+   0.0,
+   0.63,
+   2.35
+  ]
+ },
+ "rash_5": {
+  "text": "That usually works.",
+  "dur": 2.86,
+  "words": [
+   0.0,
+   0.75,
+   2.44
+  ]
+ },
+ "fever_1": {
+  "text": "I am told this is a fever.",
+  "dur": 4.68,
+  "words": [
+   0.0,
+   1.02,
+   1.57,
+   2.12,
+   2.68,
+   3.19,
+   3.74
+  ]
+ },
+ "fever_2": {
+  "text": "There were others. None came this far.",
+  "dur": 6.26,
+  "words": [
+   0.0,
+   0.77,
+   1.51,
+   3.25,
+   4.19,
+   4.95,
+   5.62
+  ]
+ },
+ "fever_3": {
+  "text": "I kept their boots.",
+  "dur": 2.92,
+  "words": [
+   0.0,
+   0.74,
+   1.55,
+   2.41
+  ]
+ },
+ "fever_4": {
+  "text": "Breathe in.",
+  "dur": 2.1,
+  "words": [
+   0.0,
+   1.27
+  ]
+ },
+ "fever_5": {
+  "text": "You are very small.",
+  "dur": 3.39,
+  "words": [
+   0.0,
+   0.94,
+   1.56,
+   2.97
+  ]
+ },
+ "fever_6": {
+  "text": "Why are you still climbing?",
+  "dur": 3.89,
+  "words": [
+   0.0,
+   0.52,
+   1.08,
+   1.62,
+   2.39
+  ]
+ },
+ "sepsis_1": {
+  "text": "That is my throat.",
+  "dur": 3.76,
+  "words": [
+   0.0,
+   0.74,
+   1.64,
+   2.63
+  ]
+ },
+ "sepsis_2": {
+  "text": "I made this one from you.",
+  "dur": 4.16,
+  "words": [
+   0.0,
+   0.83,
+   1.49,
+   2.01,
+   2.87,
+   3.55
+  ]
+ },
+ "sepsis_3": {
+  "text": "Are you going to kill me?",
+  "dur": 4.5,
+  "words": [
+   0.0,
+   0.84,
+   1.63,
+   2.48,
+   3.2,
+   3.91
+  ]
+ },
+ "face_1": {
+  "text": "Get off. Get off. Get off.",
+  "dur": 7.04,
+  "words": [
+   0.0,
+   1.34,
+   2.68,
+   3.79,
+   4.9,
+   6.03
+  ]
+ },
+ "face_2": {
+  "text": "Please.",
+  "dur": 1.68,
+  "words": [
+   0.0
+  ]
+ },
+ "face_3": {
+  "text": "All right.",
+  "dur": 1.92,
+  "words": [
+   0.0,
+   1.08
+  ]
+ },
+ "ear_1": {
+  "text": "What do you want?",
+  "dur": 3.01,
+  "words": [
+   0.0,
+   0.58,
+   1.35,
+   2.44
+  ]
+ },
+ "rig_stop": {
+  "text": "Stop.",
+  "dur": 1.33,
+  "words": [
+   0.0
+  ]
+ },
+ "end_1": {
+  "text": "Oh.",
+  "dur": 1.51,
+  "words": [
+   0.0
+  ]
+ },
+ "end_2": {
+  "text": "Is that all?",
+  "dur": 2.44,
+  "words": [
+   0.0,
+   0.77,
+   1.54
+  ]
+ },
+ "end_3": {
+  "text": "How long have you been asking?",
+  "dur": 4.59,
+  "words": [
+   0.0,
+   0.76,
+   1.71,
+   2.32,
+   3.06,
+   3.67
+  ]
+ },
+ "end_4": {
+  "text": "I could not hear you.",
+  "dur": 3.81,
+  "words": [
+   0.0,
+   0.91,
+   1.81,
+   2.58,
+   3.32
+  ]
+ },
+ "adapt_1": {
+  "text": "I know that one now.",
+  "dur": 3.45,
+  "words": [
+   0.0,
+   0.73,
+   1.58,
+   2.19,
+   2.86
+  ]
+ },
+ "adapt_2": {
+  "text": "Not that again.",
+  "dur": 2.54,
+  "words": [
+   0.0,
+   0.76,
+   1.4
+  ]
+ },
+ "mutate_1": {
+  "text": "That is new.",
+  "dur": 2.34,
+  "words": [
+   0.0,
+   0.61,
+   1.31
+  ]
+ },
+ "rise_1": {
+  "text": "It is spreading.",
+  "dur": 2.75,
+  "words": [
+   0.0,
+   0.75,
+   1.44
+  ]
+ },
+ "rise_2": {
+  "text": "I feel warm.",
+  "dur": 2.35,
+  "words": [
+   0.0,
+   0.75,
+   1.5
+  ]
+ },
+ "rise_3": {
+  "text": "I do not feel well.",
+  "dur": 3.86,
+  "words": [
+   0.0,
+   0.91,
+   1.71,
+   2.29,
+   3.15
+  ]
+ },
+ "down_1": {
+  "text": "Better.",
+  "dur": 1.42,
+  "words": [
+   0.0
+  ]
+ },
+ "down_2": {
+  "text": "Gone.",
+  "dur": 1.14,
+  "words": [
+   0.0
+  ]
+ },
+ "back_1": {
+  "text": "It is back.",
+  "dur": 2.22,
+  "words": [
+   0.0,
+   0.53,
+   1.39
+  ]
+ },
+ "back_2": {
+  "text": "Again.",
+  "dur": 1.8,
+  "words": [
+   0.0
+  ]
+ },
+ "back_3": {
+  "text": "There it is.",
+  "dur": 2.42,
+  "words": [
+   0.0,
+   1.01,
+   1.93
+  ]
+ }
+}

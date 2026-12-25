@@ -1,0 +1,337 @@
+// The Face, acting. The head itself is scenery (themes/throat.js); everything on
+// it that can feel something is here. It exists before the fight, asleep, and
+// after it. Expression comes from run.face; the attacks are drawn from run.boss.
+import { THREE, U, hook } from '../shared.js';
+import { BOSS_VIEWS } from './all.js';
+import { when } from '../events.js';
+import { tex, surface } from '../materials.js';
+import { Mesher } from '../mesher.js';
+import { GLOW, RING, STAR, BEAM } from '../draw.js';
+import { mesher } from '../foes/parts.js';
+import { lerp, clamp, damp, smooth } from '../../core/math.js';
+import { HEAD, AT } from '../../levels/sepsis.js';
+import { DUCTS, FINGERS } from '../../sim/bosses/face.js';
+import * as HAND from './hand.js';
+import { FINGERS as BONES } from '../../sim/bosses/hand.js';
+import { Rng } from '../../core/math.js';
+import { brow, flat } from '../themes/throat.js';
+
+BOSS_VIEWS.face = { make: () => ({ update() {}, dispose() {} }) };
+const R = HEAD.R, D0 = -12, DEEP = 3.6, rnd = (a, b) => a + (b - a) * Math.random();
+const PALE = [1.12, 1.08, .98], AMBER = [3, 1.5, .4], FIRE = [3, .95, .2], TEAR = [1.1, 2.1, 2.3];
+const ASLEEP = { lid: 1, gx: 0, gy: -.45, pupil: .2, clamps: [true, true, true], shake: 0, flinch: 0 };
+
+export class FaceView {
+  constructor(H, group) {
+    this.H = H; this.group = group; this.falls = []; this.scars = [];
+    const L = H.level;
+    this.eyes = [HEAD.eye1, HEAD.eye2, HEAD.eye3].map(([dx, y], i) => this.eye(AT.head + i, L.head[i] + dx, y, i === 2));
+    this.gates = L.blocks.filter(b => b.gate).map(b => { const m = H.batch(); brow(H, m, b.x0, b.x1, b.y0, b.y1); const g = H.add(m); group.add(g); return { g, id: b.gate, k: 0, t: 9 }; });
+    this.ways = [0, 1].map(i => this.signs(i));
+    this.teeth = this.jaw(); this.hand = this.makeHand(); this.breath = 0;
+    this.ducts();
+    H.live.push((run, t, dt, cam) => { if (group.visible) this.update(run, t, dt, cam); });
+  }
+  add(m, parent, o) { const g = m.build(this.H.mats, o); (parent || this.group).add(g); return g; }
+  // A group standing in a face's frame, x along it, z out toward us.
+  stand(i, x, y, d) { const q = flat(this.H.path, i), g = new THREE.Group(); q.mitre(x, y, d, g.position); g.rotation.y = q.span().th; this.group.add(g); return g; }
+
+  // last: the one in the temple. Set deeper, so there's room for a hand over it, and cracked.
+  eye(i, x, y, last) {
+    const g = this.stand(i, x, y, D0 - (last ? DEEP : 0)), e = { g, x, y, blink: 0, wait: 2, tilt: 0, lid: 1, i: i - AT.head };
+    const mat = new THREE.MeshStandardMaterial({ map: tex('art/ending/eye.webp', { repeat: false }), roughness: .16, metalness: 0 });
+    e.u = { pupil: { value: .2 }, heat: { value: 0 }, wound: { value: last ? 1 : 0 } };
+    hook(mat, Object.assign(s => {
+      s.uniforms.uPupil = e.u.pupil; s.uniforms.uHeat = e.u.heat; s.uniforms.uWound = e.u.wound;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vObj = position / ${R.toFixed(2)};`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj; uniform float uPupil, uHeat, uWound; float vIris, vCrack = 0.;\n#define CR(a, w) smoothstep(w, 0., abs(sin(q.x * a + 1.7 * sin(q.y * 5. + a)) * l - .0) + .02 * sin(l * 40. + a))')
+        .replace('#include <map_fragment>', `{ float r = length(vObj.xy), I = .683, P = .217, q = r < uPupil ? r * P * .92 / uPupil : r < I ? P + (r - uPupil) / (I - uPupil) * (I - P) : r;
+          vec3 c = texture2D(map, vObj.xy / max(r, 1e-4) * q * .485 + .5).rgb; vIris = smoothstep(I, I - .03, r) * smoothstep(uPupil - .01, uPupil + .03, r);
+          c = mix(c, c * vec3(.86, .8, .74), 1. - vIris); c *= mix(1., .22, smoothstep(.66, .98, r)); c *= mix(1., .5 + .7 * smoothstep(.0, .5, abs(r - uPupil) * 3.), vIris); diffuseColor.rgb *= c;
+          // A star of cracks low on one side, the white gone red round it.
+          if (uWound > 0.) { vec2 q = vObj.xy - vec2(-.34, .3); float l = length(q), th = atan(q.y, q.x), n = 7., id = floor(th * n / 6.2832 + .5), da = abs(th * n / 6.2832 + .5 - id - .5 + .16 * sin(l * 13. + id * 2.4)) * 6.2832 / n * l, reach = .34 + .3 * fract(sin(id * 12.9) * 43.7);
+            vCrack = smoothstep(.016, .004, da) * smoothstep(reach, reach * .5, l) + smoothstep(.012, .003, abs(l - .17 - .03 * sin(th * 5.))) * .7; float raw = smoothstep(.62, .1, l);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, .42, .3), raw * (.35 + .5 * (1. - vIris))); diffuseColor.rgb *= 1. - .92 * min(1., vCrack) * uWound; } }`)
+        .replace('#include <opaque_fragment>', `{ float n = clamp(dot(normal, normalize(vViewPosition)), 0., 1.); outgoingLight += diffuseColor.rgb * vIris * (.5 + uHeat * 2.4); { float pr = length(vObj.xy) - uPupil; outgoingLight += vec3(1., .42, .1) * uHeat * (exp(-pr * pr * 1400.) * 1.7 + smoothstep(.55, 1., uHeat) * smoothstep(.02, -.12, pr) * 1.4); } outgoingLight += uRim * pow(1. - n, 3.) * .35; }
+          #include <opaque_fragment>`);
+    }, { key: 'eyeball2' }));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 72, 48, 0, Math.PI, 0, Math.PI), mat); ball.receiveShadow = true;
+    e.ball = new THREE.Group(); e.ball.add(ball); g.add(e.ball);
+    // Lids: slatted shells that turn about the corners of the eye.
+    const lid = s => {
+      const m = mesher(5), rr = R * 1.028, n = 6, C = 26, span = s > 0 ? 1.75 : 1.35;
+      const at = (th, a, k) => { const q = Math.sin(a) * rr * k; return [-Math.cos(a) * rr * k, Math.sin(th) * q * s, Math.cos(th) * q]; };
+      for (let j = 0; j < n; j++) {
+        const a0 = span * j / n, a1 = span * (j + 1) / n + .02, rows = [[a0, 1.012], [a0 + .02, 1.03], [a1 - .02, 1.012], [a1, 1]].map(([th, k]) => Array.from({ length: C + 1 }, (_, c) => at(th, .05 + (Math.PI - .1) * c / C, k)));
+        m.grid(j % 3 === 1 ? 'plate' : 'bronze', rows, { flip: s < 0, tint: 1.05 + j * .02, shade: (q, c) => (.55 + .5 * Math.sin(Math.PI * c / C)) * (q === 1 ? 1.3 : 1), uv: (q, c, f) => [f[0] / 5, (f[1] + f[2]) / 5 + j * .37] });
+      }
+      const edge = Array.from({ length: C + 1 }, (_, c) => at(-.005, .05 + (Math.PI - .1) * c / C, 1.022)); m.tube('bronze', edge, .3, 8, { tint: 1.5 });
+      for (let c = 2; c < C - 1; c++) { const a = .05 + (Math.PI - .1) * c / C, p = at(.02, a, 1.03), q = at(-.05 - (s > 0 ? .13 : .05) * Math.sin(a), a, 1.09 + (s > 0 ? .07 : .02) * Math.sin(a)); m.tube('plate_dark', [p, q], k => .15 * (1 - k * .75), 6, { tint: 1.5 }); }
+      const o = this.add(m, g); return o;
+    };
+    e.up = lid(1); e.dn = lid(-1);
+    // Three plates over it, each held by one clamp at the rim.
+    e.plates = (last ? [] : [[-10.4, -4.9], [10.4, -4.9], [0, 10.6]]).map(([cx, cy], k) => {
+      const m = mesher(5), mid = Math.atan2(cy, cx) + [-.12, .12, 0][k], half = 1.0, rr = R * 1.075, N = 7, C = 14, sph = (r, a) => [Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(Math.max(1, rr * rr - r * r))];
+      const inner = a => 4.7 + 1.5 * Math.abs(a / half) ** 2, outer = 10.6;
+      m.grid('plate', Array.from({ length: N + 1 }, (_, i) => Array.from({ length: C + 1 }, (_, c) => { const a = half * (1 - 2 * c / C), r = lerp(inner(a), outer, i / N), p = sph(r, mid + a * lerp(1.0, .95, i / N)); p[2] += .22 * (i > 0 && i < N && c > 0 && c < C ? 1 : 0); return p; })), { tint: 1.25, du: k * .37, dv: k * .21, uv: (i, c, f) => [f[0] / 6 + k * .3, f[1] / 6] });
+      const rim = Array.from({ length: C + 1 }, (_, c) => { const a = half * (1 - 2 * c / C); return sph(inner(a) - .05, mid + a); }); m.tube('bronze', rim, .28, 7, { tint: 1.4 });
+      for (const s of [-1, 1]) m.tube('bronze', Array.from({ length: 7 }, (_, i) => { const r = lerp(inner(half), outer, i / 6); return sph(r, mid + s * half * lerp(1, .95, i / 6)); }), .2, 6, { tint: 1.2 });
+      for (let c = 1; c < C; c += 2) { const a = half * (1 - 2 * c / C), p = sph(9.8, mid + a * .95), q = sph(inner(a) + .8, mid + a); m.at(...p); m.lathe('bronze', [[.2, 0], [.2, .22], [0, .3]].reverse(), 8, { flip: false }); m.at(...q); m.lathe('bronze', [[.16, .1], [.16, .3], [0, .36]].reverse(), 8); }
+      m.at(0, 0, 0); // the clamp
+      const r = Math.hypot(cx, cy), a = Math.atan2(cy, cx); m.at(cx, cy, 11.2, a - Math.PI / 2);
+      m.box('plate_dark', -1.9, -1.2, -2.4, 1.9, 2.6, .5, .2, { tint: 1.7 }); m.box('bronze', -1.35, -2.8, -.9, -.75, 1.6, .85, .1, { tint: 1.3 }); m.box('bronze', .75, -2.8, -.9, 1.35, 1.6, .85, .1, { tint: 1.3 });
+      m.at(cx, cy, 11.7); m.lathe('bronze', [[1.2, -.2], [1.25, .2], [1.1, .42], [.84, .42], [.78, .1]], 20, { tint: 1.5 }); m.lathe('glow', [[.8, .12], [.5, .3], [0, .36]], 16, { hue: [1.7, .72, .16] });
+      const o = this.add(m, g); return { g: o, on: true, cx, cy, home: g };
+    });
+    return e;
+  }
+  jaw() {
+    const f = this.H.path.faces[AT.head], g = this.stand(AT.head, f.x0 + 22, HEAD.lip + 9, 0), m = mesher(5), top = HEAD.lip + 9;
+    for (let i = 0; i < 3; i++) hang(m, -4.7 + i * 4.4, -1.2, 3.5, 4.4, 3.7 + (i % 2) * .3);
+    for (let i = 0; i < 6; i++) hang(m, -7.6 + i * 3.05, -5.4, 2.9, 2.8, 4.6 + (i % 2) * .4, .7);
+    m.at(0, 0, 0); m.tube('membrane', Array.from({ length: 13 }, (_, i) => [-7.6 + i * 1.27, .2 + .2 * Math.sin(i * 1.7), -.7]), 1.05, 10, { tint: 1.45 });
+    this.add(m, g); return { g, y: top, k: 0 };
+  }
+  ducts() {
+    const L = this.H.level;
+    for (const [i, y] of [[0, HEAD.brow1 - 2.8], [1, HEAD.brow2 - 2.8]]) for (const d of DUCTS) {
+      if (Math.abs(d) < 9) continue;
+      const g = this.stand(AT.head + i, this.eyes[i].x + d, y, -.4), m = mesher(3);
+      m.lathe('bronze', [[1.1, .6], [1.1, 0], [.86, -.7], [.98, -.95], [.7, -.95], [.6, -.3]], 14, { axis: 'y', flip: true, tint: 1.4 }); m.tube('plate_dark', [[0, .2, 0], [0, .3, -2], [0, -.5, -3.4]], .7, 9, { tint: 1.4 });
+      this.add(m, g);
+    }
+  }
+  // Its hand. Fingers point down, spread along x, back of the hand to us.
+  makeHand() {
+    if (HAND.phalanx && HAND.palm) return this.sameHand();
+    const g = new THREE.Group(), H = { g, f: [], vis: 0 }; this.group.add(g);
+    const seg = (w, l, k, o = {}) => { const m = mesher(.9); m.box('plate_dark', -w * .42, -l, -w * .4, w * .42, 0, w * .3, .12, { tint: 1.7 }); m.plate(k, [[-w * .5, -l + .5], [-w * .3, -l + .14], [w * .3, -l + .14], [w * .5, -l + .5], [w * .54, -.6], [w * .3, -.2], [-w * .3, -.2], [-w * .54, -.6]], w * .1, w * .56, .16, { tint: o.tint || 1 }); m.lathe('bronze', [[w * .4, -w * .58], [w * .44, -w * .5], [w * .44, w * .5], [w * .4, w * .58], [0, w * .58]], 14, { axis: 'x', tint: 1.3 }); m.tube('bronze', [[-w * .3, -.2, -w * .5], [-w * .3, -l + .2, -w * .45]], .09, 6); m.tube('bronze', [[w * .3, -.2, -w * .5], [w * .3, -l + .2, -w * .45]], .09, 6); return m; };
+    const finger = (x, y, s, rz = 0) => {
+      const a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Group(); a.position.set(x, y, 0); a.rotation.z = rz; b.position.y = -4.6 * s; c.position.y = -3.6 * s; a.add(b); b.add(c);
+      this.add(seg(2.1 * s, 4.6 * s, 'plate'), a); this.add(seg(1.8 * s, 3.6 * s, 'bone', { tint: .95 }), b);
+      const m = mesher(1.4); m.lathe('bronze', [[.7 * s, -.95 * s], [.74 * s, .95 * s], [0, 1 * s]], 12, { axis: 'x' });
+      m.grid('bone', [[0, 1], [.35, .92], [.7, .55], [.92, .22], [1, .02]].map(([t, w]) => Array.from({ length: 11 }, (_, j) => { const q = j / 10 * 6.283; return [Math.cos(q) * .78 * s * w, -t * 2.9 * s, Math.sin(q) * .62 * s * w - t * t * .5 * s]; })), { wrap: true, hue: PALE, shade: i => 1.05 - i * .1 });
+      this.add(m, c); g.add(a); return { a, b, c, s };
+    };
+    H.f = FINGERS.map((x, i) => finger(x * .97, 10.4 + [0, .7, .5, -.6][i], [1, 1.06, 1.04, .92][i], x * -.004)); H.thumb = finger(-7.2, 12.4, 1.0, -.55);
+    const m = mesher(.8), pl = [[-6.6, 9.6], [6.2, 9.6], [6.9, 13], [5.2, 20], [-5, 20], [-7, 14]];
+    m.plate('plate_dark', pl.map(([x, y]) => [x * .96, y]), -1.6, .7, .4, { tint: 1.5 });
+    for (let i = 0; i < 4; i++) { const x = FINGERS[i]; m.plate(i % 2 ? 'bone' : 'plate', [[x - 1.2, 11.2], [x - .8, 10.4], [x + .8, 10.4], [x + 1.2, 11.2], [x * .84 + 1.1, 18.6], [x * .84, 19.4], [x * .84 - 1.1, 18.6]], .5, 1.5, .3, { du: i * .3 }); m.bolt(x, 12, 1.5, .22); m.bolt(x * .86, 17.4, 1.5, .22); }
+    m.at(0, 16, 1.1); m.hub('bronze', 1.9); m.at(0, 0, 0);
+    for (let i = 0; i < 5; i++) m.lathe('plate_dark', [[3.2, 20 + i * 2.2], [3.7, 20.4 + i * 2.2], [3.7, 21.6 + i * 2.2], [3.2, 22 + i * 2.2]], 18, { axis: 'y', tint: 1.4 });
+    m.lathe('plate', [[3.4, 31], [4.6, 32], [5.2, 44], [4.4, 56]], 18, { axis: 'y' });
+    this.add(m, g); g.visible = false; return H;
+  }
+
+  // The one that scratched at you down on the leg, up here now.
+  sameHand() {
+    const g = new THREE.Group(), r = new Rng(41), H = { g, f: [], vis: 0, own: true }, turn = new THREE.Group(); this.group.add(g); g.add(turn); g.visible = false;
+    // Their hand lies along x with its back to y; ours hangs, back to us.
+    turn.matrixAutoUpdate = false; turn.matrix.makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0));
+    const four = BONES.slice(0, 4), mean = four.reduce((a, f) => a + f.side, 0) / 4, wide = Math.max(...four.map(f => f.side)) - Math.min(...four.map(f => f.side)), k = (FINGERS[3] - FINGERS[0]) / wide, reach = f => f.fwd + f.len[0] + f.len[1] + f.len[2];
+    const body = new THREE.Group(); body.scale.setScalar(k); body.position.set(-Math.max(...four.map(reach)) * k * .93, 0, -mean * k); turn.add(body); this.add(HAND.palm(r, false), body);   // no lit arrows: nobody climbs this one
+    if (HAND.forearm) { const a = this.add(HAND.forearm(r), body); a.rotation.set(0, Math.PI, 0); a.position.x = -.6; }
+    BONES.forEach((q, i) => {
+      const a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Group(), thumb = i === 4;
+      a.position.set(q.fwd, 0, q.side); if (thumb) a.rotation.set(0, q.side < 0 ? .75 : -.75, 0); b.position.x = q.len[0]; c.position.x = q.len[1]; a.add(b); b.add(c); body.add(a);
+      [a, b, c].forEach((p, s) => this.add(HAND.phalanx(i, s, r), p));
+      const f = { a, b, c, y0: a.rotation.y, z0: q.side, out: Math.sign(q.side - mean), inner: i === 1 || i === 2 }; if (thumb) H.thumb = f; else H.f.push(f);
+    });
+    // Dawn on its edges, so rust in front of rust still has a shape.
+    const lit = new Map(); g.traverse(o => { if (!o.isMesh || o.material.isMeshBasicMaterial) return; if (!lit.has(o.material)) lit.set(o.material, dawn(o.material)); o.material = lit.get(o.material); });
+    return H;
+  }
+
+  // A piece of brow gives: it drops a hand's width, stops dead, and heaves up in three pulls.
+  lift(run, q, dt, fx, cam) {
+    const o = run.T.blocks.find(z => z.gate === q.id), s = this.H.path.span((o.x0 + o.x1) / 2), was = q.t;
+    if (o.live) q.t = 0; else q.t += dt;
+    const t = q.t, pull = (a, b) => smooth(a, b, t), k = (pull(.3, .5) + pull(.6, .8) + pull(.9, 1.15)) / 3, drop = t > 0 && t < .3 ? -.3 * Math.min(1, t / .07) : -.3 * (t > 0 ? 1 - pull(.3, .42) : 0);
+    q.g.position.set(-s.s * k * 2.4, k * 3.9 + drop, -s.c * k * 2.4);
+    if (t > 1.6) return;
+    for (const at of [.5, .8, 1.15]) if (was < at && t >= at) { cam.shake(at > 1 ? .5 : .28, Math.hypot(o.x0 - run.p.x, o.y0 - run.p.y)); for (const x of [o.x0, o.x1]) { fx.smoke(x, o.y0 + .6, 5, [.62, .55, .46], 3, { w: .8, op: .5, life: 1.2, vy: -2, r: .8 }); fx.burst(x, o.y1, 9, [3, 1.8, .7], 9, { life: .5, g: 24 }); } }
+  }
+  // What shows you there: a pair of lamps on each landing under the gap, arrows, and past it arrows round the corner. Dark until it opens.
+  signs(i) {
+    const L = this.H.level, h = L.head[i], brow = [HEAD.brow1, HEAD.brow2][i], base = [HEAD.lip, HEAD.brow1][i], gap = h + 40.8, m = this.H.batch();
+    const pairs = L.floors.filter(f => !f.gate && f.x0 > h + 31 && f.x1 < h + 46.5 && f.y0 > base + 12 && f.y0 < brow - 4).sort((a, b) => a.y0 - b.y0).map(f => [[f.x0 + .45, f.y0 - .42, .95], [f.x1 - .45, f.y0 - .42, .95]]);
+    pairs.push([[gap - 3.3, brow - 3.1, 1.25], [gap + 3.3, brow - 3.1, 1.25]]);
+    for (const p of pairs) for (const [x, y, d] of p) { m.at(x, y, d); m.box('bronze', -.3, -.24, -.3, .3, .24, .1, .06, { tint: 1.5 }); m.lamp(0, 0, .12, .34, .24, [.5, .3, .12], 1); }
+    const arrows = [[gap, brow - 5.2, -1.6, 1], [h + 44.3, brow + 2.3, -1.7, 0], [L.head[i + 1] + 2.6, brow + 2.3, -1.7, 0], [L.head[i + 1] + 6.4, brow + 2.3, -1.7, 0]];
+    for (const [x, y, d, up] of arrows) {
+      m.at(x, y, d); m.plate('plate_dark', [[-1.15, -.85], [1.15, -.85], [1.3, -.7], [1.3, .7], [1.15, .85], [-1.15, .85], [-1.3, .7], [-1.3, -.7]], -.22, 0, .08, { tint: 1.5 });
+      for (const [a, b] of [[-1.1, -.65], [1.1, -.65], [1.1, .65], [-1.1, .65]]) m.bolt(a, b, .02, .08);
+      if (!up) for (const s of [-.8, .8]) m.box('bronze', s - .07, -2.3, -.2, s + .07, -.8, -.06, .03, { tint: 1.3 });
+    }
+    m.at(); this.add(m); return { gap, brow, pairs, arrows, k: 0 };
+  }
+  lead(run, w, on, t, dt, D, fx) {
+    w.k = damp(w.k, on ? 1 : 0, on ? 5 : 2, dt); if (w.k < .02 || Math.abs(run.p.x - w.gap) > 70) return;
+    const { gap, brow, k } = w, run3 = n => Math.max(0, Math.sin(t * 4.4 - n * .8)) ** 3;   // the light runs upward
+    w.pairs.forEach((p, n) => { const a = k * (.5 + .9 * run3(n)); for (const [x, y, d] of p) { D.sprite(GLOW, x, y, 1.7, LAMP, a * .55, d + .3); D.beam(x - .17, y, x + .17, y, .13, LAMP, a, d + .16); } });
+    w.arrows.forEach(([x, y, d, up], n) => { // flat on their boards, so a corner close by can't fold them
+      const s = this.H.path.span(x), e = x - s.x, at = (u, v, o) => { const l = e + (up ? v : u), z = d + .12; o.x = s.px + l * s.c + z * s.s; o.y = y + (up ? u : v); o.z = s.pz - l * s.s + z * s.c; return o; };
+      for (let j = 0; j < 2; j++) { const a = k * (.45 + .9 * run3(w.pairs.length + n + j * .5)), c = (j - .5) * .62; for (const g of [-1, 1]) D.worldStreak(at(c - .22, g * .55, P0), at(c + .3, 0, P1), .13, .13, LAMP, a, BEAM); }
+      D.world(GLOW, at(0, 0, P0), 2.4, LAMP, k * .16);
+    });
+    // Daylight through the gap, down onto the landing under it.
+    const f = k * (.9 + .1 * Math.sin(t * 1.7));
+    for (let j = 0; j < 5; j++) { const o = (j - 2) * 1.05; D.beam(gap + o + .6, brow + 5, gap + o * 1.25 - 1.6, brow - 7.2, 1.5, SUN, f * (.085 - .015 * Math.abs(j - 2)), -.9, 1); D.beam(gap + o + .6, brow + 5, gap + o * 1.8 - 4, brow - 19, 1.9, SUN, f * .03, -1.2, 1); }
+    D.sprite(GLOW, gap, brow - .5, 6.5, SUN, f * .16, -1.4); D.sprite(GLOW, gap - 1.4, brow - 6.8, 4.5, SUN, f * .14, -.4);
+    if (Math.random() < .25) fx.puff(fx.at(gap + rnd(-2.6, 2.6), brow + rnd(-6, 2), rnd(-1.5, .6)), fx.dir(gap, rnd(-.2, .2), rnd(-.7, -.2), 0), [1, .86, .62], 2.4, .05, .4, .5);
+  }
+
+  // The path to the ear. The sim lifts each ledge; here it comes out of the wall, with the light catching its edge on the way.
+  way(run, F, D, fx) {
+    this.steps ||= this.H.movers.filter(q => q.o.gate === 'gate3');
+    for (const s of this.steps) {
+      const q = F?.way?.find(w => w.f.id === s.o.id), k = q && !q.home ? 1 - q.out : 0, a = this.H.path.span((s.o.x0 + s.o.x1) / 2);
+      for (const c of s.g.children) c.position.set(-a.s * k * WALL, 0, -a.c * k * WALL);
+      if (!q || q.home || q.t < 0) continue;
+      const f = q.f, y = f.y0 + f.py, lit = q.out * (1 - smooth(2, 2.8, q.t)), xs = [f.x0, ...this.H.path.corners.map(c => c.x).filter(x => x > f.x0 && x < f.x1), f.x1];
+      for (let i = 1; i < xs.length; i++) { D.beam(xs[i - 1], y + .02, xs[i], y + .02, .4, DUSK, lit * .16, .9 - k * WALL); D.beam(xs[i - 1], y + .02, xs[i], y + .02, .05, DUSK, lit * .55, 1 - k * WALL); }
+      if (Math.random() < .3) fx.smoke(rnd(f.x0, f.x1), y - .9, 1, [.55, .5, .44], .8, { w: .35, op: .35, life: 1.1, vy: -2, d: -2 });
+    }
+  }
+
+  update(run, t, dt, cam) {
+    const b = run.boss?.k === 'face' ? run.boss : null, F = run.face, V = this.H.view, D = V.draw, fx = V.fx, p = run.p;
+    this.eyes.forEach((e, i) => this.act(run, e, i === 2 && run.flags.still ? this.calm(run, e, t) : F?.eyes[i] || ASLEEP, b, F, t, dt));
+    for (const q of this.gates) this.lift(run, q, dt, fx, cam);
+    this.ways.forEach((w, i) => this.lead(run, w, F && F.stage === i + 1 && F.opened, t, dt, D, fx));
+    const j = F && run.boss ? F.jaw.k : 0; this.teeth.g.position.y = this.teeth.y - j * 3.35 + .06 * Math.sin(t * 1.1) + (F?.jaw.st === 'warn' ? Math.sin(t * 60) * .07 : 0);
+    this.way(run, F, D, fx);
+    for (const q of this.falls) { q.t += dt; q.v.y -= 26 * dt; q.g.position.addScaledVector(q.v, dt); q.g.rotation.x += q.w[0] * dt; q.g.rotation.z += q.w[1] * dt; if (q.t > 2.4) q.g.visible = false; }
+    this.falls = this.falls.filter(q => q.g.visible);
+    this.scars = this.scars.filter(s => (s.t += dt) < 3.4); for (const s of this.scars) { const a = (1 - s.t / 3.4) ** 2; D.beam(s.x0, s.y0, s.x1, s.y1, .13, [2.4 * a + .3, .7 * a, .12 * a], .8 * a, -1.6); }
+    this.pose(run, F, b, t, dt, D, fx);
+    if (!b) return;
+    // The stare.
+    const m = b.beam, e = b.eyes[b.stage - 1], last = b.stage === 3;
+    if (m && b.st === 'gazeWarn') {
+      const k = Math.min(1, b.stT / .95), c = Math.cos(m.a), s = Math.sin(m.a), x = e.x + e.gx * 4.9, y = e.y + e.gy * 4.9;
+      D.beam(x, y, x + c * 34 * k, y + s * 34 * k, .035 + .05 * k, FIRE, .25 + .4 * k * (.6 + .4 * Math.sin(t * 40)), 0); D.glow(x, y, 1 + 1.4 * k, [2, .7, .15], .25 + .4 * k, -.6);
+      for (let i = 0; i < 2; i++) { const a = rnd(0, 6.28), r = rnd(5, 9) * (1 - k * .4); D.streak(x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5, .02, .06, FIRE, .7 * k, -.4); }
+    } else if (m && b.st === 'gaze') {
+      const w = .9 + .12 * Math.sin(t * 70);
+      D.beam(m.x, m.y, m.hx, m.hy, 1.5 * w, [1.5, .4, .06], .5, 0); D.beam(m.x, m.y, m.hx, m.hy, .62 * w, FIRE, 1, .1); D.beam(m.x, m.y, m.hx, m.hy, .2, [4, 3.4, 2.4], 1, .2);
+      D.glow(m.x, m.y, 5.5, [2.2, .8, .2], .8, -.4); D.sprite(STAR, m.hx, m.hy, 2.6 + .5 * Math.sin(t * 90), [3, 1.4, .4], .9, .5, t * 9);
+      fx.burst(m.hx, m.hy, 3, FIRE, 15, { a: m.a + Math.PI, arc: 1.2, life: .3 }); if (Math.random() < .5) fx.smoke(m.hx, m.hy, 1, [.12, .1, .1], 2, { w: .5, op: .5, vy: 2 });
+      fx.light(fx.at(m.hx, m.hy, 1), FIRE, 60, 15, .06);
+    }
+    // Clamps say where to shoot. So does an open eye.
+    for (const f of b.parts) {
+      if (f.dead || f.ghost) continue;
+      const x = f.x, y = f.y + f.r, hot = f.flash > 0 ? 2.2 : 1, pulse = .75 + .25 * Math.sin(t * 6 + f.id);
+      if (f.clamp !== undefined) { D.glow(x, y, 1.9, AMBER, .5 * pulse * hot, .4); D.sprite(RING, x, y, 1.7 + .12 * Math.sin(t * 6), AMBER, .5 * hot, .5, 0, .8); }
+      else if (last) this.leak(b, e, f, t, hot, D, fx); // no ring: you can see where to shoot, it's looking at you
+      else if (e.lid < .5) D.sprite(RING, x, y, 3.2 + .15 * Math.sin(t * 5), AMBER, .26 * hot, .2, 0, .9);
+    }
+    // Breath.
+    if (b.st === 'breathIn' || b.st === 'breathOut') {
+      const w = b.breath, out = b.st === 'breathOut', n = out ? 5 : 3;
+      for (let i = 0; i < n; i++) {
+        const a = rnd(-.5, 3.64), r = out ? rnd(1, 5) : rnd(10, 26), x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r, v = out ? rnd(20, 34) * w.k : -rnd(12, 20);
+        fx.puff(fx.at(x, y, rnd(-1.5, 1.5)), fx.dir(x, Math.cos(a) * v, Math.sin(a) * v, rnd(-1, 2)), out ? [.66, .6, .55] : [.5, .56, .58], out ? .95 : .6, out ? 1.5 : .8, 2.2, out ? .26 : .16);
+        const L2 = out ? 3.2 : 2; D.streak(x + Math.cos(a) * L2, y + Math.sin(a) * L2, x, y, .02, .07, [1, .95, .9], .35, rnd(-1, 1));
+        if (out && Math.random() < .6) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, Math.cos(a) * v * 1.4, Math.sin(a) * v * 1.4, 0), FIRE, .8, .07);
+      }
+    }
+    // Tears.
+    for (const q of b.tears) {
+      if (q.t < 0) { const k = clamp(1 + q.t, 0, 1); D.glow(q.x, q.y1, .6 + .9 * k, TEAR, .3 + .6 * k, .3); D.beam(q.x, q.y1, q.x, q.y0, .03, TEAR, .16 + .2 * k * (.6 + .4 * Math.sin(t * 30)), 0); const y = q.y1 - ((t * 3 + q.x) % 1) * 5 * k; D.streak(q.x, y + .5, q.x, y, .02, .16, TEAR, k, .2); continue; }
+      const h = q.head, u = q.tail; if (u <= h) continue;
+      D.beam(q.x, u, q.x, h, 1.05, [.32, .62, .68], .55, .1); D.beam(q.x, u, q.x, h, .5, [.7, 1.4, 1.5], .75, .3);
+      for (let i = 0; i < 6; i++) { const x = q.x + (i - 2.5) * .3, o = ((t * 5 + i * .37) % 1) * 5; for (let y = u - o; y > h; y -= 5) D.streak(x, y, x, Math.max(h, y - 2.4), .02, .12, [1.6, 2.4, 2.5], .5, .4); }
+      if (h <= q.y0 + .2 || true) { fx.burst(q.x, Math.max(h, q.y0) + .1, 3, TEAR, 9, { a: Math.PI / 2, arc: 1.2, life: .35, g: 30 }); if (Math.random() < .5) fx.smoke(q.x, Math.max(h, q.y0) + .4, 1, [.6, .75, .78], 2.4, { w: .8, op: .3, vy: 1 }); }
+    }
+  }
+  // What runs down from under the lid.
+  leak(b, e, f, t, hot, D, fx) {
+    const h = b.hand, x = f.x, y = f.y + f.r;
+    if (hot > 1 && h.part + 1 - h.cov > .5) D.glow(x, y, 2.6, [2.4, 1.5, .8], .16, -4);
+    for (let i = 0; i < 5; i++) { const X = e.x + [-6.4, -3.7, .6, 4.1, 6.9][i], top = e.y - Math.sqrt(R * R - (X - e.x) ** 2) + 1.2, k = (t * (.5 + i * .07) + i * .37) % 1, Y = top - k * k * 7; D.streak(X, Y + .7 + k, X, Y, .02, .09, TEAR, .5 * (1 - k), -2); }
+  }
+  // It has stopped being afraid of you. It watches you go by.
+  calm(run, e, t) {
+    const p = run.p, C = this.still ||= { lid: .14, gx: 0, gy: -.4, pupil: .95, clamps: [], shake: 0, flinch: 0 }, dx = p.x - e.x, dy = p.y + 1 - e.y, l = Math.min(1, Math.hypot(dx, dy) / 13) / (Math.hypot(dx, dy) || 1);
+    C.gx += (dx * l - C.gx) * .05; C.gy += (dy * l - C.gy) * .05; C.lid = .14 + .8 * Math.max(0, Math.sin(t * .9) - .985) / .015; return C;
+  }
+  // Eyes: what makes it a someone.
+  act(run, e, s, b, F, t, dt) {
+    const fear = F?.fear || 0, live = b && b.stage - 1 === e.i;
+    e.wait -= dt; if (e.wait < 0 && s.lid < .4) { e.blink = 1; e.wait = rnd(1.6, 5) * (1 - fear * .5); } e.blink = Math.max(0, e.blink - dt * 5);
+    const sh = s.shake > 0 ? s.shake : 0, jx = Math.sin(t * 71) * sh * .25, jy = Math.sin(t * 83 + 1) * sh * .2;
+    e.lid = damp(e.lid, Math.max(s.lid, Math.sin(Math.min(1, e.blink) * Math.PI) * .9 * (live && (b.st.startsWith('gaze') || b.hand.open) ? 0 : 1)), 30, dt);
+    const tight = s.lid > .9 && fear > .5 && b?.st !== 'shut' ? .1 : 0, open = 1 - e.lid;
+    const droop = e.i === 2 ? .24 : 0; e.up.rotation.x = lerp(.22 + tight, -1.06 - fear * .12 + droop + .02 * Math.sin(t * 2.1), open); e.dn.rotation.x = lerp(-.2 - tight, .74 + fear * .08, open);
+    // Brows up at the inner corners: that's fear, in anything with a face.
+    e.tilt = damp(e.tilt, (e.i ? 1 : -1) * (.05 + fear * .16), 3, dt); e.up.rotation.z = e.tilt; e.dn.rotation.z = -e.tilt * .3;
+    e.ball.rotation.set(-s.gy * .48 + jy * .1, s.gx * .48 + jx * .1, 0);
+    e.u.pupil.value = damp(e.u.pupil.value, .1 + s.pupil * .34, 12, dt); e.u.heat.value = damp(e.u.heat.value, live && b.st === 'gaze' ? 1 : live && b.st === 'gazeWarn' ? .45 * Math.min(1, b.stT) : live && e.i === 2 && b.st !== 'still' ? .13 : 0, 9, dt);
+    e.plates.forEach((q, i) => {
+      if (q.on && !s.clamps[i]) { q.on = false; const n = new THREE.Vector3(Math.sin(e.g.rotation.y), 0, Math.cos(e.g.rotation.y)); this.falls.push({ g: q.g, t: 0, v: new THREE.Vector3(0, 6, 9).addScaledVector(new THREE.Vector3(q.cx, 0, 0), .5), w: [rnd(-1.4, 1.4), -Math.sign(q.cx || 1) * rnd(.4, 1.3)] }); void n; }
+      else if (!q.on && s.clamps[i]) { q.on = true; q.g.visible = true; q.g.position.set(0, 0, 0); q.g.rotation.set(0, 0, 0); this.falls = this.falls.filter(z => z.g !== q.g); }
+      if (q.on) q.g.position.set(jx * .5, jy * .5, 0);
+    });
+  }
+  pose(run, F, b, t, dt, D, fx) {
+    const H = this.hand, h = F?.hand, g = H.g, on = h && (h.st || F.st === 'still' || (run.flags.still && H.bye < 9)); g.visible = !!on; if (!on) { H.bye = 0; H.in = 0; H.d = null; return; }
+    const cov = h.cov || 0, gap = h.part || 0, over = h.st === 'cover';
+    const side = h.side && h.st !== 'stop', W = h.W || 1; let x = h.px ?? h.x, y = h.py ?? h.y0, d = 1.1, curl = .16, open = 0, back = 0;
+    if (h.st === 'warn') { const k = clamp(h.t / W, 0, 1); back = h.again || h.near ? 0 : 1 - smooth(0, .45, k); curl = lerp(.05, .5, smooth(.55, 1, k)); const j = .1 + .16 * k; x += Math.sin(t * 47) * j; y += Math.sin(t * 53) * j + 1.4 * smooth(.6, 1, k); }
+    else if (h.st === 'rake') curl = .3; else if (h.st === 'dug') { curl = .36; y += Math.sin(t * 37) * .05; }
+    else if (h.st === 'back') back = 1 - h.k;
+    else if (h.st === 'press') { const k = smooth(.5, 1.8, h.t); curl = lerp(.12, .3, k); x += Math.sin(t * 39) * .05 * k; }
+    else if (over) { curl = .16 + .16 * cov * (1 - gap); const j = .05 + .07 * (F.fear || 0) * cov; x += Math.sin(t * 43) * j; y += Math.sin(t * 51) * j; }
+    // Between RIG and the eye when it's covering, in front of RIG when it isn't.
+    d = H.d = H.d == null ? (over ? -3 : 1.1) : damp(H.d, over ? lerp(-1.4, -3, cov) : F.st === 'still' || run.flags.still ? -1.6 : 1.1, over ? 9 : 7, dt);
+    if (F.st === 'still' || run.flags.still) { // it stops, opens, and goes away
+      H.bye += dt; const k = H.bye; x += Math.sin(t * 41) * .14 * (1 - smooth(0, 1.6, k)); open = smooth(1.1, 3, k); curl = .32 * (1 - open); y += 2.2 * smooth(.6, 3, k) + 44 * smooth(3.2, 8.6, k) ** 1.5; d += 1.5 * open; x += -9 * smooth(2.4, 6, k) * (run.p.x > x ? 1 : -1);
+    }
+    const s = this.H.path.at(clamp(x, 1, run.path.length - 1), y, d, g.position), hd = this.H.path.heading(x);
+    H.rz = b?.stage === 3 ? damp(H.rz || 0, side ? h.dir * Math.PI / 2 : 0, 13, dt) : side ? h.dir * Math.PI / 2 : 0; g.rotation.set(0, hd, H.rz, 'YXZ'); g.position.y += side ? 0 : back * 24;
+    H.inner ||= g.children.slice(); void s;
+    H.f.concat(H.thumb).forEach((f, i) => { const c = curl + .05 * Math.sin(t * 9 + i) * (1 - open); if (H.own) { if (f.out) { const gap = Math.max(h.part || 0, open), s = gap * (f.inner ? .17 : .2), z = gap * (f.inner ? 1.5 : 1.7) - cov * (1 - gap) * (f.inner ? .25 : .7); f.a.rotation.y = f.y0 - f.out * s; f.a.position.z = f.z0 + f.out * z; } f.a.rotation.z = c * .5 - open * .12; f.b.rotation.z = -c * 1.1 + open * .05; f.c.rotation.z = -c * 1.0 + open * .1; return; } f.a.rotation.x = -c * .55 + open * .1; f.b.rotation.x = c * 1.3 - open * .05; f.c.rotation.x = c * 1.2 - open * .12; });
+    if (h.st === 'press' && !h.fell) for (const f of h.ls) { // which ledges are going, and how soon
+      const k = clamp(h.t / 1.8, 0, 1), a = (.25 + .6 * k) * (.7 + .3 * Math.sin(t * (8 + 14 * k)));
+      D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, 1, .3], a * .3, .8); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .06, [2.6, 1, .3], a, .9);
+      if (Math.random() < .5) fx.smoke(rnd(f.x0, f.x1), f.y0 - .5, 1, [.5, .46, .42], 1.2, { w: .35, op: .4, life: .7, vy: -2 });
+    }
+    if (h.st === 'warn') { // where the claws will go
+      const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * 34)), c = [2.6, .8, .2];
+      if (side) { D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .9, c, a * .16, .1); D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .05, c, a, .3); }
+      else for (const q of FINGERS) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .7, c, a * .16, .1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .045, c, a, .3); }
+    }
+    if (h.st === 'rake') for (const q of side ? [0] : FINGERS) { const X = h.px + (side ? 0 : q); fx.burst(X, h.py, 3, FIRE, 14, { a: side ? (h.dir > 0 ? Math.PI : 0) : Math.PI / 2, arc: .7, life: .4 }); D.sprite(STAR, X, h.py, 1.6, FIRE, .8, .5, t * 7); }
+  }
+}
+// Cold light along the edges of a thing, from the sky behind it.
+function dawn(src) {
+  const m = src.clone(); surface(m, src.roughnessMap != null); const base = m.onBeforeCompile;
+  m.onBeforeCompile = s => { base(s); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ float e = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.2); vec3 wn = inverseTransformDirection(normal, viewMatrix);
+    outgoingLight = outgoingLight * 1.12 + vec3(.42, .72, .86) * e * (.35 + .65 * clamp(wn.y + .35, 0., 1.)) * 1.15; }
+    #include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'dawn' + (src.roughnessMap ? 1 : 0); return m;
+}
+function hang(m, x, d, w, dep, h, tint = 1) {
+  const prof = [[.86, 0], [.92, .14], [1, .34], [1, .66], [.94, .86], [.78, .97], [.4, 1.01], [0, 1.01]], N = 18;
+  m.at(x, 0, d); m.grid('enamel', prof.map(([k, t]) => Array.from({ length: N + 1 }, (_, j) => { const a = j / N * 6.2832, c = Math.cos(a), q = Math.sin(a), X = Math.sign(c) * Math.abs(c) ** .62, Z = Math.sign(q) * Math.abs(q) ** .62; return [X * w * .5 * k, -h * t, Z * dep * .5 * k]; })), { wrap: true, hue: PALE, shade: i => lerp(.45, 1.12, prof[i][1]) * tint, uv: (i, j) => [j / N * 2 + x * .37, .03 + prof[i][1] * .94] });
+}
+
+const DUSK = [1.5, 1.15, .7], WALL = 8, LAMP = [3, 1.75, .6], SUN = [1.7, 1.12, .5], P0 = {}, P1 = {};
+const near = (run, x, y) => Math.hypot(x - run.p.x, y - run.p.y);
+when('platePop', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 3.4, [2.6, 1.3, .4], { chunks: 22 }); fx.ring(fx.at(e.x, e.y, 1), 1, 8, [2.6, 1.3, .4], .45); cam.shake(.55, near(run, e.x, e.y)); cam.kick = 1; run.stop = Math.max(run.stop, .06); });
+when('eyeHurt', (v, e, run, fx, cam) => { for (let i = 0; i < 10; i++) fx.puff(fx.at(e.x + rnd(-3, 3), e.y + rnd(-3, 2), .4), fx.dir(e.x, rnd(-3, 3), rnd(-4, 1), rnd(1, 4)), [.55, .75, .8], 1, 1, 1.6, .3); fx.burst(e.x, e.y, 26, TEAR, 11, { life: .7, g: 20 }); cam.shake(.5); });
+when('eyeShut', (v, e, run, fx, cam) => { cam.shake(.7); cam.kick = 1; run.stop = Math.max(run.stop, .12); for (let i = 0; i < 26; i++) fx.burst(e.x + rnd(-8, 8), e.y - rnd(2, 9), 2, TEAR, 6, { life: 1, g: 24 }); });
+when('browLift', (v, e, run, fx, cam) => { cam.shake(.7, near(run, e.x, e.y) * .6); cam.kick = 1; fx.flash(fx.at(e.x, e.y - 1, 1.2), 3, [2.4, 1.8, 1], .12); fx.chunks(e.x, e.y - 3, 18, 8, .34); for (let i = 0; i < 26; i++) fx.smoke(e.x + rnd(-3.6, 3.6), e.y - rnd(0, 3.4), 1, [.6, .54, .46], 2.4, { w: .9, op: .5, life: 1.6, vy: -2.4 }); });
+when('browCall', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y - 1, 1.2), 3, [2.4, 1.8, 1], .16); fx.chunks(e.x, e.y - 3, 7, 5, .24); });
+when('facePathHome', (v, e, run, fx, cam) => { for (let i = 0; i < 6; i++) fx.smoke(e.x + rnd(-e.w / 2, e.w / 2), e.y - .8, 1, [.55, .5, .44], 1, { w: .4, op: .3, life: 1, vy: -.8 }); cam.shake(.08, near(run, e.x, e.y)); });
+when('jawSnap', (v, e, run, fx, cam) => { for (let i = 0; i < 14; i++) { const x = e.x + rnd(-7, 7); fx.burst(x, e.y + 1.6, 3, [2.4, 2, 1.4], 11, { life: .35, d: 1 }); fx.smoke(x, e.y + 1.6, 1, [.5, .46, .42], 4, { w: .6, op: .45, life: .7 }); } cam.shake(.8, near(run, e.x, e.y)); cam.kick = 1; });
+when('faceWake', (v, e, run, fx, cam) => { cam.shake(.35); const q = v.hull.face?.eyes[e.stage - 1]; if (q) for (let i = 0; i < 30; i++) fx.smoke(q.x + rnd(-10, 10), q.y + rnd(-9, 9), 1, [.55, .5, .44], 1.5, { w: 1, op: .4, life: 2, vy: -1.6, d: 0 }); });
+when('claw', (v, e, run, fx, cam) => { const h = run.face.hand, S = v.hull.face?.scars; if (!S) return; if (h.side) S.push({ x0: h.xa, y0: h.sy, x1: h.xb, y1: h.sy, t: -.3 }); else for (const q of FINGERS) S.push({ x0: h.x + q, y0: h.y0, x1: h.x + q, y1: h.y1, t: -.3 }); cam.shake(.4); });
+when('clawDug', (v, e, run, fx, cam) => { fx.chunks(e.x, e.y, 14, 10, .4); for (let i = 0; i < 12; i++) fx.smoke(e.x + rnd(-5, 5), e.y + rnd(-1, 1), 1, [.5, .44, .38], 3, { w: .7, op: .5, life: .9 }); });
+when('tear', (v, e, run, fx) => { fx.burst(e.x, e.y, 14, TEAR, 8, { a: -Math.PI / 2, arc: 1 }); });
+when('faceStill', (v, e, run, fx, cam) => { cam.shake(.8); cam.kick = 1; run.stop = Math.max(run.stop, .32); fx.ring(fx.at(e.x, e.y, -3), 2, 15, [2, 1.5, .9], .7); for (let i = 0; i < 40; i++) fx.burst(e.x + rnd(-7, 7), e.y + rnd(-7, 4), 2, TEAR, 7, { life: 1.1, g: 20, d: -3 }); });
+when('faceCover', (v, e, run, fx, cam) => { cam.shake(.4); for (let i = 0; i < 18; i++) fx.smoke(e.x + rnd(-7, 7), e.y + rnd(-6, 5), 1, [.46, .44, .42], 3.4, { w: .7, op: .4, life: .8, d: -2.4 }); fx.chunks(e.x, e.y - 4, 8, 7, .3); });

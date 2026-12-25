@@ -1,0 +1,285 @@
+import { CUES, UI } from './cues.js';
+
+// Everything the player hears. One-shots answer events (cues.js). Loops, music
+// and mood are worked out from the run every frame, so a retry from any
+// checkpoint sounds right without having seen what came before.
+//
+//   sfx, loops ─ duck ─┐
+//   music ─ tone ─ duck ┴─ muffle ─┐
+//   voice ─────────────────────────┴─ glue ─ ceiling ─ out
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const u = clamp((v - a) / (b - a)); return u * u * (3 - 2 * u); };
+const pickOf = a => a[Math.random() * a.length | 0], semi = n => 2 ** (n / 12);
+const AIR = { itch: 'amb_leg', rash: 'amb_knee', fever: 'amb_ribs', sepsis: 'amb_throat' };
+// Lines for any time. The titan is not a chatterbox.
+const QUIPS = { adapt: [['adapt_1', 'adapt_2'], .55], mutate: [['mutate_1'], .4], rise: [['rise_1', 'rise_2', 'rise_3'], .7], down: [['down_1', 'down_2'], .4], back: [['back_1', 'back_2', 'back_3'], .4] };
+// The hundredth clank in a row says no more than the fourth did. These fade as they repeat.
+const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom_s: .07, maw_crunch: .2, saw_bounce: .15 };
+// Lines the whole scene stops for.
+const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3']);
+const APART = 24, CALM = 1.65;
+
+export class Sound {
+  constructor() {
+    this.vol = { sfx: 1, music: 1, voice: 1 }; this.buf = {}; this.tracks = new Map(); this.last = {}; this.live = {}; this.held = new Map(); this.want = new Map();
+    this.decks = []; this.song = null; this.saying = null; this.queue = []; this.later = []; this.thump = 0; this.barrel = 0; this.beat = 0; this.quiet = 0; this.tender = 0; this.spoke = -99; this.clock = 0; this.mode = '';
+    if (!/[?&]manual\b/.test(location.search)) this.load();
+    document.addEventListener('visibilitychange', () => { if (this.ctx?.suspend && !this.offline) document.hidden ? this.ctx.suspend() : this.ctx.resume(); });
+  }
+
+  // ---- Files. Effects are decoded up front; music and voice when they're needed.
+  load() { return this.loading ||= this.fetchAll().catch(e => console.warn('sound:', e.message)); }
+  async fetchAll() {
+    this.decoder = new OfflineAudioContext(2, 1, 48000);
+    this.man = await (await fetch('sound/manifest.json')).json();
+    const files = Object.values(this.man.sfx).flatMap(m => m.files), n = files.length;
+    await Promise.all(Array.from({ length: 6 }, async () => { while (files.length) { const f = files.shift(); try { this.buf[f] = await this.decode(f); } catch { /* a missing sound is silence */ } } }));
+    this.loaded = n;
+  }
+  async decode(f) { const r = await fetch('sound/' + f); if (!r.ok) throw Error(f); return this.decoder.decodeAudioData(await r.arrayBuffer()); }
+  track(k) { if (!this.tracks.has(k)) this.tracks.set(k, this.decode(this.man.music[k].file).catch(() => null)); return this.tracks.get(k); }
+  parts(name) { const M = this.man.music; return M[name + '_lo'] ? [name + '_lo', name + '_hi'] : M[name] ? [name] : []; }
+  // Keep only what this level can ask for: a minute of music is 25 MB once decoded.
+  stock(names) {
+    const keep = new Set(names.flatMap(n => this.parts(n))); for (const d of this.decks) for (const p of this.parts(d.name)) keep.add(p);
+    for (const k of this.tracks.keys()) if (!keep.has(k)) this.tracks.delete(k);
+    for (const k of keep) this.track(k);
+  }
+
+  // ---- The desk
+  wake() {
+    if (this.ctx) { if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume?.(); return; }
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    this.load(); this.open(new C({ latencyHint: 'interactive' }));
+  }
+  open(ctx) {
+    this.ctx = ctx; this.offline = typeof OfflineAudioContext !== 'undefined' && ctx instanceof OfflineAudioContext;
+    const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+    const press = (o, to) => { const c = ctx.createDynamicsCompressor(); for (const k in o) c[k].value = o[k]; c.connect(to); return c; };
+    const low = (f, to) => { const b = ctx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = .5; b.connect(to); return b; };
+    this.master = gain(this.muted ? 0 : 1, ctx.destination);
+    const ceiling = press({ threshold: -3, knee: 0, ratio: 20, attack: .001, release: .09 }, this.master), glue = press({ threshold: -16, knee: 10, ratio: 2.6, attack: .006, release: .2 }, gain(.72, ceiling));
+    this.muffle = low(20000, glue);
+    this.voiceBus = gain(0, glue); this.sfxDuck = gain(1, this.muffle);
+    // Every hit has weight. All of them together is mud, so the bottom is shaved off the sum.
+    const lean = ctx.createBiquadFilter(); lean.type = 'lowshelf'; lean.frequency.value = 130; lean.gain.value = -4.5; lean.connect(this.sfxDuck); this.sfxBus = gain(0, lean);
+    // The air that's left when everything else stops: past the duck, but still under the player's volume.
+    this.airBus = gain(0, this.muffle);
+    this.musDuck = gain(1, this.muffle); this.tone = low(20000, this.musDuck); this.musBus = gain(0, this.tone);
+    this.mix({});
+  }
+  get awake() { return this.ctx && this.man && (this.offline || this.ctx.state === 'running'); }
+  glide(p, v, tc = .08) { if (p.goal !== undefined && Math.abs(p.goal - v) < Math.abs(v) * .004 + 1e-4) return; p.goal = v; const t = this.ctx.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); }
+  mix(o) {
+    Object.assign(this.vol, o); if (!this.ctx) return; const sq = v => v * v;
+    this.glide(this.sfxBus.gain, sq(this.vol.sfx) * .8, .03); this.glide(this.airBus.gain, sq(this.vol.sfx) * .8, .03); this.glide(this.musBus.gain, sq(this.vol.music) * .72, .03); this.glide(this.voiceBus.gain, sq(this.vol.voice) * 1.3, .03);
+  }
+  mute() { this.muted = !this.muted; if (this.ctx) this.glide(this.master.gain, this.muted ? 0 : 1, .02); }
+  // Paused: the world holds its breath, the music goes next door, the line waits.
+  hush(on) {
+    this.hushed = on; if (!this.ctx) return;
+    this.glide(this.tone.frequency, on ? 520 : 20000, .1);
+    if (this.voice) { this.voice.src.playbackRate.setValueAtTime(on ? 0 : 1, this.ctx.currentTime + (on ? .05 : 0)); this.glide(this.voice.g.gain, on ? 0 : this.voice.k, .015); }
+  }
+  jolt(k) { this.thump = Math.max(this.thump, k); }
+
+  // ---- One-shots
+  // How loud and how far to the side, heard from where RIG stands.
+  place(e, far = 1) {
+    const p = this.run?.p; if (!e || e.x === undefined || !p) return { g: 1, pan: 0 };
+    const dx = e.x - p.x, dy = (e.y ?? p.y) - p.y - 1, d = Math.max(0, Math.hypot(dx, dy) - 6) / (10 * far);
+    return { g: 1 / (1 + d * d) * (this.run.path?.bendBetween(p.x, e.x) ? .55 : 1), pan: clamp(dx / 15, -1, 1) * .7 };
+  }
+  // Nothing at all for a moment, from `wait` seconds on. part() ends it on the spot, so what comes next arrives at full size, even over a line.
+  shut(sec, wait = 0) { this.gap = [this.clock + wait, this.clock + wait + sec]; }
+  part(sec = 0) { this.gap = null; this.free = sec; if (!this.ctx) return; const g = this.sfxDuck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(1, t); g.goal = 1; }
+  // Everything still ringing stops, now. What follows is heard against nothing.
+  stop(tc = .03, only) { if (!this.ctx) return; const t = this.ctx.currentTime; for (const l of only ? [this.live[only] || []] : Object.values(this.live)) for (const v of l) if (v.end > t) { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, tc); try { v.src.stop(t + tc * 8); } catch { /* already over */ } v.end = t; } }
+  play(name, e, g = 1, r = 1, o = {}) {
+    if (!this.awake) return; const m = this.man.sfx[name], c = this.ctx, t = c.currentTime; if (!m) return;
+    const q = this.last[name] ||= { t: -9, i: -1 }; if (!o.at && t - q.t < (o.gap ?? .02)) return;
+    const w = o.self ? { g: 1, pan: 0 } : this.place(e && (e.x === undefined && e.f ? e.f : e), o.far); g *= m.gain * w.g; if (this.saying && !o.self && o.far > 1) g *= .5; if (g < .012) return;
+    let i = o.pick ?? Math.random() * m.files.length | 0; if (o.pick === undefined && i === q.i && m.files.length > 1) i = (i + 1) % m.files.length;
+    const b = this.buf[m.files[Math.min(i, m.files.length - 1)]]; if (!b) return; q.i = i; if (WEARY[name]) { q.w = (q.w || 0) * Math.exp((q.t - t) / 1.2) + 1; g /= 1 + Math.max(0, q.w - 4) * WEARY[name]; } q.t = t;
+    const list = this.live[name] = (this.live[name] || []).filter(v => v.end > t);
+    if (list.length >= m.max) { const v = list.shift(); v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, .012); v.src.stop(t + .08); }
+    const src = c.createBufferSource(), a = c.createGain(), at = t + (o.at || 0); src.buffer = b; src.playbackRate.value = r = r * (1 + (Math.random() * 2 - 1) * (m.pitchVar || 0));
+    a.gain.value = g; src.connect(a); this.pan(a, w.pan).connect(o.clear ? this.airBus : this.sfxBus); src.start(at);   // clear: heard past the duck
+    const end = at + (o.cut || b.duration / r); if (o.cut) { a.gain.setTargetAtTime(0, at + o.cut, .05); src.stop(at + o.cut + .3); }
+    list.push({ src, g: a, end });
+  }
+  pan(node, v) { if (!v || !this.ctx.createStereoPanner) return node; const p = this.ctx.createStereoPanner(); p.pan.value = v; node.connect(p); return p; }
+  ui(name) { const u = UI[name]; if (u) { this.wake(); this.play(u[0], null, u[1], u[2] || 1, { self: true, gap: .015 }); } }
+
+  // ---- Loops. Ask every frame for as long as it should sound; stop asking and it goes.
+  hold(name, g, o = {}) { if (g > .004) this.want.set(o.key || name, { name, g, ...o }); }
+  settle() {
+    const c = this.ctx, t = c.currentTime;
+    for (const [k, w] of this.want) {
+      const m = this.man.sfx[w.name], b = m && this.buf[m.files[0]]; if (!b) continue;
+      let h = this.held.get(k);
+      if (!h || h.name !== w.name) {
+        h?.src.stop(t + .1); h = { name: w.name, src: c.createBufferSource(), g: c.createGain(), p: c.createStereoPanner?.() }; this.held.set(k, h);
+        h.src.buffer = b; h.src.loop = true; [h.src.loopStart, h.src.loopEnd] = m.loop; h.g.gain.value = 0; h.src.connect(h.g); (h.p ? (h.g.connect(h.p), h.p) : h.g).connect(w.name === 'thin' ? this.airBus : this.sfxBus);
+        h.src.playbackRate.value = w.r || 1; h.src.start(t, w.top ? 0 : m.loop[0] + Math.random() * (m.loop[1] - m.loop[0]));
+      }
+      const s = w.at ? this.place(w.at, w.far) : { g: 1, pan: 0 };
+      this.glide(h.g.gain, w.g * m.gain * s.g, w.tc || .05); this.glide(h.src.playbackRate, w.r || 1, .06); if (h.p) this.glide(h.p.pan, s.pan, .06); h.off = 0; h.out = w.out || .07;
+    }
+    for (const [k, h] of this.held) if (!this.want.has(k)) { if (!h.off) { h.off = t + h.out * 6; this.glide(h.g.gain, 0, h.out); } else if (t > h.off) { h.src.stop(); this.held.delete(k); } }
+    this.want.clear();
+  }
+
+  // ---- Music. Each theme is two recordings of the same performance, calm and
+  // full, running in step; heat slides between them. A new theme that should hit
+  // hard comes in on the old one's next bar.
+  music(name, o = {}) {
+    if (this.song === name) return; this.song = name; const old = this.decks.filter(d => !d.end);
+    if (!name) { for (const d of old) this.fade(d, this.ctx.currentTime, o.out ?? 1.4); return; }
+    Promise.all(this.parts(name).map(k => this.track(k))).then(bufs => {
+      if (this.song !== name || !bufs.length || bufs.some(b => !b)) return;
+      const c = this.ctx, m = this.man.music[this.parts(name)[0]], lead = m.loop ? (m.first_beat || m.loop[0]) - m.loop[0] : 0; let t = c.currentTime + .04;
+      const was = o.hit && this.decks.find(d => !d.end && d.m.first_beat);
+      if (was) { const bar = 240 / was.m.bpm, one = was.t0 + was.m.first_beat - was.m.loop[0]; t = one + Math.ceil((t + lead - one) / bar) * bar - lead; }
+      for (const d of this.decks) if (!d.end) this.fade(d, t + lead * !!was, was ? .05 : o.out ?? 1.4);
+      const d = { name, m, t0: t - (o.from || 0), g: c.createGain(), parts: [] }; d.g.gain.setValueAtTime(o.in ? 0 : 1, t); if (o.in) d.g.gain.linearRampToValueAtTime(1, t + o.in); d.g.connect(this.musBus);
+      bufs.forEach((b, i) => { const src = c.createBufferSource(), g = c.createGain(); src.buffer = b; if (m.loop) { src.loop = true; [src.loopStart, src.loopEnd] = m.loop; } g.gain.value = bufs.length > 1 ? (i ? this.heat || 0 : (1 - (this.heat || 0)) * CALM) : 1; g.gain.goal = g.gain.value; src.connect(g).connect(d.g); src.start(t, (m.loop ? m.loop[0] : 0) + (o.from || 0)); d.parts.push({ src, g }); });
+      this.decks.push(d);
+    });
+  }
+  fade(d, t, len) { d.end = t + len * 3 + .1; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0, t, len / 2); for (const p of d.parts) p.src.stop(d.end); }
+
+  // What should be playing right now.
+  score(run) {
+    const e = run.ending, id = run.level.id, k = run.boss?.k;
+    if (this.mode === 'title') return this.music('title', { in: 2, out: 1 });
+    if (e) {
+      if (e.t < 11) return this.music(null, { out: .8 });
+      const from = e.t - 11, d = this.decks.find(q => q.name === 'end' && !q.end); if (d && Math.abs(this.ctx.currentTime - d.t0 - from) > 2) this.song = '';   // skipped ahead
+      return this.music('end', { from, in: from > 2 ? .6 : 3 });
+    }
+    if (run.flags?.still || this.still) return this.music(null, { out: .08 });
+    if (k === 'face') return this.music('face', { hit: true });
+    if (run.duel?.end || id === 'sepsis' && run.flags?.quiet) return this.music('drone', { in: 3, out: 1.2 });
+    if (run.boss?.st === 'fall') return this.music(null, { out: .25 });         // it's a long way down
+    if (run.boss && !run.boss.done || run.duel) return this.music('boss', { hit: true });
+    this.music(id, { out: this.decks.some(q => q.name === 'boss' && !q.end) ? 3 : 1.4, in: this.decks.length ? 1.2 : 0 });
+  }
+
+  // ---- The titan's voice. One line at a time, whoever asked for it.
+  // The script comes first: it cuts a passing remark short rather than wait for it.
+  say(id, o = {}) {
+    if (!this.man?.voice[id]) return; if (!o.soft && this.saying?.soft) this.silence(.12); if (!o.soft) this.later.length = 0;
+    this.queue.push({ id, t: this.clock, ...o });
+  }
+  quip(kind, level) {
+    const [ids, chance] = QUIPS[kind], r = this.run; if (this.saying || this.queue.length || this.clock - this.spoke < APART || Math.random() > chance) return false;
+    if (!r || this.mode !== 'play' || r.ending || r.flags?.quiet || r.flags?.still || r.boss?.k === 'face' || r.won) return false;
+    const id = level ? ids[level - 1] : pickOf(ids.filter(q => q !== this.quipped)) || ids[0]; if (!id) return false;
+    this.quipped = id; this.spoke = this.clock; this.later.push({ t: kind === 'back' ? 1.4 : .8, go: () => this.say(id, { soft: true }) }); return true;
+  }
+  async speak(q) {
+    const m = this.man.voice[q.id], line = this.saying = { id: q.id, soft: !!q.soft, text: m.text, dur: m.speech, start: 0, t: 0, wait: true }; let b = null;
+    try { b = await this.decode(m.file); } catch { /* no recording: the caption still runs */ }
+    if (this.saying !== line || !this.ctx) return;
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain(), k = m.gain; if (b) { src.buffer = b; g.gain.value = this.hushed ? 0 : k; src.playbackRate.value = this.hushed ? 0 : 1; src.connect(g).connect(this.voiceBus); src.start(); this.voice = { src, g, k }; src.onended = () => { if (this.voice?.src === src) this.voice = null; }; }
+    line.wait = false; line.start = c.currentTime; this.spoke = this.clock;
+  }
+  talk(dt) {
+    const s = this.saying;
+    if (s) { if (!s.wait && !this.hushed) { s.t += dt; if (s.t > s.dur + .55) this.saying = null; } return; }
+    // A passing remark that had to wait is no longer worth making.
+    this.queue = this.queue.filter(q => !q.soft || this.clock - q.t < 3); const q = this.queue.shift(); if (q) this.speak(q);
+  }
+  silence(tc = .15) { this.queue.length = 0; this.later.length = 0; this.saying = null; if (this.voice) { this.glide(this.voice.g.gain, 0, tc); this.voice.src.stop(this.ctx.currentTime + 1); this.voice = null; } }
+
+  // ---- The game talks to this
+  enter(run, mode = 'play') {
+    const again = this.run?.level.id === run.level.id && this.mode === mode; this.run = run; this.mode = mode; this.gaze = this.gears = null; this.still = this.out = this.lull = this.up = false; this.gasp = this.sizzle = 0; this.grind = null; this.hole = this.free = this.tender = 0; this.gap = null; this.calm = 2.5; this.inn = false; this.beat = 0; this.barrel = 0; this.hushed = false; this.later.length = 0;
+    if (!this.ctx || !this.man) return;
+    if (!again) this.silence();
+    this.glide(this.tone.frequency, 20000, .1); this.stock(mode === 'title' ? ['title', 'itch'] : [run.level.id, 'boss', ...(run.level.id === 'sepsis' ? ['drone', 'face', 'end'] : [])]);
+    if (again && this.fell && !this.mourned) this.quip('back'); this.fell = this.mourned = false;
+  }
+  on(e, run) {
+    if (!this.awake) return; this.run = run;
+    if (this.mode === 'title' && !['footfall', 'creak', 'breath', 'shake'].includes(e.type)) return;
+    if (e.type === 'down') { this.fell = true; this.mourned = this.quip('down'); }
+    if (e.type === 'jawOut') this.out = true;
+    if (e.type === 'scorch') { this.sizzle = .14; this.seared = e; return; }
+    const q = CUES[e.type]; if (!q) return;
+    if (typeof q === 'function') q(this, e, run); else for (const c of Array.isArray(q[0]) ? q : [q]) this.play(c[0], e, c[1], c[2] || 1, c[3]);
+  }
+  frame(run, dt, mode) {
+    if (!this.awake || !run) return;
+    if (mode && mode !== this.mode && mode !== 'done') this.mode = mode; if (run !== this.run) this.run = run;
+    if (this.known !== run.level.id + this.mode) { this.known = run.level.id + this.mode; this.stock(this.mode === 'title' ? ['title', 'itch'] : [run.level.id, 'boss', ...(run.level.id === 'sepsis' ? ['drone', 'face', 'end'] : [])]); }
+    this.talk(dt);
+    if (!this.hushed) {
+      this.clock += dt; for (const q of this.later) if ((q.t -= dt) <= 0) q.go(); this.later = this.later.filter(q => q.t > 0);
+      this.world(run, dt);
+    }
+    this.settle(); this.score(run); this.decks = this.decks.filter(d => !d.end || d.end > this.ctx.currentTime);
+    // Heat opens the band up. A boss is never calm.
+    const want = run.over || this.lull ? 0 : this.song === 'boss' ? (run.boss?.aboard ? 1 : .62 + .38 * smooth(.5, 2.5, run.heat)) : this.song === 'face' ? .5 + .5 * (run.boss?.fear ?? 0) : smooth(.55, 2.3, run.heat); this.heat = (this.heat ?? want) + (want - (this.heat ?? want)) * Math.min(1, dt / 1.1);
+    for (const d of this.decks) if (!d.end && d.parts.length > 1) { this.glide(d.parts[0].g.gain, (1 - this.heat) * CALM, .1); this.glide(d.parts[1].g.gain, this.heat, .1); }
+    // Make room: for the voice first, then for anything enormous.
+    this.thump *= Math.exp(-dt / .38); const line = this.saying && !this.saying.wait, e = run.ending, th = Math.min(1, this.thump); const plain = line && PLAIN.has(this.saying.id); let mus = plain ? .14 : line ? .3 : 1, fx = plain ? .16 : line ? .36 : 1;
+    // run.hush: the band stops for a place, not for an event.
+    // While the Face's eye is bare, the band holds back: it's looking, or it's leaning, and neither is an attack.
+    if (e) { mus = (line ? .32 : 1) * (e.t < 48.4 ? 1 : e.t < 52 ? .22 : e.t < 62 ? .5 : 1); fx = 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
+    // While it's being kind, the world keeps its voice down: RIG's boots, the great turning, its own tread.
+    const soft = this.clock < this.tender; if (soft) fx = Math.min(fx, .3);
+    const shut = this.gap && this.clock >= this.gap[0]; if (shut) { mus = fx = 0; if (this.clock > this.gap[1]) this.gap = null; } if (this.free > 0) { this.free -= dt; fx = 1; }
+    this.glide(this.musDuck.gain, mus * (1 - .6 * th), th > .3 ? .02 : plain ? .05 : line ? .1 : .3); this.glide(this.sfxDuck.gain, this.hushed ? .5 : fx, shut ? .02 : soft ? .3 : plain ? .035 : line ? .07 : .2);
+    const inside = run.boss?.k === 'macrophage' && run.boss.st === 'inside';   // swallowed
+    this.glide(this.muffle.frequency, run.p.st === 'down' && this.mode === 'play' ? 430 : inside ? 1300 : 20000, run.p.st === 'down' ? .09 : .16);
+  }
+
+  // Every loop there is, from the state of the run.
+  world(run, dt) {
+    const p = run.p, g = run.gun, id = run.level.id, c = g.charge || 0, on = g.firing && p.st !== 'down', T = run.titan, e = run.ending, title = this.mode === 'title';
+    this.barrel = clamp(this.barrel + (on ? dt / 2.4 : -dt / .7));
+    if (!title && !e) {
+      if (g.key === 'B' && on) this.hold('torch', 1, { tc: .015 });
+      if (g.key === 'BB' && on) this.hold('furnace_loop', .55 + .45 * c, { tc: .02, r: .92 + .12 * c });
+      if (g.key === 'AB' && c > .02) this.hold('sunlance_loop', (on ? 1 : .4) * (.5 + .5 * c), { tc: .02, r: .86 + .2 * c });
+      this.full = g.key === 'AA' && c === 1 ? (this.full || 0) + dt : 0;
+      if (g.key === 'AA' && g.armed && c > 0) this.hold('rail_charge', Math.max(.4, 1 - Math.max(0, this.full - .5) * .5), { top: true, tc: .01, out: .015, r: 1.05 });
+      if (g.key === 'RR' && c > .05) this.hold('saw_loop', (on ? .35 : .22) * c, { key: 'spin', r: .55 + .3 * c });
+      const near = k => run.shots.filter(s => s.k === k && !s.gone).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 2);
+      near('saw').forEach((s, i) => this.hold('saw_loop', .9, { key: 'saw' + i, at: s, r: 1 + i * .06 })); near('wisp').slice(0, 1).forEach(s => this.hold('wisp_loop', .5 + .5 * c, { at: s, r: .85 + .3 * c }));
+      if (run.shots.some(s => s.k === 'fire' && !s.gone)) this.hold('torch', .3, { key: 'embers', at: near('fire')[0], r: .8, tc: .2, out: .2 });
+      if (this.sizzle > 0) { this.sizzle -= dt; this.hold('weld', .8, { key: 'sizzle', at: this.seared, r: 1.35, tc: .02, out: .06 }); }
+      // The gear hall moves one notch each time the titan does.
+      this.gears = null; let far = 34; for (const w of run.level.wheels || []) { const k = Math.hypot(w.x - p.x, w.y - p.y); if (k < far) { far = k; this.gears = w; } }
+      let n = 0; const loud = [];
+      for (const f of run.foes) {
+        if (f.dead) continue;
+        if (f.k === 'ywing') loud.push(f); else if (f.k === 'platelet' && f.st === 'weld') this.hold('weld', 1, { at: f }); else if (f.k === 'iris' && f.mode === 'beam' && f.st === 'fire') this.hold('sunlance_loop', .7, { key: 'iris', at: f, r: .75 });
+        if (f.beam && f.k === 'killer') this.hold('sunlance_loop', .7, { key: 'kt', at: f, r: .8 });
+      }
+      loud.sort((a, b) => run.dist(a) - run.dist(b)); for (const f of loud.slice(0, 3)) this.hold('ywing_buzz', f.st === 'latch' ? 1.2 : .8, { key: 'buzz' + n, at: f, r: .94 + n++ * .05 + Math.min(.25, Math.hypot(f.vx || 0, f.vy || 0) * .012), tc: .1 });
+      const on_ = loud.find(f => f.st === 'latch'); if (on_) this.hold('rattle', 1, { at: on_, tc: .02, out: .03 });
+      if (run.tide) { const up = clamp(1.1 - (p.y - run.tide.y) / 34, .16); if (id === 'sepsis') { this.hold('boil', up * 1.3, { tc: .3, r: .85 + .3 * up }); this.hold('maw_loop', up * .5, { key: 'retch', tc: .4, r: 1.15 }); } else { const d = p.y - run.tide.y, near = clamp(1 - d / 5) ** 1.2; this.hold('flood', .2 + .3 * clamp(1 - d / 26) + .7 * near, { tc: .2, r: .9 + (run.tide.surge || 0) * .14 + .1 * near }); } }
+      if (run.boss?.raking) { const h = run.boss, at = { x: h.front, y: h.ry }; if (h.raking === 1) this.hold('hand_drag', .7 + .4 * clamp(h.v / 14), { at, far: 2.5, tc: .1, r: .68 + .6 * clamp(h.v / 17) }); else this.hold('strain', 1, { at, far: 2.5, tc: .08, r: .85 + .4 * (h.tug || 0) }); }
+      if (run.boss?.slip > 0) this.hold('hand_drag', 1.1, { key: 'slip', r: 1.35 + .35 * run.boss.slip, tc: .04 });
+      const B = run.boss;
+      if (B?.k === 'macrophage' && B.st !== 'fall') this.hold('maw_loop', B.st === 'hush' ? .15 : B.st === 'inside' ? 1.2 : 1, { at: { x: B.x, y: B.y }, far: 2.2, tc: .25, r: .85 + .25 * (B.gape || 0) + (B.st === 'choke' ? .2 : 0) });
+      if (B?.k === 'wyrm' && B.J && B.phase !== 'swallowed') { let q = B.J[0], d = 1e9; for (const j of B.J) { const k = Math.hypot(j.x - p.x, j.y - p.y, j.d * .8); if (k < d) { d = k; q = j; } } this.hold('slither', clamp(Math.abs(B.v || 0) / 22, .12) / (1 + (d / 22) ** 2), { at: { x: q.x, y: p.y + 1 }, far: 3, tc: .12, r: .7 + clamp(Math.abs(B.v || 0) / 45, 0, .6) }); }
+      // The Wyrm working its way under your rib: one long tearing that climbs until it gives.
+      if (this.grind) { const q = this.grind; if ((q.t -= dt) > 0) { this.hold('hand_drag', .35 + .45 * q.k, { key: 'grind', at: q, far: 3, tc: .1, r: .62 + .3 * q.k }); this.hold('strain', .3 + .6 * q.k, { key: 'rib', tc: .15, r: .75 + .4 * q.k }); } else this.grind = null; }
+      if (this.gaze) { this.hold('gaze_loop', 1, { tc: .06 }); this.hold('sunlance_loop', .3, { key: 'gaze', r: .6 }); }
+      // One plate left.
+      if (p.hp === 1 && p.st !== 'down') { this.beat -= dt; if (this.beat <= 0) { this.beat = .86; this.play('heartbeat', null, .8, 1.35, { self: true }); } } else this.beat = .3;
+    }
+    // It has stopped fighting. It only breathes, and watches RIG climb past.
+    if (run.flags?.still && !e && !run.over && p.st !== 'down') { this.calm -= dt; if (this.calm <= 0 && !(this.saying && !this.saying.wait)) { this.inn = !this.inn; this.play(this.inn ? 'breath_in' : 'breath_out', null, this.inn ? .3 : .42, this.inn ? .74 : .68, { self: true }); this.calm = this.inn ? 5.2 : 6.4; } }
+    // Air. It thins out to nothing for the ending, and there are birds after.
+    if (this.sky && run.boss?.st === 'fall') this.hold('thin', .55, { tc: .1, out: .5 }); else this.sky = false;   // on top of the shaft, under an open sky
+    const open = this.out || run.flags?.still || run.boss?.k === 'face' || !!e, low = title ? .8 : 1;
+    if (e) { const t = e.t; this.hold('wind', t < 1.2 ? .4 : t < 2.6 ? .16 : t < 48 ? Math.max(.07, .16 - (t - 2.6) * .02) : .13, { tc: .8, r: .8, out: 1 }); if (t > 53) this.hold('dawn', smooth(53, 60, t) * .9, { tc: 1.5, out: 2 }); }
+    else if (open) { this.hold('wind', .75, { tc: .6, r: .95, out: .8 }); this.hold('amb_ribs', .5, { tc: 1 }); }
+    else if (AIR[id]) this.hold(AIR[id], low * (run.over ? .5 : 1) * (1 - .7 * (run.hush || 0)), { tc: .5, out: .5 });
+    const blow = Math.max(Math.abs(T.wind || 0) * .5, run.air ? Math.min(1, Math.hypot(run.air.x, run.air.y) / 22) : 0); if (!e && blow > .05) this.hold('wind', blow, { key: 'breath', tc: .15, r: .8 + .5 * blow, out: .25 });
+  }
+}

@@ -1,0 +1,221 @@
+// A player made of code. It knows the ledges, tries out moves in its head
+// (short rollouts of RIG's real physics), takes the best one, and shoots what
+// it can see. Not a genius and not meant to be: skill 0..1 sets reaction and
+// planning quality.
+//   node tools/bot.mjs itch --seeds 6 --skill .7 --time 400 [--human expert|average|novice] [--god] [--at x,y] [--v] [--goal x,y]
+import { Run, DT } from '../src/sim/run.js';
+import { stepPlayer, TUNE } from '../src/sim/player.js';
+import { LEVELS } from '../src/levels/index.js';
+import { warm } from '../src/sim/brain.js';
+import { Rng, clamp, hypot } from '../src/core/math.js';
+
+const S = 1 / 60, none = [];
+export class Bot {
+  constructor(run, o = {}) { this.skill = o.skill ?? .7; this.rng = new Rng(o.seed || 1); this.plan = null; this.t = 0; this.goal = o.goal; this.best = new Map(); this.graphAt = -1; this.stuck = 0; this.last = null; this.mark = { t: 0, c: 1e9 }; }
+
+  // Cost to reach the goal from every ledge: Dijkstra backwards over a graph of
+  // hops RIG could plausibly make.
+  graph(run) {
+    const T = run.T, key = T.blocks.filter(b => b.live).length + ':' + T.floors.filter(f => f.live).length + ':' + T.driven.floors.length; // In a fight, head for where the boss says a sensible player would be.
+    const post = run.post(), moved = !!post !== !!this.post || (post && this.post && hypot(post.x - this.post.x, post.y - this.post.y) > 2.5);
+    if (moved && run.time - (this.graphAt ?? -9) > .5) { this.post = post && { ...post }; this.key = null; this.graphAt = -9; }
+    if (this.key === key || (this.N && run.time - this.graphAt < 4)) return; this.key = key; this.graphAt = run.time; Bot.maps = (Bot.maps || 0) + 1; const t0 = performance.now();
+    const N = [], swing = q => q.mv ? [Math.min(0, q.mv.x || 0, -(q.mv.r || 0)), Math.max(0, q.mv.x || 0, q.mv.r || 0), Math.min(0, q.mv.y || 0, -(q.mv.r || 0)), Math.max(0, q.mv.y || 0, q.mv.r || 0)] : [0, 0, 0, 0];
+    // Only the parts with room for RIG count: a ledge that runs into a wall, or a
+    // wall sealed by a ceiling, is cut into the stretches he could really use.
+    const runs = (lo, hi, open) => { const out = []; let from = null; const n = Math.max(1, Math.ceil((hi - lo) / .5)); for (let i = 0; i <= n; i++) { const v = lo + (hi - lo) * i / n; if (open(v)) { if (from === null) from = v; if (i === n) out.push([from, v]); } else if (from !== null) { out.push([from, v - (hi - lo) / n]); from = null; } } return out.filter(q => q[1] - q[0] > .2 || hi - lo < .6); };
+    const room = (x, y) => { const q = T.solid(x, y + .55); return !q || !!q.hp || !!q.mv; };
+    const flat = (o, x0, x1, yAt, w) => { for (const [a, c] of o.mv ? [[x0, x1]] : runs(x0, x1, x => room(x, yAt(x)))) N.push({ o, x0: a + w[0], x1: c + w[1], lo: Math.min(yAt(a), yAt(c)) + w[2], hi: Math.max(yAt(a), yAt(c)) + w[3], y0: yAt(a), y1: yAt(c), mv: o.mv }); };
+    for (const f of T.floors) if (f.live) flat(f, f.x0, f.x1, x => f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0 || 1), swing(f));
+    for (const b of T.blocks) if (b.live) {
+      flat(b, b.x0, b.x1, () => b.y1, swing(b));
+      if (!b.slick && b.y1 - b.y0 > 1.2) for (const s of [0, 1]) { const x = s ? b.x1 : b.x0, out = x + (s ? .45 : -.45); for (const [lo, hi] of b.mv ? [[b.y0, b.y1]] : runs(b.y0, b.y1, y => room(out, y))) N.push({ side: true, o: b, x0: x - .4, x1: x + .4, lo, hi, y0: lo, y1: hi, out }); }
+    }
+    for (const r of T.rungs) N.push({ rung: true, o: r, x0: r.x0, x1: r.x1, lo: r.y0 - 1, hi: r.y1 - .6, y0: r.y0, y1: r.y1 });
+    for (const b of T.bars) N.push({ bar: true, o: b, x0: b.x0, x1: b.x1, lo: b.y - 1.95, hi: b.y - 1.95, y0: b.y - 1.95, y1: b.y - 1.95 });
+    const g = this.goal || this.post || run.level.exit || (() => { const q = run.level.floors.reduce((a, b) => (b.x1 + b.y1 * .5 > a.x1 + a.y1 * .5 ? b : a)); return { x: q.x1 - 2, y: q.y1 }; })();
+    this.g = g;
+    for (const n of N) { n.c = Infinity; n.next = null; }
+    let end = null, bd = 1e9; for (const n of N) { const d = Math.max(0, n.x0 - g.x, g.x - n.x1) + Math.max(0, n.lo - g.y, g.y - n.hi) * 1.3 + (n.side ? 1 : 0); if (d < bd) { bd = d; end = n; } }
+    end.c = 0; const open = [{ n: end, c: 0 }];
+    const hop = (a, b) => { // a -> b possible? returns cost
+      const gap = Math.max(0, b.x0 - a.x1, a.x0 - b.x1), up = b.lo - a.hi; // best case heights
+      if (gap > 30 || up > 34 || up < -40) return 0;
+      const reach = up > 10.4 ? -1 : up > 5.9 ? 3.2 : up > 3.4 ? 7.5 : up > 0 ? 10.5 : 11.5 + Math.min(5, -up * .5);
+      if (gap <= reach && gap + Math.abs(up) > 1.5) { // is there open air between them: straight, or up and over?
+        const ax = a.out ?? clamp((b.x0 + b.x1) / 2, a.x0 + .3, a.x1 - .3), ay = a.hi + .9, bx = b.out ?? clamp(ax, b.x0 + .3, b.x1 - .3), by = Math.max(b.lo + .9, Math.min(ay, b.hi + .9)), wall = (x0, y0, x1, y1) => { const r = T.ray(x0, y0, x1, y1); return !!r && !r.o.hp && !r.o.mv && r.k < .97; };
+        if (wall(ax, ay, bx, by) && (wall(ax, ay, ax, by + .8) || wall(ax, by + .8, bx, by + .8)) && (wall(ax, ay, bx, ay) || wall(bx, ay, bx, by))) return 0;
+      }
+      // Too far to jump. Something may carry RIG across (a boss, a wheel, the
+      // wind), so it stays possible, at a price that makes it a last resort.
+      if (gap > reach) return gap < 30 && up < 34 ? 25 + gap + Math.max(0, up) * 2 : 0;
+      const mid = v => (v.x0 + v.x1) / 2, h0 = a.side || a.rung ? Math.max(0, b.lo - a.lo) * .02 : 0;
+      return .45 + (a.mv ? Math.max(0, Math.min(a.hi, b.lo) - a.lo) * .14 : 0) + gap * .11 + Math.max(0, up) * .13 + Math.abs(mid(a) - mid(b)) * .06 + (up > 3.4 ? .6 : 0) + (up > 5.9 ? 3 : 0) + (gap > 7.5 ? 1 : 0) + Math.max(0, -up) * .05 + (b.side || b.rung ? Math.max(0, Math.min(b.hi, b.next ? b.next.lo : b.hi) - Math.max(a.hi, b.lo)) * .14 : 0);
+    };
+    const sortIn = n => { let lo = 0, hi = open.length; while (lo < hi) { const m = (lo + hi) >> 1; if (open[m].c > n.c) lo = m + 1; else hi = m; } open.splice(lo, 0, { n, c: n.c }); };
+    const spread = () => { while (open.length) { const b = open.pop().n; if (b.done) continue; b.done = true; for (const a of N) { if (a.done) continue; const c = hop(a, b); if (c && b.c + c < a.c) { a.c = b.c + c; a.next = b; a.leap = c > 24; sortIn(a); } } } };
+    spread();
+    // Stretches with no way across on foot (a boss carries RIG over): join the
+    // nearest two ends and go on, so there is always a direction to head in.
+    for (let tries = 0; tries < 12; tries++) {
+      let u = null, r = null, d = 1e9; for (const a of N) if (!a.done) for (const b of N) if (b.done) { const q = Math.max(0, b.x0 - a.x1, a.x0 - b.x1) + Math.max(0, b.lo - a.hi, a.lo - b.hi) * 1.3 + (b.x0 < a.x0 ? 20 : 0); if (q < d) { d = q; u = a; r = b; } }
+      if (!u) break; u.c = r.c + 40 + d; u.next = r; u.leap = true; sortIn(u); spread();
+    }
+    this.N = N; Bot.mapMs = (Bot.mapMs || 0) + performance.now() - t0; Bot.nodes = N.length;
+  }
+  node(run, p) { // which ledge a body is on (or over)
+    let best = null, bd = 1e9;
+    for (const n of this.N) {
+      if (p.x < n.x0 - .5 || p.x > n.x1 + .5) continue;
+      if (p.on && n.o === p.on && !n.side && p.x > n.x0 - .6 && p.x < n.x1 + .6) return n;
+      if (p.st === 'cling' && n.side && n.o === p.holdO) { if (p.side > 0 === n.x0 < n.o.x0 + .01 && p.y > n.lo - 1.2 && p.y < n.hi + .6) return n; }
+      if (p.st === 'rungs' && n.rung && n.o === p.rung) return n;
+      if (p.st === 'hang' && n.bar && n.o === p.barO) return n;
+      const top = n.side || n.rung ? clamp(p.y, n.lo, n.hi) : n.mv ? clamp(p.y, n.lo, n.hi) : n.y0 + (n.y1 - n.y0) * clamp((p.x - n.x0) / (n.x1 - n.x0 || 1), 0, 1);
+      const d = p.y - top; if (d > -.4 && d < bd && !n.side && !n.rung && !n.bar) { bd = d; best = n; }
+    }
+    return best;
+  }
+  value(run, p, from) {
+    if (p.y < run.kill + 1 || (run.tide && p.y < run.tide.y + 1.2)) return 1e4;
+    const n = this.node(run, p); if (!n || n.c === Infinity) return 1500 + Math.max(0, (from?.y ?? 0) - p.y);   // over nothing: worse than any route
+    let c = n.c;
+    if (n.next) { const q = n.next, dx = Math.max(0, Math.max(0, q.x0 - p.x, p.x - q.x1) - Math.max(0, q.x0 - n.x1, n.x0 - q.x1)); c += dx * .075; if (n.side || n.rung) c += Math.max(0, Math.min(n.hi, q.lo) - p.y) * .14; if (q.lo > p.y && !n.side && !n.rung) { c += n.mv ? -Math.max(0, p.y - n.lo) * .14 : Math.min(4, q.lo - p.y) * .05; if (Math.abs(n.y1 - n.y0) > .8 && q.lo - p.y > 5.4) c += .6 + Math.abs(p.x - (n.y1 > n.y0 ? n.x1 : n.x0)) * .12; } }
+    else c += Math.abs(p.x - this.g.x) * .1;
+    if (!p.on && p.st === 'air') c += .5 + Math.max(0, -p.vy) * .02 + (n.mv && !n.side ? 3 : 0);   // between a wheel's pedals is not on a pedal
+    if (n.mv && p.on && n.next && n.next.lo > p.y) c -= Math.sign(Math.round((p.on.dy || 0) * 1e4)) * 1.4;   // a pedal on its way up beats one on its way down
+    return c;
+  }
+  // Danger along a path: enemies and bolts, assumed to keep going as they are.
+  threat(run, p, t) {
+    let k = run.boss || run.level.danger ? run.peril(p.x, p.y + p.h * .5, t) * 1.5 : 0; const y = p.y + p.h * .5;
+    for (const b of run.bolts) { if (b.harmless) continue; const dx = b.x + b.vx * t - p.x, dy = b.y + b.vy * t - y; if (Math.abs(dx) < b.r + .75 && Math.abs(dy) < b.r + 1.1) k += 1; }
+    for (const f of run.foes) { if (f.dead || !f.touch || f.stun > 0) continue; const dx = f.x + (f.vx || 0) * Math.min(t, .4) - p.x, dy = f.y + f.h / 2 + (f.vy || 0) * Math.min(t, .3) - y; if (Math.abs(dx) < f.w * .5 + .6 && Math.abs(dy) < f.h * .5 + 1) k += .8; }
+    return k;
+  }
+  think(run) {
+    const p = run.p;
+    if (p.st === 'down' || p.st === 'recover') { this.plan = null; return {}; }
+    this.graph(run);
+    if (!this.plan || this.t >= this.plan.until || (p.hurtT > 0 && !this.plan.hurt)) this.choose(run);
+    const i = this.plan.act(this.t); this.t += DT * (this.sub || 1);
+    return this.shoot(run, i);
+  }
+  // Aim and fire at whatever matters most and is actually visible.
+  shoot(run, i) {
+    const e = run.eye(); let tgt = null, bs = 1e9;
+    for (const f of run.foes) { if (f.dead || f.ghost) continue; const fx = f.x, fy = f.y + f.h / 2, d = hypot(fx - e.x, fy - e.y); if (d > 17 || !run.sees(e.x, e.y, fx, fy)) continue; const s = d - (f.k === 'platelet' ? 6 : f.weak ? 9 : f.k === 'iris' && f.open < .5 ? -8 : 0) + (f.part && !f.weak ? 6 : 0); if (s < bs) { bs = s; tgt = f; } }
+    if (tgt) { const d = hypot(tgt.x - e.x, tgt.y - e.y), t = d / 46; const j = (1 - this.skill) * .16; const a = Math.atan2(tgt.y + tgt.h / 2 + (tgt.vy || 0) * t - e.y, tgt.x + (tgt.vx || 0) * t - e.x) + this.rng.range(-j, j); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = true; }
+    else if (this.door(run, e, i)) { /* shooting a way through */ }
+    else { let c = null; for (const q of run.pickups) if (q.cap && !q.heal && hypot(q.x - e.x, q.y - e.y) < 8 && run.cells.includes(q.el) && run.cells.length > 1) c = q; if (c) { const a = Math.atan2(c.y - e.y, c.x - e.x); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = (run.frame >> 5) & 1; } }
+    if (run.cells.length > 1 && (run.bolts.length > 9 || run.foes.filter(f => !f.dead && run.dist(f) < 7).length > 5) && run.frame % 90 === 0) i.purge = true;
+    if (run.gun.key === 'AA' && run.gun.charge >= 1) i.fire = false;   // the rail fires when you let go
+    return i;
+  }
+  // Something breakable close by and in the way? Shoot it.
+  door(run, e, i) {
+    let b = null, bd = 9; for (const q of run.T.blocks) { if (!q.live || !q.hp) continue; const x = clamp(e.x, q.x0 + q.px, q.x1 + q.px), y = clamp(e.y, q.y0 + q.py, q.y1 + q.py), d = hypot(x - e.x, y - e.y); if (d < bd) { const h = run.T.ray(e.x, e.y, x + (x - e.x) * .02, y + (y - e.y) * .02); if (!h || h.o === q) { bd = d; b = { x: (x + (q.x0 + q.x1) / 2 + q.px) / 2, y: (y + (q.y0 + q.y1) / 2 + q.py) / 2 }; } } }
+    if (!b) return false; const a = Math.atan2(b.y - e.y, b.x - e.x); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = true; return true;
+  }
+  choose(run, p0 = run.p, lag = 0) {
+    const T = run.T, save = [...T.movers, ...T.driven.floors, ...T.driven.blocks].map(o => [o, o.px, o.py, o.dx, o.dy]), grounded = p0.on || p0.st !== 'air';
+    const C = []; const add = (name, act, len = .5) => C.push({ name, act, len });
+    const J = (x, y, t0, hold, t2, h2, d) => t => ({ x, y: d && t > d[0] ? d[2] : y, jump: (t >= t0 && t < t0 + hold) || (t2 && t >= t2 && t < t2 + h2), dash: !!d && t >= d[0] && t < d[0] + .05, ...(d && t > d[0] && t < d[0] + .1 ? { x: d[1] } : {}) });
+    for (const x of [-1, 0, 1]) { add('go' + x, t => ({ x, y: 0 }), .28); }
+    for (const x of [-1, 1]) for (const t0 of [0, .1, .22]) { add('j' + x, J(x, 0, t0, .34), .9); add('dj' + x, J(x, 0, t0, .3, t0 + .38, .34), 1.35); if (t0 === 0) { add('djl' + x, J(x, 0, t0, .3, t0 + .56, .34), 1.5); add('djd' + x, J(x, 0, t0, .3, t0 + .42, .3, [t0 + .74, x, 0]), 1.6); add('djud' + x, J(x, 0, t0, .3, t0 + .38, .3, [t0 + .68, x, 1]), 1.6); } }
+    add('up', J(0, 0, 0, .34), .8); add('upup', J(0, 0, 0, .3, .37, .34), 1.2); for (const x of [-1, 1]) add('upthen' + x, t => ({ x: t > .5 ? x : 0, y: 0, jump: t < .3 || (t > .37 && t < .7) }), 1.35);
+    for (const x of [-1, 1]) add('back' + x, t => ({ x: t < .3 ? -x : x, y: 0, jump: t > .02 && t < .3 || t > .42 && t < .75 }), 1.4);
+    if (T.rungs.length) { add('climb', t => ({ x: 0, y: 1, jump: t < .12 }), .6); for (const x of [-1, 1]) { add('climbx' + x, t => ({ x, y: 1 }), .5); add('jclimb' + x, t => ({ x: t < .25 ? x : 0, y: 1, jump: t < .2 }), .7); } }
+    for (const x of [-1, 1]) { add('wall' + x, t => ({ x, y: 1, jump: t < .22 }), .9); add('wallon' + x, t => ({ x, y: 1 }), .7); add('dash' + x, t => ({ x, y: 0, dash: t < .05 }), .4); }
+    if (p0.st === 'cling') { add('kick', t => ({ x: -p0.side, y: 0, jump: t < .28 }), .9); add('kickback', t => ({ x: t < .22 ? -p0.side : p0.side, y: 1, jump: t < .25 || (t > .34 && t < .6) }), 1.2); add('hop', t => ({ x: p0.side, y: 1, jump: t < .2 }), .8); }
+    if (p0.on && T.floors[p0.on.id] === p0.on) add('drop', t => ({ x: 0, y: -1, jump: t > .04 && t < .1 }), .6);
+    add('wait', () => ({ x: 0, y: 0 }), .3);
+    const v0 = this.value(run, p0); let best = null; const noise = (1 - this.skill) * .5;
+    const fake = { foes: none, sees() { return false; }, T, path: run.path, p: null, kill: run.kill, emit() {}, hurt() { this.ouch = true; }, rng: run.rng, tide: run.tide };
+    // Everything that moves goes back to where it really is before each idea is tried.
+    const rewind = () => { for (const [o, a, b, c, d] of save) { o.px = a; o.py = b; o.dx = c; o.dy = d; } };
+    for (const c of C) {
+      if (this.rng.next() > .55 + this.skill * .45) continue;
+      rewind();
+      const p = { ...p0, held: { ...p0.held }, safe: { ...p0.safe } }; fake.p = p; fake.ouch = false;
+      let t = 0, harm = 0; const len = c.len;
+      while (t < len + .5) { const i = c.act(t); if (t > len) { i.jump = i.dash = false; } T.step(run.time + lag + t, S); run.level.push?.(fake, S, run.time + lag + t); stepPlayer(fake, i, S); if (t < 1) harm += this.threat(run, p, t + lag) * S * 9; t += S; if (fake.ouch) harm += 1; if (p.y < run.kill) break; if (t > len && (p.on || p.st !== 'air')) break; }
+      const land = p.on || p.st !== 'air';
+      let v = this.value(run, p, p0) + harm * (.5 + this.skill) + t * .32 + (land ? 0 : 1.5) + this.rng.next() * noise; if (p.st === 'dash') v += .5;
+      if (this.tabu && c.name === this.tabu) v += 1.2;
+      this.log?.push([c.name, +v.toFixed(2), +p.x.toFixed(1), +p.y.toFixed(1), p.st, +t.toFixed(2)]);
+      if (!best || v < best.v) best = { v, c, t, land };
+    }
+    rewind();
+    best ||= { c: { act: () => ({}), len: .1, name: 'none' }, t: .1 };
+    // Not getting anywhere? Stop trusting the favourite.
+    if (v0 < this.mark.c - .15) this.mark = { t: run.time, c: v0 }; this.tabu = run.time - this.mark.t > 3 ? (this.rng.chance(.7) ? best.c.name : null) : null; if (run.time - this.mark.t > 9) this.mark = { t: run.time, c: v0 + 3 };
+    const quick = best.land && !p0.on && p0.st === 'air' ? .12 : best.c.name.startsWith('go') || best.c.name === 'wait' ? .16 + (1 - this.skill) * .12 : best.t;
+    this.plan = { act: best.c.act, name: best.c.name, until: quick, hurt: p0.hurtT > 0 }; this.t = 0;
+  }
+}
+
+// The bot above sees everything at once and never mistimes a jump, whatever its
+// skill. This one has human limits: what it decides happens a reaction time
+// later, its aim drifts, its thumbs are early or late, and some threats it only
+// notices when they are close. Use it to ask "is this fair for a person?".
+const PEOPLE = { expert: { lag: .2, aim: .04, miss: .05, thumb: .02 }, average: { lag: .28, aim: .08, miss: .2, thumb: .045 }, novice: { lag: .38, aim: .13, miss: .35, thumb: .08 } };
+export class Human extends Bot {
+  constructor(run, o = {}) { super(run, { ...o, skill: { expert: .85, average: .7, novice: .5 }[o.human] || .7 }); this.h = PEOPLE[o.human] || PEOPLE.average; this.q = []; this.off = 0; this.seen = new WeakMap(); }
+  gauss() { return Math.sqrt(-2 * Math.log(1 - this.rng.next())) * Math.cos(6.283 * this.rng.next()); }
+  think(run) {
+    const p = run.p, h = this.h; if (p.st === 'down' || p.st === 'recover') { this.plan = null; this.q.length = 0; return {}; }
+    this.graph(run);
+    if (!this.plan || this.t >= this.plan.until || (p.hurtT > 0 && !this.plan.hurt)) {
+      this.choose(run, this.ahead(run), h.lag); const j = this.gauss() * h.thumb; if (!this.plan.name.startsWith('go') && this.plan.name !== 'wait') { this.t = -Math.max(0, j); if (j < 0) this.t = -j * .5; this.plan.until += Math.max(0, j) * 0; }
+    }
+    const i = { ...this.plan.act(Math.max(0, this.t)) }; if (this.t < 0) i.jump = i.dash = false; this.t += DT; this.shoot(run, i);
+    this.off += -this.off * DT / .5 + h.aim * Math.sqrt(2 * DT / .5) * this.gauss();
+    if (i.aim) { const c = Math.cos(this.off), s = Math.sin(this.off); i.aim = { x: i.aim.x * c - i.aim.y * s, y: i.aim.x * s + i.aim.y * c }; }
+    this.q.push(i); return this.q.length > h.lag / DT ? this.q.shift() : {};
+  }
+  // Where RIG will be once the presses already on their way have landed.
+  ahead(run) {
+    const T = run.T, save = [...T.movers, ...T.driven.floors, ...T.driven.blocks].map(o => [o, o.px, o.py, o.dx, o.dy]), p = { ...run.p, held: { ...run.p.held }, safe: { ...run.p.safe } };
+    const fake = { foes: none, sees() { return false; }, T, path: run.path, p, kill: run.kill, emit() {}, hurt() {}, rng: new Rng(1), tide: run.tide };
+    let t = 0; for (let k = 0; k < this.q.length; k += 2) { T.step(run.time + t, S); run.level.push?.(fake, S, run.time + t); stepPlayer(fake, { x: 0, y: 0, ...this.q[k], ...(this.q[k + 1]?.jump ? { jump: true } : {}) }, S); t += S; }
+    for (const [o, a, b, c, d] of save) { o.px = a; o.py = b; o.dx = c; o.dy = d; } return p;
+  }
+  notice(run, o) {
+    let s = this.seen.get(o); if (!s) this.seen.set(o, s = { t: run.time, blind: this.rng.chance(this.h.miss) ? 9 : 0 });
+    return run.time - s.t >= s.blind || hypot(o.x - run.p.x, o.y - run.p.y) < 3.5;
+  }
+  threat(run, p, t) { const B = run.bolts, F = run.foes; const view = Object.create(run, { bolts: { value: B.filter(b => this.notice(run, b)) }, foes: { value: F.filter(f => this.notice(run, f)) } }); return super.threat(view, p, t); }
+}
+
+export function play(id, o = {}) {
+  let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
+  const Player = o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, path: [], fires: 0, marks: [], tape: o.tape ? [] : null };
+  let nx = -1;
+  while (total < (o.time || 400)) {
+    if (run.stop > 0) { run.step({}); run.events.length = 0; total += DT; continue; }   // frozen for show: nobody's turn
+    const i = bot.think(run); R.tape?.push(i); run.step({ x: 0, y: 0, ...i }); total += DT;
+    for (const e of run.events) { if (e.type === 'hurt') R.hits[e.why] = (R.hits[e.why] || 0) + 1; if (e.type === 'checkpoint') R.marks.push(+total.toFixed(1)); if (o.on) o.on(e, run, total); }
+    run.events.length = 0;
+    if (Math.floor(total / 5) !== nx) { nx = Math.floor(total / 5); R.path.push(`${total.toFixed(0)}s ${run.p.x.toFixed(0)},${run.p.y.toFixed(0)}`); }
+    if (run.won || run.ending) break;
+    const f = run.path.face(run.p.x); R.far = Math.max(R.far || 0, f.i); R.top = Math.max(R.top || -99, run.p.y);
+    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0) }); if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), { seed: total * 7 | 0, from: c, cells, flags: old.flags, score: old.score }); run.god = o.god; warm(run); bot = new Player(run, o); }
+  }
+  return { run, won: run.won || !!run.ending, time: +total.toFixed(1), ...R, kills: run.kills, end: { x: +run.p.x.toFixed(1), y: +run.p.y.toFixed(1) }, faces: run.path.faces.length };
+}
+
+if (process.argv[1]?.endsWith('bot.mjs')) {
+  const av = process.argv.slice(2), F = {}; const id = av[0]?.startsWith('--') ? 'itch' : av[0] || 'itch';
+  for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) F[av[i].slice(2)] = av[i + 1] && !av[i + 1].startsWith('--') ? av[++i] : true;
+  const xy = s => s && (([x, y]) => ({ x, y, i: -1 }))(s.split(',').map(Number));
+  const n = +(F.seeds || 3), t0 = performance.now(), all = [];
+  for (let s = +(F.seed || 1), last = s + n; s < last; s++) {
+    const r = play(id, { seed: s, skill: +(F.skill || .7), human: F.human === true ? 'average' : F.human, time: +(F.time || 400), god: !!F.god, at: xy(F.at), goal: xy(F.goal), cells: F.cells?.split('') }); all.push(r);
+    console.log(`#${s} ${r.won ? 'WON ' : 'no  '} ${String(r.time).padStart(6)}s  face ${r.far + 1}/${r.faces} top ${r.top.toFixed(0)}  deaths ${r.deaths.length}  hits ${JSON.stringify(r.hits)}  checkpoints ${r.marks.join(' ')}  end ${r.end.x},${r.end.y}`);
+    if (r.deaths.length) console.log('    died at', r.deaths.map(d => `${d.x},${d.y}(${d.why})`).join(' '));
+    if (F.v) console.log('    ' + r.path.join(' | '));
+  }
+  console.log(`map: ${Bot.nodes} places, drawn ${Bot.maps} times, ${Bot.mapMs.toFixed(0)} ms in all`);
+  console.log(`won ${all.filter(r => r.won).length}/${n}   ${((performance.now() - t0) / 1000).toFixed(1)}s of computing`);
+}

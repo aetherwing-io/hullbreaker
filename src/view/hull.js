@@ -1,0 +1,416 @@
+import { THREE, U, hook } from './shared.js';
+import { Mesher, WARM, CYAN, ACID, PINK, RED } from './mesher.js';
+import { Rng, lerp, clamp, smooth } from '../core/math.js';
+import { BEVEL } from '../sim/path.js';
+import { offset } from '../sim/terrain.js';
+import { PROPS } from './props.js';
+import { guard } from './load.js';
+import { tex, SIZE } from './materials.js';
+
+// Builds everything that doesn't think: the limb, its armor, the walkways, and
+// the machinery you see through the gaps. Returns { group, movers, update }.
+export class Hull {
+  constructor(run, materials, view) {
+    this.view = view; this.lights = [];
+    this.run = run; this.path = run.path; this.mats = materials; this.level = run.level;
+    this.group = new THREE.Group(); this.movers = []; this.spinners = []; this.pumps = []; this.live = []; this.marks = [];
+    this.rng = new Rng(run.level.id.length * 977 + 5);
+    const L = this.level;
+    this.lo = Math.min(...L.floors.map(f => f.y0)) - 26;
+    this.hi = Math.max(...L.floors.map(f => Math.max(f.y0, f.y1))) + 34;
+    this.route();
+    (THEMES[L.theme] || THEMES.leg)(this);
+    drawDamage(this); stencils(this); foreground(this);
+    const m = this.batch(); for (const q of L.props) PROPS[q.k] ? PROPS[q.k](this, m, q) : console.warn('no such prop', q.k); this.add(m);
+  }
+  // A fresh batch of geometry. Batches are culled as units, so keep them local.
+  batch() { return new Mesher(this.path); }
+  add(m, o) { const g = m.build(this.mats, o); this.group.add(g); return g; }
+  // Places to split anything long so it follows the corners.
+  cuts(x0, x1, step = 3) {
+    const xs = [x0, x1];
+    for (const b of this.path.bends) if (b.x > x0 + .01 && b.x < x1 - .01) xs.push(b.x);
+    xs.sort((a, b) => a - b);
+    const out = [];
+    for (let i = 0; i < xs.length - 1; i++) { const n = Math.max(1, Math.ceil((xs[i + 1] - xs[i]) / step)); for (let k = 0; k < n; k++) out.push(lerp(xs[i], xs[i + 1], k / n)); }
+    out.push(x1);
+    return out;
+  }
+
+  // Every surface you can touch.
+  route() {
+    const L = this.level, T = this.run.T, K = THEMES[L.theme] || {}; // a theme may restyle any of these
+    const walk = (K.walk || this.walk).bind(this), block = (K.block || this.block).bind(this), ladder = (K.ladder || this.ladder).bind(this), bar = (K.bar || this.bar).bind(this);
+    for (const face of this.path.faces) {
+      const m = this.batch();
+      const mine = o => (o.x0 + o.x1) / 2 >= face.x0 && (o.x0 + o.x1) / 2 < face.x1;
+      for (const f of T.floors) if (mine(f) && !f.mv && !f.hp && !f.loose && f.look !== 'none') walk(m, f);
+      for (const b of T.blocks) if (mine(b) && !b.mv && !b.hp && !b.loose && b.look !== 'none') BLOCKS[b.look] ? BLOCKS[b.look](this, m, b) : block(m, b);
+      for (const r of T.rungs) if (mine(r)) ladder(m, r);
+      for (const b of T.bars) if (mine(b)) bar(m, b);
+      this.add(m);
+    }
+    for (const o of [...T.floors, ...T.blocks]) if ((o.mv || o.hp || o.loose) && o.look !== 'none') {
+      const m = this.batch(), solid = T.blocks.includes(o); solid ? (BLOCKS[o.look] || ((H, a, b) => block(a, b)))(this, m, o) : walk(m, o);
+      const g = this.add(m); this.movers.push({ o, g, block: solid });
+    }
+  }
+
+  // A ledge that won't hold: crooked, cracked through, its white edge broken, hung from
+  // one cable, with a red lamp. It has to look like this before anyone steps on it.
+  wreck(m, f) {
+    const wide = f.x1 - f.x0, seed = Math.floor(f.x0 * 7 + f.y0 * 13), r = new Rng(seed + 5), tilt = (seed % 2 ? 1 : -1) * .11 / (wide * .5), mid = (f.x0 + f.x1) / 2, n = Math.max(4, Math.round(wide / .75)), deep = .7, back = -3.1;
+    const X = Array.from({ length: n + 1 }, (_, i) => f.x0 + wide * i / n + (i && i < n ? r.range(-.18, .18) : 0));
+    for (let i = 0; i < n; i++) {
+      const sag = r.range(-.07, .03), y = x => lerp(f.y0, f.y1, (x - f.x0) / wide) + (x - mid) * tilt + sag, a = X[i] + (i ? .035 : 0), b = X[i + 1] - (i < n - 1 ? .035 : 0), t = r.range(.26, .5), fd = deep - (r.chance(.3) ? r.range(.15, .5) : 0);
+      m.poly('deck', [[a, y(a), fd - .1], [b, y(b), fd - .1], [b, y(b), back], [a, y(a), back]], { shade: [.95, .95, .4, .4], hue: [1, .86, .76] });
+      if (r.chance(.45)) m.poly('trim_long', [[a, y(a) - .06, fd], [b, y(b) - .06, fd], [b, y(b), fd - .1], [a, y(a), fd - .1]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 1.15 });
+      m.poly('plate_dark', [[a, y(a) - t, fd - .14], [b, y(b) - t * r.range(.6, 1), fd - .14], [b, y(b), fd - .08], [a, y(a), fd - .08]], { tint: 1.5, hue: [1.25, .9, .7] });
+      m.poly('plate_dark', [[a, y(a) - t, back], [b, y(b) - t, back], [b, y(b) - t, fd - .14], [a, y(a) - t, fd - .14]], { shade: [.3, .3, .7, .7] });
+    }
+    const hx = seed % 2 ? f.x0 + .35 : f.x1 - .35, hy = lerp(f.y0, f.y1, (hx - f.x0) / wide), lx = f.x0 + f.x1 - hx;
+    m.tube('bronze', [[hx, hy, .35], [hx + .06, hy + 1.6, -.9], [hx + .02, hy + 3.4, -2.9]], .045, 5, { tint: 1.3 }); m.at(hx, hy, .35); m.box('bronze', -.14, -.05, -.14, .14, .14, .14, .04, { tint: 1.4 });
+    m.at(lx, hy - .5, .3); m.box('dark', -.13, -.05, -.13, .13, .13, .13, .03); m.poly('glow', [[-.1, -.06, .15], [.1, -.06, .15], [.1, .1, .15], [-.1, .1, .15]], { hue: RED.map(c => c * 4) }); m.at();
+  }
+
+  walk(m, f) {
+    if (f.loose < 60) return this.wreck(m, f);   // 60 and more: only moves when a boss says so
+    const look = f.look, wide = f.x1 - f.x0, xs = this.cuts(f.x0, f.x1, 2.4), y = x => lerp(f.y0, f.y1, (x - f.x0) / wide);
+    const deep = look === 'plate' ? 1.25 : look === 'rib' ? .8 : .7, back = look === 'plate' ? -4.6 : -3.1, th = look === 'plate' ? 1.25 : look === 'rib' ? .95 : .6;
+    const seed = Math.floor(f.x0 * 7 + f.y0 * 13);
+    // Tissue inside the throat; out on the Face, in daylight, it's plain steel again.
+    const trim = this.level.theme === 'throat' && this.path.face(f.x0).i < 8 ? 'trim_flesh' : 'trim_long';
+    for (let i = 0; i < xs.length - 1; i++) {
+      const a = xs[i], b = xs[i + 1], ya = y(a), yb = y(b);
+      const taper = x => look === 'rib' ? lerp(.35, 1, Math.min(1, Math.min(x - f.x0, f.x1 - x) / (wide * .3) + .15)) : 1;
+      const ta = th * taper(a), tb = th * taper(b);
+      const u = q => q / SIZE[trim] + seed * .137; // every ledge starts somewhere else along the strip
+      // top
+      m.poly('deck_calm', [[a, ya, deep - .1], [b, yb, deep - .1], [b, yb, back], [a, ya, back]], { shade: [1.25, 1.25, .5, .5] });
+      // bright worn lip
+      m.poly(trim, [[a, ya - .07, deep], [b, yb - .07, deep], [b, yb, deep - .1], [a, ya, deep - .1]], { uv: [[u(a), .93], [u(b), .93], [u(b), 1], [u(a), 1]], tint: 2.1 });
+      // painted front
+      m.poly(trim, [[a, ya - ta, deep - .12], [b, yb - tb, deep - .12], [b, yb - .07, deep], [a, ya - .07, deep]], { uv: [[u(a), .04], [u(b), .04], [u(b), .93], [u(a), .93]], tint: 1.15 });
+      // underside
+      m.poly('plate_dark', [[a, ya - ta, back], [b, yb - tb, back], [b, yb - tb, deep - .12], [a, ya - ta, deep - .12]], { shade: [.3, .3, .8, .8] });
+    }
+    // end caps
+    for (const [x, s] of [[f.x0, -1], [f.x1, 1]]) {
+      const yy = y(x), t = look === 'rib' ? th * .5 : th;
+      const q = [[x, yy - t, back], [x, yy - t, deep - .1], [x, yy, deep - .1], [x, yy, back]];
+      m.poly('plate_dark', s < 0 ? q : q.reverse(), { shade: s < 0 ? [.4, 1, 1, .4] : [.4, 1, 1, .4] });
+    }
+    const slope = Math.atan2(f.y1 - f.y0, wide);
+    // Under-structure: joists, brackets to the hull, work lights.
+    if (!f.mv) {
+      const n = Math.max(2, Math.round(wide / 4.4));
+      for (let i = 0; i < n; i++) {
+        const x = lerp(f.x0 + .7, f.x1 - .7, n > 1 ? i / (n - 1) : .5);
+        if (this.nearBend(x, .5)) continue;
+        const yy = y(x) - th * (look === 'rib' ? .8 : 1), reach = look === 'plate' ? 2.2 : 1.7;
+        m.at(x, yy, 0, 0);
+        m.poly('plate_dark', [[-.14, .05, deep - .45], [.14, .05, deep - .45], [.14, -reach, back + .1], [-.14, -reach, back + .1]].reverse(), { tint: 1.2 });
+        m.box('plate_dark', -.16, -.3, back, .16, .08, deep - .4, .04);
+        m.tube('bronze', [[0, -.2, deep - .7], [0, -reach + .2, back + .4]], .075, 6);
+        if ((i + seed) % 2) { m.box('dark', -.2, -.2, deep - .5, .2, -.02, deep - .16, .03); m.poly('glow', [[-.14, -.21, deep - .46], [.14, -.21, deep - .46], [.14, -.21, deep - .2], [-.14, -.21, deep - .2]], { hue: WARM.map(c => c * 5) }); this.lights?.push([x, yy - .4, deep - .3]); }
+        m.at();
+      }
+      if (look === 'plate') {
+        // Handrail at the back, and someone's ladder up to it.
+        for (let i = 0; i < xs.length; i++) { const x = xs[i]; m.at(x, y(x), back + 1.0, 0); m.tube('bronze', [[0, 0, 0], [0, 1.05, 0]], .035, 5); m.at(); }
+        for (const h of [.55, 1.05]) m.tube('bronze', xs.map(x => [x, y(x) + h, back + 1.0]), .03, 5);
+      }
+    }
+    if (look === 'rib') { m.at((f.x0 + f.x1) / 2, y((f.x0 + f.x1) / 2) - .5, deep - .1, slope); m.plate('plate', [[-1.1, -.32], [1.1, -.32], [1.3, 0], [1.1, .3], [-1.1, .3], [-1.3, 0]], 0, .16, .07); m.bolt(-.8, 0, .16); m.bolt(.8, 0, .16); m.at(); }
+  }
+
+  block(m, b) {
+    const { x0, y0, x1, y1 } = b, w = x1 - x0, h = y1 - y0, c = (x0 + x1) / 2;
+    const k = b.look === 'crust' ? 'crust' : b.look === 'door' ? 'plate_dark' : b.look === 'duct' ? 'plate_dark' : b.look === 'bone' ? 'bone' : 'plate', d1 = 1.15, d0 = -4.4;
+    if (this.path.bends.some(q => q.x > x0 && q.x < x1)) { this.bent(m, b, k); return; }
+    m.at(c, y0, 0);
+    const hw = w / 2;
+    m.box('plate_dark', -hw, 0, d0, hw, h, d1 - .22, .1, { top: 'deck' });
+    // Armor panels bolted to the front, with a seam of machinery between them.
+    const rows = Math.max(1, Math.round(h / 2.9)), gap = .09;
+    for (let r = 0; r < rows; r++) {
+      const a = h * r / rows + gap, e = h * (r + 1) / rows - gap, q = Math.min(.36, (e - a) * .25), z = r % 2;
+      m.plate(k, z ? [[-hw + gap, a + q], [-hw + gap + q, a], [hw - gap, a], [hw - gap, e - q], [hw - gap - q, e], [-hw + gap, e]] : [[-hw + gap, a], [hw - gap - q, a], [hw - gap, a + q], [hw - gap, e], [-hw + gap + q, e], [-hw + gap, e - q]], d1 - .22, d1, .1, { tint: this.rng.range(.85, 1.12), du: this.rng.next(), dv: this.rng.next() });
+      for (const [sx, sy] of [[-1, a + .35], [1, a + .35], [-1, e - .35], [1, e - .35]]) if (w > 1.2) m.bolt(sx * (hw - .42), sy, d1, .07);
+    }
+    // Climbable sides get a row of worn grips; slick ones are bare.
+    if (!b.slick && h > 1.4) for (const s of [-1, 1]) for (let y = .5; y < h - .2; y += .62) m.box('bronze', s > 0 ? hw - .02 : -hw - .1, y, -.75, s > 0 ? hw + .1 : -hw + .02, y + .1, .75, .03, { tint: 1.25 });
+    m.box('trim', -hw - .06, h - .2, d0 + .4, hw + .06, h, d1 + .1, .05, { tint: 1.9, top: 'deck' });
+    m.at();
+  }
+  bent(m, b, k) {
+    const xs = this.cuts(b.x0, b.x1, 3);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const [a, c] = [xs[i], xs[i + 1]];
+      m.poly(k, [[a, b.y0, 1.15], [c, b.y0, 1.15], [c, b.y1, 1.15], [a, b.y1, 1.15]]);
+      m.poly('deck_calm', [[a, b.y1, 1.15], [c, b.y1, 1.15], [c, b.y1, -4.4], [a, b.y1, -4.4]]);
+    }
+    for (const [x, s] of [[b.x0, -1], [b.x1, 1]]) { const q = [[x, b.y0, -4.4], [x, b.y0, 1.15], [x, b.y1, 1.15], [x, b.y1, -4.4]]; m.poly('plate_dark', s < 0 ? q : q.reverse()); }
+  }
+  ladder(m, r) {
+    const c = (r.x0 + r.x1) / 2, w = (r.x1 - r.x0) / 2, h = r.y1 - r.y0;
+    m.at(c, r.y0, 0);
+    m.box('plate_dark', -w - .25, -.3, -3.2, w + .25, h + .2, -1.15, .12);
+    for (const s of [-1, 1]) m.tube('bronze', [[s * w, -.4, -.78], [s * w, h + .5, -.78]], .085, 7);
+    for (let y = .2; y < h; y += .55) m.tube('bronze', [[-w, y, -.78], [w, y, -.78]], .055, 6, { tint: 1.5 });
+    for (let y = .6; y < h; y += 2.75) for (const s of [-1, 1]) m.box('plate_dark', s * w - .12, y, -1.4, s * w + .12, y + .2, -.7, .03);
+    for (const s of [-1, 1]) m.lamp(s * (w + .08), h - .3, -1.12, .12, .5, WARM, 4);
+    m.at();
+  }
+  bar(m, b) {
+    const xs = this.cuts(b.x0, b.x1, 2.5);
+    m.tube('bronze', xs.map(x => [x, b.y, 0]), .1, 8, { tint: 1.6 });
+    for (let i = 0; i < xs.length; i += 1) { if (this.nearBend(xs[i], .4)) continue; m.at(xs[i], b.y, 0); m.tube('plate_dark', [[0, 0, 0], [0, .5, -.5], [0, 1.1, -2.8]], .07, 6); m.lathe('bronze', [[.17, -.1], [.17, .1]], 8, { axis: 'x' }); m.at(); }
+  }
+  nearBend(x, r) { return this.path.bends.some(b => Math.abs(b.x - x) < r) || this.path.corners.some(c => Math.abs(c.x - x) < BEVEL + r); }
+  // Lowest and highest walkway between two points along the path.
+  span(x0, x1) { const q = this.level.floors.filter(f => f.x1 > x0 && f.x0 < x1); return [Math.min(...q.map(f => f.y0)), Math.max(...q.map(f => f.y1))]; }
+  // Shells and girders sit at d around -3. Is anything of the route in this box?
+  used(x0, y0, x1, y1) {
+    for (const f of this.run.T.floors) if (f.x1 > x0 && f.x0 < x1 && Math.max(f.y0, f.y1) > y0 && Math.min(f.y0, f.y1) < y1) return true;
+    for (const b of this.run.T.blocks) if (b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1) return true;
+    return false;
+  }
+
+  // A single overlapping armor scale. Bottom edge stands proud of the one below.
+  scute(m, cx, cy, w, h, d, o = {}) {
+    const r = this.rng, n = Math.min(w, h) * r.range(.14, .24), hw = w / 2, hh = h / 2;
+    let k = o.k || (r.chance(.6) ? 'plate' : r.chance(.45) ? 'painted' : 'plate_dark');
+    const at = Math.abs(Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453) % 1; // decided by place, so nothing else in the level moves
+    if (k === 'plate' && at > .5) k = 'plate_b';
+    m.at(cx, cy, d, o.rot || 0);
+    const lift = (x, y) => -((x / hw) ** 2) * w * .06 + (.5 - (y + hh) / h) * .9;
+    const pts = [[-hw + n, -hh], [hw - n, -hh], [hw, -hh + n], [hw, hh - n * .6], [hw - n * .6, hh], [-hw + n * .6, hh], [-hw, hh - n * .6], [-hw, -hh + n]];
+    m.plate(k === 'painted' ? 'shell' : k, pts, -1.1, 0, .2, { lift, strips: 7, side: 'plate_dark', tint: (o.tint ?? 1) * r.range(.86, 1.1), du: r.next(), dv: r.next() });
+    if (k === 'painted') { // big smooth shells earn their size with fittings
+      const z = (x, y) => lift(x, y) + .02;
+      for (let i = 0; i < 9; i++) { const x = lerp(-hw + n + .2, hw - n - .2, i / 8); for (const y of [-hh + .32, hh - .32]) m.bolt(x, y, z(x, y) - .02, .075); }
+      const sx = r.sign(), hx = sx * hw * r.range(.22, .4), hy = r.range(-hh * .4, hh * .3), hz = z(hx, hy);
+      m.plate('plate_dark', [[hx - 1.1, hy - .8], [hx + 1.1, hy - .8], [hx + 1.1, hy + .55], [hx + .8, hy + .85], [hx - 1.1, hy + .85]], hz - .3, hz + .12, .07, { tint: 1.5 });
+      m.plate('painted', [[hx - .9, hy - .62], [hx + .9, hy - .62], [hx + .9, hy + .4], [hx + .7, hy + .66], [hx - .9, hy + .66]], hz, hz + .2, .06, { tint: .8 });
+      m.tube('bronze', [[hx - .5, hy - .1, hz + .2], [hx - .5, hy - .1, hz + .36], [hx + .5, hy - .1, hz + .36], [hx + .5, hy - .1, hz + .2]], .045, 6);
+      const vx = -sx * hw * .4, vy = r.range(-hh * .3, hh * .35);
+      for (let i = 0; i < 6; i++) { const y = vy - i * .3, q = z(vx, y); m.plate('plate_dark', [[vx - 1, y - .09], [vx + 1, y - .09], [vx + 1, y + .05], [vx - 1, y + .05]], q - .1, q + .1, .03, { tint: 1.1 }); }
+      const ly = hh * r.range(.45, .62); m.plate('plate', [[-hw * .62, ly - .13], [hw * .62, ly - .13], [hw * .62, ly + .13], [-hw * .62, ly + .13]], lift(0, ly) - .6, lift(hw * .62, ly) + .3, .05, { tint: 1.2 });
+      this.marks?.push({ x: cx + sx * -hw * .1, y: cy + hh * .12, d: d + lift(-sx * hw * .1, hh * .12) + .03, w: r.range(1.8, 3), n: r.int(0, 11) });
+    }
+    if (DAMAGE && k !== 'bone' && k !== 'membrane' && w * h > 14) damage(this, cx, cy, hw - n * .5, hh - n * .5, d, lift, at, k);
+    if (r.chance(.6)) { const y = -hh + .55, q = lift(0, y); for (let i = -1; i <= 1; i += 2) m.bolt(i * (hw - n - .3), y, lift(i * (hw - n - .3), y), .13); }
+    if (r.chance(.45)) { // a slit of lit windows: people used to live in here
+      const yy = r.range(-hh * .3, hh * .4), c = r.int(3, 7), z = lift(0, yy) + .03;
+      for (let i = 0; i < c; i++) if (r.chance(.78)) m.lamp((i - c / 2) * .34, yy, z, .16, .24, WARM, r.range(1.5, 4));
+    }
+    m.at();
+  }
+
+  // Themes can push functions to H.live: (run, t, dt, cam) => {} for moving scenery.
+  update(t, run, dt, cam) {
+    for (const f of this.live) guard('scenery ' + this.level.id, () => f(run, t, dt, cam));
+    const B = this.run.T.blocks; this.known ??= B.length;
+    while (this.known < B.length) { // something built this just now (a platelet, a boss)
+      const o = B[this.known++]; if (o.driven || o.look === 'none') continue;
+      const m = this.batch(); (BLOCKS[o.look] || ((H, m2, b) => H.block(m2, b)))(this, m, o); const g = this.add(m); this.movers.push({ o, g, block: true, late: true }); g.userData.born = t;
+    }
+    for (const q of this.movers) {
+      const o = q.o; q.g.visible = o.live || o.fall > 0 && o.fall < 1.4; q.g.rotation.z = 0;
+      const s = this.path.span((o.x0 + o.x1) / 2);
+      q.g.position.set(o.px * s.c, o.py, -o.px * s.s);
+      if (o.loose) { if (o.fall > 0) q.g.position.y -= 24 * o.fall ** 2; else if (o.wear > 0) q.g.position.y -= .05 + Math.abs(Math.sin(t * 60)) * .05 * (o.wear / o.loose); }
+      if (o.flash > 0) { o.flash -= 1 / 60; q.g.position.x += Math.sin(t * 90) * .06; }
+    }
+    for (const s of this.spinners) s.g.rotateOnAxis(s.axis, s.v * (t - (this.last || t)));
+    for (const p of this.pumps) { const [, y] = offset(p.mv, t); p.g.position.y = y; }
+    this.last = t;
+  }
+}
+
+// Ripped plate and bent bars along the top of a shell, wherever nothing covers it.
+function torn(H, m, [cx, cy, w, h, d], covered) {
+  const r = new Rng(Math.floor(cx * 131 + cy * 17)), top = h / 2, n = Math.max(5, Math.round(w / 1.15)), s = w / n;
+  m.at(cx, cy, d);
+  let gap = r.int(0, 2);
+  for (let x = -w / 2 + s * .4; x < w / 2 - s * .3; ) {      // uneven: a long rip, a stub, a stretch that held
+    const b = s * r.range(.45, 1.9), l = r.chance(.28) ? r.range(1.5, 2.9) : r.range(.12, .8), k = r.range(-1.1, 1.1) * Math.min(1, l), c = x + b / 2; x += b * r.range(.8, 1.15);
+    if (covered(cx + c, cy + top + 1.4) || (gap-- === 0 && (gap = r.int(2, 5)) && l < .8)) continue;
+    m.plate(r.chance(.75) ? 'plate_dark' : 'plate_b', [[c - b * .5, top - 1.5], [c + b * .5, top - 1.3], [c + b * .42 + k * .3, top + l * r.range(.2, .6)], [c + b * r.range(-.1, .25) + k, top + l], [c - b * .46, top + l * r.range(.05, .4)]], -.5, r.range(.1, .42), .1, { tint: r.range(.42, .72) });
+    if (r.chance(.35)) { const q = r.range(.9, 2.6), t = r.range(-1.6, 1.6); m.tube('bronze', [[c, top - .6, 0], [c + t * .2, top + q * .5, .1], [c + t, top + q * .85, r.range(-.3, .6)]], .05, 5, { tint: .6 }); }
+  }
+  m.at();
+}
+
+// Special looks for blocks, by block.look: BLOCKS.crust = (H, m, block) => {...}.
+export const BLOCKS = {};
+
+// The end of a dead end: two bars across, a chevron board, a red lamp.
+BLOCKS.rail = (H, m, b) => {
+  const x = (b.x0 + b.x1) / 2, h = b.y1 - b.y0; m.at(x, b.y0, 0);
+  for (const z of [-2.8, -.9, .55]) m.box('bronze', -.09, 0, z - .09, .09, h + .12, z + .09, .03, { tint: 1.2 });
+  for (const y of [h * .52, h]) m.tube('bronze', [[0, y, -2.8], [0, y, .6]], .07, 6, { tint: 1.5 });
+  m.box('plate_dark', -.13, h * .3, .5, .16, h * 1.12, .72, .03, { tint: 1.4 }); for (let i = 0; i < 3; i++) m.poly('glow', [[-.1, h * (.4 + i * .23), .74], [.12, h * (.46 + i * .23), .74], [.12, h * (.54 + i * .23), .74], [-.1, h * (.48 + i * .23), .74]], { hue: [2.4, .5, .12] });
+  m.at();
+};
+
+export const THEMES = {
+  // Open skeleton: corner spines, cross-girders, shells hung in patches, and a
+  // core of pistons thirty metres back that works as the titan walks.
+  leg(H) {
+    const { path, rng, lo, hi } = H, faces = path.faces;
+    // A limb may be circled more than once, so a spine only spans its own faces.
+    for (const c of path.corners) { const [a, b] = H.span(faces[c.i].x0, faces[c.i + 1].x1); spine(H, c.x, Math.max(lo, a - 24), Math.min(hi, b + 30)); }
+    { const [a, b] = H.span(faces[0].x0, faces[0].x1); spine(H, -7, a - 24, b + 40, .9); }
+    for (const f of faces) {
+      const x0 = f.x0 + (f.i ? 2.6 : -5), x1 = f.x1 - (f.i < faces.length - 1 ? 2.6 : -6), w = x1 - x0;
+      const near = H.level.floors.filter(q => q.x1 > f.x0 && q.x0 < f.x1), yl = Math.min(...near.map(q => q.y0)) - 20, yh = Math.max(...near.map(q => q.y1)) + 26;
+      let m = H.batch();
+      for (let y = yl, i = 0; y < yh; y += rng.range(9, 13), i++) {
+        girder(H, m, x0, x1, y, y + (i % 2 ? 1 : -1) * rng.range(1, 6));
+        if (i % 3 === 2) { H.add(m); m = H.batch(); }
+      }
+      H.add(m); m = H.batch();
+      // Shells: always behind a walkway, sometimes elsewhere.
+      const cols = Math.max(2, Math.round(w / 9.5)), cw = w / cols;
+      let row = 0; const hung = [];
+      for (let y = yl; y < yh; y += 6.6, row++) {
+        for (let c = 0; c < cols; c++) {
+          const cx = x0 + cw * (c + .5 + (row % 2 ? .22 : -.22)), used = H.used(cx - cw * .45, y - 3, cx + cw * .45, y + 4.4);
+          if (!rng.chance(used ? .74 : .24)) continue;
+          const q = [clamp(cx, x0 + cw * .5, x1 - cw * .5), y + rng.range(-.5, .5), cw * rng.range(.9, 1.08), rng.range(7.4, 9), rng.range(-3.5, -3.1)]; hung.push(q); H.scute(m, ...q, {});
+        }
+        if (row % 3 === 2) { H.add(m); m = H.batch(); }
+      }
+      // A shell with open sky over it looks like something to stand on. Torn, it doesn't.
+      for (const q of hung) torn(H, m, q, (x, y) => hung.some(o => o !== q && Math.abs(x - o[0]) < o[2] / 2 && Math.abs(y - o[1]) < o[3] / 2));
+      H.add(m); m = H.batch();
+      for (let i = 0; i < 5; i++) { // hubs and hoses
+        const x = rng.range(x0 + 4, x1 - 4), y = rng.range(yl + 6, yh - 8), R = rng.range(1.4, 3.6);
+        m.at(x, y, -3.4 + rng.range(-1.6, 0)); m.hub(rng.chance(.5) ? 'plate' : 'bronze', R); m.at();
+      }
+      for (let i = 0; i < 12; i++) {
+        const x = rng.range(x0 + 1, x1 - 1), y = rng.range(yl, yh - 10), l = rng.range(8, 18), s = rng.range(-3, 3), r = rng.range(.12, .42);
+        m.tube(rng.chance(.3) ? 'bronze' : 'plate_dark', Array.from({ length: 9 }, (_, k) => [clamp(x + s * Math.sin(k / 8 * 3.1), x0, x1), y + l * k / 8, -4.7 - Math.sin(k / 8 * 3.1) * rng.range(.3, 1.2)]), r, 7);
+      }
+      H.add(m);
+    }
+    core(H);
+  },
+};
+
+// Cables, struts and pipes a few metres from the lens: near-black, soft-edged,
+// sliding past much faster than the wall. Kept thin and sparse.
+function foreground(H) {
+  const g = H.front = new THREE.Scene(), r = new Rng(77), P = [], C = [], I = [], V = new THREE.Vector3(), L = H.level;
+  if (L.front === false) return;
+  const strip = (pts, w, d, a) => { // ribbon through hull points, softness across it
+    const b = P.length / 3; pts.forEach(([x, y], i) => { const [nx, ny] = pts[Math.min(i + 1, pts.length - 1)], [qx, qy] = pts[Math.max(0, i - 1)], l = Math.hypot(nx - qx, ny - qy) || 1, ox = -(ny - qy) / l * w, oy = (nx - qx) / l * w; const out = .4 + (d - .4) * Math.sin(Math.PI * i / (pts.length - 1)) ** .7; for (const s of [-1, 1]) { H.path.at(x + ox * s, y + oy * s, out, V);   // both ends are tied to the hull
+    P.push(V.x, V.y, V.z); C.push(s, a); } });
+    for (let i = 0; i < pts.length - 1; i++) { const k = b + i * 2; I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+  };
+  for (const f of H.path.faces) {
+    if (L.theme === 'throat' && f.i >= 8) continue;   // nothing between you and the dawn
+    const near = L.floors.filter(q => q.x1 > f.x0 && q.x0 < f.x1), y0 = Math.min(...near.map(q => q.y0)) - 6, y1 = Math.max(...near.map(q => q.y1)) + 10;
+    for (let y = y0; y < y1; y += 21) { // a loose cable every screen or so
+      const w = Math.min(r.range(16, 26), f.x1 - f.x0 - 3), x = r.range(f.x0 + 1.5 + w / 2, f.x1 - 1.5 - w / 2), s = r.range(3, 6.5), h = r.range(-3, 5), d = r.range(3.2, 5.2); if (r.chance(.8)) strip(Array.from({ length: 21 }, (_, i) => { const u = i / 20; return [x + (u - .5) * w, y + h * u - Math.sin(u * Math.PI) * s]; }), r.range(.06, .13), d, .92);
+    }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('k', new THREE.Float32BufferAttribute(C, 2)); geo.setIndex(I);
+  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: U.fogNear }, vertexShader: 'attribute vec2 k; varying vec2 q; void main(){ q = k; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ float e = 1. - smoothstep(.15, 1., abs(q.x)); gl_FragColor = vec4(c * .3 + e * c * .12, e * q.y); }' }));
+  m.frustumCulled = false; g.add(m);
+}
+// What nine hundred years do to a shell: blasts, claws, rust, patches welded on
+// by people with small ladders. Wrapped onto the curve of the plate under it.
+let DAMAGE = null; const damageMap = tex('art/tex/decals.webp', { repeat: false, fall: '#00000000' }), damageNormal = tex('art/tex/decals_n.webp', { srgb: false, repeat: false, fall: '#8080ff' });
+try { DAMAGE = await (await fetch('art/tex/decals.json')).json(); } catch { console.warn('no damage atlas'); }
+const KINDS = [['rust', 4, 'top'], ['gouge', 2.4], ['scorch', 2.6], ['patch', 2.6], ['dent', 1.8], ['oil', 1, 'top'], ['coolant', 1, 'top'], ['chevron', 1.4, 'low'], ['roller', .7]];
+function damage(H, cx, cy, hw, hh, d, lift, at, k) {
+  const r = new Rng(Math.floor(at * 1e6) + 3), n = r.chance(.34) ? 0 : hw * hh > 9 && r.chance(.4) ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    let pick = r.next() * KINDS.reduce((s, q) => s + q[1], 0), kind = KINDS[0]; for (const q of KINDS) if ((pick -= q[1]) <= 0) { kind = q; break; }
+    const of = Object.keys(DAMAGE).filter(q => q.startsWith(kind[0])), f = DAMAGE[of[r.int(0, of.length - 1)]]; if (!f) continue;
+    const s = r.range(.8, 1.15), w = f.metres * s / 2, h = w * f.h / f.w; if (w > hw * .92 || h > hh * .96) continue;
+    const x = r.range(-1, 1) * (hw - w), y = kind[2] === 'top' ? hh - h - r.range(.1, .4) : kind[2] === 'low' ? -hh + h + .3 : r.range(-1, 1) * (hh - h);
+    (H.wear ||= []).push({ f, x: cx + x, y: cy + y, w, h, flip: r.chance(.5) && kind[0] !== 'patch', rot: kind[2] ? 0 : r.range(-.2, .2), z: (u, v) => d + lift(x + u, y + v) + .035 + i * .012 });
+  }
+}
+function drawDamage(H) {
+  if (!H.wear?.length) return; const P = [], U2 = [], N = [], I = [], a = new THREE.Vector3(), G = 4, S = 2048;
+  for (const q of H.wear) {
+    const b = P.length / 3, s = H.path.span(q.x), c = Math.cos(q.rot), e = Math.sin(q.rot), f = q.f;
+    for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) { const u0 = (i / G * 2 - 1) * q.w, v0 = (j / G * 2 - 1) * q.h, u = u0 * c - v0 * e, v = u0 * e + v0 * c, k = q.flip ? 1 - i / G : i / G; H.path.at(q.x + u, q.y + v, q.z(u, v), a); P.push(a.x, a.y, a.z); N.push(s.s, .12, s.c); U2.push((f.x + f.w * k) / S, 1 - (f.y + f.h * (1 - j / G)) / S); }
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const o = b + j * (G + 1) + i; I.push(o, o + 1, o + G + 2, o, o + G + 2, o + G + 1); }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2)); geo.setIndex(I);
+  const m = new THREE.Mesh(geo, hook(new THREE.MeshStandardMaterial({ map: damageMap, normalMap: damageNormal, transparent: true, depthWrite: false, roughness: .75, metalness: .25, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))); m.receiveShadow = true; m.renderOrder = -1; H.group.add(m);
+}
+// Shipyard stencils: numbers, arrows, stripes. Somebody serviced this once.
+function stencils(H) {
+  if (!H.marks.length) return;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'), T = ['07', 'A-12', '\u2191\u2191', 'LIFT', '33', 'B-4', 'HOT', '\u2192', '119', 'VENT', 'C-9', '\u2193'], r = new Rng(12);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  T.forEach((t, i) => { const x = (i % 4) * 256 + 128, y = Math.floor(i / 4) * 256 + 128; g.font = '900 150px "Hull Plate", "Arial Black", Impact, sans-serif'; g.save(); g.translate(x, y); g.scale(Math.min(1, 220 / g.measureText(t).width), 1); g.fillText(t, 0, 0); g.restore(); });
+  g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = r.range(.2, 1); g.fillRect(r.range(0, 1024), r.range(0, 768), r.range(1, 9), r.range(1, 7)); }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; const P = [], U2 = [], N = [], I = [], a = new THREE.Vector3();
+  for (const q of H.marks) { const b = P.length / 3, w = q.w / 2, s = H.path.span(q.x), u = (q.n % 4) / 4, v = 1 - Math.floor(q.n / 4) / 3; for (const [x, y, uu, vv] of [[-w, -w, u, v - 1 / 3], [w, -w, u + .25, v - 1 / 3], [w, w, u + .25, v], [-w, w, u, v]]) { H.path.at(q.x, q.y + y, q.d, a); P.push(a.x + x * s.c, a.y, a.z - x * s.s); N.push(s.s, 0, s.c); U2.push(uu, vv); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U2, 2)); geo.setIndex(I);
+  const m = new THREE.Mesh(geo, hook(new THREE.MeshStandardMaterial({ map: t, color: '#e8dcc0', transparent: true, opacity: .78, depthWrite: false, roughness: .9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }))); m.receiveShadow = true; H.group.add(m);
+}
+// Vertebrae stacked up a corner. This is what the camera swings around.
+export function spine(H, x, lo, hi, scale = 1) {
+  const r = H.rng; let m = H.batch(), n = 0;
+  for (let y = lo; y < hi; y += 3.3 * scale) {
+    m.at(x, y, -2.1, 0, scale);
+    const w = 1.75 + r.range(-.12, .12);
+    m.box('plate_dark', -w * .72, -1.6, -5, w * .72, 1.6, -.7, .2);
+    m.plate(n % 4 === 1 ? 'painted' : 'plate', [[-w, -.9], [-w * .6, -1.42], [w * .6, -1.42], [w, -.9], [w, .8], [w * .72, 1.36], [-w * .72, 1.36], [-w, .8]], -1.1, .1, .2, { tint: r.range(.9, 1.1), du: r.next(), dv: r.next(), side: 'plate_dark' });
+    m.box('bronze', -w * .5, 1.36, -1, w * .5, 1.86, -.12, .08);
+    if (n % 3 === 0) { m.lathe('bronze', [[.55, .1], [.55, .3], [.4, .42], [0, .42]], 12); m.lamp(0, 0, .44, .3, .3, n % 2 ? WARM : RED, 5); }
+    else for (const s of [-1, 1]) { m.bolt(s * w * .7, .7, .1, .12); m.bolt(s * w * .7, -.7, .1, .12); }
+    for (const s of [-1, 1]) m.tube('plate_dark', [[s * w * .95, -1.65, -1.6], [s * w * 1.12, 0, -1.4], [s * w * .95, 1.65, -1.6]], .2, 6);
+    m.at();
+    if (++n % 8 === 0) { H.add(m); m = H.batch(); }
+  }
+  H.add(m);
+}
+// A riveted box beam with lattice, from corner to corner.
+export function girder(H, m, x0, x1, ya, yb) {
+  const xs = H.cuts(x0, x1, 4.5), y = x => lerp(ya, yb, (x - x0) / (x1 - x0)), h = .55, d = -4;
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i], b = xs[i + 1], A = y(a), B = y(b);
+    for (const [o, t] of [[1.1, .32], [-1.1, .32]]) {
+      m.poly('plate_dark', [[a, A + o - t, d + .5], [b, B + o - t, d + .5], [b, B + o + t, d + .5], [a, A + o + t, d + .5]], { tint: 1.35 });
+      m.poly('plate_dark', [[a, A + o + t, d + .5], [b, B + o + t, d + .5], [b, B + o + t, d - 1], [a, A + o + t, d - 1]], { tint: 1.7 });
+      m.poly('plate_dark', [[a, A + o - t, d - 1], [b, B + o - t, d - 1], [b, B + o - t, d + .5], [a, A + o - t, d + .5]], { tint: .6 });
+    }
+    m.tube('plate_dark', i % 2 ? [[a, A - h, d], [b, B + h, d]] : [[a, A + h, d], [b, B - h, d]], .17, 6, { tint: 1.2 });
+    m.at(a, A, d + .4); m.plate('plate', [[-.6, -1.2], [.6, -1.2], [.85, 0], [.6, 1.2], [-.6, 1.2], [-.85, 0]], -.2, .16, .08); m.bolt(0, .7, .16, .1); m.bolt(0, -.7, .16, .1); m.at();
+  }
+}
+export function core(H) {
+  const { path, rng, lo, hi } = H, f = path.faces[Math.min(1, path.faces.length - 1)], mid = path.at((f.x0 + f.x1) / 2, 0, -31, new THREE.Vector3());
+  // The core has its own little path so the same builder can make it.
+  const P = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) };
+  const mk = () => new Mesher(P);
+  const put = (m, x = 0, z = 0, o) => { const g = m.build(H.mats, { cast: false, ...o }); g.position.set(mid.x + x, 0, mid.z + z); H.group.add(g); return g; };
+  let m = mk();
+  for (let y = lo - 20; y < hi + 40; y += 14) {
+    const R = 8.4; m.at(0, y, 0);
+    m.lathe('plate_dark', [[R * .82, 0], [R, 1.4], [R, 9.4], [R * .82, 11], [R * .74, 11.4], [R * .74, 14]], 18, { axis: 'y', tint: 1.5 });
+    m.lathe('bronze', [[R * .8, 11.6], [R * .94, 11.9], [R * .94, 13.2], [R * .8, 13.6]], 18, { axis: 'y', tint: 1.2 });
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; for (let k = 0; k < 4; k++) if (rng.chance(.5)) { m.at(Math.cos(a) * R * 1.005, y + 2.4 + k * 1.7, Math.sin(a) * R * 1.005, 0, 1, Math.PI / 2 - a); m.lamp(0, 0, .02, .5, .75, WARM, rng.range(1, 3.2)); } }
+    m.at();
+  }
+  put(m);
+  // Three great pistons stroke with the walk.
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094 + .5, x = Math.cos(a) * 14.5, z = Math.sin(a) * 14.5, s = mk(), c = mk();
+    for (let y = lo - 20; y < hi + 40; y += 32) {
+      c.at(0, y, 0); c.lathe('plate', [[2.6, 0], [3, .6], [3, 15], [2.4, 16], [1.7, 16.2]], 14, { axis: 'y', tint: 1.1 }); c.lathe('bronze', [[3.2, 13], [3.35, 13.4], [3.35, 14.6], [3.2, 15]], 14, { axis: 'y' });
+      s.at(0, y + 10, 0); s.lathe('bronze', [[1.5, 0], [1.5, 19]], 12, { axis: 'y', tint: 1.7 }); s.lathe('plate_dark', [[2.4, 18], [2.7, 18.5], [2.7, 21], [2.4, 21.5]], 12, { axis: 'y', tint: 1.4 });
+    }
+    put(c, x, z); const g = put(s, x, z); H.pumps.push({ g, mv: { y: 4.5, period: H.level.gait || 8, phase: i / 3 } });
+  }
+}

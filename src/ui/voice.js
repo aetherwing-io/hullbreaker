@@ -1,0 +1,62 @@
+import { el } from './dom.js';
+import { covers, TOO_MUCH, EMPTIER } from './room.js';
+
+// What the titan says, written as it says it. The words come from the same file
+// as the recordings. Nothing else in the game speaks, and only one line is ever
+// up: a new one takes the old one's place.
+//
+// Captions keep their own clock. While a recording plays it is the recording's;
+// otherwise it is the run's, so pausing, slow motion and fast forward all just
+// work. The stylesheet describes the breath in and out; --t and --o say how far
+// along it is.
+
+// Two lines start over an empty floor that RIG, or the thing under him, is about to fill.
+// They play in the same place every time, so they are simply told.
+const HIGH = new Set(['rash_1', 'rash_4']);
+
+const extent = p => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect(); };
+
+export class Voice {
+  constructor(root, sound) { this.root = root; this.sound = sound; this.lines = {}; this.line = null; this.run = null; this.at = 0; }
+  async load() { try { const r = await fetch('sound/voice/lines.json'); if (r.ok) this.lines = await r.json(); } catch {} }
+  clear() { this.root.replaceChildren(); this.line = null; }
+  // The recording leads whenever there is sound. Without it, the words go alone.
+  cue(id) { const q = this.sound; if (!(q?.awake && q.man?.voice[id])) this.show(id); }
+  // Low, unless that would sit on the fight and high would not. Decided once: the words never move.
+  high(id, p) {
+    const run = this.run; if (!run || !this.look || run.ending || run.over) return false;
+    if (HIGH.has(id)) return true;
+    const cover = () => covers(run, (x, y) => this.look(run, x, y), extent(p));
+    const low = cover(); if (low <= TOO_MUCH) return false;
+    p.classList.add('high'); const top = cover(); p.classList.remove('high');
+    return low - top > EMPTIER;
+  }
+  hush() { if (this.line) this.line.cut ??= this.line.t; }
+  frame(run, dt) {
+    let d = run ? run.time - this.at : 0;
+    if (run !== this.run || d < 0) d = dt;                      // back at a checkpoint, or a new level
+    this.run = run; this.at = run?.time || 0;
+    const s = this.sound?.saying;
+    if (s && !s.wait && s !== this.said) { this.said = s; this.show(s.id, s.dur, s); }
+    const L = this.line; if (!L) return;
+    if (L.clip && L.clip === s) L.t = Math.max(L.t, s.t); else L.t += d;
+    // In the ending a line stays a while, and takes its time going.
+    const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : 1.8;
+    if (out >= len) return this.clear();
+    L.el.style.setProperty('--t', L.t.toFixed(3));
+    if (out > 0) { L.el.style.setProperty('--len', len + 's'); L.el.style.setProperty('--o', out.toFixed(3)); L.el.classList.add('out'); }
+  }
+  show(id, dur, clip) {
+    const L = this.lines[id], text = (typeof L === 'string' ? L : L?.text || '').trim();
+    if (!text) return;
+    dur ||= L.dur || .8 + text.length * .085;
+    const words = text.toUpperCase().split(/\s+/), size = words.map(w => w.length + 1.5), all = size.reduce((a, b) => a + b, 0);
+    const p = el(id.startsWith('rig') ? 'line rig' : 'line'), n = text.length, rows = n > 24 ? 2 : 1;
+    p.style.setProperty('--size', Math.min(rows > 1 ? 4.2 : 6.4, 80 / (n / rows * 1.12)).toFixed(2)); p.style.setProperty('--t', 0);
+    let at = 0;
+    words.forEach((w, i) => { const q = el('', w, 'span'); q.style.setProperty('--at', (L.words?.[i] ?? at / all * dur * .92).toFixed(2)); at += size[i]; p.append(q, ' '); });
+    this.root.replaceChildren(p); if (this.high(id, p)) p.classList.add('high'); const box = extent(p);
+    // The last question stays up until it's answered.
+    this.line = { id, el: p, clip, box, t: 0, end: id === 'ear_1' ? 60 : dur + .9, stay: Math.max(3.5, dur + 1.6) };
+  }
+}
