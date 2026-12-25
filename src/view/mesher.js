@@ -167,7 +167,7 @@ export class Mesher {
     }
     const sz = (SIZE[k] || 3) / this.uvk;
     if (o.cap !== false && P[0].distanceTo(P.at(-1)) > .01) for (const [row, back] of [[rows[0], 0], [rows.at(-1), 1]]) { // closed ends: nobody should look into a pipe
-      if (Math.hypot(row[0][0] - row[seg >> 1][0], row[0][1] - row[seg >> 1][1], row[0][2] - row[seg >> 1][2]) < .11) continue; const c = row.slice(0, seg); this.poly(k, back ? c.reverse() : c, { tint: (o.tint ?? 1) * .8, hue: o.hue });
+      if (Math.hypot(row[0][0] - row[seg >> 1][0], row[0][1] - row[seg >> 1][1], row[0][2] - row[seg >> 1][2]) < .11) continue; const c = row.slice(0, seg); this.poly(k, back ? c.reverse() : c, { tint: .8, hue: o.hue });   // a tube is drawn without its tint, so its end is too
     }
     return this.grid(k, rows, { ...o, wrap: true, flip: !o.flip, uv: (i, j) => [j / seg * .8, L[i] / sz] });
   }

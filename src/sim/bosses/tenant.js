@@ -59,7 +59,7 @@ export const tenant = {
     let k = 0; const feet = y - .85, Y = b.Y;
     for (const m of b.marks) {
       if (m.kind === 'spot') { if (Math.abs(x - m.x) < m.r + .5 && feet > m.y - 1.2 && feet < m.y + 2.4) { if (t > m.eta - .1 && t < m.eta + .18) return 1; if (t > m.eta - .55 && t < m.eta) k = Math.max(k, .2); } }
-      else if (m.kind === 'drop') { if (x > m.x0 - .6 && x < m.x1 + .6 && feet < Y + 4) { if (t > m.eta - .12) return 1; k = Math.max(k, .25); } for (const s of [-1, 1]) if (t > m.eta + .2) k = Math.max(k, spray(s < 0 ? m.x0 : m.x1, s, t - m.eta - .2, x, feet, Y)); }
+      else if (m.kind === 'drop') { if (x > m.x0 - .6 && x < m.x1 + .6 && feet < Y + 4) { if (t > m.eta - .12) return 1; k = Math.max(k, .15 + .35 * clamp((HULL.half - Math.abs(x - (m.x0 + m.x1) / 2)) / HULL.half, 0, 1)); } for (const s of [-1, 1]) if (t > m.eta + .2) k = Math.max(k, spray(s < 0 ? m.x0 : m.x1, s, t - m.eta - .2, x, feet, Y)); }
       else if (m.kind === 'shove') { const u = Math.max(0, t - m.eta), bow = m.x + m.dir * Math.min(m.len, SHOVE * u * Math.min(1, u * 2.4)), at = (bow - x) * m.dir; if (feet < Y + 2.9 && (m.x - x) * m.dir < 1 && (m.x + m.dir * m.len - x) * m.dir > -1.4) { if (u > 0 && at > -1.5 && at < 2) return 1; k = Math.max(k, .15); } }
       else if (m.kind === 'drag') { const u = Math.max(0, t - m.eta), nose = m.x + (m.x1 - m.x) * smooth(0, 1, u / m.time); if (feet < Y + 2.7 && u < m.time && Math.abs(nose - x) < (u > 0 ? 1.8 : 2.4)) k = Math.max(k, u > 0 ? 1 : .4); }
     }

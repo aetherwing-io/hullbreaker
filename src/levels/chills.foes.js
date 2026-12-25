@@ -45,7 +45,7 @@ export function fill(L) {
 
   // After the second bridge nobody else: you should hear the wind stop.
   F.crevasse.wave([14, 131, 33, 142], [['whitecell', 38, 133.4], ['hound', 45, 133.4, { wait: .8 }]])
-    .wave([32, 138, 47, 150], [['iris', 32.6, 154, { mode: 'beam' }], ['ywing', 24, 156, { wait: .8 }]])
+    .wave([32, 138, 47, 150], [['iris', 32.6, 154], ['ywing', 24, 156, { wait: .8 }]])
     .wave([4, 148, 14, 156], [['phage', 22, 160, { wait: .4 }]]);
   L.waves.push({ box: [L.vent.x0 - 26, L.vent.y - 8, L.vent.x0 - 4, L.vent.y + 8], foes: [['killer', L.vent.x - 1.5, L.vent.y + .1, { mode: 'truce', vent: L.vent.x }]] });
 

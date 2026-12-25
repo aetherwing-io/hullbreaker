@@ -118,7 +118,9 @@ export function chills() {
   const now = { level: L, T: null, p: null, titan: { wind: 0 }, gusts: null, ride: null };
   // The first shiver waits until you're nearly at the first pillar's place, so that it
   // always comes down in front of you.
-  const pit = L.faces[0].w + 30; L.step = (run, input, dt) => { const c = run.chill, x = run.p.x; if (c && c.first === undefined && x > pit) { c.first = c.hold = false; if (x < pit + 8) c.t = c.period - 1.9; }
+  // Nothing is too high once there are heads to bounce on, so the hug has a lid, until it lifts you itself.
+  const lid = run => { const p = run.p, b = run.boss; if (b?.k === 'hands' && !['calm', 'cup', 'gone'].includes(b.phase) && p.st !== 'recover' && p.y > map.y + 29) { p.y = map.y + 29; p.vy = Math.min(p.vy, 0); } };
+  const pit = L.faces[0].w + 30; L.step = (run, input, dt) => { lid(run); const c = run.chill, x = run.p.x; if (c && c.first === undefined && x > pit) { c.first = c.hold = false; if (x < pit + 8) c.t = c.period - 1.9; }
     if (x > L.dome && x < L.dome + 35 && !run.flags.asked) { run.flags.asked = true; run.emit('say', { id: 'chills_3' }); }   // once: the truce at the vent may have asked already
     passed(run); tilt(run); anchor(run); slide(run, dt); stepChill(run, dt); if (run.chill.tell > 0 && !run.chill.n && !run.cold && run.checkpoint.i < 1) { run.cold = true; run.emit('say', { id: 'chills_1' }); } gust(run, L); stepWind(run, dt); L.view = zone(L, run.p) * (1 - .3 * (run.hush || 0)); now.ride = run.ride; now.t = run.time; now.sheet = run.sheet; };
   L.tick = run => melt(run);

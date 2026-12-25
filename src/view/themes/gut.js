@@ -37,7 +37,7 @@ THEMES.gut = H => {
   H.far = H.path.faces.map(() => []); H.lamps = H.lights.map(([x, y, d]) => ({ x, y, d, c: WARM, p: 11, r: 8, soft: 4 })); H.sets = H.path.faces.map(() => []); H.stages = H.path.faces.map((f, i) => stage(H, i));
   cave(H); H.stages.forEach(S => SETS[S.set]?.(H, S));
   basins(H); floats(H); trams(H); lost(H); squeezes(H); acid(H);
-  beacon(H); wanderer(H); lights(H); air(H); H.live.push((run, t, dt) => tend(H, run, t, dt));
+  beacon(H); lights(H); air(H); H.live.push((run, t, dt) => tend(H, run, t, dt));
 };
 
 // ---------------------------------------------------------------- the cave itself
@@ -425,10 +425,9 @@ function air(H) {
     const H2 = V.cam.hold, x = run.p.x - run.path.face(run.p.x).x0, wide = set === 'vista' && x > 9 && x < 36; if (!H2 || H2.gut) V.cam.hold = { gut: true, view: { shore: 18.5, trams: 19.5, gullet: 18.5, church: 20, passage: 19, rising: 19.5, vista: wide ? 27 : 19, lake: 21 }[set] || 18, ...(wide ? { y: run.p.y + 8, k: .55 } : set === 'passage' && x < 34 ? { x: run.p.x - x + 23, k: .35 } : {}) };
   });
 }
-// There is one lamp in here, and somebody carries it. On the first screen it's in the
-// lighthouse, small on the horizon, its beam going round. Then the lighthouse stands
-// dark, nearer every stage, and the lamp is out in the haze on a black ferry. At the
-// last it's home again. It stops turning: it has found you. And it goes out.
+// The lighthouse. You see it from the first screen, small, its beam going round, and
+// every stage you climb it's nearer. At the last it stops turning: it has found you.
+// Then the light goes out. It has left home to come and look at you.
 const EYE = [2.5, 1.95, 1.0], v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), LAMP = 25.2;
 const FAR = { shore: [33, -118, .68, .03], trams: [30, -108, .74, -.03], church: [23, -96, .78, .04], rising: [17, -84, .84, -.05], vista: [27, -40, .98, -.07] };
 function beacon(H) {
@@ -438,27 +437,13 @@ function beacon(H) {
     const up = run.level.pools[i].y - run.level.pools[i].rest; q.g.position.y = q.y0 + up; q.S.P.mitre(q.x, q.y + up, q.d, v0);
     const c = cam.c.position, to = Math.atan2(c.z - v0.z, c.x - v0.x), vista = q.S.set === 'vista', lx = run.p.x - q.S.f.x0;
     if (vista && lx > 27 && !B.done) { let e = to - B.a; e -= Math.round(e / 6.2832) * 6.2832; B.a += Math.max(-1.6, Math.min(1.6, e * 3)) * dt; if (Math.abs(e) < .06) B.hold += dt; if (B.hold > 2.1) { B.done = true; } } else B.a += dt * .62;
-    const home = q.S.set === 'shore' || vista; B.on = damp(B.on, home && !B.done ? 1 : 0, B.done ? 14 : home ? 2 : .9, dt); H.lampHome = B.on; if (B.on < .01) return;
+    B.on = damp(B.on, B.done ? 0 : 1, B.done ? 14 : 2, dt); if (B.on < .01) return;
     // Two beams, back to back. One that comes toward you must stop short of the lens.
     const fx = -Math.sin(cam.head), fz = -Math.cos(cam.head), far0 = (v0.x - c.x) * fx + (v0.z - c.z) * fz; let glare = 0;
     for (const s of [0, Math.PI]) { const a = B.a + s, cx = Math.cos(a), cz = Math.sin(a), toward = -(cx * fx + cz * fz), len = Math.min(110, toward > .05 ? (far0 - 16) / toward : 110), face = smooth(.965, 1, Math.cos(a - to)); glare = Math.max(glare, face);
       v1.set(v0.x + cx * len, v0.y - len * (.02 + .05 * Math.max(0, toward)), v0.z + cz * len); const k = .16 * B.on * (1 - .5 * face); D.worldStreak(v1, v0, 2 + len * .085, .5 * q.s, EYE, k); v2.copy(v1).lerp(v0, .45); D.worldStreak(v2, v0, 1 + len * .04, .35 * q.s, EYE, k * 1.1); }
     D.world(1, v0, (3 + 7 * glare) * (.6 + q.s * .6), EYE, B.on * (.45 + .3 * glare)); D.world(1, v0, 1.5 * q.s, EYE, B.on); if (glare > .05) D.world(3, v0, Math.min(15, 24 * q.s) * glare, EYE, .5 * glare * B.on);
     H.glare = glare * B.on; });
-}
-// Somebody on their way home: a ferry, black, never where it was. The lamp on its bow
-// looks about; when it finds you it stops, and goes out.
-function wanderer(H) {
-  const m = new Mesher(FLAT), q = { tint: .6 }, k = 'dark'; m.at(0, 0, 0);
-  m.plate(k, [[-13, 0], [-11, -3.4], [11, -3.4], [15, 1.4], [-13.4, 1.4]], -3, 3, .3, q); m.box(k, -11.4, 1.4, -2.6, 9.6, 4.2, 2.6, .15, q); m.box(k, -9.6, 4.4, -2.2, 6.4, 6.8, 2.2, .15, q); m.box(k, 1.6, 6.9, -1.8, 6, 9, 1.8, .15, q); for (const x of [-6, -1.6]) m.lathe(k, [[1, 6], [.95, 11], [1.1, 11.1], [1.1, 11.6]], 12, { axis: 'y', ...q }); m.tube(k, [[4, 9, 0], [4, 13.4, 0]], .08, 4);
-  const g = m.build(H.mats, { cast: false }), W = { g, k: 0, x: 0, dir: 1, face: -1, swing: 0 }; g.scale.setScalar(.9); g.visible = false; H.group.add(g);
-  H.live.push((run, t, dt, cam) => { const i = run.path.face(run.p.x).i, set = H.level.faces[i].set, S = H.stages[i], out = ['trams', 'church', 'rising'].includes(set); if (dt <= 0) { g.visible = true; return; }
-    if (W.face !== i) { W.face = i; W.x = -30; W.dir = 1; W.k = 0; }                        // a new stage: it comes in from the side again
-    const lx = run.p.x - S.f.x0, want = out ? lx + 9 * Math.sin(t * .11 + i * 2) : W.x, sea = run.level.pools[i].y; W.x += Math.max(-2.2, Math.min(2.2, want - W.x)) * dt; W.k = damp(W.k, out ? 1 : 0, 1.4, dt);
-    g.visible = out && W.k > .02; if (!g.visible) return;
-    S.P.mitre(W.x, sea + 1.4 + .4 * Math.sin(t * .8), -52, g.position); g.rotation.set(0, S.th, .04 * Math.sin(t * .6) + .03);
-    // One lamp on the bow. It looks about; when it finds you it stops, and goes out.
-    W.swing += dt * .5; const a = Math.sin(W.swing), seen = Math.max(0, 1 - Math.abs(a) * 5), lit = W.k * (1 - Math.min(1, H.lampHome || 0)) * (1 - .95 * seen) * (.9 + .1 * Math.sin(t * 23)), D = H.view.draw; S.P.mitre(W.x + 11, sea + 7, -50, v0); D.world(1, v0, 5.5, EYE, .8 * lit); D.world(1, v0, 1.6, EYE, lit); S.P.mitre(W.x + 11 + a * 60, sea + 6 + 9 * Math.cos(a * 2), -30, v1); D.worldStreak(v1, v0, 8, .6, EYE, .30 * lit); D.worldStreak(v1.lerp(v0, .35), v0, 4, .4, EYE, .26 * lit); });
 }
 function tend(H, run, t, dt) {
   const p = run.p, i = run.path.face(p.x).i, key = dt <= 0 ? -1 : i, L = run.level;

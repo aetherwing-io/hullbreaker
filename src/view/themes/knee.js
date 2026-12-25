@@ -174,7 +174,7 @@ THEMES.knee.walk = function (m, f) {
   for (let i = 0; i < n; i++) {
     const x = lerp(f.x0 + .55, f.x1 - .55, i / (n - 1)); if (this.nearBend(x, .5)) continue;
     m.at(x, y(x) - th, 0);
-    if (food) { m.box('bone', -.13, -.34, back, .13, .06, deep - .3, .05, { hue: IVORY }); m.tube('bone', [[0, -.2, deep - .5], [0, -.9, -.6], [0, -1.1, back]], q => .11 - q * .01, 6, { hue: IVORY }); m.tube('bone', [[0, -1.05, back + .1], [0, -1.7, -5.5], [0, -3.2, -9.5], [0, -5.6, -13.8]], q => .11 + q * .2, 6, { tint: .13, hue: [.9, .62, .52] }); }   // grown out of the gullet's wall: dark and falling away, so nobody takes it for a floor
+    if (food) { m.box('bone', -.13, -.34, back, .13, .06, deep - .3, .05, { hue: IVORY }); m.tube('bone', [[0, -.2, deep - .5], [0, -.9, -.6], [0, -1.1, back]], q => .11 - q * .01, 6, { hue: IVORY }); }
     else { // hung from above on rods, propped from the wall with a curved bronze horn
       m.box('bronze', -.13, -.28, back, .13, .06, deep - .25, .05, { tint: .9 });
       m.tube('bronze', [[0, -.2, deep - .5], [0, -.75, .1], [0, -1.7, -1.6], [0, -2.5, back]], q => .1 + q * .07, 7, { tint: 1.05 });
@@ -182,6 +182,10 @@ THEMES.knee.walk = function (m, f) {
       if ((i + seed) % 2) { m.box('dark', -.24, -.22, deep - .55, .24, -.02, deep - .12, .03); m.poly('glow', [[-.17, -.23, deep - .5], [.17, -.23, deep - .5], [.17, -.23, deep - .18], [-.17, -.23, deep - .18]], { hue: AMBER.map(c2 => c2 * 6) }); m.lamp(0, -.12, deep - .1, .24, .08, AMBER, 5); H.lights.push([x, y(x) - th - .5, deep - .4]); }
     }
     m.at();
+  }
+  if (food) { // One arm a shelf, grown out of the gullet's wall: dark, and behind, so nobody takes it for a branch to climb.
+    const x = (f.x0 + f.x1) / 2, w = wide / 2 - .55; m.at(x, y(x) - th, 0); m.tube('bone', [[-w, -1.08, back], [0, -1.2, back], [w, -1.08, back]], .1, 6, { hue: [.34, .27, .23] });
+    m.tube('bone', [[0, -1.18, back], [0, -1.5, -5.5], [0, -2.3, -9.5], [0, -3.6, -13.8]], q => .11 + q * .24, 6, { hue: [.13, .085, .075] }); m.at();
   }
   if (plate) { for (const h of [.6, 1.1]) m.tube('bronze', xs.map(x => [x, y(x) + h, back + .8]), .035, 5, { tint: 1.2 }); for (const x of xs) { m.at(x, y(x), back + .8); m.tube('bronze', [[0, 0, 0], [0, 1.13, 0]], .045, 5, { tint: 1.2 }); m.at(); } }
 };

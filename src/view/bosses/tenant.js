@@ -221,7 +221,7 @@ class Beam {
 const markMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 }, w: { value: 1 }, time: U.time }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `varying vec2 v; uniform float k, w, time; void main(){ float o, f; vec3 c;
     if (w < 1.5) { float r = length(v), rim = smoothstep(.1, .02, abs(r - .88)), in_ = smoothstep(.13, .02, abs(r - mix(.88, .08, k))); f = smoothstep(.9, .8, r) * (.2 + .55 * k * k); c = vec3(3., .95, .14) * f + vec3(3.2, 1.3, .3) * rim + vec3(3.4, 2.5, 1.4) * in_; o = max(f, max(rim, in_)); }
-    else { vec2 q = vec2(v.x * w, v.y); float e = max(smoothstep(w - .25, w - .1, abs(q.x)), smoothstep(.72, .86, abs(v.y))), s = step(.5, fract((q.x + q.y * .9) * .42 - time * .7)); f = (.12 + .2 * s) * (1. + 1.6 * k * k) * step(abs(v.x), mix(.0, 1., min(1., k * 1.6 + .25))); c = vec3(3., .95, .14) * f + vec3(3.2, 1.3, .3) * e; o = max(f, e * .9); }
+    else { vec2 q = vec2(v.x * w, v.y); float e = max(smoothstep(w - .25, w - .1, abs(q.x)), smoothstep(.72, .86, abs(v.y))), s = step(.5, fract((abs(q.x) + abs(q.y) * .9) * .42 - time * .9)); f = (.12 + .2 * s) * (1. + 1.6 * k * k) * step(abs(v.x), mix(.0, 1., min(1., k * 1.6 + .25))); c = vec3(3., .95, .14) * f + vec3(3.2, 1.3, .3) * e; o = max(f, e * .9); }
     o *= smoothstep(0., .08, k); if (o < .01) discard; gl_FragColor = vec4(c, o); }` });
 
 // ---- putting it together ---------------------------------------------------------

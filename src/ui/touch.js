@@ -29,6 +29,9 @@ const FLICK = 280, HOLD = 90, HOP = 260, STAY = 620, ROLL = 220;                
 export const hops = () => save.set.flickup ?? true;
 export const auto = () => save.set.autofire ?? !TABLET;
 
+// Where a finger has been in the last moment, as t, x, y, t, x, y: the older of it is dropped.
+const lately = (W, t) => { while (W.length > 6 && W[3] < t - 50) W.splice(0, 3); return W; };
+
 export class Touch {
   constructor(root, input) {
     this.root = root; this.input = input; this.held = {}; this.taps = {}; this.fingers = new Map(); this.game = null; this.flick = null; this.last = null; this.lane = [0, 0];
@@ -87,7 +90,7 @@ export class Touch {
   }
   press(b, t) { this.taps[b] = true; if (this.last && t < this.last.t) this.last.t = t + STAY; }   // counts even if it's gone before the next frame
   move(f, x, y, t) {
-    const rest = f.y; f.x = x; f.y = y; if (f.k !== 'stick' && f.k !== 'act') return; if (f.k === 'stick') this.up(f, y, t, rest); else { const W = f.way ||= [f.t0, f.sx, f.sy]; W.push(t, x, y); while (W.length > 6 && W[3] < t - 60) W.splice(0, 3); }
+    const rest = f.y; f.x = x; f.y = y; if (f.k !== 'stick' && f.k !== 'act') return; if (f.k === 'stick') this.up(f, y, t, rest); else { (f.way ||= [f.t0, f.sx, f.sy]).push(t, x, y); lately(f.way, t); }
     let dx = x - f.x0, dy = y - f.y0, d = hypot(dx, dy);
     if (f.k === 'act' && !f.aims) {
       if (f.rolled && t - f.t < 180) { f.x0 = x; f.y0 = y; return; }   // still arriving
@@ -112,7 +115,7 @@ export class Touch {
     if (f.k !== 'act') return;
     const dx = f.x - f.sx, dy = f.sy - f.y, d = hypot(dx, dy);
     // A flick is still moving when it leaves the glass. A drag that aims has come to rest.
-    const W = f.way || [], i = W.length > 3 && W[0] < t - 60 ? 3 : 0, going = W.length && t - W[W.length - 3] < 50 && hypot(f.x - W[i + 1], f.y - W[i + 2]) > .2 * CM;
+    const W = lately(f.way || [t, f.x, f.y], t), going = hypot(f.x - W[1], f.y - W[2]) > 4.5 * CM * Math.max(.016, t - W[0]) / 1000;   // cm a second, over the last moment
     if (!f.rolled && going && t - f.t0 < FLICK && d > CM * (f.b === 'jump' ? 1.5 : .9)) { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, dive = dy < 0 && Math.abs(dx) < -.8 * dy; this.flick = { x: dive ? 0 : Math.round(Math.cos(a)), y: dive ? -1 : Math.round(Math.sin(a)), t }; }
     else if (f.aims) this.last = { x: f.x - f.x0, y: f.y0 - f.y, t: t + HOP };
     else if (!f.b) this.taps.fire = true;

@@ -1823,7 +1823,7 @@
    "gain": 0.85,
    "pitchVar": 0.09,
    "loop": null,
-   "max": 1
+   "max": 2
   },
   "ten_scuttle": {
    "files": [
@@ -2066,7 +2066,7 @@
     "sfx/slide_1.m4a",
     "sfx/slide_2.m4a"
    ],
-   "gain": 0.55,
+   "gain": 0.75,
    "pitchVar": 0.06,
    "loop": null,
    "max": 1
@@ -2077,10 +2077,10 @@
     "sfx/wallrun_2.m4a",
     "sfx/wallrun_3.m4a"
    ],
-   "gain": 0.45,
+   "gain": 0.8,
    "pitchVar": 0.08,
    "loop": null,
-   "max": 3
+   "max": 4
   },
   "dive": {
    "files": [
@@ -2367,6 +2367,16 @@
    "pitchVar": 0.02,
    "loop": null,
    "max": 2
+  },
+  "leap_air": {
+   "files": [
+    "sfx/leap_air_1.m4a",
+    "sfx/leap_air_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 1
   }
  },
  "music": {

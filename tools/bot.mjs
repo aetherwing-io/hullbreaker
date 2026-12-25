@@ -2,10 +2,11 @@
 // (short rollouts of RIG's real physics), takes the best one, and shoots what
 // it can see. Not a genius and not meant to be: skill 0..1 sets reaction and
 // planning quality.
-//   node tools/bot.mjs itch --seeds 6 --skill .7 --time 400 [--human expert|average|novice] [--god] [--at x,y] [--v] [--goal x,y]
+//   node tools/bot.mjs itch --seeds 6 --skill .7 --time 400 [--human expert|average|novice] [--wander [tells]] [--god] [--at x,y] [--v] [--goal x,y]
 import { Run, DT } from '../src/sim/run.js';
 import { stepPlayer, TUNE } from '../src/sim/player.js';
 import { LEVELS } from '../src/levels/index.js';
+import { BOSSES } from '../src/sim/bosses/index.js';
 import { warm } from '../src/sim/brain.js';
 import { Rng, clamp, hypot } from '../src/core/math.js';
 
@@ -17,7 +18,7 @@ export class Bot {
   // hops RIG could plausibly make.
   graph(run) {
     const T = run.T, key = T.blocks.filter(b => b.live).length + ':' + T.floors.filter(f => f.live).length + ':' + T.driven.floors.length; // In a fight, head for where the boss says a sensible player would be.
-    const post = run.post(), moved = !!post !== !!this.post || (post && this.post && hypot(post.x - this.post.x, post.y - this.post.y) > 2.5);
+    const post = this.wants(run), moved = !!post !== !!this.post || (post && this.post && hypot(post.x - this.post.x, post.y - this.post.y) > 2.5);
     if (moved && run.time - (this.graphAt ?? -9) > .5) { this.post = post && { ...post }; this.key = null; this.graphAt = -9; }
     if (this.key === key || (this.N && run.time - this.graphAt < 4)) return; this.key = key; this.graphAt = run.time; Bot.maps = (Bot.maps || 0) + 1; const t0 = performance.now();
     const N = [], swing = q => q.mv ? [Math.min(0, q.mv.x || 0, -(q.mv.r || 0)), Math.max(0, q.mv.x || 0, q.mv.r || 0), Math.min(0, q.mv.y || 0, -(q.mv.r || 0)), Math.max(0, q.mv.y || 0, q.mv.r || 0)] : [0, 0, 0, 0];
@@ -63,6 +64,9 @@ export class Bot {
     }
     this.N = N; Bot.mapMs = (Bot.mapMs || 0) + performance.now() - t0; Bot.nodes = N.length;
   }
+  // What the boss tells a bot: where to be, and how bad it is to be at (x, y) in t seconds.
+  wants(run) { return run.post(); }
+  hint(run, x, y, t) { return run.peril(x, y, t); }
   node(run, p) { // which ledge a body is on (or over)
     let best = null, bd = 1e9;
     for (const n of this.N) {
@@ -88,7 +92,7 @@ export class Bot {
   }
   // Danger along a path: enemies and bolts, assumed to keep going as they are.
   threat(run, p, t) {
-    let k = run.boss || run.level.danger ? run.peril(p.x, p.y + p.h * .5, t) * 1.5 : 0; const y = p.y + p.h * .5;
+    let k = run.boss || run.level.danger ? this.hint(run, p.x, p.y + p.h * .5, t) * 1.5 : 0; const y = p.y + p.h * .5;
     for (const b of run.bolts) { if (b.harmless) continue; const dx = b.x + b.vx * t - p.x, dy = b.y + b.vy * t - y; if (Math.abs(dx) < b.r + .75 && Math.abs(dy) < b.r + 1.1) k += 1; }
     for (const f of run.foes) { if (f.dead || !f.touch || f.stun > 0) continue; const dx = f.x + (f.vx || 0) * Math.min(t, .4) - p.x, dy = f.y + f.h / 2 + (f.vy || 0) * Math.min(t, .3) - y; if (Math.abs(dx) < f.w * .5 + .6 && Math.abs(dy) < f.h * .5 + 1) k += .8; }
     return k;
@@ -188,13 +192,36 @@ export class Human extends Bot {
   threat(run, p, t) { const B = run.bolts, F = run.foes; const view = Object.create(run, { bolts: { value: B.filter(b => this.notice(run, b)) }, foes: { value: F.filter(f => this.notice(run, f)) } }); return super.threat(view, p, t); }
 }
 
+// Somebody who has never seen this boss. In a fight it gets no advice: every few seconds it
+// wants to be on some other ledge, half the time simply onward where the fight has no fixed
+// place, and it takes no notice of what the boss is about to do. It still sees bolts and
+// bodies, and still shoots what it can see. { wander: 'tells' } does dodge what is announced.
+// Between fights it's the same as Human.
+export class Wanderer extends Human {
+  constructor(run, o = {}) { super(run, o); this.whim = new Rng((o.seed || 1) * 31 + 7); this.next = -1; this.spot = null; this.tells = o.wander === 'tells'; }
+  fight(run) { return run.boss && !run.beaten; }
+  wants(run) {
+    const post = run.post(); if (!this.fight(run)) { this.next = -1; return post; }
+    const fixed = !!BOSSES[run.boss.k]?.stand; if (fixed && !post) { this.next = -1; return null; }   // the boss is busy arriving, or leaving
+    if (run.time < this.next) return this.spot;
+    this.next = run.time + this.whim.range(2, 4.5); this.spot = null; if (!fixed && this.whim.chance(.5)) return null;
+    const c = post || run.p, w = fixed ? 27 : 20, low = Math.max(run.kill + 3, run.tide ? run.tide.y + 4 : -1e9, c.y - (fixed ? 12 : 5)), all = [];
+    let sum = 0; for (const f of run.T.floors) { if (!f.live || f.mv || f.hand || Math.min(f.y0, f.y1) < low || Math.max(f.y0, f.y1) > c.y + 12) continue; const a = Math.max(f.x0 + .6, c.x - w), b = Math.min(f.x1 - .6, c.x + w); if (b > a) { all.push([f, a, b]); sum += b - a; } }
+    let u = this.whim.next() * sum; for (const [f, a, b] of all) { if (u > b - a) { u -= b - a; continue; } const x = a + u; this.spot = { x, y: f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0 || 1) }; break; }
+    return this.spot;
+  }
+  hint(run, x, y, t) { return this.fight(run) && !this.tells ? 0 : run.peril(x, y, t); }
+}
+
 export function play(id, o = {}) {
   let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
-  const Player = o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, path: [], fires: 0, marks: [], tape: o.tape ? [] : null };
+  const Player = o.wander ? Wanderer : o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, fights: {}, path: [], fires: 0, marks: [], tape: o.tape ? [] : null };
   let nx = -1;
   while (total < (o.time || 400)) {
     if (run.stop > 0) { run.step({}); run.events.length = 0; total += DT; continue; }   // frozen for show: nobody's turn
     const i = bot.think(run); R.tape?.push(i); run.step({ x: 0, y: 0, ...i }); total += DT;
+    const b = run.boss, F = b && (R.fights[b.k] ||= { hits: 0, deaths: 0, time: 0 }); if (F && F.b !== b) { if (F.run !== run) F.time = 0; F.b = b; F.run = run; F.up = false; }
+    if (F && !F.won) { F.time += DT; if (b.hp > 0) F.up = true; else if (F.up) F.won = true; F.hits += run.events.filter(e => e.type === 'hurt').length; if (run.over && !F.dead) { F.deaths++; F.dead = true; } if (!run.over) F.dead = false; }
     for (const e of run.events) { if (e.type === 'hurt') R.hits[e.why] = (R.hits[e.why] || 0) + 1; if (e.type === 'checkpoint') R.marks.push(+total.toFixed(1)); if (o.on) o.on(e, run, total); }
     run.events.length = 0;
     if (Math.floor(total / 5) !== nx) { nx = Math.floor(total / 5); R.path.push(`${total.toFixed(0)}s ${run.p.x.toFixed(0)},${run.p.y.toFixed(0)}`); }
@@ -211,8 +238,9 @@ if (process.argv[1]?.endsWith('bot.mjs')) {
   const xy = s => s && (([x, y]) => ({ x, y, i: -1 }))(s.split(',').map(Number));
   const n = +(F.seeds || 3), t0 = performance.now(), all = [];
   for (let s = +(F.seed || 1), last = s + n; s < last; s++) {
-    const r = play(id, { seed: s, skill: +(F.skill || .7), human: F.human === true ? 'average' : F.human, time: +(F.time || 400), god: !!F.god, at: xy(F.at), goal: xy(F.goal), cells: F.cells?.split('') }); all.push(r);
+    const r = play(id, { seed: s, skill: +(F.skill || .7), human: F.human === true ? 'average' : F.human, wander: F.wander, time: +(F.time || 400), god: !!F.god, at: xy(F.at), goal: xy(F.goal), cells: F.cells?.split('') }); all.push(r);
     console.log(`#${s} ${r.won ? 'WON ' : 'no  '} ${String(r.time).padStart(6)}s  face ${r.far + 1}/${r.faces} top ${r.top.toFixed(0)}  deaths ${r.deaths.length}  hits ${JSON.stringify(r.hits)}  checkpoints ${r.marks.join(' ')}  end ${r.end.x},${r.end.y}`);
+    if (F.wander || F.fights) for (const [k, f] of Object.entries(r.fights)) console.log(`    ${k}: ${f.won ? 'beaten' : 'not beaten'}, last try ${f.time.toFixed(0)}s, hits ${f.hits}, deaths ${f.deaths}`);
     if (r.deaths.length) console.log('    died at', r.deaths.map(d => `${d.x},${d.y}(${d.why})`).join(' '));
     if (F.v) console.log('    ' + r.path.join(' | '));
   }

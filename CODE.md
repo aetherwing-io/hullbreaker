@@ -15,6 +15,8 @@ Read DESIGN.md first. This is the short version of how the code fits together.
   Put your pictures in your own scratch folder, never in the repo.
 - `node tools/bot.mjs itch --seeds 4 [--skill .7] [--god] [--at x,y] [--v]` plays a level by itself:
   how far it gets, how long it takes, where it's hit and where it dies.
+- `node tools/bot.mjs hands --human average --wander [tells] --seeds 10 --cells RA` is somebody who doesn't know the boss: no `stand`, no `danger`, a new ledge every few seconds, and a line per fight (hits, deaths, seconds of the last try). `--wander` ignores every warning, so read it as the worst case; `--wander tells` does dodge what is announced.
+  Compare two bosses with the same option and guns, never one number alone: with 10 seeds the average moves by a hit or two by itself. If `--human` does well and `--wander tells` badly, the boss's own hints were carrying the bot.
 - `node tools/film.mjs x itch --sheet out.jpg --seconds 24 --every 1.5` shows the bot playing as a
   contact sheet; without `--sheet`, `node tools/film.mjs out.mp4 itch --seconds 20` makes a video.
 - Never start long-running servers or leave browsers open.
@@ -68,6 +70,9 @@ warm lamps, cyan and orange for RIG, magenta only for mutation. Keep glows small
 and tight; bloom does the rest. RIG and incoming fire must always read first.
 Budget: 60 fps at 2560x1440 on a laptop. Merge geometry, reuse materials, no
 per-frame allocation in hot loops, at most a few hundred draw calls.
+
+## Known and left alone
+- `Mesher.tube` ignores `tint`; `hue` works. Making `tint` work would change the colours of every finished level.
 
 ## Releases
 `tools/site.mjs` packs what a player needs; a tag `v*` on `main` puts it on hullbreaker.app

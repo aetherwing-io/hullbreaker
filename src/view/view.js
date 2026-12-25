@@ -36,21 +36,23 @@ export class View {
     this.post = new Post(r); this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#0c2630');
     this.mats = new Materials(); this.sky = new Sky(this.scene); this.draw = new Draw(this.scene); this.fx = new Fx(this.scene, this.draw, this.mats);
     this.foes = new FoesView(this.scene, this.draw, this.fx, this.mats); this.foes.hue = HUE; this.cam = new Camera(null); this.hurt = 0; this.fade = 0; this.t = 0;
-    this.scaleCap = 2; this.resize(); addEventListener('resize', () => this.resize());
+    this.scaleCap = 2; this.quality = 1; this.wait = 8; this.resize(); addEventListener('resize', () => this.resize());
   }
   async load() { [this.rigSheet, this.suitSheet] = await Promise.all([sheet('rig'), sheet('suits')]); this.rig = new RigView(this.scene, this.rigSheet, this.draw); for (const k of ['sky_storm', 'sky_above', 'sky_fever', 'sky_dawn']) this.sky.map(k);   // painted before the first frame, not a second later
     await Promise.all(pending); }
-  // Can't keep up? Draw a little smaller rather than stutter. Steps down at most
-  // three times, only after a bad couple of seconds, and never bounces back mid-level.
+  // Can't keep up? Draw a little smaller rather than stutter: a step down after a bad second
+  // and a half, a step back up after a good while. If going up was too much, wait three times as long.
   pace(dt) {
     if (document.hidden || dt > .2) { this.late = this.seen = 0; return; }
-    this.seen = (this.seen || 0) + 1; if (dt > .0215) this.late = (this.late || 0) + 1;
-    if (this.seen < 120) return;
-    if (this.late > 30 && (this.quality || 1) > .62) { this.quality = (this.quality || 1) * .85; this.resize(); console.info('drawing at', Math.round(this.quality * 100) + '%'); }
-    this.seen = this.late = 0;
+    this.seen = (this.seen || 0) + 1; if (dt > .0215) this.late = (this.late || 0) + 1; if (this.seen < 90) return;
+    const bad = this.late / this.seen, q = this.quality; this.seen = this.late = 0; this.good = bad < .03 ? (this.good || 0) + 1 : 0; let to = q;
+    if (bad > .25 && q > .56) { to = q * .85; if (this.rose > 0) this.wait = Math.min(400, this.wait * 3); }   // too much too soon: next time we wait three times as long
+    else if (q < 1 && this.good >= this.wait) { to = Math.min(1, q / .85); this.rose = 4; this.good = 0; }
+    if (this.rose > 0) this.rose--;
+    if (to !== q) { this.quality = to; this.post.part(to); console.info('drawing at', Math.round(to * 100) + '%'); }
   }
   resize() {
-    const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, this.scaleCap) * (this.quality || 1);
+    const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, this.scaleCap);
     this.r.setPixelRatio(1); this.r.setSize(Math.round(w * d), Math.round(h * d), false); this.post.size(Math.round(w * d), Math.round(h * d)); this.aspect = w / h; this.w = w; this.h = h;
   }
   enter(run, fresh) {

@@ -250,6 +250,9 @@ function machinery(L) {
     // only a drop. The fall line hangs below that floor, not below wherever RIG last stood.
     const at = L.head.findLastIndex(x => p.x >= x);
     run.arenaKill = at >= 0 && at < 3 ? [HEAD.lip, HEAD.brow1, HEAD.brow2][at] - 12 : undefined;
+    // Nothing is too high once there are heads to bounce on, so the duel and the first two eyes have a lid.
+    const B = run.boss, lid = run.duel ? FLOOR + 33 : B?.k === 'face' && !B.opened && B.stage < 3 ? [HEAD.brow1, HEAD.brow2][B.stage - 1] - 4.5 : Infinity;
+    if (p.y > lid && p.st !== 'recover') { p.y = lid; p.vy = Math.min(p.vy, 0); }
     // Held ledges never count as firm ground, but these stay once they're out: a slip at the ear isn't the whole temple again.
     if (p.on?.gate === 'gate3') { p.safe.x = Math.min(p.on.x1 - 1, Math.max(p.on.x0 + 1, p.x)); p.safe.y = p.on.y0; }
     const inside = p.y < FLOOR - .5 && !run.flags.quiet && !run.boss, C = L.chase, bile = run.tide;

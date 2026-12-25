@@ -112,9 +112,9 @@ export function nausea() {
 
   f.wave([-1, -1, 20, 5], [['shoal', 14, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['shoal', 17, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['shoal', 31, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['shoal', 33, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['lodger', 24.6, 0.2, { skin: 'tub' }]])
     .wave([2, 5, 44, 12], [['hound', 39.6, 7.2], ['hound', 36, 14.8, { wait: .8 }], ['lodger', 22, 12.2, { skin: 'lamp' }]])   // two of the titan's own, a long way from home
-    .wave([2, 14, 44, 22], [['lodger', 20, 23.8, { skin: 'tub' }], ['lodger', 25.4, 23.8, { skin: 'lamp' }], ['mast', 34.6, 26.2, { post: 1, wait: .4 }]])
-    .wave([2, 25, 44, 33], [['lodger', 24.6, 32.8, { skin: 'can' }], ['lodger', 33.6, 32.2, { skin: 'tub' }], ['carrier', 40, 33, { wait: .5 }]])
-    .wave([2, 34, 44, 43], [['lodger', 20, 41.6, { skin: 'tub' }], ['lodger', 34, 38.2, { skin: 'can' }], ['phage', 30, 48, { wait: .5 }], ['hound', 41, 47.2, { wait: .9 }]]);
+    .wave([2, 14, 44, 22], [['lodger', 18.4, 23.8, { skin: 'tub' }], ['lodger', 25.4, 23.8, { skin: 'lamp' }], ['mast', 34.6, 26.2, { post: 1, wait: .4 }]])
+    .wave([2, 25, 44, 33], [['lodger', 24.6, 32.8, { skin: 'lamp' }], ['lodger', 33.6, 32.2, { skin: 'lamp', wait: .5 }], ['carrier', 40, 33, { wait: .5 }]])
+    .wave([2, 34, 44, 43], [['lodger', 20, 41.6, { skin: 'tub' }], ['lodger', 34, 38.2, { skin: 'lamp' }], ['phage', 30, 48, { wait: .5 }], ['hound', 41, 47.2, { wait: .9 }]]);
 
   // 5. THE PASSAGE. It climbs toward a light. When the light goes out, the squeeze is coming
   // down from there: up into a niche. Each is a step higher than the last, and nearer the way out.
@@ -126,7 +126,7 @@ export function nausea() {
     .item(14.4, 5.8, '?', { heal: 1 }).item(29.2, 8.3, 'A');
 
   f.wave([3, -1, 16, 9], [['lodger', 18.6, 1.9, { skin: 'can' }], ['lodger', 25.6, 3.1, { skin: 'lamp' }]])   // when the squeeze comes, they come first
-    .wave([17, 0, 30, 10], [['lodger', 29.2, 6.8, { skin: 'tub' }], ['hound', 40.4, 6.3, { wait: .6 }]]);   // and somebody already lives in the last niche
+    .wave([17, 0, 30, 10], [['lodger', 29.2, 6.8, { skin: 'lamp' }], ['hound', 40.4, 6.3, { wait: .6 }]]);   // and somebody already lives in the last niche
 
   // 6. THE RISING. It isn't well. Stay on the raft.
   f = face(34, -90, 136, -5.6, { set: 'rising', h: 51 });
@@ -143,9 +143,9 @@ export function nausea() {
     .wave([9, -1, 31, 8], [], { do: run => rise(run) });
 
   f.wave([9, -1, 31, 8], [['shoal', 9, 0, { pool: [f.X(3.8), f.X(30)] }], ['shoal', 13, 0, { pool: [f.X(3.8), f.X(30)] }], ['shoal', 21, 0, { pool: [f.X(3.8), f.X(30)] }], ['shoal', 26, 0, { pool: [f.X(3.8), f.X(30)] }], ['lodger', 27.6, 9, { skin: 'can', wait: 0.4 }], ['lodger', 5.8, 11.4, { skin: 'tub', wait: 2 }]])   // the raft passes their ledges, and they jump aboard. Something under you is hungry
-    .wave([3, 9, 31, 19], [['lodger', 5.6, 16.8, { skin: 'lamp' }], ['lodger', 27.8, 21.8, { skin: 'can', wait: 1.2 }], ['phage', 16, 27, { wait: 1.5 }]])
-    .wave([3, 19, 31, 30], [['lodger', 13.6, 24.6, { skin: 'tub' }], ['lodger', 5.8, 27.6, { skin: 'can', wait: 1 }], ['lodger', 27.8, 31.6, { skin: 'lamp', wait: 2.4 }]])
-    .wave([3, 30, 31, 45], [['lodger', 5.8, 38.4, { skin: 'tub' }], ['lodger', 18.6, 44.4, { skin: 'can', wait: 0.5 }], ['hound', 28, 47.2, { wait: 1 }]]);
+    .wave([3, 9, 31, 19], [['lodger', 5.6, 16.8, { skin: 'lamp' }], ['lodger', 27.8, 21.8, { skin: 'lamp', wait: 1.2 }], ['phage', 16, 27, { wait: 1.5 }]])
+    .wave([3, 19, 31, 30], [['lodger', 13.6, 24.6, { skin: 'tub' }], ['lodger', 5.8, 27.6, { skin: 'lamp', wait: 1 }], ['lodger', 27.8, 31.6, { skin: 'lamp', wait: 2.4 }]])
+    .wave([3, 30, 31, 45], [['lodger', 5.8, 38.4, { skin: 'tub' }], ['lodger', 18.6, 44.4, { skin: 'lamp', wait: 0.5 }], ['hound', 12, 41.2, { wait: .2 }], ['hound', 28, 47.2, { wait: 1 }]]);
 
   // 7. THE LIGHTHOUSE. Nothing attacks here. Something looks.
   f = face(56, 90, 183, -4, { set: 'vista', h: 6 });
@@ -246,6 +246,7 @@ function plugs(run, L) {
   for (const q of L.plugs) {
     const s = squeeze(q, run.time), mouth = { x: q.a, y: q.floor(q.a) + q.h / 2, i: q.i, side: true };
     if (s && !s.go && q.told !== s.n) { q.told = s.n; run.emit('squeezeTell', mouth); }
+    const o = q.o ||= { x0: 0, x1: 0, live: false }; o.live = !!s?.go; if (o.live) { o.x0 = s.at - q.w / 2; o.x1 = s.at + q.w / 2; q.y0 = q.floor(s.at); q.y1 = q.y0 + q.h; }   // the sound follows this
     if (!s?.go) { if (q.on) { q.on = false; run.emit('squeezeEnd', { ...mouth, x: q.b, y: q.floor(q.b) + 1 }); } continue; }
     if (!q.on) { q.on = true; run.emit('squeeze', mouth); }
     const x = s.at, f = q.floor(x), dir = Math.sign(q.b - q.a), hit = (o, w) => Math.abs(o.x - x) < q.w / 2 + w && o.y < f + q.h - .5 && o.y + o.h > f + .1;
@@ -287,6 +288,8 @@ function step(run, input, dt) {
   if (!L.hicHold && !L.out) { const was = L.hicT; L.hicT -= dt; if (was > HIC.tell && L.hicT <= HIC.tell) run.emit('hicTell', { x: p.x, y: p.y }); if (L.hicT <= 0) hic(run); }
   L.due = run.time + L.hicT; late(p, dt);
   if (p.leapt) { p.leapt = false; run.emit('hicLeap', { x: p.x, y: p.y }); }
+  // Nothing is too high once there are heads to bounce on. The way out opens when the Tenant is dead.
+  if (run.boss?.k === 'tenant' && run.flags.tenant !== 'dead' && !L.out && p.st !== 'recover' && p.y > L.roof - 6) { p.y = L.roof - 6; p.vy = Math.min(p.vy, 0); }
   acid(run, L, dt); bob(run, L, dt); lids(run, L); rings(run, L); plugs(run, L);
   if (L.out) { // one enormous hiccup, and it's rid of you
     L.out += dt; if (L.out > .9) { p.on = null; p.st = 'air'; p.vy = 44; p.vx = clamp(L.map.x0 + 30 - p.x, -6, 6); p.grace = 1; } if (p.y > L.roof - 1) run.won = true; return { x: 0, y: 0 };

@@ -63,7 +63,7 @@ export class Run {
     stepPlayer(this, input, dt);
     this.bounds(dt);
     if (this.p.st !== 'down' && this.p.st !== 'recover') stepGun(this, input, dt);
-    stepShots(this, dt);
+    stepShots(this, dt); this.wear(dt);
     stepFoes(this, dt);
     stepBolts(this, dt);
     if (this.boss) BOSSES[this.boss.k].step(this, this.boss, dt);
@@ -216,6 +216,16 @@ export class Run {
       if (d < r && !this.path.bendBetween(x, f.x)) this.strike(f, dmg * (1 - .5 * clamp(d / r, 0, 1)), els, { x: f.x, y: f.y + f.h * .5, vx: (f.x - x) * 6, vy: 6, blast: true, bx: x, by: y });
     }
     for (const b of this.T.blocks) if (b.live && b.hp && x > b.x0 - r && x < b.x1 + r && y > b.y0 - r && y < b.y1 + r) this.crack(b, dmg);
+  }
+  // Whatever can be broken gives way to every gun. Some of them seek, hover or skip and never
+  // touch a wall, so a wall you keep firing at from close by loses a quarter each second that
+  // your gun hasn't done as much by itself.
+  wear(dt) {
+    const p = this.p, w = this.worn; if (!this.gun.firing) return;
+    if (w && w.b.live && (w.t += dt) < 1) return;
+    if (w && w.b.live && w.hp - w.b.hp < w.full * .2) this.crack(w.b, w.full * .25);
+    const e = eye(p), hit = this.T.ray(e.x, e.y, e.x + Math.cos(p.aim) * 9, e.y + Math.sin(p.aim) * 9), b = hit?.o;
+    this.worn = b?.live && b.hp > 0 && b.hp < 1e6 ? { b, t: 0, hp: b.hp, full: b.full ||= b.max || b.hp } : null;
   }
   crack(b, dmg) {
     b.hp -= dmg; b.flash = .08;

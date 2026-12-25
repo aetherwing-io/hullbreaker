@@ -352,7 +352,7 @@ function crown(H, put) {
   const { path, rng: r } = H;
   for (const [i, n, y, lo, hi] of [[AT.head + 2, 13, HEAD.crown - 3, 13, 34], [AT.head + 3, 13, HEAD.crown + 20, 12, 30], [AT.head + 1, 11, HEAD.crown + 1, 16, 30]]) {
     const f = path.faces[i], fr = flat(path, i), up = []; let m = new Mesher(fr);
-    for (let k = 0; k < n; k++) { const x = f.x0 - 2 + (f.w + 6) * (k + r.range(.1, .9)) / n, h = r.range(lo, hi) * (.7 + .5 * Math.sin((k + .5) / n * Math.PI)), d = r.range(-22, -7); spire(m, x, y - 2, d, h, h * .13 + .6, r); if (i === AT.head + 1) { const q = (h * .13 + .6) * .54; m.at(x, y - 2, d); m.box('bone', -q, -19, -q * 1.8, q, .1, .06, q * .14, { tint: .7 }); m.at(); } up.push({ x, d, h, w: h * .13 + .6 }); if (k % 4 === 3) { put('head', m); m = new Mesher(fr); } }
+    for (let k = 0; k < n; k++) { const x = Math.max(f.x0 + (i === AT.head + 2 ? 4 : -2), f.x0 - 2 + (f.w + 6) * (k + r.range(.1, .9)) / n), h = r.range(lo, hi) * (.7 + .5 * Math.sin((k + .5) / n * Math.PI)), d = r.range(-22, -7); spire(m, x, y - 2, d, h, h * .13 + .6, r); if (i === AT.head + 1) { const q = (h * .13 + .6) * .54; m.at(x, y - 2, d); m.box('bone', -q, -19, -q * 1.8, q, .1, .06, q * .14, { tint: .7 }); m.at(); } up.push({ x, d, h, w: h * .13 + .6 }); if (k % 4 === 3) { put('head', m); m = new Mesher(fr); } }
     // Flying buttresses between them, each from one tower to the next.
     for (let k = 0; k < 7; k++) { const h = r.range(4, 10), a = up[Math.floor(k * (n - 1) / 7)], b = up[Math.floor(k * (n - 1) / 7) + 1], t = Math.min(h, Math.min(a.h, b.h) * .45); m.tube('bone', Array.from({ length: 9 }, (_, j) => [lerp(a.x, b.x, j / 8), y - 2 + t + 2.2 * Math.sin(j / 8 * Math.PI), lerp(a.d - .3, b.d - .3, j / 8)]), .32, 6, { tint: .8 }); }
     put('head', m);

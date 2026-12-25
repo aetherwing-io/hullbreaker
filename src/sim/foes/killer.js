@@ -32,7 +32,7 @@ export const killer = {
     f.b = makePlayer(f.x, f.y); f.b.dir = f.dir; f.look = f.dir > 0 ? 0 : Math.PI; f.b.aim = f.look; f.hands = {};
     f.env = Object.create(run, { p: { value: f.b }, god: { value: false }, hurt: { value: () => false }, emit: { value: (t, d) => { if (t === 'dash') { f.b.grace = 0; tear(run, f); } run.emit('ktMove', { move: t, f, ...d }); } } });
     f.g = { st: 'ready', t: .8, n: 0 }; f.seen = []; f.wary = 0; f.calm = 0; f.poise = 0; f.act = MOVES[0]; f.actT = 9; f.still = 0; f.miss = 0; f.heals = 1; f.age = 0; f.hurtSum = 0; f.vent = 0; f.hits = run.hits; if (f.mode === 'duel' && m.wound) { f.worn = Math.min(.32, m.wound * .6); f.hp = f.max * (1 - f.worn); m.wound = 0; } f.ego = f.mode === 'duel' ? clamp((run.flags.lost?.killer || 0) * EGO.lost, 0, .9) : 0; f.base = f.ego; f.boast = f.base && 1.4 + f.base * .8;
-    f.onHit = struck;
+    f.onHit = struck; f.boot = caught;
     f.home = perch(run, f); f.b.x = f.x = f.home.x;
     if (f.mode === 'watch') { f.y = f.b.y = f.home.y; to(f, 'watch'); }
     else if (f.mode === 'truce') { f.y = f.b.y = f.home.y; f.vent = o.vent ?? f.x; f.trust = f.warm = f.alone = 0; f.shy = true; to(f, 'sit'); }
@@ -247,8 +247,27 @@ const MOVES = [
   ]),
 ];
 
+// Boots from above. The first pair is a surprise. After that it knows them: it's out from
+// under if there's time, and if there isn't it takes the boot and throws you off. No harm
+// done, but your legs are spent. While it's down, or its gun is cooling, it can do neither.
+const BOOTS = 14;   // seconds until it could be surprised again
+const helpless = f => f.b.hurtT > 0 || f.vent > 0 || !['fight', 'ram'].includes(f.st);
+const knows = f => f.booted !== undefined && f.age - f.booted < BOOTS;
+function caught(run, f) {
+  const p = run.p, b = f.b; if (f.mode === 'truce' || f.mode === 'watch') return false;
+  const known = knows(f) && !helpless(f); if (!helpless(f)) f.booted = f.age; if (!known) return false;
+  const A = f.box, x = A && p.x > A[2] - 6 ? -1 : A && p.x < A[0] + 6 ? 1 : Math.sign(p.x - b.x) || b.aimDir || 1;
+  p.vx = x * 15; p.vy = 9; p.air = 0; p.airDash = 0; p.hurtT = .16; p.on = null; p.grace = Math.max(p.grace, .3); f.look = x > 0 ? .3 : Math.PI - .3;
+  run.emit('ktCatch', { f, x: b.x, y: b.y + b.h, dir: x }); return true;
+}
+function under(run, f) {
+  const p = run.p, b = f.b, dx = b.x - p.x; if (!p.dive || p.diveT < lerp(.1, .06, nerve(run)) || !knows(f) || helpless(f) || !b.on || b.dashWait > 0 || Math.abs(dx) > 1.6 || p.y < b.y + b.h) return;
+  const A = f.box; let x = Math.sign(dx) || -b.dir || 1; if (A && (x > 0 ? A[2] - b.x : b.x - A[0]) < 4.5) x = -x;
+  f.booted = f.age; f.plan = null; f.act = { n: 'dash', T: .26, f: t => ({ x, dash: t < .05 }), c: 0 }; f.actT = 0; f.dodging = true; run.emit('ktDodge', { f });
+}
+
 function drive(run, f, d, dt) {
-  const b = f.b, p = run.p, N = nerve(run); role(run, f);
+  const b = f.b, p = run.p, N = nerve(run); role(run, f); under(run, f);
   // Too far to be a fight? Stop sniping and come and get you.
   f.adrift = d > 11.5 ? (f.adrift || 0) + dt : d < 9 ? 0 : f.adrift;
   // Toe to toe, or tucked into a corner where nobody can shoot: a shoulder, with warning.
