@@ -25,22 +25,22 @@ class Batch {
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
         void main(){ float s = k.x, r = length(v), a = 0.; vec3 col = c.rgb;
-          if (s < .5) { float x = abs(v.y); a = pow(max(0., 1. - x), 2.4) * smoothstep(-1., .2, v.x) * smoothstep(1., .86, v.x); col = mix(col, vec3(1.) * max(col.r, max(col.g, col.b)), pow(max(0., 1. - x * 2.2), 2.) * .85 * (1. - k.y)); }
+          if (s < .5) { float x = abs(v.y); a = pow(max(0., 1. - x), 2.4) * smoothstep(-1., .2, v.x) * (1. - smoothstep(.86, 1., v.x)); col = mix(col, vec3(1.) * max(col.r, max(col.g, col.b)), pow(max(0., 1. - x * 2.2), 2.) * .85 * (1. - k.y)); }
           else if (s < 1.5) { a = pow(max(0., 1. - r), 2.6); }
-          else if (s < 2.5) { float w = .06 + .24 * (1. - k.y); a = smoothstep(w, 0., abs(r - .84)) * c.a; }
+          else if (s < 2.5) { float w = .06 + .24 * (1. - k.y); a = (1. - smoothstep(0., w, abs(r - .84))) * c.a; }
           else if (s < 3.5) { float n = abs(v.x * v.y) * 26. + r * 1.4; a = pow(max(0., 1. - r), 1.3) * (1. / (1. + n * n * .8)) * 1.8 + pow(max(0., 1. - r * 1.6), 3.); col = mix(col, vec3(max(col.r, max(col.g, col.b))), pow(max(0., 1. - r * 2.4), 1.5)); }
-          else if (s < 4.5) { float core = smoothstep(.5, .3, r), rim = smoothstep(.16, 0., abs(r - .5)); a = core * .9 + rim * 1.5 + pow(max(0., 1. - r), 3.) * .7; col = mix(col, vec3(max(col.r, max(col.g, col.b))) * 1.1, core * .8); }
-          else if (s < 5.5) { float n = ns(v * 2.2 + k.y * 17.) * .6 + ns(v * 5. - k.y * 9.) * .4; a = smoothstep(1., .25, r + (n - .5) * .9) ; col *= .55 + n * .7; }
-          else if (s < 6.5) { a = smoothstep(1., .7, r); }
-          else if (s > 7.5 && s < 8.5) { a = smoothstep(1., .95, r); }
+          else if (s < 4.5) { float core = 1. - smoothstep(.3, .5, r), rim = 1. - smoothstep(0., .16, abs(r - .5)); a = core * .9 + rim * 1.5 + pow(max(0., 1. - r), 3.) * .7; col = mix(col, vec3(max(col.r, max(col.g, col.b))) * 1.1, core * .8); }
+          else if (s < 5.5) { float n = ns(v * 2.2 + k.y * 17.) * .6 + ns(v * 5. - k.y * 9.) * .4; a = 1. - smoothstep(.25, 1., r + (n - .5) * .9); col *= .55 + n * .7; }
+          else if (s < 6.5) { a = 1. - smoothstep(.7, 1., r); }
+          else if (s > 7.5 && s < 8.5) { a = 1. - smoothstep(.95, 1., r); }
           else if (s > 9.5) { float d;
             if (s < 10.5) { vec2 q = abs(v); d = max(max(q.x * .866 + q.y * .5, q.y) - .86, .34 - r); }
             else if (s < 11.5) { float up = step(0., v.y), x = v.x - (v.y * .34 + (up > .5 ? -.2 : .2)); d = abs(x) - .46 * (1. - abs(v.y) * .96); }
             else if (s < 12.5) { d = max(max(-v.x - .62, abs(v.y) * .8 + v.x * .62 - .5), -(max(-v.x - .62, abs(v.y) * 1.6 + v.x * .9 + .5))); }
             else if (s < 13.5) { float w = v.y > -.3 ? .56 * pow(max(0., 1. - (v.y + .3) / 1.24), .62) : sqrt(max(0., .3136 - (v.y + .3) * (v.y + .3))); d = max(abs(v.x - .1 * v.y) - w, .15 - length((v + vec2(0., .42)) * vec2(1.25, 1.))); }
             else { vec2 q = abs(v); d = min(max(q.x - .28, q.y - .84), max(q.x - .84, q.y - .28)); }
-            a = smoothstep(.05, -.05, d); }
-          else { float x = abs(v.y); a = pow(max(0., 1. - x), 1.8); col = mix(col, vec3(max(col.r, max(col.g, col.b))) * 1.2, smoothstep(.5, .12, x) * (1. - k.y)); }
+            a = 1. - smoothstep(-.05, .05, d); }
+          else { float x = abs(v.y); a = pow(max(0., 1. - x), 1.8); col = mix(col, vec3(max(col.r, max(col.g, col.b))) * 1.2, (1. - smoothstep(.12, .5, x)) * (1. - k.y)); }
           ${add ? 'gl_FragColor = vec4(col * a * c.a, 0.);' : 'float al = a * c.a; if (al < .004) discard; gl_FragColor = vec4(air(col, vWorld, length(vWorld - cameraPosition)), al);'} }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = add ? 20 : 15; this.n = 0;

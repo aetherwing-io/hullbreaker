@@ -27,7 +27,7 @@ const FOG_PARS = `
     float k = clamp((dist - uFogDepth.x) / uFogDepth.y, 0., 1.); k = 1. - pow(1. - k, 1.7);
     float up = clamp((w.y - uCamY) / 90. + .5, 0., 1.);
     vec3 f = mix(uFogNear, uFogFar, smoothstep(.12, .8, k + up * .25));
-    f = mix(f, uFogGlow, .2 * smoothstep(.46, .1, up) * smoothstep(.5, 1., k));
+    f = mix(f, uFogGlow, .2 * (1. - smoothstep(.1, .46, up)) * smoothstep(.5, 1., k));
     f *= mix(.34, 1., smoothstep(.02, .52, up));
     // The first few metres behind the play plane go cooler and darker, so
     // RIG, the ledges and anything that can hurt you sit in front of the wall.

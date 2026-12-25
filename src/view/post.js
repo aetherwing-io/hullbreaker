@@ -29,12 +29,12 @@ export class Post {
       float lin(vec2 u){ float z = texture2D(d, min(u, K - .5 * px)).r * 2. - 1.; return 2. * nf.x * nf.y / (nf.y + nf.x - z * (nf.y - nf.x)); }
       vec3 pos(vec2 u){ float z = lin(u); return vec3((u / K * 2. - 1.) * pr.xy * z, -z); }
       float h(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
-      void main(){ vec3 p = pos(v); float far = smoothstep(nf.x + 30., nf.x + 16., -p.z); if (far <= 0.) { gl_FragColor = vec4(1.); return; }
+      void main(){ vec3 p = pos(v); float far = 1. - smoothstep(nf.x + 16., nf.x + 30., -p.z); if (far <= 0.) { gl_FragColor = vec4(1.); return; }
         vec3 dx1 = pos(v + vec2(px.x, 0.)) - p, dx2 = p - pos(v - vec2(px.x, 0.)), dy1 = pos(v + vec2(0., px.y)) - p, dy2 = p - pos(v - vec2(0., px.y));
         vec3 n = normalize(cross(abs(dx1.z) < abs(dx2.z) ? dx1 : dx2, abs(dy1.z) < abs(dy2.z) ? dy1 : dy2));
         float a = h(gl_FragCoord.xy) * 6.2832, occ = 0.;
         for (int i = 0; i < 14; i++) { float f = (float(i) + .5) / 14., r = mix(.08, 1., f * f) * 1.55, g = a + float(i) * 2.399963; vec2 o = vec2(cos(g), sin(g)) * r / (-p.z * pr.xy) * .5 * K;
-          vec3 q = pos(v + o) - p; float l = length(q); occ += max(0., dot(q / max(l, 1e-4), n) - .06) * smoothstep(2.6, .5, l); }
+          vec3 q = pos(v + o) - p; float l = length(q); occ += max(0., dot(q / max(l, 1e-4), n) - .06) * (1. - smoothstep(.5, 2.6, l)); }
         gl_FragColor = vec4(vec3(clamp(1. - occ / 14. * 2.3 * far, 0., 1.)), 1.); }`,
       { d: t(), px: { value: new THREE.Vector2() }, pr: { value: new THREE.Vector4() }, nf: { value: new THREE.Vector2() }, time: { value: 0 } });
     this.aoBlur = pass(`varying vec2 v; uniform sampler2D t, d; uniform vec2 dir, nf, px; float lin(vec2 u){ float z = texture2D(d, u).r * 2. - 1.; return 2. * nf.x * nf.y / (nf.y + nf.x - z * (nf.y - nf.x)); }
@@ -47,7 +47,7 @@ export class Post {
         vec2 at = v / K, q = at - .5, top = K - .5 / res; float r2 = dot(q * vec2(1., res.y / res.x) * 1.25, q);
         vec2 ca = q * (.0012 + kick * .012) * (.4 + r2 * 4.) * K;
         vec3 c = vec3(texture2D(t, min(v + ca, top)).r, texture2D(t, min(v, top)).g, texture2D(t, min(v - ca, top)).b);
-        { float o = texture2D(ao, v).r, lum = dot(c, vec3(.3, .59, .11)); c *= mix(vec3(1.), vec3(o * .92, o * .97, o) + .03, aoK * smoothstep(1.4, .5, lum)); }
+        { float o = texture2D(ao, v).r, lum = dot(c, vec3(.3, .59, .11)); c *= mix(vec3(1.), vec3(o * .92, o * .97, o) + .03, aoK * (1. - smoothstep(.5, 1.4, lum))); }
         c += texture2D(b, v).rgb * bloom;
         c *= expo * (1. - r2 * .85);
         c = film(c);

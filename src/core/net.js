@@ -16,7 +16,8 @@ const crawls = T => {
   const [t, was] = seen[0]; return T - t >= 2900 && Math.max(0, ...got.map((n, k) => n - was[k])) / (T - t) < Math.min(TRICKLE, (roads?.speed ?? 1e9) / 5);
 };
 function look() {
-  const T = now(), quiet = T - last, crawl = crawls(T), most = roads?.count > 3 ? QUIET.length : 1;
+  const T = now(); if (roads?.waiting()) { last = T; seen = []; for (const w of waiting) w.t = T; return; }   // the server asked us to wait: see tools/site.mjs
+  const quiet = T - last, crawl = crawls(T), most = roads?.count > 3 ? QUIET.length : 1;
   for (const w of waiting) if (w.n < QUIET.length && quiet > QUIET[w.n] && T - w.t > QUIET[w.n] || w.n < most && crawl && T - w.t > 3500) { w.n++; w.t = T; w.ask(w.n); }
   if (!waiting.size) { clearInterval(clock); clock = 0; }
 }

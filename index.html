@@ -37,8 +37,12 @@ if (navigator.standalone) (() => {
 <script>
 // The watchman. If a piece of the program gets stuck on its way, a browser waits for ever. When nothing new has
 // arrived for a while we start over: what's here already comes from the cache, and the stuck one is asked for again.
-(() => { const d = document.documentElement, key = 'hb.again', done = () => { clearInterval(id); try { sessionStorage.removeItem(key); } catch {} }; let seen = 0, still = 0; performance.setResourceTimingBufferSize?.(4000);
-  const id = setInterval(() => { if (d.dataset.code) return done(); const n = performance.getEntriesByType('resource').length; if (n !== seen || d.dataset.fetching) { seen = n; still = 0; return; } let k = 9; try { k = +sessionStorage.getItem(key) || 0; } catch {}
-    if (++still < 8 << Math.min(k, 3)) return; if (k < 4) { sessionStorage.setItem(key, k + 1); location.reload(); } else { clearInterval(id); document.body.insertAdjacentHTML('beforeend', '<p class="stuck">The connection is holding things up. Reload to try again.</p>'); } }, 1000); })();
+// And nobody should look at a silent logo: after 15 seconds we say what's going on. A browser keeps a bad connection
+// through a reload and in a new tab, so the way out is to quit it. If the server asked us to wait (data-wait, see
+// tools/site.mjs), leaving the page alone is the way out, and starting over would only cost more requests.
+(() => { const d = document.documentElement, say = () => { if (d.dataset.ready || document.querySelector('.stuck')) return; document.body.insertAdjacentHTML('beforeend', '<p class="stuck" role="status"></p>'); const p = document.querySelector('.stuck'), tell = () => { if (d.dataset.ready) { o.disconnect(); p.remove(); return; }
+    const t = d.dataset.wait ? 'The server is busy. The game starts by itself as soon as it can.<br>Please leave this page open.' : 'Still loading. If nothing happens, quit the browser completely and open it again.<br>Reloading won\'t help.'; if (p.dataset.t !== t) p.innerHTML = p.dataset.t = t; }, o = new MutationObserver(tell); o.observe(d, { attributes: true, attributeFilter: ['data-ready', 'data-wait'] }); tell(); }, key = 'hb.again', done = () => { clearInterval(id); try { sessionStorage.removeItem(key); } catch {} }; let seen = 0, still = 0; setTimeout(say, 15000 - performance.now()); performance.setResourceTimingBufferSize?.(4000);
+  const id = setInterval(() => { if (d.dataset.code) return done(); const n = performance.getEntriesByType('resource').length; if (n !== seen || d.dataset.fetching || d.dataset.wait) { seen = n; still = 0; return; } let k = 9; try { k = +sessionStorage.getItem(key) || 0; } catch {}
+    if (++still < 8 << Math.min(k, 3)) return; if (k < 4) { sessionStorage.setItem(key, k + 1); location.reload(); } else { clearInterval(id); say(); } }, 1000); })();
 </script>
 <script type="module" src="src/main.js"></script></body></html>
