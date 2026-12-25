@@ -7,7 +7,7 @@ import { Teach, hushed } from './teach.js';
 import { Offer } from './offer.js';
 import { Cards, GRADES, PLACE, grade } from './cards.js';
 import { Menu, way } from './menu.js';
-import { Touch, TABLET, auto } from './touch.js';
+import { Touch, TABLET, auto, hops } from './touch.js';
 import { Arrange } from './arrange.js';
 import { Attract } from './attract.js';
 import { glyph, line, picture, press } from './glyphs.js';
@@ -18,6 +18,7 @@ import { glyph, line, picture, press } from './glyphs.js';
 // with a sliver left. And if RIG went down with it, he needs to see that.
 const dying = (run, buried) => {
   const b = run.boss; if (!b || b === buried || run.over) return false;
+  if (b.k === 'hands') return !!b.done || b.phase === 'calm' || b.phase === 'cup' || b.phase === 'gone';   // from the last blow to RIG going down the throat
   return b.k === 'hand' ? !b.done && (b.phase === 'die' || b.phase === 'gone') : b.hp <= 0 || b.f?.st === 'dying';
 };
 
@@ -179,7 +180,7 @@ export class Ui {
     this.body.classList.toggle('ending', !!run?.ending); this.voice.frame(run, dt); this.cards.frame(dt);
     if (!run || this.state !== 'play') return;
     const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain;
-    this.hud.frame(run, dt); this.touch.frame(run); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
+    this.hud.frame(run, dt); this.touch.frame(run, dt); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     const at = (x, y) => this.screen(run, x, y); this.teach.frame(run, dt, view.shoulder(run), at); this.offer.frame(run, last || hushed(run), at);
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
@@ -223,6 +224,7 @@ export class Ui {
     const S = save.set, from = this.state, back = this.up = () => { this.up = null; if (from === 'paused') { this.set('paused'); this.sheet(); } else this.options(true); };
     this.sheetMenu.open([{ label: 'MOVE THE BUTTONS', go: () => { this.set('arrange'); this.arrange.show(() => { this.set(from); this.controls(); }); } },
       { label: 'LEFT-HANDED', flag: { get: () => !!S.lefty, set: v => { S.lefty = v; save.put(); this.touch.place(); this.scheme = null; } } },
+      { label: 'FLICK UP TO JUMP', flag: { get: hops, set: v => { S.flickup = v; save.put(); } } },
       { label: 'AUTO FIRE', flag: { get: auto, set: v => { S.autofire = v; save.put(); } } }, { label: 'BACK', gap: true, go: back }]);
     $('#pause .where').innerHTML = '<b>CONTROLS</b>'; this.scheme = null;
   }

@@ -13,7 +13,7 @@ const pickOf = a => a[Math.random() * a.length | 0], semi = n => 2 ** (n / 12);
 const AIR = { itch: 'amb_leg', rash: 'amb_knee', fever: 'amb_ribs', sepsis: 'amb_throat', nausea: 'amb_gut', chills: 'amb_ice' };
 // What a level can ask the band for, besides its own theme.
 const SONGS = { sepsis: ['boss', 'drone', 'face', 'end'], nausea: ['tenant'], chills: ['hands'] }, THEME = { tenant: 'tenant', hands: 'hands' }, FIGHT = new Set(['boss', 'tenant', 'hands']);
-const songs = (run, mode) => mode === 'title' ? ['title', 'itch'] : [run.level.id, ...(SONGS[run.level.id] || ['boss'])];
+const songs = (run, mode) => mode === 'title' ? ['title', 'itch'] : [run.level.id, ...(SONGS[home(run.level.id)] || ['boss'])];
 // Lines for any time. The titan is not a chatterbox.
 const QUIPS = { adapt: [['adapt_1', 'adapt_2'], .55], mutate: [['mutate_1'], .4], rise: [['rise_1', 'rise_2', 'rise_3'], .7], down: [['down_1', 'down_2'], .4], back: [['back_1', 'back_2', 'back_3'], .4] };
 // The hundredth clank in a row says no more than the fourth did. These fade as they repeat.
@@ -21,7 +21,9 @@ const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom
 // Lines the whole scene stops for.
 const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4']);
 // Sounds that only one level makes. They're fetched when it begins, and on a tablet let go of after it.
-const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_)/, chills: /^(amb_ice|ice_|icicle|frost|quake|gust|snow_|hands_)/ };
+const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|icicle|frost|quake|snow_|hands_|white_|kite_|scoot)/ };
+// The fights can be played on their own; they sound like the place they belong to.
+const HOME = { tenant: 'nausea', hands: 'chills' }, home = id => HOME[id] || id;
 const whose = n => Object.keys(ONLY).find(k => ONLY[k].test(n));
 const APART = 24, CALM = 1.65;
 
@@ -33,7 +35,6 @@ export class Sound {
   constructor() {
     this.vol = { sfx: 1, music: 1, voice: 1 }; this.buf = {}; this.tracks = new Map(); this.last = {}; this.live = {}; this.held = new Map(); this.want = new Map();
     this.decks = []; this.song = null; this.saying = null; this.queue = []; this.later = []; this.thump = 0; this.barrel = 0; this.beat = 0; this.quiet = 0; this.tender = 0; this.spoke = -99; this.clock = 0; this.mode = '';
-    if (!/[?&]manual\b/.test(location.search)) this.load();
     document.addEventListener('visibilitychange', () => { if (this.ctx?.suspend && !this.offline) document.hidden ? this.ctx.suspend() : this.ctx.resume(); });
   }
 
@@ -50,8 +51,8 @@ export class Sound {
     return n;
   }
   // This level's own sounds.
-  local(id) {
-    if (!this.man || this.here === id) return Promise.resolve(); this.here = id;
+  local(level) {
+    const id = home(level); if (!this.man || this.here === id) return Promise.resolve(); this.here = id;
     if (SMALL) for (const [k, m] of Object.entries(this.man.sfx)) { const w = whose(k); if (w && w !== id) for (const f of m.files) delete this.buf[f]; }
     return ONLY[id] ? this.bring(k => whose(k) === id) : Promise.resolve();
   }
@@ -124,10 +125,10 @@ export class Sound {
 
   // ---- One-shots
   // How loud and how far to the side, heard from where RIG stands.
-  place(e, far = 1) {
+  place(e, far = 1, side = 0) {
     const p = this.run?.p; if (!e || e.x === undefined || !p) return { g: 1, pan: 0 };
     const dx = e.x - p.x, dy = (e.y ?? p.y) - p.y - 1, d = Math.max(0, Math.hypot(dx, dy) - 6) / (10 * far);
-    return { g: 1 / (1 + d * d) * (this.run.path?.bendBetween(p.x, e.x) ? .55 : 1), pan: clamp(dx / 15, -1, 1) * .7 };
+    return { g: 1 / (1 + d * d) * (this.run.path?.bendBetween(p.x, e.x) ? .55 : 1), pan: side ? clamp(dx / (15 / side), -1, 1) * .9 : clamp(dx / 15, -1, 1) * .7 };
   }
   // Nothing at all for a moment, from `wait` seconds on. part() ends it on the spot, so what comes next arrives at full size, even over a line.
   shut(sec, wait = 0) { this.gap = [this.clock + wait, this.clock + wait + sec]; }
@@ -137,7 +138,7 @@ export class Sound {
   play(name, e, g = 1, r = 1, o = {}) {
     if (!this.awake) return; const m = this.man.sfx[name], c = this.ctx, t = c.currentTime; if (!m) return;
     const q = this.last[name] ||= { t: -9, i: -1 }; if (!o.at && t - q.t < (o.gap ?? .02)) return;
-    const w = o.self ? { g: 1, pan: 0 } : this.place(e && (e.x === undefined && e.f ? e.f : e), o.far); g *= m.gain * w.g; if (this.saying && !o.self && o.far > 1) g *= .5; if (g < .012) return;
+    const w = o.self ? { g: 1, pan: 0 } : this.place(e && (e.x === undefined && e.f ? e.f : e), o.far, o.side); g *= m.gain * w.g; if (this.saying && !o.self && o.far > 1) g *= .5; if (g < .012) return;
     let i = o.pick ?? Math.random() * m.files.length | 0; if (o.pick === undefined && i === q.i && m.files.length > 1) i = (i + 1) % m.files.length;
     const b = this.buf[m.files[Math.min(i, m.files.length - 1)]]; if (!b) return; q.i = i; if (WEARY[name]) { q.w = (q.w || 0) * Math.exp((q.t - t) / 1.2) + 1; g /= 1 + Math.max(0, q.w - 4) * WEARY[name]; } q.t = t;
     const list = this.live[name] = (this.live[name] || []).filter(v => v.end > t);
@@ -204,6 +205,7 @@ export class Sound {
     if (run.boss?.st === 'fall') return this.music(null, { out: .25 });         // it's a long way down
     // Two that end quietly: the band is gone before the last word.
     if (k === 'tenant' && run.boss.phase === 'die' || k === 'hands' && ['calm', 'cup', 'gone'].includes(run.boss.phase)) return this.music(null, { out: .5 });
+    if (k === 'hands' && run.boss.phase === 'arrive' && !run.boss.lost && run.boss.t < 5 && !(this.hug && this.clock > this.hug)) return this.music(null, { out: .7 });
     if (run.boss && !run.boss.done || run.duel) return this.music(THEME[k] || 'boss', { hit: true });
     this.music(id, { out: this.decks.some(q => FIGHT.has(q.name) && !q.end) ? 3 : 1.4, in: this.decks.length ? 1.2 : 0 });
   }
@@ -237,13 +239,15 @@ export class Sound {
 
   // ---- The game talks to this
   enter(run, mode = 'play') {
-    const again = this.run?.level.id === run.level.id && this.mode === mode; this.run = run; this.mode = mode; this.gaze = this.gears = null; this.still = this.out = this.lull = this.up = false; this.gasp = this.sizzle = 0; this.grind = null; this.hole = this.free = this.tender = 0; this.gap = null; this.calm = 2.5; this.inn = false; this.beat = 0; this.barrel = 0; this.hushed = false; this.later.length = 0;
+    const again = this.run?.level.id === run.level.id && this.mode === mode; this.run = run; this.mode = mode; this.gaze = this.gears = null; this.still = this.out = this.lull = this.up = false; this.gasp = this.sizzle = this.sink = this.hug = 0; this.grind = null; this.hole = this.free = this.tender = 0; this.gap = null; this.calm = 2.5; this.inn = false; this.beat = 0; this.barrel = 0; this.hushed = false; this.later.length = 0;
     if (!this.ctx || !this.man) return;
     if (!again) this.silence();
     this.glide(this.tone.frequency, 20000, .1); this.stock(songs(run, mode));
     if (again && this.fell && !this.mourned) this.quip('back'); this.fell = this.mourned = false;
   }
-  on(e, run) {
+  slip(where, e) { const k = where + e.message; if (!(this.slips ||= new Set()).has(k)) { this.slips.add(k); console.error('sound:', where, e.message, (e.stack || '').split('\n')[1] || ''); } }
+  on(e, run) { try { this.heard(e, run); } catch (x) { this.slip(e.type, x); } }
+  heard(e, run) {
     if (!this.awake) return; this.run = run;
     if (this.mode === 'title' && !['footfall', 'creak', 'breath', 'shake'].includes(e.type)) return;
     if (e.type === 'down') { this.fell = true; this.mourned = this.quip('down'); }
@@ -259,7 +263,7 @@ export class Sound {
     this.talk(dt);
     if (!this.hushed) {
       this.clock += dt; for (const q of this.later) if ((q.t -= dt) <= 0) q.go(); this.later = this.later.filter(q => q.t > 0);
-      this.world(run, dt);
+      try { this.world(run, dt); } catch (x) { this.slip('world', x); }
     }
     this.settle(); this.score(run); const n = this.decks.length; this.decks = this.decks.filter(d => !d.end || d.end > this.ctx.currentTime); if (this.decks.length < n && this.names) this.stock(this.names);   // a theme that has faded out is let go of
     // Heat opens the band up. A boss is never calm.
@@ -269,7 +273,7 @@ export class Sound {
     this.thump *= Math.exp(-dt / .38); const line = this.saying && !this.saying.wait, e = run.ending, th = Math.min(1, this.thump); const plain = line && PLAIN.has(this.saying.id); let mus = plain ? .14 : line ? .3 : 1, fx = plain ? .16 : line ? .36 : 1;
     // run.hush: the band stops for a place, not for an event.
     // While the Face's eye is bare, the band holds back: it's looking, or it's leaning, and neither is an attack.
-    if (e) { mus = (line ? .32 : 1) * (e.t < 48.4 ? 1 : e.t < 52 ? .22 : e.t < 62 ? .5 : 1); fx = 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
+    if (e) { mus = (line ? .32 : 1) * (e.t < 48.4 ? 1 : e.t < 52 ? .22 : e.t < 62 ? .5 : 1); fx = 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.sink > 0) mus *= .45; if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
     // While it's being kind, the world keeps its voice down: RIG's boots, the great turning, its own tread.
     const soft = this.clock < this.tender; if (soft) fx = Math.min(fx, .3);
     const shut = this.gap && this.clock >= this.gap[0]; if (shut) { mus = fx = 0; if (this.clock > this.gap[1]) this.gap = null; } if (this.free > 0) { this.free -= dt; fx = 1; }
@@ -280,7 +284,8 @@ export class Sound {
 
   // Every loop there is, from the state of the run.
   world(run, dt) {
-    const p = run.p, g = run.gun, id = run.level.id, c = g.charge || 0, on = g.firing && p.st !== 'down', T = run.titan, e = run.ending, title = this.mode === 'title';
+    const p = run.p, g = run.gun, id = run.level.id, dip = this.sink > 0 ? .25 : 1, c = g.charge || 0, on = g.firing && p.st !== 'down', T = run.titan, e = run.ending, title = this.mode === 'title';
+    if (this.sink > 0) this.sink -= dt;   // the world holding its breath
     this.barrel = clamp(this.barrel + (on ? dt / 2.4 : -dt / .7));
     if (!title && !e) {
       if (g.key === 'B' && on) this.hold('torch', 1, { tc: .015 });
@@ -303,19 +308,27 @@ export class Sound {
       }
       loud.sort((a, b) => run.dist(a) - run.dist(b)); for (const f of loud.slice(0, 3)) this.hold('ywing_buzz', f.st === 'latch' ? 1.2 : .8, { key: 'buzz' + n, at: f, r: .94 + n++ * .05 + Math.min(.25, Math.hypot(f.vx || 0, f.vy || 0) * .012), tc: .1 });
       const on_ = loud.find(f => f.st === 'latch'); if (on_) this.hold('rattle', 1, { at: on_, tc: .02, out: .03 });
-      if (run.tide) { const up = clamp(1.1 - (p.y - run.tide.y) / 34, .16); if (id === 'sepsis') { this.hold('boil', up * 1.3, { tc: .3, r: .85 + .3 * up }); this.hold('maw_loop', up * .5, { key: 'retch', tc: .4, r: 1.15 }); } else if (id === 'nausea') this.hold('acid_loop', .12 + .9 * clamp(1 - (p.y - run.tide.y) / 9) ** 1.3, { tc: .25, r: .92 + .12 * clamp(1 - (p.y - run.tide.y) / 9) }); else { const d = p.y - run.tide.y, near = clamp(1 - d / 5) ** 1.2; this.hold('flood', .2 + .3 * clamp(1 - d / 26) + .7 * near, { tc: .2, r: .9 + (run.tide.surge || 0) * .14 + .1 * near }); } }
+      if (run.tide) { const up = clamp(1.1 - (p.y - run.tide.y) / 34, .16); if (id === 'sepsis') { this.hold('boil', up * 1.3, { tc: .3, r: .85 + .3 * up }); this.hold('maw_loop', up * .5, { key: 'retch', tc: .4, r: 1.15 }); } else if (home(id) === 'nausea') this.hold('acid_loop', (.12 + .9 * clamp(1 - (p.y - run.tide.y) / 9) ** 1.3) * dip, { tc: .1, r: .92 + .12 * clamp(1 - (p.y - run.tide.y) / 9) }); else { const d = p.y - run.tide.y, near = clamp(1 - d / 5) ** 1.2; this.hold('flood', .2 + .3 * clamp(1 - d / 26) + .7 * near, { tc: .2, r: .9 + (run.tide.surge || 0) * .14 + .1 * near }); } }
       if (run.boss?.raking) { const h = run.boss, at = { x: h.front, y: h.ry }; if (h.raking === 1) this.hold('hand_drag', .7 + .4 * clamp(h.v / 14), { at, far: 2.5, tc: .1, r: .68 + .6 * clamp(h.v / 17) }); else this.hold('strain', 1, { at, far: 2.5, tc: .08, r: .85 + .4 * (h.tug || 0) }); }
       if (run.boss?.slip > 0) this.hold('hand_drag', 1.1, { key: 'slip', r: 1.35 + .35 * run.boss.slip, tc: .04 });
       const B = run.boss;
       if (B?.k === 'macrophage' && B.st !== 'fall') this.hold('maw_loop', B.st === 'hush' ? .15 : B.st === 'inside' ? 1.2 : 1, { at: { x: B.x, y: B.y }, far: 2.2, tc: .25, r: .85 + .25 * (B.gape || 0) + (B.st === 'choke' ? .2 : 0) });
       if (B?.k === 'wyrm' && B.J && B.phase !== 'swallowed') { let q = B.J[0], d = 1e9; for (const j of B.J) { const k = Math.hypot(j.x - p.x, j.y - p.y, j.d * .8); if (k < d) { d = k; q = j; } } this.hold('slither', clamp(Math.abs(B.v || 0) / 22, .12) / (1 + (d / 22) ** 2), { at: { x: q.x, y: p.y + 1 }, far: 3, tc: .12, r: .7 + clamp(Math.abs(B.v || 0) / 45, 0, .6) }); }
+      // A squeeze on its way: you hear where it is.
+      if (home(id) === 'nausea' && run.level.plugs) {
+        for (const q of run.level.rings) if (q.f?.live && Math.abs(q.f.y0 - p.y) < 26 && Math.abs((q.x0 + q.x1) / 2 - p.x) < 30) this.hold('squeeze_loop', .9, { key: 'ring', at: { x: (q.x0 + q.x1) / 2, y: q.f.y0 }, far: 1.6, tc: .08, out: .1 });
+        for (const q of run.level.plugs) if (q.o?.live && Math.abs((q.y0 + q.y1) / 2 - p.y) < 20 && Math.abs(q.o.x0 - p.x) < 34) this.hold('squeeze_loop', .9, { key: 'plug', at: { x: (q.o.x0 + q.o.x1) / 2, y: (q.y0 + q.y1) / 2 }, far: 1.6, tc: .08, out: .1, r: 1.12 });
+      }
+      this.slid = p.slide > 0 ? (this.slid || 0) + dt : 0; if (this.slid > .36) this.hold('slide_loop', .7, { tc: .1, out: .05, r: .8 + .4 * clamp(Math.abs(p.vx) / 20) });
       // The Tenant: its feet when it's out of doors, the road when it comes along it, the lamp when it has one.
       if (B?.k === 'tenant') {
         if (!B.shell && B.moving > .1 && !B.body.gone) this.hold('ten_scuttle', 1.1 * Math.min(1, B.moving), { at: { x: B.body.x, y: B.body.y + 1 }, far: 4, tc: .04, r: 1.12 }); else if (B.shell && Math.abs(B.vx || 0) > 1) this.hold('ten_scuttle', .7, { at: { x: B.x, y: B.Y }, far: 4, tc: .1, r: .74 });
         const m = B.marks?.find(q => (q.kind === 'shove' || q.kind === 'drag') && q.eta <= 0); if (m) this.hold('hand_drag', 1.1, { key: 'road', at: { x: m.kind === 'drag' ? B.tail.tip[0] : m.x, y: B.Y }, far: 4, tc: .04, r: .8 });
-        if (B.lamp > .5 && B.beams.length) this.hold('lamp_loop', .8, { at: { x: B.lampX, y: B.lampY }, far: 6, tc: .1, r: B.beams.some(q => q.lock > 0) ? 1.3 : 1 });
+        if (B.lamp > .5 && B.beams.length) { let lock = 0; for (const q of B.beams) lock = Math.max(lock, q.lock); this.hold('lamp_loop', .8 + .5 * lock, { at: { x: B.lampX, y: B.lampY }, far: 6, tc: .06, r: 1 + .55 * lock }); }
       }
       // Two palms, as big as a deck each.
+      // Before a blow the strain climbs for exactly as long as they give you.
+      if (B?.k === 'hands') { const q = B.clap || (B.strip && !B.strip.on ? B.strip : null) || (B.scoop && !B.scoop.on ? B.scoop : null); if (q) this.hold('strain', .25 + .75 * q.k, { key: 'gather', tc: .05, out: .04, r: .62 + .5 * q.k }); }
       if (B?.k === 'hands' && B.strip) this.hold('hands_rub', B.strip.on ? 1 : .22 * (B.strip.k || 0), { tc: .12, r: B.strip.on ? 1 : .8 });
       if (B?.k === 'hands' && B.scoop?.on) this.hold('ice_ride', 1.1, { key: 'plough', at: { x: B.scoop.front, y: p.y + 1 }, far: 5, tc: .06, r: .72 });
       if (run.ride) this.hold('ice_ride', clamp(run.ride.v / 13), { tc: .08, r: .75 + .5 * clamp(run.ride.v / 17) });
@@ -333,7 +346,7 @@ export class Sound {
     const open = this.out || run.flags?.still || run.boss?.k === 'face' || !!e, low = title ? .8 : 1;
     if (e) { const t = e.t; this.hold('wind', t < 1.2 ? .4 : t < 2.6 ? .16 : t < 48 ? Math.max(.07, .16 - (t - 2.6) * .02) : .13, { tc: .8, r: .8, out: 1 }); if (t > 53) this.hold('dawn', smooth(53, 60, t) * .9, { tc: 1.5, out: 2 }); }
     else if (open) { this.hold('wind', .75, { tc: .6, r: .95, out: .8 }); this.hold('amb_ribs', .5, { tc: 1 }); }
-    else if (AIR[id]) this.hold(AIR[id], low * (run.over ? .5 : 1) * (1 - .7 * (run.hush || 0)), { tc: .5, out: .5 });
-    const blow = Math.max(Math.abs(T.wind || 0) * .5, run.air ? Math.min(1, Math.hypot(run.air.x, run.air.y) / 22) : 0); if (!e && blow > .05) this.hold('wind', blow, { key: 'breath', tc: .15, r: .8 + .5 * blow, out: .25 });
+    else if (AIR[home(id)]) this.hold(AIR[home(id)], low * (run.over ? .5 : 1) * (1 - .7 * (run.hush || 0)) * dip, { tc: this.sink > 0 ? .06 : .5, out: .5 });
+    const blow = Math.max(Math.abs(T.wind || 0) * .5, run.air ? Math.min(1, Math.hypot(run.air.x, run.air.y) / 22) : 0); if (!e && blow > .05) this.hold('wind', blow * dip, { key: 'breath', tc: .1, r: .8 + .5 * blow, out: .25 });
   }
 }

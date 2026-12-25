@@ -31,7 +31,7 @@ export const hands = {
     if (run.chill) run.chill.hold = true;
     b.gate = Object.fromEntries(run.T.blocks.filter(q => q.hands).map(q => [q.hands, q]));
     for (const h of b.h) drive(b, h, DT);
-    b.script = play(run, b);
+    b.script = play(run, b); quiet(run.level);
     return b;
   },
   step(run, b, dt) {
@@ -52,23 +52,32 @@ export const hands = {
     }
     if (b.strip) { // the low hand along the deck, and the high one over it
       const q = b.strip, s = q.at(Math.max(0, t - q.eta)), tip = q.lo.O0 + q.lo.dir * (s + 27), root = q.lo.O0 + q.lo.dir * (s + 9);
-      if (y < Y + 2.6 && (x - root) * q.lo.dir > -14 && (tip - x) * q.lo.dir > -1.5) k = Math.max(k, t < q.eta ? .5 : 1);
-      const ht = q.hi.O0 + q.hi.dir * (s + 28); if (y > Y + 7 && y < Y + 14 && (ht - x) * q.hi.dir > -1) k = Math.max(k, 1);
+      if (false) k = 0;
+      const ht = q.hi.O0 + q.hi.dir * (s + 28); if (y > Y + 7 && y < Y + 14 && (ht - x) * q.hi.dir > -1) k = Math.max(k, .2);
     }
+    if (b.cage && y < Y + 11 && Math.abs(x - b.cage.x) > b.cage.g - .7) k = Math.max(k, 1.4);   // bars: there is no way out through them
     if (b.scoop && y < Y + 3.4) { const q = b.scoop, fr = q.at ? q.at(t) : q.from, d = (x - fr) * q.A.dir; if (d > -3 && (x - q.end) * q.A.dir < 6) k = Math.max(k, q.on && d < 5 ? 1.6 : .7); }
-    if (b.clap && y < Y + 9.4) { const q = b.clap; if (Math.abs(x - q.x) < 13) k = Math.max(k, t > q.eta - .12 && t < q.eta + .2 ? 1 : 1.2 * clamp((Y + 9.4 - y) / 9.4, 0, 1)); }
+    if (b.clap && y < Y + 4.7) { const q = b.clap; if (Math.abs(x - q.x) < 13) k = Math.max(k, t > q.eta - .2 && t < q.eta + .1 ? 1.6 : .9 * clamp((Y + 4.7 - y) / 4.7, 0, 1)); }
     return k;
   },
   // Where a person would be: up on something when they clap, on the far hand when the other one is looking for you.
   stand(run, b) {
     const Y = b.map.y, p = run.p;
-    if (b.clap) return { x: X(b, 32), y: Y + 12.6 };
+    if (b.clap) return { x: X(b, 32), y: Y + 4.3 };
     if (b.strip || b.scoop) return { x: X(b, 32), y: Y + 4.3 };
+    const q = b.h.flatMap(h => h.f).find(f => f.hunt?.set)?.hunt; if (q) return { x: q.x + (q.x > (b.cage?.x ?? b.map.cx) ? -5 : 5), y: Y };
     if (b.pin) { const f = b.pin.f.filter((q, i) => i < 4).reduce((a, q) => (Math.abs(q.T[0] - p.x) < Math.abs(a.T[0] - p.x) ? q : a)); return { x: f.T[0] - b.pin.side * 1.2, y: Y }; }
     if (b.cage) return { x: b.cage.x + b.cage.near * (b.cage.g - 1.4), y: Y };
     return b.phase === 'calm' || b.phase === 'gone' || b.phase === 'arrive' ? null : { x: X(b, 32), y: Y + 4.3 };
   },
 };
+
+// Once they close round RIG the gun stays down: nobody shoots through the quietest
+// minute of the climb. Everything else RIG can still do.
+function quiet(L) {
+  if (L.quieted) return; L.quieted = true; const was = L.step;
+  L.step = (run, input, dt) => { const i = was?.(run, input, dt) || input; return run.boss?.hush ? { ...i, fire: false, purge: false, aim: { x: .5 * (Math.sign(i.x) || run.p.dir), y: -1 } } : i; };
+}
 
 function makeHand(run, b, i, side) {
   const h = {
@@ -94,13 +103,18 @@ function* play(run, b) {
 }
 function* hold(t, fn) { for (let s = 0; s < t; s += DT) { if (fn && fn(s / t, s)) return true; yield; } return false; }
 const lead = run => Math.min(.18, .06 + run.diagnosis * .05);
-const pace = (run, b) => 1 - run.diagnosis * .04 + (run.p.hp <= 2 ? .25 : b.t - b.hitT < 4 ? .12 : 0);
+// They lose patience every time they hurt each other. Never with someone who's nearly done for.
+const pace = (run, b) => 1 - run.diagnosis * .04 + (run.p.hp <= 2 ? .25 : (b.t - b.hitT < 4 ? .12 : 0) - Math.min(.26, .035 * (b.crashes || 0)));
 const place = (h, O, F, U, G, hz = 3, turn = 4) => { h.to.O = O; if (F) h.to.F = norm(F); if (U) h.to.U = norm(U); if (G) h.to.G = norm(G); h.hz = hz; h.turn = turn; };
 const look = (b, x, y, k = .7) => { b.focus = { x, y, k, ky: k }; };
 const other = (b, h) => b.h[1 - h.i];
 
 // It shivers when I say so. In a level without weather, only the ground does.
 const shiver = run => { const c = run.chill; if (c && !(c.shake > 0) && !(c.tell > 0)) c.t = c.period - 1.7; else if (!c) run.emit('handsShiver', { x: run.p.x, y: run.p.y }); };
+
+// A hunting finger. Its mark follows you, then stops: that is when to step off.
+const SET = .5;
+function hunt(run, b, f, k, x, y, prey = null) { f.hunt = { x, y, set: k >= SET }; if (k >= SET && !f.set) { f.set = true; run.emit('handsSet', { x, y, f: f.i, prey: !!prey }); } b.prey = prey; }
 
 // Poses. Each is set again every step, so a pose can travel.
 const flat = (h, x, y, hz = 7, tilt = 0, d = 2.4) => { place(h, [x, y, d], [h.dir, tilt, 0], [0, 1, .16], [-h.dir * .95, .26, .16], hz, 7); };
@@ -116,12 +130,16 @@ function* arrive(run, b) {
   run.emit('handsNear', { x: p.x, y: Y + 8 });
   if (g) { yield* hold(.24, k => { g.dy = -g.drop * k * k - g.py; g.py += g.dy; }); g.dy = 0; g.py = -g.drop; if (p.x < g.x1 + .6) p.x = g.x1 + .7; run.emit('handGate', { x: (g.x0 + g.x1) / 2, y: Y }); run.shake(g.x1, Y, .4); }
   if (!b.lost) {
-    // The shiver first. Then two shadows from either side.
-    shiver(run); yield* hold(1.7, k => { run.shake(p.x, Y, .006 + .022 * k); b.dark = .5 * k; });
+    // The shiver first. Against the sky, eight fingers come up from behind the wall and take hold of its edge. Then they're gone.
+    shiver(run); const top = Y + 14.6, peek = (h, u, grip, tap) => { const x = cx + h.side * 13.5; place(h, [x, top - lerp(34, 14, u), -18.5], [0, 1, .1], [0, .1, -1], [h.side * .15, -.98, -.1], 14, 14);
+      for (const f of h.f) { const i = f.i === 4 ? 0 : f.i, s = clamp(grip * 1.9 - (h.side > 0 ? i : 3 - i) * .16, 0, 1), fx = x + (f.i === 4 ? -h.side * 7.5 : f.side * 1.25 * -h.side); f.hz = 22; f.to = [fx, top + lerp(-14, 7, u) - 9 * s + 1.7 * Math.max(0, Math.sin(tap - i * .75)) * (f.i < 4), lerp(-16.5, -10.2, s)]; f.Ct = norm([0, lerp(.5, -.95, s), lerp(.6, .3, s)]); f.Nt = norm([0, lerp(.4, .35, s), 1]); } };
+    let on = 0; for (const h of b.h) { h.O = [cx + h.side * 13.5, top - 34, -18.5]; h.V = [0, 0, 0]; h.F = [0, 1, 0]; h.X = [0, 0, -1]; h.f.forEach(f => { f.T = [h.O[0], top - 14, -17]; f.V = [0, 0, 0]; }); }
+    yield* hold(2.7, (k, s) => { run.shake(p.x, Y, .006 + .02 * k); b.dark = .5 * k; const u = smooth(.06, .32, k) - smooth(.9, 1, k), g = smooth(.24, .45, k) * (1 - smooth(.87, .95, k)), tap = clamp((k - .52) / .28, 0, 1) * 5.4 * Math.PI / 2; for (const h of b.h) peek(h, u, g, tap);
+      if (!on && k > .4) { on = 1; for (const h of b.h) run.emit('handsPeek', { x: cx + h.side * 13.5, y: top }); run.shake(p.x, p.y, .3); } });
     run.emit('handsHug', { x: cx, y: Y + 9 });
-    for (const h of b.h) { h.O = [cx + h.side * 54, Y + 34, 34]; h.V = [0, 0, 0]; h.F = norm([h.dir, -.35, -.2]); h.X = [0, .2, 1]; h.G = norm([-h.dir, .45, .3]); h.curl = .15; h.f.forEach(f => { f.T = add(h.O, h.F, 24); f.V = [0, 0, 0]; }); }
-    yield* hold(1.7, k => { const u = smooth(0, 1, k); b.dark = .5 + .4 * Math.sin(k * Math.PI);
-      for (const h of b.h) place(h, [cx + h.side * lerp(54, h.i ? -2 : 3, u), Y + lerp(34, 11 + h.i * 5, u), lerp(34, 19 - h.i * 4, u)], [h.dir, -.2, -.1], [0, .1, 1], [-h.dir * .94, .28, .2], 5, 5);
+    for (const h of b.h) { h.O = [cx + h.side * 38, Y + 27, 30]; h.V = [0, 0, 0]; h.F = norm([h.dir, -.35, -.2]); h.X = [0, .2, 1]; h.G = norm([-h.dir, .45, .3]); h.curl = .15; h.f.forEach(f => { free(f); f.T = add(h.O, h.F, 24); f.V = [0, 0, 0]; }); }
+    yield* hold(1.45, k => { const u = smooth(0, 1, k); b.dark = .5 + .4 * Math.sin(k * Math.PI);
+      for (const h of b.h) place(h, [cx + h.side * lerp(38, h.i ? -2 : 3, u), Y + lerp(27, 11 + h.i * 5, u), lerp(30, 19 - h.i * 4, u)], [h.dir, -.2, -.1], [0, .1, 1], [-h.dir * .94, .28, .2], 5, 5);
       run.shake(p.x, p.y, .01); });
   }
   // Down they come, one on each side, as gently as something that size can.
@@ -135,10 +153,10 @@ function* arrive(run, b) {
 // Act 1. Rubbing itself warm. One palm along the deck, the other over it, and a gap
 // between them just high enough for you. Ride the low one and the high one stops:
 // there is something under it. It feels, it strikes, and it strikes its own twin.
-const RUN = 42;
+const RUN = 39;
 function* rub(run, b) {
   const p = run.p, Y = b.map.y, cx = b.map.cx, k0 = b.n++, lo = b.h[k0 % 2], hi = other(b, lo), first = k0 === 0, T = (first ? 1.7 : 1.2) * pace(run, b), S = first ? 4.2 : 3.3;
-  b.view = 10; lo.O0 = cx + lo.side * 50.5; hi.O0 = cx + hi.side * 50.5; for (const h of b.h) h.f.forEach(f => free(f));
+  b.view = 13; lo.O0 = cx + lo.side * 47.5; hi.O0 = cx + hi.side * 47.5; for (const h of b.h) h.f.forEach(f => free(f));
   const go = s => RUN * smooth(0, 1, clamp(s / S, 0, 1)), q = { lo, hi, eta: T + .6, at: go, k: 0, on: false };
   const pose = (s, up = 0) => { const d = go(s); flat(lo, lo.O0 + lo.dir * d, Y + 2.5, 9); lay(lo, 0, s * 9); flat(hi, hi.O0 + hi.dir * d, Y + 10.3 + up, 9, 0, 1.6); lay(hi, .12, -s * 9); };
   if (k0 && k0 % 2 === 0) shiver(run); yield* hold(.6, () => { pose(0); q.eta -= DT; });
@@ -147,9 +165,9 @@ function* rub(run, b) {
   q.eta = 0; q.on = true; run.emit('handsRub', { x: cx, y: Y, t: S });
   let hot = 0, caught = false;
   for (let s = 0; s < S; s += DT) {
-    q.at = t => go(s + t); q.s = s; pose(s); look(b, p.x, Y + 7, .5); run.shake(p.x, Y, .006);
-    shove(run, b, lo, first); press2(run, b, hi, Y + 7.6);
-    const on = p.on?.of === lo, under = (p.x - (hi.O[0] + hi.dir * 21)) * hi.dir < 0 && (p.x - hi.O[0]) * hi.dir > -2;
+    q.at = t => go(s + t); q.s = s; pose(s); look(b, p.x, Y + 8.4, .5); run.shake(p.x, Y, .006);
+    shove(run, b, lo); press2(run, b, hi, Y + 7.6);
+    const on = p.on?.of === lo || p.on && p.y > Y + 3 && p.y < Y + 7 && (p.x - (lo.O[0] + lo.dir * 26)) * lo.dir < 0, under = (p.x - (hi.O[0] + hi.dir * 21)) * hi.dir < 0 && (p.x - hi.O[0]) * hi.dir > -2;
     hot = on && under ? hot + DT : 0; if (hot > .12) { caught = true; break; }
     yield;
   }
@@ -157,7 +175,7 @@ function* rub(run, b) {
   if (caught) yield* feel(run, b, lo, hi);
   else { run.emit('handsSpent', { x: cx, y: Y }); lo.open = 1.5; yield* hold(1.3, () => { flat(lo, lo.O[0], Y + 2.5, 5); lay(lo); flat(hi, hi.O[0], Y + 13, 4); lay(hi, .2); return b.hp <= b.gates[0]; }); }
   lo.solid = ''; hi.solid = ''; lo.open = hi.open = 0; b.focus = null;
-  yield* hold(.75, () => { for (const h of b.h) { flat(h, cx + h.side * 51, Y + (h === lo ? 4 : 10), 4.4); lay(h, .3); } });
+  yield* hold(.75, () => { for (const h of b.h) { flat(h, cx + h.side * 48, Y + (h === lo ? 4 : 10), 4.4); lay(h, .3); } });
 }
 // It has stopped on top of you. A finger lifts, and comes down where you stand.
 function* feel(run, b, lo, hi) {
@@ -165,8 +183,8 @@ function* feel(run, b, lo, hi) {
   run.emit('handTell', { x: p.x, y: Y + 5, f: 1 }); f.eta = T + .12; const span = () => { const s = segs(lo), a = s.map(q => [q[0][0], q[1][0]]).flat(); return [Math.min(...a) + 2, Math.max(...a) - 1]; };
   yield* hold(T, k => {
     flat(lo, ox + Math.sin(b.t * 33) * .06, Y + 2.5, 7); lay(lo); flat(hi, hx, Y + 12.4, 6, -.08); lay(hi, .3); look(b, x, Y + 8, .6);
-    if (k < .64) { const [a, c] = span(); x = clamp(p.x + p.vx * lead(run), a, c); y = topAt(lo, x) ?? y; }
-    f.warn = k; f.aim = [x, y, 0]; f.hz = 10; f.to = [x - hi.dir * 1.6, y + 6.4 + 2.6 * smooth(.3, .8, k), 1]; f.Ct = [hi.dir * .3, -.93, -.1]; f.Nt = [-hi.dir * .3, .9, .2];
+    if (k < SET) { const [a, c] = span(); x = clamp(p.x + p.vx * lead(run), a, c); y = topAt(lo, x) ?? y; }
+    hunt(run, b, f, k, x, y); f.warn = k; f.aim = [x, y, 0]; f.hz = 10; f.to = [x - hi.dir * 1.6, y + 6.4 + 2.6 * smooth(.3, .8, k), 1]; f.Ct = [hi.dir * .3, -.93, -.1]; f.Nt = [-hi.dir * .3, .9, .2];
   });
   press(f, x, y, { C: [hi.dir * .3, -.94, -.05], N: [-hi.dir * .4, .85, .2], on: lo });
   yield* hold(.14);
@@ -174,8 +192,9 @@ function* feel(run, b, lo, hi) {
 }
 // Hand on hand. The ice flies off, both of them let go of everything, and it hurts.
 function* stunned(run, b, hit, by, x, y, t = 2.6) {
+  b.prey = null;
   crash(run, b, hit, by, x, y); const O = [hit.O[0], hit.O[1]], Q = [by.O[0], by.O[1]];
-  yield* hold(t, (k, s) => { const j = Math.exp(-s * 2.2); hit.to.O = [O[0] - hit.dir * 1.4 * j, O[1] - .3 * j, hit.to.O[2]]; by.to.O = [Q[0] - by.dir * 2 * j, Q[1] + 1.4 * smooth(0, .3, k), by.to.O[2]]; hit.tremor = by.tremor = .5 + j; look(b, run.p.x, b.map.y + 7, .5); return b.hp <= floorOf(b) + .02; });
+  yield* hold(t, (k, s) => { const j = Math.exp(-s * 2.2); hit.to.O = [O[0] - hit.dir * 1.4 * j, O[1] - .3 * j, hit.to.O[2]]; by.to.O = [Q[0] - by.dir * 2 * j, Q[1] + 1.4 * smooth(0, .3, k), by.to.O[2]]; hit.tremor = by.tremor = .5 + j; look(b, run.p.x, b.map.y + 8.4, .5); return b.hp <= floorOf(b) + .02; });
   hit.tremor = by.tremor = 0; for (const h of [hit, by]) { h.open = 0; h.f.forEach(f => free(f)); }
 }
 function crash(run, b, hit, by, x, y) {
@@ -194,15 +213,17 @@ function* notice(run, b) {
 
 // Act 2. Clap: a wall from either side, and the way out is up. They always hit each other.
 function* clap(run, b) {
-  const p = run.p, Y = b.map.y, T = 1.12 * pace(run, b), q = { x: p.x, k: 0, eta: T + .5 + .3 }; let hit = false; b.view = 11; for (const h of b.h) h.f.forEach(f => free(f));
+  const p = run.p, Y = b.map.y, T = (b.claps ? 1.15 : 1.6) * pace(run, b), q = { x: p.x, k: 0, eta: T + .5 + .3 }; b.claps = 1; let hit = false; b.view = 11; for (const h of b.h) h.f.forEach(f => free(f));
   const pose = (g, tuck, hz) => { for (const h of b.h) wall(h, q.x + h.side * (25.8 + g), Y + 3.6, hz, tuck); };
   yield* hold(.5, () => { q.x = clamp(p.x, X(b, 15), X(b, 49)); pose(12, 0, 5); q.eta -= DT; });
   b.clap = q; run.emit('handsClapTell', { x: q.x, y: Y, t: T });
-  yield* hold(T, k => { if (k < .6) q.x = clamp(p.x + p.vx * lead(run), X(b, 15), X(b, 49)); q.k = k; q.eta = T * (1 - k) + .3; pose(12 + 2.5 * smooth(.6, 1, k), 0, 7); look(b, q.x, Y + 7, .6); });
+  yield* hold(T, k => { if (k < .6) q.x = clamp(p.x + p.vx * lead(run), X(b, 15), X(b, 49)); q.k = k; q.eta = T * (1 - k) + .3; pose(12 + 2.5 * smooth(.6, 1, k), 0, 7); look(b, q.x, Y + 8.4, .6); });
   run.emit('handsClapGo', { x: q.x, y: Y });
   yield* hold(.3, k => { q.eta = .3 * (1 - k); const g = 14.5 * (1 - k * k); for (const h of b.h) { wall(h, q.x + h.side * (25.8 + g), Y + 3.6, 26, 0); }
-    if (!hit && k > .35 && p.y < Y + 8 && Math.abs(p.x - q.x) < 12.5 && Math.abs(p.x - q.x) > g - 1.2) { hit = true; bump(run, b, q.x, p.y); p.vy = 23; p.vx = 0; p.on = null; } });
+    if (!hit && k > .35 && p.y < Y + 3.8 && Math.abs(p.x - q.x) < 12.5 && Math.abs(p.x - q.x) > g - 1.2) { hit = true; bump(run, b, q.x, p.y, 'clap'); p.vy = 23; p.vx = 0; p.on = null; } });
   b.clap = null; for (const h of b.h) { h.O = [q.x + h.side * 25.8, Y + 3.6, 1.6]; h.V = [0, 0, 0]; h.solid = 'side'; drive(b, h, 0); wall(h, h.O[0], h.O[1], 26); for (const f of h.f) if (f.i < 4) { f.T = [...f.to]; f.V = [0, 0, 0]; } }
+  // Whoever was in the air rides up on their knuckles.
+  if (!hit) { const y = Math.max(topAt(b.h[0], p.x) ?? -1e9, topAt(b.h[1], p.x) ?? -1e9); if (p.y < y) { p.y = y + .05; p.vy = Math.max(p.vy, 9); p.on = null; p.st = 'air'; } }
   run.emit('handsClap', { x: q.x, y: Y + 4, hit });
   yield* stunned(run, b, b.h[b.n++ % 2], b.h[b.n % 2], q.x, Y + 5, hit ? 1.6 : 2.7);
   for (const h of b.h) h.solid = ''; if (b.hp > b.gates[1]) yield* hold(.8, () => { pose(16, 0, 4); });
@@ -211,19 +232,19 @@ function* clap(run, b) {
 // Scooping snow. One hand ploughs the deck clean and everything on it goes into the
 // other, held open at the far end. Over the top, or onto its back, or into the bowl.
 function* scoop(run, b, i) {
-  const p = run.p, Y = b.map.y, A = b.h[i], B = other(b, A), T = 1.15 * pace(run, b), end = clamp(p.x + A.dir * 17, X(b, 18), X(b, 46)), from = end - A.dir * 36, S = 2.5; let hit = false; b.view = 11;
+  const p = run.p, Y = b.map.y, A = b.h[i], B = other(b, A), T = 1.15 * pace(run, b), end = clamp(p.x + A.dir * 17, X(b, 18), X(b, 46)), from = end - A.dir * 36, S = 2.1 * pace(run, b); let hit = false; b.view = 11;
   for (const h of b.h) { h.f.forEach(f => free(f)); h.solid = ''; } const q = { A, B, k: 0, eta: T, end, from, front: from, on: false }; A.O0 = from - A.dir * 26;
   const bowl = (g = 0) => { place(B, [end + B.side * (20 + g), Y + 3.8, 2.4], [B.dir * .96, -.1, 0], [B.side * -.12, .3, .95], [-B.dir * .92, .34, .2], 6, 6); for (const f of B.f) { f.hz = 11; f.to = f.i === 4 ? B.at(14, -5, -9) : B.at(f.fwd + 7.5 - g * .5, -8.2, f.side * 1.1); f.Ct = norm(add(B.F, B.U, -1.6)); f.Nt = norm(add(B.F, B.U, .7)); } };
   const plough = d => { q.front = from + A.dir * d; flat(A, A.O0 + A.dir * d, Y + 2.7, 10, 0, 2.2); lay(A, .22, d * .6); };
   yield* hold(.55, () => { plough(0); bowl(2); });
   b.scoop = q; run.emit('handsScoopTell', { x: from, y: Y, dir: A.dir, t: T });
-  yield* hold(T, k => { q.k = k; q.eta = T * (1 - k); plough(-2.5 * smooth(.5, 1, k)); bowl(2 * (1 - k)); look(b, lerp(p.x, (from + end) / 2, .5), Y + 7, .6); });
+  yield* hold(T, k => { q.k = k; q.eta = T * (1 - k); plough(-2.5 * smooth(.5, 1, k)); bowl(2 * (1 - k)); look(b, lerp(p.x, (from + end) / 2, .5), Y + 8.4, .6); });
   q.on = true; A.solid = 'flat'; run.emit('handsScoop', { x: from, y: Y, dir: A.dir, t: S }); const at = s => (end - from) * A.dir * smooth(-.35, 1, clamp(s / S, 0, 1));
-  yield* hold(S, (k, s) => { q.eta = S - s; q.at = t => from + A.dir * at(s + t); plough(at(s)); bowl(0); look(b, lerp(p.x, q.front, .35), Y + 7, .6); run.shake(q.front, Y, .008);
+  yield* hold(S, (k, s) => { q.eta = S - s; q.at = t => from + A.dir * at(s + t); plough(at(s)); bowl(0); look(b, lerp(p.x, q.front, .35), Y + 8.4, .6); run.shake(q.front, Y, .008);
     // The heap takes you along. It doesn't hurt; where it's going does.
     const lag = (q.front - p.x) * A.dir; if (lag > -.8 && lag < 5 && p.y < Y + 2.7 && p.st !== 'down' && p.on?.of !== A) { p.x = q.front + A.dir * .8; if (p.vx * A.dir < 14) p.vx = A.dir * 14; }
   });
-  b.scoop = null; if (Math.abs(p.x - end) < 6.5 && p.y < Y + 5.4 && p.on?.of !== A) { hit = true; bump(run, b, end, p.y); p.vy = 22; p.vx = -A.dir * 9; p.on = null; }
+  b.scoop = null; if (Math.abs(p.x - end) < 6.5 && p.y < Y + 5.4 && p.on?.of !== A) { hit = true; bump(run, b, end, p.y, 'bowl'); p.vy = 22; p.vx = -A.dir * 9; p.on = null; }
   run.emit('handsDump', { x: end, y: Y + 3, hit }); yield* stunned(run, b, B, A, end, Y + 3.6, hit ? 1.6 : 2.6);
   for (const h of b.h) h.solid = ''; if (b.hp > b.gates[1]) yield* hold(.7, () => { for (const h of b.h) wall(h, clamp(p.x, X(b, 15), X(b, 49)) + h.side * 41, Y + 3.6, 4); });
 }
@@ -233,21 +254,22 @@ function* pin(run, b, i) {
   const p = run.p, Y = b.map.y, A = b.h[i], B = other(b, A), cA = clamp(p.x + A.side * 3, X(b, 14), X(b, 50)), T = 1.1 * pace(run, b), spot = f => cA - f.side * 1.8 * A.dir; b.view = 11;
   for (const h of b.h) h.f.forEach(f => free(f)); A.solid = B.solid = ''; run.emit('handsPin', { x: cA, y: Y, h: i });
   A.f.slice(0, 4).forEach((f, n) => { f.eta = T + .12 + n * .07; });
-  yield* hold(T, k => { claw(A, cA, Y); for (const f of A.f.slice(0, 4)) { f.warn = k; f.aim = [spot(f), Y, 0]; f.hz = 9; f.to = [spot(f), Y + 9.5 + 2 * k, 3.6]; f.Ct = [0, -.93, -.3]; f.Nt = [0, .4, .9]; } place(B, [p.x + B.side * 15, Y + 27, 9], [B.dir * .4, -.9, 0], OUT, [-B.dir * .6, .76, .25], 4); B.curl = .8; look(b, lerp(p.x, cA, .4), Y + 7, .6); });
+  yield* hold(T, k => { claw(A, cA, Y); for (const f of A.f.slice(0, 4)) { f.warn = k; f.aim = [spot(f), Y, 0]; f.hz = 9; f.to = [spot(f), Y + 9.5 + 2 * k, 3.6]; f.Ct = [0, -.93, -.3]; f.Nt = [0, .4, .9]; } place(B, [p.x + B.side * 15, Y + 27, 9], [B.dir * .4, -.9, 0], OUT, [-B.dir * .6, .76, .25], 4); B.curl = .8; look(b, lerp(p.x, cA, .4), Y + 8.4, .6); });
   for (const f of A.f.slice(0, 4)) { press(f, spot(f), Y, { C: [f.side * .03, -.98, -.05], N: [-.7 * A.dir, .62, .3] }); yield* hold(.07); }
   A.solid = 'claw'; b.pin = A; yield* hold(.25);
   const I = B.f[0]; let done = false;
   for (let n = 0; n < 3 && !done && b.hp > b.gates[1]; n++) {
-    const t = (n ? .88 : 1.05) * pace(run, b); let x = p.x, y = Y, on = null; run.emit('handTell', { x, y, f: 0 }); I.eta = t + .13;
+    const t = (n ? .88 : 1.05) * pace(run, b); let x = p.x, y = Y, on = null, bar = null; run.emit('handTell', { x, y, f: 0 }); I.eta = t + .13;
     yield* hold(t, k => {
       claw(A, cA, Y);
-      if (k < .64) { x = clamp(p.x + p.vx * lead(run), X(b, 6), X(b, 58)); const g = run.T.ground(p.x, p.y + .5); y = g ? g.y : Y; on = g?.o.of === A ? A : null; if (on) y = topAt(A, x) ?? y; else { const f = A.f.slice(0, 4).find(f => Math.abs(f.T[0] - x) < 2.4); if (f && y < Y + 1) { on = A; x = f.T[0]; y = Y + 1.4; } } }
+      if (k < SET) { x = clamp(p.x + p.vx * lead(run), X(b, 6), X(b, 58)); const g = run.T.ground(p.x, p.y + .5); y = g ? g.y : Y; on = g?.o.of === A ? A : null; const f = A.f.slice(0, 4).reduce((a, q) => (Math.abs(q.T[0] - x) < Math.abs(a.T[0] - x) ? q : a)); bar = on ? f : null; if (on) y = topAt(A, x) ?? y; else if (Math.abs(f.T[0] - x) < 2.4 && y < Y + 1) { on = A; bar = f; x = f.T[0]; y = Y + 1.4; } }
+      hunt(run, b, I, k, x, y > Y + 1.5 ? y : Y, bar);
       place(B, [x + B.side * 7, y + 25.5, 5.4], [B.dir * .3, -.95, -.05], OUT, [-B.dir * .55, .8, .25], 6); B.curl = .85;
-      I.warn = k; I.aim = [x, y, 0]; I.hz = 10; I.to = [x + B.side * 2.2, y + 8 + 3 * smooth(.3, .8, k), 2.8]; I.Ct = [B.dir * .3, -.93, -.2]; I.Nt = [B.side * .6, .5, .6]; look(b, lerp(x, cA, .35), Y + 7, .6);
+      I.warn = k; I.aim = [x, y, 0]; I.hz = 10; I.to = [x + B.side * 2.2, y + 8 + 3 * smooth(.3, .8, k), 2.8]; I.Ct = [B.dir * .3, -.93, -.2]; I.Nt = [B.side * .6, .5, .6]; look(b, lerp(x, cA, .35), Y + 8.4, .6);
     });
     press(I, x, y, { C: [B.dir * .28, -.95, -.05], N: [B.side * .7, .6, .3], on }); yield* hold(.14);
     if (on) { b.pin = null; A.solid = ''; yield* stunned(run, b, A, B, x, y); done = true; }
-    else { I.strain = 1; yield* hold(n < 2 ? .8 : 1.3, () => { claw(A, cA, Y); return b.hp <= b.gates[1]; }); free(I); }
+    else { b.prey = null; I.strain = 1; yield* hold(n < 2 ? .8 : 1.3, () => { claw(A, cA, Y); return b.hp <= b.gates[1]; }); free(I); }
   }
   b.pin = null; A.solid = ''; for (const h of b.h) h.f.forEach(f => free(f));
   if (b.hp > b.gates[1]) yield* hold(.7, () => { for (const h of b.h) wall(h, clamp(p.x, X(b, 15), X(b, 49)) + h.side * 40, Y + 3.6, 4); });
@@ -263,22 +285,22 @@ function* cage(run, b) {
     // Down come the bars, outermost first.
     const bar = (h, f, g) => c + h.side * (g + [0, 3.7, 7.4, 10.7][f.i]), over = g => { for (const h of b.h) claw(h, c + h.side * (g + 6.6), Y, 5); }, T = (first ? 1.3 : 1) * pace(run, b), g0 = GAP[step];
     run.emit('handsCage', { x: c, y: Y, g: g0, t: T }); for (const h of b.h) for (const f of h.f.slice(0, 4)) f.eta = T + .12 + (3 - f.i) * .09;
-    yield* hold(T, k => { over(g0); look(b, c, Y + 7, .8); for (const h of b.h) for (const f of h.f.slice(0, 4)) { f.warn = k; f.aim = [bar(h, f, g0), Y, 0]; f.hz = 9; f.to = [bar(h, f, g0), Y + 9.5 + 2 * k, 3.4]; f.Ct = [0, -.94, -.25]; f.Nt = [0, .4, .9]; } });
+    yield* hold(T, k => { over(g0); look(b, c, Y + 8.4, .8); for (const h of b.h) for (const f of h.f.slice(0, 4)) { f.warn = k; f.aim = [bar(h, f, g0), Y, 0]; f.hz = 9; f.to = [bar(h, f, g0), Y + 9.5 + 2 * k, 3.4]; f.Ct = [0, -.94, -.25]; f.Nt = [0, .4, .9]; } });
     for (const i of [3, 2, 1, 0]) { for (const h of b.h) press(h.f[i], bar(h, h.f[i], g0), Y, { C: [0, -.99, -.06], N: [h.side * .6, .66, .35] }); yield* hold(.09); }
     yield* hold(.1); first = false; const q = b.cage = { x: c, g: g0, near: 1, step }; for (const h of b.h) h.solid = 'claw';
     if (p.x < c - g0 + .8 || p.x > c + g0 - .8) p.x = clamp(p.x, c - g0 + .8, c + g0 - .8);
     let broke = false;
     while (!broke && b.hp > 0) {
       // A thumb. It comes from the hand farther from you, so it lands on the nearer one.
-      const near = p.x > c ? b.h[1] : b.h[0], far = other(b, near), Th = far.f[4], t = .98 * pace(run, b); q.near = near.side; let x = p.x, on = null; run.emit('handTell', { x, y: Y, f: 4 }); Th.eta = t + .13;
+      const near = p.x > c ? b.h[1] : b.h[0], far = other(b, near), Th = far.f[4], t = (b.thumbs ? .98 : 1.35) * pace(run, b); b.thumbs = 1; q.near = near.side; let x = p.x, on = null; const bar1 = near.f[0]; run.emit('handTell', { x, y: Y, f: 4 }); Th.eta = t + .13;
       yield* hold(t, k => {
-        over(q.g); if (k < .64) { x = clamp(p.x + p.vx * lead(run), c - q.g + .4, c + q.g - .4); const f = near.f[0]; on = Math.abs(f.T[0] - x) < 2.7 || p.on?.of === near ? near : null; if (on) x = f.T[0] - near.side * .9; }
-        Th.warn = k; Th.aim = [x, Y + (on ? 1.2 : 0), 0]; Th.hz = 10; Th.to = [x - near.side * 1.8, Y + 8.5 + 2.6 * smooth(.3, .8, k), 2.2]; Th.Ct = [near.side * .2, -.95, -.15]; Th.Nt = [-near.side * .5, .7, .5]; look(b, c, Y + 7, .8);
+        over(q.g); if (k < SET) { x = clamp(p.x + p.vx * lead(run), c - q.g + .4, c + q.g - .4); const f = near.f[0]; on = Math.abs(f.T[0] - x) < 2.7 || p.on?.of === near ? near : null; if (on) x = f.T[0] - near.side * .9; }
+        hunt(run, b, Th, k, x, Y, on ? bar1 : null); Th.warn = k; Th.aim = [x, Y + (on ? 1.2 : 0), 0]; Th.hz = 10; Th.to = [x - near.side * 1.8, Y + 9 + 1.6 * smooth(.1, .45, k) + 3 * smooth(SET, SET + .25, k), 2.6]; Th.Ct = [near.side * .2, -.95, -.15]; Th.Nt = [-near.side * .5, .7, .5]; look(b, c, Y + 8.4, .8);
       });
       press(Th, x, Y + (on ? 1.2 : 0), { C: [near.side * .2, -.97, -.05], N: [-near.side * .6, .7, .3], on }); yield* hold(.14);
       if (on) { b.cage = null; for (const h of b.h) h.solid = ''; yield* stunned(run, b, near, far, x, Y + 2, 2.8); step = Math.max(0, step - 1); broke = true; }
       else { // It missed, so the whole cage walks in.
-        Th.strain = 1; yield* hold(.95, () => over(q.g)); free(Th); if (b.hp <= 0) break;
+        b.prey = null; Th.strain = 1; yield* hold(.95, () => over(q.g)); free(Th); if (b.hp <= 0) break;
         if (step < 3) { step++; const g1 = GAP[step], a = q.g; run.emit('handsShut', { x: c, y: Y, g: g1 });
           yield* hold(.7, k => { q.g = lerp(a, g1, smooth(.15, .9, k)); over(q.g); for (const h of b.h) for (const f of h.f.slice(0, 4)) { const x = bar(h, f, q.g); f.aim = [x, Y + 1.1 * Math.sin(clamp(k * 1.5 - (3 - f.i) * .12, 0, 1) * Math.PI), 0]; } });
         } else { // As small as it gets: they clench. Up and out, or be squeezed.
@@ -286,28 +308,29 @@ function* cage(run, b) {
         }
       }
     }
-    b.cage = null; if (b.hp > 0) { c = clamp(p.x, X(b, 24), X(b, 40)); for (const h of b.h) { h.solid = ''; h.f.forEach(f => free(f)); } yield* hold(.6, () => { over(17); look(b, c, Y + 7, .6); }); }
+    b.cage = null; if (b.hp > 0) { c = clamp(p.x, X(b, 24), X(b, 40)); for (const h of b.h) { h.solid = ''; h.f.forEach(f => free(f)); } yield* hold(.6, () => { over(17); look(b, c, Y + 8.4, .6); }); }
   }
 }
 function* clench(run, b, c) {
   const p = run.p, Y = b.map.y, T = 1.45 * pace(run, b), q = b.clap = { x: c, k: 0, eta: T + .2 }; let hit = false; run.emit('handsClapTell', { x: c, y: Y, t: T }); for (const h of b.h) h.solid = '';
   yield* hold(T, k => { q.k = k; q.eta = T * (1 - k) + .2; for (const h of b.h) { claw(h, c + h.side * (12 + 2 * k), Y, 5); h.tremor = k; } });
-  yield* hold(.2, k => { q.eta = .2 * (1 - k); for (const h of b.h) for (const f of h.f.slice(0, 4)) f.aim = [c + h.side * (lerp(5.4, .8, k) + [0, 3.2, 6.4, 9.2][f.i]), Y + 1.6 * k, 0]; if (!hit && k > .5 && p.y < Y + 7.6 && Math.abs(p.x - c) < 9) { hit = true; bump(run, b, c, p.y); p.vy = 23; p.on = null; } });
+  yield* hold(.2, k => { q.eta = .2 * (1 - k); for (const h of b.h) for (const f of h.f.slice(0, 4)) f.aim = [c + h.side * (lerp(5.4, .8, k) + [0, 3.2, 6.4, 9.2][f.i]), Y + 1.6 * k, 0]; if (!hit && k > .5 && p.y < Y + 3.8 && Math.abs(p.x - c) < 9) { hit = true; bump(run, b, c, p.y, 'clench'); p.vy = 23; p.on = null; } });
   b.clap = null; run.emit('handsClap', { x: c, y: Y + 4, hit }); yield* stunned(run, b, b.h[0], b.h[1], c, Y + 4, 2.8);
 }
 
 // The end. They stop. They are cold, and they are tired, and you are warm.
+export { calm as ending };
 function* calm(run, b) {
-  const p = run.p, Y = b.map.y, cx = b.map.cx, [L, R] = b.h; b.strip = b.clap = b.cage = b.pin = b.scoop = null; run.bolts.length = 0;
+  const p = run.p, Y = b.map.y, cx = b.map.cx, [L, R] = b.h; b.strip = b.clap = b.cage = b.pin = b.scoop = b.prey = null; run.bolts.length = 0;
   for (const h of b.h) { h.solid = ''; h.open = 0; h.f.forEach(f => { free(f); f.limp = 1; f.knuckle.ghost = true; }); h.body.ghost = true; h.V[1] += 10; }
   run.stop = .12; run.slow = .35; run.emit('handsBroken', { x: p.x, y: Y + 8 }); run.shake(p.x, p.y, 1);
-  yield* hold(1.6, (k, s) => { if (s > .3) run.slow = 1; for (const h of b.h) { flat(h, clamp(p.x, X(b, 24), X(b, 40)) + h.side * 36, Y + 6 + 6 * (1 - k), 3.2); h.curl = .5 + .3 * Math.sin(s * 9 + h.i); h.tremor = 1; } look(b, p.x, Y + 7, .6); });
+  yield* hold(1.6, (k, s) => { if (s > .3) run.slow = 1; for (const h of b.h) { flat(h, clamp(p.x, X(b, 24), X(b, 40)) + h.side * 36, Y + 6 + 6 * (1 - k), 3.2); h.curl = .5 + .3 * Math.sin(s * 9 + h.i); h.tremor = 1; } look(b, p.x, Y + 8.4, .6); });
   // They lie where they fell, palms up, and shiver.
   yield* hold(1.9, (k, s) => { for (const h of b.h) { place(h, [clamp(p.x, X(b, 24), X(b, 40)) + h.side * 35, Y + 2.2, 3], [h.dir, .06, 0], [0, -1, -.12], [-h.dir * .95, .22, .2], 3, 3); h.curl = .7 - .4 * k; h.tremor = 1.1 * (1 - k * .6); } });
   run.emit('handsHush', { x: p.x, y: Y });
   yield* hold(1.1, () => { for (const h of b.h) h.tremor = .3; });
   // And then, very slowly, they come. Nothing you do can hurt them now, or you.
-  b.phase = 'cup'; const Q = b.cup = { x: clamp(p.x, X(b, 22), X(b, 42)), y: Y, k: 0, g: 9 };
+  b.phase = 'cup'; b.hush = b.t; run.shots.length = 0; Object.assign(run.gun, { charge: 0, armed: false, ball: null, beam: null }); const Q = b.cup = { x: clamp(p.x, X(b, 22), X(b, 42)), y: Y, k: 0, g: 9 };
   const cup = (k, tip = 0) => { for (const h of b.h) { place(h, [Q.x + h.side * lerp(26, 13.2, k), Q.y - lerp(-1.4, 1.4, k), 1.4 + tip * 3], [h.dir * .97, lerp(.05, -.16, k) - tip * .4, 0], [h.dir * -.05, -1, -.22], [-h.dir * .93, -.05 - .3 * k, .3], 4, 3); h.tremor = .12;
     for (const f of h.f) { f.hz = 7; f.limp = 0; const w = f.i === 4 ? 0 : Math.sin(b.t * 1.3 + f.i) * .15; f.to = f.i === 4 ? h.at(12.5, -4 - 4.5 * k, -6.5) : h.at(f.fwd + 9.5 - 2.5 * k, -2 - 7.5 * k + w, f.side * 1.05); f.Ct = norm(add(h.F, h.U, -.5 - 1.4 * k)); f.Nt = norm(add(h.F, h.U, .5)); } } };
   yield* hold(2.7, k => { const u = smooth(0, 1, k); cup(u); Q.g = lerp(13, 5, u); Q.k = k; look(b, Q.x, Q.y + 6, .7); b.view = lerp(11, 4, u); });
@@ -334,8 +357,8 @@ function* calm(run, b) {
 
 // ---- fingers --------------------------------------------------------------
 
-function free(f) { f.eta = 0; f.soft = false; f.on = null; f.mode = 'free'; f.to = null; f.warn = 0; f.strain = 0; f.hz = 6; f.Ct = f.Nt = null; }
-function press(f, x, y, o = {}) { f.mode = 'slam'; f.from = [...f.T]; f.aim = [x, y, 0]; f.k = 0; f.time = o.time ?? .12; f.soft = !!o.soft; f.on = o.on || null; f.warn = 1; f.done = false; f.Ct = norm(o.C || [0, -1, -.06]); f.Nt = norm(o.N || [0, .5, .8]); }
+function free(f) { f.eta = 0; f.hunt = null; f.set = false; f.soft = false; f.on = null; f.mode = 'free'; f.to = null; f.warn = 0; f.strain = 0; f.hz = 6; f.Ct = f.Nt = null; }
+function press(f, x, y, o = {}) { f.hunt = null; f.set = false; f.mode = 'slam'; f.from = [...f.T]; f.aim = [x, y, 0]; f.k = 0; f.time = o.time ?? .12; f.soft = !!o.soft; f.on = o.on || null; f.warn = 1; f.done = false; f.Ct = norm(o.C || [0, -1, -.06]); f.Nt = norm(o.N || [0, .5, .8]); }
 const spring = (p, v, to, w, z, dt) => { for (let i = 0; i < 3; i++) { v[i] += (w * w * (to[i] - p[i]) - 2 * z * w * v[i]) * dt; p[i] += v[i] * dt; } };
 const turnTo = (a, to, r, dt) => norm(mix(a, to, 1 - Math.exp(-r * dt)));
 
@@ -426,16 +449,17 @@ function footing(run, b) {
     });
   }
 }
-// The low palm meets you at the ankles: hop on, or it knocks you up onto its back.
-function shove(run, b, h, kind = false) {
+// While it is only rubbing itself warm, palms don't hurt. The low one picks you up
+// and carries you; the high one is a ceiling. What hurts is the finger that comes to see.
+function shove(run, b, h) {
   const p = run.p, y = topAt(h, p.x); if (y === null || p.on?.of === h || p.st === 'down') return;
-  if (p.y < y - 1.3 && y - b.map.y > 2.3 && p.y < b.map.y + 3) { if (kind) { p.y = y + .05; p.vx = h.dir * 8; p.vy = 5; p.on = null; p.st = 'air'; run.emit('handsUp', { x: p.x, y: p.y }); return; } bump(run, b, p.x - h.dir * 2, p.y); p.y = Math.max(p.y, y - .6); p.vy = 13; p.vx = h.dir * 6; p.on = null; p.st = 'air'; }
+  if (p.y < y - .9 && y - b.map.y > 1.7 && p.y < b.map.y + 3.4) { p.y = y + .05; p.vx = h.dir * 8; p.vy = 5; p.on = null; p.st = 'air'; run.emit('handsUp', { x: p.x, y: p.y }); }
 }
 function press2(run, b, h, bottom) {
   const p = run.p, tip = h.f[1].T[0], x = p.x; if (p.st === 'down' || (tip - x) * h.dir < -.5 || (x - h.O[0]) * h.dir < -12) return;
-  if (p.y + p.h > bottom && p.y < h.O[1] + 1.5) { bump(run, b, x + h.dir * 2, p.y + 2); p.vy = Math.min(p.vy, -9); p.vx = h.dir * 7; p.on = null; }
+  if (p.y + p.h > bottom && p.y < h.O[1] + 1.5 && p.vy > -4) { p.vy = -4; p.on = p.on?.hand ? p.on : null; if (p.y + p.h > bottom + .6 && !p.on) p.y -= .12; }
 }
-function bump(run, b, x, y) { if (run.hurt(1, x, y, 'hand')) { b.hitT = b.t; run.emit('handSwat', { x: run.p.x, y: run.p.y }); } }
+function bump(run, b, x, y, by = 'slam') { if (run.hurt(1, x, y, 'hand')) { b.hitT = b.t; b.by = by; run.emit('handSwat', { x: run.p.x, y: run.p.y }); } }
 const near = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], k = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * k, y - A[1] - dy * k); };
 function trace(x0, y0, x1, y1, fn) { const n = Math.max(1, Math.ceil(hypot(x1 - x0, y1 - y0) / .7)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (fn(x, y)) return { x, y }; } return null; }
 const disc = (cx, cy, R, x0, y0, x1, y1, r) => trace(x0, y0, x1, y1, (x, y) => hypot(x - cx, y - cy) < R + r);

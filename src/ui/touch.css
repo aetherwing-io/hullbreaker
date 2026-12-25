@@ -4,12 +4,25 @@
 .zone{display:grid;place-items:center;background:rgba(239,230,210,.16);opacity:.42;transition:opacity .2s}.zone:before{content:"";position:absolute;inset:2px;background:rgba(7,18,24,.34);clip-path:inherit}.zone.dn{opacity:1;transition:none}
 .zone i{position:absolute;width:44%;height:44%;left:28%;top:28%;background:rgba(239,230,210,.6)}.zone svg{position:relative;width:46%;height:46%;fill:var(--bone)}.zone.fire i{opacity:0}.zone.fire.dn i{opacity:1;background:var(--orange)}.zone.fire.dn svg{opacity:0}
 #touch .btn.pause{left:50%;top:max(6px,env(safe-area-inset-top))}.tablet #touch .btn.pause{width:46px;height:46px;margin-left:-23px}
+/* THROW is dim while there's nothing to throw, and wears its cell's colour once there is. */
+#touch .btn.purge[class*=" c"]{background:var(--c);opacity:.95}#touch .btn.purge[class*=" c"].dn svg{fill:var(--ink)}
 /* A thumb hides what it's on, so it gets a ring it can't cover. */
 .spot{background:rgba(255,154,60,.75);opacity:0;transition:opacity .18s}.spot:before{content:"";position:absolute;inset:3px;background:rgba(7,18,24,.55);clip-path:inherit}.spot.on{opacity:.8;transition:none}
-.aimer{opacity:0;transition:opacity .12s}.aimer.on{opacity:1;transition:none}.aimer svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--orange);stroke-width:3}.aimer .tip{fill:var(--orange);stroke:none}
+.aimer{opacity:0;transition:opacity .12s}.aimer.on{opacity:1;transition:none}.aimer svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--orange);stroke-width:4.5}.aimer .tip{fill:var(--orange);stroke:none}
 .zone.hint{opacity:1;animation:none}.zone.hint i{opacity:1;animation:hint .6s steps(2) infinite}
+/* The first time on a tablet: ghost thumbs. See ghosts.js. */
+.ghost{position:absolute;left:0;top:0;width:0;height:0;opacity:0;transition:opacity .25s;pointer-events:none}.ghost.on{opacity:1}.ghost.held i{opacity:.25}
+.ghost i{position:absolute;left:calc(var(--cm)*-.95);top:calc(var(--cm)*-.8);width:calc(var(--cm)*1.9);animation:ghostrun 1.7s ease-in-out infinite;transition:opacity .15s}.ghost.aim i{animation-name:ghostaim}
+.ghost svg{display:block;width:100%;overflow:visible;transform-origin:50% 20%;transform:rotate(-38deg);fill:rgba(239,230,210,.5);stroke:var(--bone);stroke-width:2.5}.ghost.left svg{transform:rotate(38deg)}.ghost .nail{fill:rgba(239,230,210,.35);stroke-width:1.5}
+.ghost b{position:absolute;top:calc(var(--cm)*-2.6);transform:translateX(-50%);padding:.42em .6em .36em;background:rgba(7,18,24,.84);color:var(--bone);font-family:"Hull Plate";font-weight:400;font-size:1.7rem;letter-spacing:.08em;line-height:1;white-space:nowrap}
+@keyframes ghostrun{0%,12%{transform:none}45%,80%{transform:translateX(calc(var(--cm)*1.1))}100%{transform:none}}
+@keyframes ghostaim{0%,12%{transform:none}45%,60%{transform:translate(calc(var(--cm)*-.9),calc(var(--cm)*-.75))}85%{transform:translate(calc(var(--cm)*-1.15),calc(var(--cm)*.1))}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.ghost i{animation:none}}
 /* On a tablet the thumbs are halfway up, so the titan has the whole low third. */
-.tablet[data-scheme=touch] .line{max-width:92vw;margin-right:0;padding-left:4vw;padding-right:4vw;font-size:min(calc(var(--size)*1vw),12vh)}
+.tablet[data-scheme=touch] .line{max-width:92vw;margin-right:0;padding-left:4vw;padding-right:4vw;font-size:min(calc(var(--size)*1vw),10vh)}
+@media (max-height:720px){.tablet[data-scheme=touch] .line{font-size:min(calc(var(--size)*.92vw),10vh)}}
+/* On a phone they aren't: the words go between them. */
+body:not(.tablet)[data-scheme=touch] .line:not(.high){margin-left:23vw;margin-right:28vw;max-width:49vw;padding-left:0;padding-right:0;font-size:min(calc(var(--size)*.9vw),11vh)}
 /* From the home screen: down to the very edge. See index.html. */
 @media (display-mode:standalone),(display-mode:fullscreen){
   html,body{position:relative;height:100lvh}   /* anything fixed is cut off at the short height */

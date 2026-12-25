@@ -9,12 +9,11 @@ export const ACID = 2.2, DEEP = 7, SLABS = [7, 11.85, 16.7, 21.55, 25.15, 30, 34
 export function tenantArena(L, y, turn = 0, o = {}) {
   const f = L.face(60, turn, o), map = { x0: f.x0, y, w: 60, acid: y - ACID, exit: f.x0 + 57 };
   f.ledge(-1, 6.6, y, y, { look: 'plate' }).ledge(53.4, 61, y, y, { look: 'plate' })
-    .ledge(8.6, 31.4, y, y, { look: 'none', loose: 99, ten: 'deck' });                    // the ferry, before anybody knows
+    .ledge(6.4, 31.4, y, y, { look: 'none', loose: 99, ten: 'deck' });                    // the ferry and its gangplank, before anybody knows
   for (let i = 0; i < 10; i++) f.ledge(SLABS[i], SLABS[i + 1], y - (i < 6 ? DEEP : 0), y - (i < 6 ? DEEP : 0), { look: 'plate', loose: 99, slab: i });
-  f.ledge(7, 11.6, y + 5.9, y + 5.9, { look: 'girder' }).ledge(48.4, 53, y + 5.9, y + 5.9, { look: 'girder' })
-    .block(4.8, y + 14, 6.2, y + 44, { slick: true, loose: 99, look: 'tenGate', ten: 'left' })
+  f.block(4.8, y + 14, 6.2, y + 44, { slick: true, loose: 99, look: 'tenGate', ten: 'left' })
     .block(53.8, y - 2, 55.2, y + 30, { slick: true, loose: 99, look: 'tenGate', ten: 'right' })
-    .point(2.6, y).item(9.4, y + 7.8, '?', { heal: 1 }).item(50.6, y + 7.8, '?')
+    .point(2.6, y).item(10, y + 4.6, '?').item(50.4, y + 4.6, '?', { heal: 1 })
     .prop('tenant', 0, y, { map })
     .wave([17.5, y - 3, 60, y + 40], [], { boss: 'tenant', map });
   return map;

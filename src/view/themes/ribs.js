@@ -14,7 +14,6 @@ import { airAt, fill } from '../../sim/wind.js';
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
 const FREE = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) };
 const free = (uvk = 1) => { const m = new Mesher(FREE); m.uvk = uvk; return m; };
-for (const k of ['sky_above', 'city', 'cloud_1', 'cloud_2', 'cloud_3', 'cloud_4']) new Image().src = `art/sky/${k}.webp`; // warm the cache
 // Shared by everything that swells or glows: x = how full the lungs are, y = wind
 // (-1 in, 1 out), z = how far RIG is inside the lung, w = extra heat (the boss).
 export const BREATH = { value: new THREE.Vector4(0, 0, 0, 0) };
@@ -79,14 +78,14 @@ export function sweep(m, k, C, o = {}) {
 }
 // A clamp round a rib: a short band of armor with bolts on its face.
 function collar(m, c, o = {}) {
-  const t = new V3().crossVectors(c.up, c.side), w = o.w || .55, k = o.k || 'plate', g = o.g ?? .16, mk = (e, gg) => ({ p: c.p.clone().addScaledVector(t, e).addScaledVector(c.up, .02), side: c.side, up: c.up, w: c.w + gg, h: c.h + gg });
+  const t = new V3().crossVectors(c.up, c.side), w = o.w || .55, k = o.k || 'plate', g = o.g ?? .16, mk = (e, gg) => ({ p: c.p.clone().addScaledVector(t, e).addScaledVector(c.up, .035), side: c.side, up: c.up, w: c.w + gg, h: c.h + gg });
   sweep(m, k, [mk(-w, -.1), mk(-w, g * .6), mk(-w * .8, g), mk(w * .8, g), mk(w, g * .6), mk(w, -.1)], { tint: o.tint ?? 1.1, du: c.p.x * .13, top: 'deck' });
 }
 
 // Where a rib is broken off: dark marrow, and a ragged edge of splinters.
 function snap(m, c, g, seed) {
   const r = new Rng(Math.round(Math.abs(seed) * 13) + 5), out = new V3().crossVectors(c.side, UP).normalize().multiplyScalar(-g), at = (a, b, e, s = 1) => { const v = c.p.clone().addScaledVector(c.side, a * c.w * s).addScaledVector(UP, (b * s - (1 - s) * .5) * c.h).addScaledVector(out, e); return [v.x, v.y, v.z]; };
-  m.grid('bone', [[.97, .02], [.9, .1], [.55, -.16], [.02, -.1]].map(([s, e]) => SECT.map(([a, b]) => at(a, b, e, s))), { flip: g < 0, hue: [.5, .34, .3], shade: i => [.55, .4, .22, .12][i] });
+  m.grid('bone', [[1, 0], [.9, .1], [.55, -.16], [.02, -.1]].map(([s, e]) => [...SECT, [-.45, 0], [.45, 0], SECT[0]].map(([a, b]) => at(a, b, e, s))), { flip: g < 0, hue: [.5, .34, .3], shade: i => [.55, .4, .22, .12][i] });
   for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + r.range(-.2, .2), x = Math.cos(a) * .86, y = -.5 + Math.sin(a) * .42, l = r.range(.16, .5); m.tube('bone', [at(x, y, -.05), at(x * .98, y * .98, l * .5), at(x * .95 + r.range(-.05, .05), y, l)], u => lerp(r.range(.13, .2), .01, u), 5, { hue: [.42, .5, .66] }); }
 }
 
@@ -123,7 +122,7 @@ function road(H, R) {
     const edge = i === 0 || i === walk.length - 1;
     if ((edge || (i % every === 2 && i < walk.length - 2)) && !H.nearBend(c.x, .7)) {
       collar(m, c, { k: edge ? 'bronze' : 'plate', w: edge ? .22 : .5, g: edge ? .1 : .15, tint: edge ? 1.5 : 1.15 });
-      const q = [c.p.x + c.side.x * c.w * .5 - UP.x, c.p.y - c.h - .22, c.p.z + c.side.z * c.w * .5]; if (last) { const mid = last.map((v, j) => (v + q[j]) / 2); mid[1] -= .9; m.tube('plate_dark', [last, last.map((v, j) => lerp(v, mid[j], .55) - (j === 1 ? .22 : 0)), mid, q.map((v, j) => lerp(v, mid[j], .55) - (j === 1 ? .22 : 0)), q], .07, 6, { tint: 1.3 }); } last = q;
+      const q = [c.p.x + c.side.x * c.w * .5 - UP.x, c.p.y - c.h * .93, c.p.z + c.side.z * c.w * .5]; if (last) { const mid = last.map((v, j) => (v + q[j]) / 2); mid[1] -= .9; m.tube('plate_dark', [last, last.map((v, j) => lerp(v, mid[j], .55) - (j === 1 ? .22 : 0)), mid, q.map((v, j) => lerp(v, mid[j], .55) - (j === 1 ? .22 : 0)), q], .07, 6, { tint: 1.3 }); } last = q;
     }
   });
   const lip = [], uv = []; walk.forEach(c => { const q = c.w * .93; lip.push([[c.p.x + c.side.x * (q - .22), c.p.y + .03, c.p.z + c.side.z * (q - .22)], [c.p.x + c.side.x * (q + .06), c.p.y - .02, c.p.z + c.side.z * (q + .06)], [c.p.x + c.side.x * (q + .1), c.p.y - .2, c.p.z + c.side.z * (q + .1)]]); });
@@ -522,7 +521,7 @@ THEMES.ribs.walk = function (m, f) {
   m.grid('deck_calm', [row(deep - .12, 0), row(-.8, 0), row(back, 0)], { shade: r => [1.3, 1, .5][r], uv: (r, c) => [xs[c] / 6, [.12 - deep, .8, -back][r] / 6], hue: [1.05, 1.1, 1.15] });
   m.grid('bone', [row(deep + .03, .16), row(deep + .02, .02), xs.map(x => [x, y(x) + .025, deep - .26])], { shade: r => [1.7, 3.1, 2.5][r], hue: [1, 1.03, 1.06], uv: (r, c) => [xs[c] * .3, r * .02] });
   for (const [x, s] of [[f.x0, -1], [f.x1, 1]]) { const h = belly(x), q = [[x, y(x) - h, back], [x, y(x) - h * .8, deep - .15], [x, y(x) - .02, deep - .03], [x, y(x), back]]; m.poly('bone', s < 0 ? q : q.reverse(), { tint: .8 }); }
-  for (let i = big ? 1 : 0; i < n + 1; i += big ? 2 : Math.max(1, n)) { const x = clamp(xs[i], f.x0 + .22, f.x1 - .22); if (this.nearBend(x, .4)) continue; const h = belly(x); m.at(x, y(x), 0); m.box('bronze', -.17, -h - .07, back + .3, .17, -.1, deep + .06, .05, { tint: 1.25 }); m.bolt(0, -h * .5, deep + .06, .07); m.tube('bone', [[0, -h, deep - .6], [0, -h - .55, -.8], [0, -h - 1.5, back + .2]], u => lerp(.17, .1, u), 6, { tint: .7 }); m.at(); }
+  for (let i = big ? 1 : 0; i < n + 1; i += big ? 2 : Math.max(1, n)) { const x = clamp(xs[i], f.x0 + .22, f.x1 - .22); if (this.nearBend(x, .4)) continue; const h = belly(x); m.at(x, y(x), 0); m.box('bronze', -.17, -h - .07, back + .3, .17, -.1, deep + .06, .05, { tint: 1.25 }); m.bolt(0, -h * .5, deep + .06, .07); m.tube('bone', [[0, -h, deep - .6], [0, -h - .55, -.8], [0, -h - 1.5, back + .2]], u => lerp(.17, .1, u), 6, { tint: .7 }); m.at(); this.feet.push({ x, y: y(x) - h - 1.5, d: back + .2, of: f }); }
   for (let x = f.x0 + 1.1; x < f.x1 - .6; x += 2.2) if (!this.nearBend(x, .3)) { m.at(x, y(x) - belly(x) * .55, deep - .02); m.lamp(0, 0, .07, .14, .07, WARM, 4.5); m.at(); }
   if (big) { for (const h of [.55, 1.05]) m.tube('bronze', xs.map(x => [x, y(x) + h, back + 1]), .03, 5); for (const x of xs) { m.at(x, y(x), back + 1); m.tube('bronze', [[0, 0, 0], [0, 1.05, 0]], .035, 5); m.at(); } }
 };

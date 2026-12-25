@@ -4,16 +4,17 @@ import { turn, done } from '../brain.js';
 import { breeze } from './cold.js';
 
 // Kite: five arms and a skin, as broad as a door is high, and nothing that beats. It
-// can't fly against the wind. In the calm it hangs upwind of you, nose into it; as the
-// gust comes it tips over and draws its line; and it goes when the wind goes. So the
+// can't fly against the wind. In the calm it rides high and far off, upwind of you. When
+// the wind's about to come, so is it: down it drops, nose into it, and as the gust
+// comes it tips over and draws its line; and it goes when the wind goes. So the
 // snow tells you when, and from where. Knee-high clear under it if you duck, and its
 // back is flat and hard: jump, and you're standing on it, and it takes you along.
 // It puts up with that for a while. f.x, f.y + f.h / 2 is its middle; f.rot its pitch.
-//   states: hang (waits upwind), aim (the line), ride (the strike), spent (downwind, limp, waist high),
+//   states: hang (waits upwind, high up until the gust is near), aim (the line), ride (the strike), spent (downwind, limp, waist high),
 //   tack (back upwind, low, past you), carry (somebody on its back), buck (enough of that), fall
-const SPAN = 2.1, UP = 5.4, FAR = 9.5, SPEED = 15.5, PATIENCE = 1.9, LOW = 1.25;
+const SPAN = 2.1, UP = 5.4, FAR = 9.5, SPEED = 15.5, PATIENCE = 1.9, LOW = 1.25, SOON = 2.7, LOFT = 6.5;
 export const kite = {
-  hp: 32, w: SPAN * 2, h: .7, points: 240, heat: .1, touch: 0, adapts: false,
+  hp: 44, w: SPAN * 2, h: .7, points: 240, heat: .1, touch: 0, adapts: false,
   init(run, f) {
     f.jolt = false; f.light = true; f.rot = 0; f.bank = 0; f.bob = run.rng.range(0, 6); f.load = 0; f.far = FAR + run.rng.range(-1.5, 1.5); f.up = UP + run.rng.range(-1, 1.2); f.line = null; f.sick = 0;
     f.back = run.T.addDriven('floor', { x0: f.x - SPAN, y0: f.y + f.h, x1: f.x + SPAN, y1: f.y + f.h, kite: true, live: false });
@@ -21,6 +22,7 @@ export const kite = {
     to(f, 'hang');
   },
   onDie(run, f) { f.back.live = false; done(f); },
+  onLost(run, f) { f.back.live = false; done(f); },
   step(run, f, dt) {
     const p = run.p, W = breeze(run), D = W.dir, on = p.on === f.back, cy = f.y + f.h / 2, blow = Math.abs(W.v); let vx = 0, vy = 0, k = 4, rot = 0;
     f.sick = Math.max(0, f.sick - dt * .7); f.face = -D;
@@ -31,11 +33,13 @@ export const kite = {
     switch (f.st) {
       // Upwind, above, nose into it. Getting there in the calm is all the flying it can do by itself.
       case 'hang': {
-        let wx = p.x - D * f.far; const bend = run.path.bendBetween(wx, p.x); if (bend) wx = bend.x + D * 1.4;   // it won't wait round a corner
-        const wy = p.y + f.up + Math.sin(f.t * 1.1 + f.bob) * .35, dx = wx - f.x, dy = wy - cy, back = dx * D < -1;   // back: it has to tack upwind
-        vx = clamp(dx * 1.3, -7.5, 7.5) * (back && blow > .3 ? .15 : 1) + (back ? 0 : W.v * 1.5); vy = clamp(dy * 1.5, -5, 5); k = 3.2; rot = -D * .1 + clamp(-vx * .02, -.2, .2);
+        // You've gone in out of the wind. It can't follow you there; the wind has it.
+        f.shut = W.open ? 0 : (f.shut || 0) + dt; if (f.shut > 1.2) { vx = D * 9; vy = 5; k = 1.6; rot = -D * .35; if (run.dist(f) > 27 || f.shut > 7) f.dead = f.lost = true; break; }
+        const loft = f.loft = damp(f.loft ?? 1, W.soon > SOON ? 1 : 0, 3.4, dt); let wx = p.x + clamp(p.vx, -8, 8) * .45 - D * (f.far + loft * 4); const bend = run.path.bendBetween(wx, p.x); if (bend) wx = bend.x + D * 1.4;   // it won't wait round a corner
+        const wy = p.y + f.up + loft * LOFT + Math.sin(f.t * 1.1 + f.bob) * .35, dx = wx - f.x, dy = wy - cy, back = dx * D < -1;   // back: it has to tack upwind
+        vx = clamp(dx * 1.5, -12, 12) * (back && blow > .3 ? .15 : 1) + (back ? 0 : W.v * 1.5); vy = clamp(dy * 1.9, -8.5, 5); k = 3.2 + 1.2 * (1 - loft); rot = -D * .1 + clamp(-vx * .02, -.2, .2);
         // Its turn comes with the wind.
-        if (W.soon > 0 && W.soon < 1.15 && W.soon > .5 && Math.abs(dx) < 5 && Math.abs(dy) < 4 && p.st !== 'down' && !run.path.bendBetween(f.x, p.x) && run.sees(f.x, cy, p.x, p.y + 1) && turn(run, f)) { to(f, 'aim'); f.line = plan(run, f, D); run.emit('kiteAim', { x: f.x, y: cy, f, T: W.soon }); }
+        if (W.soon > 0 && W.soon < 1.15 && W.soon > .5 && Math.abs(dx) < 6.5 && Math.abs(dy) < 4.5 && p.st !== 'down' && !run.path.bendBetween(f.x, p.x) && run.sees(f.x, cy, p.x, p.y + 1) && turn(run, f)) { to(f, 'aim'); f.line = plan(run, f, D); run.emit('kiteAim', { x: f.x, y: cy, f, T: W.soon }); }
         break;
       }
       case 'aim': {

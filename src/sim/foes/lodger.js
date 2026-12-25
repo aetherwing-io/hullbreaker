@@ -2,7 +2,7 @@ import { clamp, damp, hypot } from '../../core/math.js';
 import { to } from './index.js';
 import { move } from '../body.js';
 import { sense, turn, done, nerve, stay, predict } from '../brain.js';
-import { acidAt, hiccup, plop } from './gut.js';
+import { acidAt, hiccup, plop, calm } from './gut.js';
 
 // Lodger: a hermit crab that moved into something swallowed. Not the titan's, so the
 // titan never teaches it your guns. Shoot it and it slams shut: nothing gets in, and
@@ -11,12 +11,14 @@ import { acidAt, hiccup, plop } from './gut.js';
 // in the deck. Fire cooks it out and arcs make it leap out; a dash kicks it like a ball.
 // One that falls on you hurts.
 const G = 42, SHUT = 1.05, CRACK = 8.5, FAST = 4.5;
-export const SHELLS = ['can', 'bell', 'lamp'];
+// The can is the plain one. The tub is iron: a shot only shoves it half as far. The lamp
+// has a second leap in it, and burns bright until that's gone.
+export const SHELLS = ['can', 'tub', 'lamp'];
 
 export const lodger = {
-  hp: 9, w: 1.4, h: 1.25, points: 140, heat: .05, touch: 1, adapts: false,
+  hp: 9, w: 1.7, h: 1.5, points: 140, heat: .05, touch: 1, adapts: false,
   init(run, f, o) {
-    f.hw = .56; f.skin = o.skin || run.rng.pick(SHELLS); f.cool = run.rng.range(.1, .4); f.roll = 0; f.quiet = 0; f.on = null; f.heat2 = 0; f.hicT = run.level.hicAt; f.jolt = false;
+    f.hw = .68; f.skin = o.skin || run.rng.pick(SHELLS); f.cool = run.rng.range(.1, .4); f.roll = 0; f.quiet = 0; f.on = null; f.heat2 = 0; f.hicT = run.level.hicAt; f.jolt = false;
     f.guard = (r, q, at, els, dmg = 3) => knock(r, q, at, els || 'R', dmg);
     to(f, o.st || 'drop');
   },
@@ -30,7 +32,7 @@ export const lodger = {
     if (f.y < acid) { sink(run, f, acid, dt); return; }
     if (f.y < run.kill - 6) { f.dead = f.lost = true; return; }
     if (f.stun > 0) { f.vx = damp(f.vx, 0, 6, dt); drop(T, f, dt); return; }
-    if (!f.bare && f.st !== 'lunge' && p.st === 'dash' && Math.abs(p.x - f.x) < 1.1 && Math.abs(p.y - f.y) < 1.1) { shut(run, f); f.vx = p.dx * 15; f.vy = 3; f.on = null; f.mine = run.time; run.emit('kickShell', { x: f.x, y: f.y + .5, f }); }
+    if (!f.bare && f.st !== 'lunge' && p.st === 'dash' && Math.abs(p.x - f.x) < 1.25 && Math.abs(p.y - f.y) < 1.25) { shut(run, f); f.vx = p.dx * 15; f.vy = 3; f.on = null; f.mine = run.time; run.emit('kickShell', { x: f.x, y: f.y + .5, f }); }
 
     switch (f.st) {
       case 'drop': drop(T, f, dt); if (f.on) { f.vx = 0; run.emit('clank', { x: f.x, y: f.y, f, v: .5 }); to(f, 'walk'); } return;
@@ -40,20 +42,20 @@ export const lodger = {
         if (near && Math.abs(s.dx) > .8) f.dir = Math.sign(s.dx);
         if (!room(T, f, f.dir, .75)) { if (near) { f.vx = damp(f.vx, 0, 14, dt); } else { f.dir = -f.dir; f.vx = 0; } } else f.vx = damp(f.vx, f.dir * v, 7, dt);
         stay(T, f, dt); if (!f.on) { to(f, 'drop'); return; }
-        if (near && f.cool < 0 && reach(s) && turn(run, f)) { to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); }
+        if (near && f.cool < 0 && reach(s) && !calm(run) && turn(run, f)) { to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); }
         return;
       }
       // The tell: up on its back legs, claw open, eyes lit.
       case 'rear': f.vx = damp(f.vx, -f.dir * .8, 8, dt); stay(T, f, dt);
-        if (f.stT > .46 - n * .1) { const t = clamp(s.d / 14, .32, .62), q = predict(run, t), d = q.x - f.x; f.dir = Math.sign(d) || f.dir; f.vx = clamp(d / t, -15, 15); f.vy = clamp((q.y - f.y) / t + G * t / 2, 3, 18); f.on = null; f.y += .02; to(f, 'lunge'); run.emit('lunge', { x: f.x, y: f.y, f }); }
+        if (f.stT > (f.again ? .36 : .46 - n * .1)) { const t = clamp(s.d / 14, .32, .62), q = predict(run, t), d = q.x - f.x; f.dir = Math.sign(d) || f.dir; f.vx = clamp(d / t, -15, 15); f.vy = clamp((q.y - f.y) / t + G * t / 2, 3, 18); f.on = null; f.y += .02; to(f, 'lunge'); run.emit('lunge', { x: f.x, y: f.y, f }); }
         return;
-      case 'lunge': drop(T, f, dt); if (f.on || f.stT > 1.6) { done(f); f.vx = 0; to(f, 'stuck'); run.emit('clank', { x: f.x + f.dir * .6, y: f.y, f, v: .8 }); } return;
+      case 'lunge': drop(T, f, dt); if (f.on || f.stT > 1.6) { f.vx = 0; const more = f.skin === 'lamp' && !f.again && f.on && s.sees && reach(s) && !calm(run); f.again = more; if (more) { f.dir = Math.sign(s.dx) || f.dir; to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); } else { done(f); to(f, 'stuck'); } run.emit('clank', { x: f.x + f.dir * .6, y: f.y, f, v: .8 }); } return;
       case 'stuck': f.vx = 0; stay(T, f, dt); if (!f.on) { to(f, 'drop'); return; } if (f.stT > 1.05 - n * .3) { f.cool = .9 - n * .4; to(f, 'walk'); } return;
 
       case 'shut': {
         f.quiet += dt; const was = f.vx, air = !f.on;
-        if (!air) f.vx -= Math.sign(f.vx) * Math.min(Math.abs(f.vx), 4.2 * dt);
-        drop(T, f, dt); f.roll -= f.vx * dt / .62;
+        if (!air) f.vx -= Math.sign(f.vx) * Math.min(Math.abs(f.vx), (f.skin === 'tub' ? 11 : 4.2) * dt);
+        drop(T, f, dt); f.roll -= f.vx * dt / .75;
         if (f.wall) {
           if (Math.abs(was) > CRACK) { crack(run, f, was); return; }
           if (Math.abs(was) > 1) run.emit('clank', { x: f.x + f.hw * f.wall, y: f.y + .5, f, v: Math.min(1, Math.abs(was) / 8) }); f.vx = -was * .5;
@@ -67,7 +69,7 @@ export const lodger = {
         return;
       }
       // Out it comes, and it hasn't forgotten who that was.
-      case 'peek': f.vx = 0; stay(T, f, dt); f.dir = Math.sign(s.dx) || f.dir; if (f.stT > .3) { if (s.sees && reach(s) && turn(run, f)) { to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); } else to(f, 'walk'); } return;
+      case 'peek': f.vx = 0; stay(T, f, dt); f.dir = Math.sign(s.dx) || f.dir; if (f.stT > .3) { if (s.sees && reach(s) && !calm(run) && turn(run, f)) { to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); } else to(f, 'walk'); } return;
       // Fire under a pot. Out it comes, hopping.
       case 'cooked': if (f.on) { f.vy = 5; f.vx = f.dir * -1.5; f.on = null; f.y += .02; } drop(T, f, dt); if (f.stT > 1.5) to(f, 'walk'); return;
 
@@ -82,12 +84,12 @@ export const lodger = {
 // Near enough for a leap: across, up a step, or down on your head.
 const reach = s => Math.abs(s.dx) < 9 && s.above > -7 && s.above < 4;
 const soft = f => f.bare || ['lunge', 'stuck', 'cooked', 'drop'].includes(f.st);
-function shut(run, f) { if (f.st === 'shut') return; done(f); f.quiet = 0; f.last = null; f.fell = 0; to(f, 'shut'); run.emit('shut', { x: f.x, y: f.y + .5, f }); }
+function shut(run, f) { if (f.st === 'shut') return; done(f); f.again = false; f.quiet = 0; f.last = null; f.fell = 0; to(f, 'shut'); run.emit('shut', { x: f.x, y: f.y + .5, f }); }
 function knock(run, f, at, els, dmg) {
   if (soft(f)) return false;
   const pop = (els.includes('B') ? .16 : 0) + (els.includes('A') ? .12 : 0); if (pop && f.stT > .15) { f.heat2 += dmg * pop / els.length; if (f.heat2 > 1) { f.heat2 = 0; done(f); to(f, 'cooked'); run.emit('cooked', { x: f.x, y: f.y + .6, f, els }); return true; } }
   shut(run, f); f.quiet = 0; f.mine = run.time; f.last = null;
-  const vx = at.vx || 0, vy = at.vy || 0, v = hypot(vx, vy) || 1, k = Math.min(3.4, .5 + dmg * .36) * (at.blast ? 2.2 : 1);
+  const vx = at.vx || 0, vy = at.vy || 0, v = hypot(vx, vy) || 1, k = Math.min(3.4, .5 + dmg * .36) * (at.blast ? 2.2 : 1) * (f.skin === 'tub' ? .45 : 1);
   f.vx = clamp(f.vx + vx / v * k, -17, 17); if (at.blast || vy > v * .5) { f.vy = Math.max(f.vy, at.blast ? 6 : 3); f.on = null; f.y += .01; }
   run.emit('shove', { x: at.x, y: at.y, vx, vy, f }); return true;
 }

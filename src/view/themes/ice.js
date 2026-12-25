@@ -6,6 +6,7 @@ import { Mesher, WARM } from '../mesher.js';
 import { when } from '../events.js';
 import { Rng, lerp, clamp, smooth, damp } from '../../core/math.js';
 import { TELL, SHAKE, tip } from '../../sim/chill.js';
+import { calm } from '../../ui/dom.js';
 
 // CHILLS. The titan's shoulder half an hour before dawn, above the weather. Dark
 // frosted armor, snow on everything you can stand on, and northern lights in violet,
@@ -16,7 +17,7 @@ const FREE = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitr
 const free = (uvk = 1) => { const m = new Mesher(FREE); m.uvk = uvk; m.at(0, 0, 0); return m; };
 // x: how close the next shiver is, y: how hard it's shaking, z: the lights in the sky
 const CHILL = { value: new V3(0, 0, .5) };
-const AMBER = [1.25, .5, .16], FROST = [.68, .67, .86];
+const AMBER = [1.25, .5, .16], FROST = [1.19, 1.17, 1.5];
 
 // --- Two surfaces of our own ----------------------------------------------------------
 // Ice: dark inside, bright where you look along it. Two kinds: iceSkin stays where it
@@ -103,7 +104,7 @@ function block(m, b) {
   m.at(); const c0 = (x0 + x1) / 2, rows = Math.max(1, Math.round(h / 5.6)), cols = Math.max(1, Math.round(w / 7)), g = .1, r = new Rng(Math.floor(x0 * 5 + y0 * 3) + 11);
   for (let j = 0; j < rows; j++) for (let c = 0; c < cols; c++) {
     const a = h * j / rows + g, e = h * (j + 1) / rows - g, l = lerp(-hw, hw, c / cols) + g, k = lerp(-hw, hw, (c + 1) / cols) - g, q = Math.min(.7, (e - a) * .2, (k - l) * .2), dark = r.chance(.34); m.at(c0, y0, 0); m.uvk = .36;
-    m.plate(dark ? 'plate_dark' : 'frost', [[l + q, a], [k, a], [k, e - q], [k - q, e], [l, e], [l, a + q]], d1 - .25, d1 - (dark ? .08 : 0), .12, { tint: dark ? 1.15 : r.range(.38, .48), hue: FROST, du: r.next(), dv: r.next() }); m.uvk = 1; m.at();
+    m.plate(dark ? 'plate_dark' : r.chance(.5) ? 'frost' : 'frost_b', [[l + q, a], [k, a], [k, e - q], [k - q, e], [l, e], [l, a + q]], d1 - .25, d1 - (dark ? .08 : 0), .12, { tint: dark ? 1.15 : r.range(.38, .48), hue: FROST, du: r.next(), dv: r.next() }); m.uvk = 1; m.at();
     if (e - a > 1.6 && k - l > 1.6) fit(this, m, c0 + (l + k) / 2, y0 + (a + e) / 2, d1 + .01 - (dark ? .08 : 0), k - l, e - a, r);
   }
   m.at();
@@ -163,13 +164,23 @@ function arms(H) {
     const F = H.run.T.floors.filter(f => f.arm === n + 1), y0 = a.y, root = new THREE.Group(); path.at(a.x, y0, 0, root.position); root.rotation.y = path.heading(a.x); const tiltG = new THREE.Group(); root.add(tiltG); H.group.add(root);
     const X = x => x - a.x, line = F.filter(f => !F.some(q => q !== f && q.x0 < f.x1 - .1 && q.x1 > f.x0 + .1 && q.rest[0] < f.rest[0])).sort((u, v) => u.x0 - v.x0), x0 = line[0].x0, x1 = line.at(-1).x1, yl = line[0].rest[0] - y0, yr = line.at(-1).rest[1] - y0, at = x => lerp(yl, yr, (x - x0) / (x1 - x0)), r = new Rng(n * 13 + 7);
     const Rl = 4.6 + n * 1.4, Rr = 7.5 + n * 2, R = x => lerp(Rl, Rr, clamp((x - x0) / (x1 - x0), 0, 1)) * (1 + .05 * Math.sin(x * .7)), ang = Math.atan2(yr - yl, x1 - x0);
-    // the limb itself: a dark tube of plates under the road
-    const N = 18, seg = 22; for (let part = 0; part < 3; part++) { const m = free(.8), a0 = part / 3, a1 = (part + 1) / 3, rows = [];
-      for (let i = 0; i <= N / 3; i++) { const x = lerp(x0 - 3, x1 + 5, lerp(a0, a1, i / (N / 3))), rr = R(x) * (i % 3 ? 1 : .93); rows.push(Array.from({ length: seg + 1 }, (_, j) => { const t = j / seg * Math.PI * 2; return [X(x), at(x) - 1.3 - R(x) * .86 + Math.sin(t) * rr * .92, -R(x) * .62 + Math.cos(t) * rr]; })); }
-      m.grid('plate_dark', rows, { flip: true, shade: (i, j) => .75 + .35 * Math.sin(j / seg * Math.PI * 2) });
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = lerp(x0 - 1, x1 + 3, lerp(a0, a1, (i + .5) / 3)), t = [.72, -.12, -.95][j] + (i % 2 ? .14 : 0), rr = R(x) * 1.02, w = (x1 - x0 + 4) / 9 * 1.01, h = rr * .96; m.uvk = .4; m.at(X(x), at(x) - 1.3 - R(x) * .86 + Math.sin(t) * rr * .92, -R(x) * .62 + Math.cos(t) * rr, ang, 1, 0, -t); m.plate('frost', [[-w * .5 + .5, -h * .5], [w * .5 - .5, -h * .5], [w * .5, -h * .36], [w * .5, h * .4], [w * .42, h * .5], [-w * .42, h * .5], [-w * .5, h * .4], [-w * .5, -h * .36]], -.5, .28, .16, { lift: (u, v) => -((v / h) ** 2) * h * .22, strips: 5, tint: r.range(.42, .62), hue: FROST, du: r.next(), dv: r.next(), side: 'plate_dark' }); m.uvk = .8; for (const [u, v] of [[-.44, -.4], [.44, -.4], [.44, .4], [-.44, .4], [0, .42], [0, -.42]]) m.bolt(u * w, v * h, .28 - (v ** 2) * h * .22, .2); if ((i + j + part) % 2) { m.lathe('plate_dark', [[1.15, .1], [1.15, .4], [.95, .46], [.9, .34], [.2, .4], [0, .4]], 16, { tint: 1.3 }); } m.at(0, 0, 0); }
+    // the limb itself: a dark tube, and on it three rows of long bowed plates, like the
+    // splints of a gauntlet, held by rings. skin: a point on it, x along, t round (0 faces you)
+    const skin = (x, t, out = 0) => { const rr = R(x) + out; return [X(x), at(x) - 1.3 - R(x) * .86 + Math.sin(t) * rr * .92, -R(x) * .62 + Math.cos(t) * rr]; }, xa = x0 - 3, xb = x1 + 5, seg = 20;
+    for (let part = 0; part < 3; part++) { const m = free(.6), p0 = lerp(xa, xb, part / 3), p1 = lerp(xa, xb, (part + 1) / 3);
+      m.grid('plate_dark', Array.from({ length: 6 }, (_, i) => Array.from({ length: seg + 1 }, (_, j) => skin(lerp(p0, p1, i / 5), j / seg * Math.PI * 2, -.5))), { flip: true, shade: (i, j) => .5 + .2 * Math.sin(j / seg * Math.PI * 2) });
+      [[.5, 1.2, 1], [-.36, .43, 2], [-1.3, -.43, 1]].forEach(([t0, t1, cut], band) => { for (let c = 0; c < cut; c++) { // one plate
+        const q0 = lerp(p0, p1, c / cut) + .16, q1 = lerp(p0, p1, (c + 1) / cut) - .16, n = Math.max(3, Math.round((q1 - q0) / 2)), V = [[0, -.4, .35], [.02, .34, 1.5], [.12, .42, 1.15], [.5, .4, 1], [.88, .3, .9], [.98, .16, .75], [1, -.4, .3]], dark = (part * 2 + band + c) % 4 === 1, du = r.next(), dv = r.next(), W = 17;
+        m.grid(dark ? 'plate_dark' : 'frost', Array.from({ length: n + 1 }, (_, i) => { const x = lerp(q0, q1, i / n), e = i === 0 || i === n ? -.22 : 0; return V.map(([v, o]) => skin(x, lerp(t0, t1, v), o + e)); }), { flip: true, hue: FROST, shade: (i, j) => V[j][2] * (dark ? 1 : .5), uv: (i, j) => [lerp(q0, q1, i / n) / W + du, lerp(t0, t1, V[j][0]) * Rr / W + dv] });
+        for (const x of [q0 + .55, q1 - .55]) for (const v of [.2, .8]) { const [a2, b2, d2] = skin(x, lerp(t0, t1, v), .4); m.at(a2, b2, d2, ang, 1, 0, -lerp(t0, t1, v)); m.lathe('plate_dark', [[.3, -.1], [.3, .14], [.18, .22], [0, .23]], 8, { tint: 1.7 }); m.at(0, 0, 0); }
+        if ((part + band + c) % 2 && band < 2) { const x = lerp(q0, q1, .5), tt = lerp(t0, t1, .5), [a2, b2, d2] = skin(x, tt, .4), K = band ? 1.15 : .8; m.at(a2, b2, d2, ang, 1, 0, -tt); m.lathe('plate_dark', [[K * 1.2, -.1], [K * 1.2, .14], [K, .18], [K, .08], [K * .8, .12], [K * .78, .26], [K * .2, .3], [0, .3]], 20, { tint: 1.2 }); m.tube('bronze', [[-K * .5, 0, .3], [-K * .5, 0, .46], [K * .5, 0, .46], [K * .5, 0, .3]], .07, 6); m.at(0, 0, 0); }
+      } });
+      for (const x of part < 2 ? [p1] : []) { const w = .7, P = [[-w, -.2, .4], [-w, .75, 1], [-w * .7, .95, 1.5], [w * .7, .95, 1.2], [w, .75, .8], [w, -.2, .4]]; m.grid('plate_dark', P.map(([dx, o]) => Array.from({ length: 19 }, (_, j) => skin(x + dx, lerp(-1.5, 1.32, j / 18), o))), { shade: (i, j) => P[i][2] * 1.1 }); for (let j = 0; j < 6; j++) { const tt = lerp(-1.2, 1.1, j / 5), [a2, b2, d2] = skin(x, tt, .95); m.at(a2, b2, d2, ang, 1, 0, -tt); m.lathe('bronze', [[.26, -.05], [.26, .12], [0, .14]], 6, { tint: 1.1 }); m.at(0, 0, 0); } }
       tiltG.add(m.build(H.mats)); }
-    { const m = free(); for (const [q, k] of [[.36, .5], [.62, .34]]) { const P = u => { const x = lerp(x0 + 2, x1 - 2, u), rr = R(x) + 1; return [X(x), at(x) - 1.3 - R(x) * .86 - Math.sin(q) * rr * .92, -R(x) * .62 + Math.cos(q) * rr]; }; m.tube('plate_dark', [P(.04), P(.3), P(.5)], k * 1.7, 12, { tint: 1.3 }); m.tube('bronze', [P(.46), P(.7), P(.97)], k, 10, { tint: 1.1 }); } tiltG.add(m.build(H.mats)); }   // what moves it
+    // what moves it: a ram along the flank, its rod sliding with every swing
+    const rod = new THREE.Group(); { const L2 = (u, t, o) => skin(lerp(x0 + 3, x1 - 1, u), t, o); let m = free();
+      m.tube('plate_dark', [L2(.05, -.62, 1.5), L2(.28, -.62, 1.5), L2(.5, -.62, 1.5)], 1.02, 14, { tint: 1.15 }); for (const u of [.07, .2, .35, .49]) m.tube('plate_dark', [L2(u - .008, -.62, 1.5), L2(u + .008, -.62, 1.5)], 1.24, 14, { tint: 1.7 }); m.tube('bronze', [L2(.08, -.34, 1.3), L2(.3, -.34, 1.3), L2(.48, -.4, 1.4)], .16, 7, { tint: 1.1 }); { const [a2, b2, d2] = L2(.04, -.62, 1.5); m.at(a2, b2, d2); m.hub('plate_dark', 1.7, { depth: .7 }); m.at(0, 0, 0); } tiltG.add(m.build(H.mats));
+      m = free(); m.tube('bronze', [L2(.44, -.62, 1.5), L2(.7, -.62, 1.5), L2(.93, -.62, 1.5)], .56, 12, { tint: 1.7 }); const [a2, b2, d2] = L2(.95, -.62, 1.5); m.at(a2, b2, d2); m.hub('plate_dark', 1.5, { depth: .7 }); m.at(0, 0, 0); rod.add(m.build(H.mats)); tiltG.add(rod); }
     // the road along it
     let m = free(); const ice = []; const loc = f => ({ x0: X(f.x0), x1: X(f.x1), y0: f.rest[0] - y0, y1: f.rest[1] - y0 });
     for (const f of F) { const q = loc(f), y = slope(q), on = line.includes(f); if (f.frost) { const g = free(); shelf(g, q, .55, -3.2); const o = g.build(H.mats); tiltG.add(o); ice.push({ f, o }); continue; }
@@ -178,16 +189,16 @@ function arms(H) {
       drift(m, q); if (!on) for (const k of [.2, .8]) { const x = lerp(q.x0, q.x1, k), w = x + a.x; m.tube('plate_dark', [[x, y(x) - .6, -1.6], [x + .3, at(w) - 1, -2.4]], .26, 7, { tint: 1.1 }); } }
     tiltG.add(m.build(H.mats));
     // the joint: a drum as wide as a house
-    m = free(); m.at(0, -R(x1) * .9, -R(x1) * .62 + R(x1) * .8); m.hub('frost', R(x1) * 1.08, { depth: 1.6 }); m.at(0, -R(x1) * .9, -R(x1) * .62); m.lathe('plate_dark', [[R(x1) * 1.05, -R(x1) * .8], [R(x1) * 1.05, R(x1) * .7]], 28); root.add(m.build(H.mats));
+    m = free(.3); m.at(0, -R(x1) * .9, -R(x1) * .62 + R(x1) * .8); m.hub('plate_dark', R(x1) * 1.08, { depth: 1.6 }); m.lathe('frost', [[R(x1) * 1.0, 1.55], [R(x1) * .97, 1.8], [R(x1) * .84, 1.8], [R(x1) * .81, 1.55]], 40, { tint: .55, hue: FROST }); m.at(0, -R(x1) * .9, -R(x1) * .62); m.lathe('plate_dark', [[R(x1) * 1.05, -R(x1) * .8], [R(x1) * 1.05, R(x1) * .7]], 28); root.add(m.build(H.mats));
     // and beyond the elbow the rest of it, hanging, with its hand open
-    const fore = new THREE.Group(); fore.position.set(X(x0) - 4, yl - Rl, -Rl * .7); m = free(.7); m.lathe('plate_dark', [[Rl * .7, -44], [Rl * .95, -30], [Rl * 1.15, -12], [Rl * .9, 1]], 16, { axis: 'y' }); m.hub('frost', Rl * 1.1, { depth: 1.4 });
+    const fore = new THREE.Group(); fore.position.set(X(x0) - 4, yl - Rl, -Rl * .7); m = free(.7); m.lathe('plate_dark', [[Rl * .7, -44], [Rl * .95, -30], [Rl * 1.15, -12], [Rl * .9, 1]], 16, { axis: 'y' }); m.uvk = .32; m.hub('plate_dark', Rl * 1.1, { depth: 1.4 });
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const t = -.7 + j * .7, rr = Rl * 1.12; m.at(Math.sin(t) * rr, -9 - i * 9.4, Math.cos(t) * rr, 0, 1, t); m.plate('frost', [[-2.2, -4.4], [2.2, -4.4], [2.6, 3.6], [1.8, 4.4], [-1.8, 4.4], [-2.6, 3.6]], -.4, .3, .16, { tint: .45, hue: FROST, du: r.next(), side: 'plate_dark' }); m.at(0, 0, 0); }
     for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 1.9; m.tube('plate_dark', [[x, -43, 1], [x * 1.25, -50, 2.4], [x * 1.3, -56, 1.2], [x * 1.2, -60, -1]], u => lerp(1.15, .6, u), 8, { tint: 1.1 }); }
     fore.add(m.build(H.mats)); tiltG.add(fore);
-    let lean = 0; H.live.push((run, t, dt, cam) => {
+    let lean = 0; const still = calm(); H.live.push((run, t, dt, cam) => {
       const f = F[0], s = f.amp[2] ? (f.py / f.amp[2]) - 1 : 0; root.visible = cam.x > x0 - 60 && cam.x < x1 + 45; if (!root.visible) return;
-      { const p = run.p, on = p.x > x0 - 2 && p.x < x1 + 1 ? 1 : 0; if (on || Math.abs(lean) > .0005) { lean = damp(lean, on * a.A * s * .5, 2.6, dt || 1); cam.sway = lean; } }   // half of the swing is yours: the horizon tips
-      tiltG.rotation.z = -a.A * s; fore.rotation.z = a.A * s * .8 + .06 * Math.sin(t * .7);
+      { const p = run.p, on = !still && p.x > x0 - 2 && p.x < x1 + 1 ? 1 : 0; if (on || Math.abs(lean) > .0005) { lean = damp(lean, on * a.A * s * .5, 2.6, dt || 1); cam.sway = lean; } }   // half of the swing is yours: the horizon tips (not for whoever asked for less motion)
+      tiltG.rotation.z = -a.A * s; rod.position.set(Math.cos(ang) * s * 1.3, Math.sin(ang) * s * 1.3, 0); fore.rotation.z = a.A * s * .8 + .06 * Math.sin(t * .7);
       for (const q of ice) { q.o.visible = q.f.live || q.f.fall > 0 && q.f.fall < 1.2; q.o.position.y = q.f.live ? (CHILL.value.x > 0 ? Math.sin(t * 70 + q.f.id) * .03 * CHILL.value.x : 0) : -24 * (q.f.fall || 0) ** 2; }
     });
   });
@@ -206,7 +217,7 @@ function sheet(H) {
 // next one down. Ends are cut on the slant, so a gap between two reads as a joint.
 function lame(m, x0, x1, y, h, d, k, cut, H, rr) {
   const n = Math.max(3, Math.ceil((x1 - x0) / 2.2)), P = [[-.02, -.5, .3], [0, 1.15, 1.5], [.05, 1.32, 1.25], [.35, 1.05, 1], [.72, .5, .8], [1.08, -.5, .5]], bow = x => 1 - Math.abs((x - x0) / (x1 - x0) * 2 - 1) ** 4 * .5;
-  m.uvk = .34; m.grid('frost', Array.from({ length: n + 1 }, (_, i) => { const u = i / n, x = lerp(x0, x1, u); return P.map(([v, o]) => [clamp(x + (u < .01 || u > .99 ? cut * (v - .5) : 0), x0 - 1, x1 + 1), y + h * v - .5 * (1 - bow(x)), d + o * bow(x)]); }), { flip: true, shade: (i, j) => P[j][2] * k, hue: FROST, du: x0 * .137, dv: y * .211 }); m.uvk = 1;
+  m.uvk = .34; m.grid(Math.sin(x0 * 3.7 + y * 1.9) > 0 ? 'frost' : 'frost_b', Array.from({ length: n + 1 }, (_, i) => { const u = i / n, x = lerp(x0, x1, u); return P.map(([v, o]) => [clamp(x + (u < .01 || u > .99 ? cut * (v - .5) : 0), x0 - 1, x1 + 1), y + h * v - .5 * (1 - bow(x)), d + o * bow(x)]); }), { flip: true, shade: (i, j) => P[j][2] * k, hue: FROST, du: x0 * .137, dv: y * .211 }); m.uvk = 1;
   if (rr && x1 - x0 > 8) for (let i = 0, q = Math.round((x1 - x0) / 9); i < q; i++) { const c = lerp(x0, x1, (i + .5) / q); fit(H, m, c, y + h * .56, d, 7, h * .5, rr, (a, b) => lerp(1.05, .5, clamp((b + h * .21) / (h * .37), 0, 1)) * bow(c + a) + .04); }
   for (const u of [.04, .96]) for (const v of [.2, .55]) { const x = lerp(x0, x1, u); m.at(x, y + h * v, d + 1.02 * bow(x)); m.lathe('plate_dark', [[.34, 0], [.34, .16], [.2, .26], [0, .28]], 8, { tint: 1.5 }); m.at(); }
   m.uvk = 1;
@@ -233,9 +244,13 @@ function body(H) {
     H.add(m);
   }
   { const f = path.faces[1], y = L.floors.find(q => q.x0 > f.x0 + 38).y0; H.marks.push({ x: f.x0 + 51.5, y: y + 6.9, d: 1.17, w: 1.9, n: 2 }); }   // two arrows, up, beside the first pillar
-  // Eaves for the icicles: a lip of old ice that runs down to a point, nothing to stand on.
+  // Eaves for the icicles: a lip of old ice on a steep slope, nothing to stand on. Where
+  // there's a deck close above, a dark bracket under it instead: anything bright and level
+  // would look like floor.
   const m = H.batch(), G = []; for (const q of [...L.ice].sort((a, b) => a.x - b.x)) { const w = q.k === 'pillar' ? 2.6 : 1.5, g = G.find(v => Math.abs(v.y - q.y) < .6 && q.x - w < v.x1 + 1.2); if (g) g.x1 = q.x + w; else G.push({ x0: q.x - w, x1: q.x + w, y: q.y }); }
-  for (const g of G) { const n = Math.max(6, Math.ceil((g.x1 - g.x0) / .5)); m.grid('iceSkin', Array.from({ length: n + 1 }, (_, i) => { const u = i / n, x = lerp(g.x0, g.x1, u), e = Math.sin(Math.PI * clamp(u, .02, .98)) ** .4, w = wob(x); return [[x, g.y - .2, -5], [x, g.y - (.1 + .3 * w) * e, -.2 * e], [x, g.y + .5, (.62 + .14 * w) * e], [x, g.y + 1.5 + .3 * w, -.5], [x, g.y + 3.1, -3], [x, g.y + 4.4, -5.2]]; }), { flip: true, shade: (i, j) => [.5, 1.2, .6, .3, .2, .14][j] }); }
+  for (const g of G) { const n = Math.max(6, Math.ceil((g.x1 - g.x0) / .5)), over = Math.min(1e4, ...L.floors.filter(q => !q.arm && q.x1 > g.x0 && q.x0 < g.x1 && q.y0 > g.y - .2).map(q => q.y0));
+    if (over < g.y + 5.5) { const c = (g.x0 + g.x1) / 2, w = (g.x1 - g.x0) * .5 - .5, h = clamp(over - g.y - .9, .5, 3.6); m.at(c, g.y - .15, 0); m.box('plate_dark', -w, 0, -5, w, h, .1, .12, { tint: .55 }); for (const x of [-w * .7, w * .7]) m.tube('plate_dark', [[x, h * .5, -.4], [x, h * .6 + .4, -5]], .16, 7, { tint: .8 }); m.at(); continue; }
+    m.grid('iceSkin', Array.from({ length: n + 1 }, (_, i) => { const u = i / n, x = lerp(g.x0, g.x1, u), e = Math.sin(Math.PI * clamp(u, .02, .98)) ** .4, w = wob(x); return [[x, g.y - .2, -5], [x, g.y - (.1 + .3 * w) * e, -.2 * e], [x, g.y + .5, (.62 + .14 * w) * e], [x, g.y + 1.5 + .3 * w, -.5], [x, g.y + 3.1, -3], [x, g.y + 4.4, -5.2]]; }), { flip: true, shade: (i, j) => [.5, 1.2, .6, .3, .2, .14][j] }); }
   H.add(m);
 }
 

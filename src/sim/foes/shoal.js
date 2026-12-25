@@ -2,7 +2,7 @@ import { clamp, damp, hypot } from '../../core/math.js';
 import { to } from './index.js';
 import { move } from '../body.js';
 import { nerve, predict } from '../brain.js';
-import { acidAt, hiccup, plop } from './gut.js';
+import { acidAt, hiccup, plop, calm } from './gut.js';
 
 // Shoal: fish that learned to live in it. They go for whatever falls in, all of them,
 // at once. With nothing to eat they go for you, if you're close to the surface: one
@@ -11,11 +11,11 @@ import { acidAt, hiccup, plop } from './gut.js';
 // that lands on a deck is only a fish. A hiccup throws them all up, helpless. Give each { pool: [x0, x1] }; they never leave it.
 const G = 30, DEEP = .8, TELL = .62, REACH = 6;
 const SCHOOL = new WeakMap();
-const school = run => { let S = SCHOOL.get(run); if (!S) SCHOOL.set(run, S = { next: 0, at: -1, list: [], ate: -9 }); if (S.at !== run.frame) { S.at = run.frame; S.list = run.foes.filter(f => f.k === 'shoal' && !f.dead); lead(run, S); } return S; };
+const school = run => { let S = SCHOOL.get(run); if (!S) SCHOOL.set(run, S = { next: 0, last: -9, bites: 0, deck: null, at: -1, list: [], ate: -9 }); if (S.at !== run.frame) { S.at = run.frame; S.list = run.foes.filter(f => f.k === 'shoal' && !f.dead); lead(run, S); } return S; };
 
 export const shoal = {
-  hp: 5, w: 1.25, h: .55, points: 60, heat: .03, touch: 0, adapts: false,
-  init(run, f, o) { f.hw = .3; f.pool = o.pool || [f.x - 9, f.x + 9]; f.y = acidAt(run, f.x) - DEEP; f.ghost = true; f.on = null; f.fly = true; f.jolt = false; f.hicT = run.level.hicAt; f.slot = run.rng.range(-1, 1); f.a = 0; to(f, 'swim'); },
+  hp: 5, w: 1.6, h: .7, points: 60, heat: .03, touch: 0, adapts: false,
+  init(run, f, o) { f.hw = .36; f.pool = o.pool || [f.x - 9, f.x + 9]; f.y = acidAt(run, f.x) - DEEP; f.ghost = true; f.on = null; f.fly = true; f.jolt = false; f.hicT = run.level.hicAt; f.slot = run.rng.range(-1, 1); f.a = 0; to(f, 'swim'); },
   onDie(run, f) { run.emit('fishDie', { x: f.x, y: f.y + .25, f }); },
   step(run, f, dt) {
     const S = school(run), p = run.p, acid = acidAt(run, f.x), n = nerve(run);
@@ -61,15 +61,22 @@ function lead(run, S) {
     if (near.length) { food.gone = true; S.ate = t; S.next = t + 2.1; near.forEach((f, i) => go(run, f, food.x + (i % 2 ? .4 : -.4), acidAt(run, food.x) + 1.1 + i * .3, (i % 2 ? 1 : -1) * (1.3 + i * .3), .34 + i * .13, true)); run.emit('feast', { x: food.x, y: acidAt(run, food.x) }); }
     return;
   }
-  if (t < S.next || !free.length || p.st === 'down' || p.st === 'recover') return;
+  // Someone standing on a float is looking around. One leap, then they're left alone for a
+  // good while, longer each time. Whoever moves on is fair game again.
+  const D = S.deck, off = D && !p.on && (p.x < D.x0 - .4 || p.x > D.x1 + .4);
+  if (off || p.on && p.on !== D) { S.deck = p.on; S.bites = 0; S.next = Math.min(S.next, Math.max(S.last + 1.05 - n * .4, t + (off ? 0 : .5))); }
+  if (t < S.next || calm(run) || !free.length || p.st === 'down' || p.st === 'recover') return;
   const acid = acidAt(run, p.x), high = p.y - acid; if (high < -.5 || high > REACH - 1.1) return;
   const T = TELL - n * .16, q = predict(run, T + .5), x = clamp(q.x, p.x - 9, p.x + 9), y = p.y + .7;
   const one = free.filter(f => x > f.pool[0] - 1.5 && x < f.pool[1] + 1.5).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0]; if (!one) return;
-  S.side = -(S.side || 1); S.next = t + 1.05 - n * .4; go(run, one, x, y, S.side * 2.5, T, false);
-  const two = n > .08 && free.find(f => f !== one && Math.abs(f.x - x) < 9); if (two) go(run, two, x + (Math.sign(run.p.vx) || S.side) * 1.8, y, -S.side * 2.7, T + .22, false);   // and one for where you'd dodge to
+  S.side = -(S.side || 1); S.last = t; S.next = t + (!S.deck ? 1.05 - n * .4 : run.level.floats?.some(q => q.heavy && q.f === S.deck) ? 3 : 7.5 + 3 * S.bites++); go(run, one, x, y, S.side * 2.5, T, false);
+  const two = n > .08 && !S.deck && free.find(f => f !== one && Math.abs(f.x - x) < 9); if (two) go(run, two, x + (Math.sign(run.p.vx) || S.side) * 1.8, y, -S.side * 2.7, T + .22, false);   // and one for where you'd dodge to
 }
-// Where to come up: beside the thing, in open acid, not under a deck.
+// Where to come up: beside the thing, in open acid. Never under a deck, where nobody
+// would see it boil; if there's no open spot in reach, not at all.
+const open = (run, x) => { const a = acidAt(run, x); return !run.T.solid(x, a + .4) && ![-.4, 0, .4].some(d => run.T.ground(x + d, a + 2.6)?.y > a - .3) && !run.level.floats?.some(q => q.f && x > q.f.x0 - .4 && x < q.f.x1 + .4 && Math.abs(q.y - a) < 6); };
 function go(run, f, x, y, off, wait, bait) {
-  let from = null; for (const d of [off, -off, off * 1.5, -off * 1.5, off * 2]) { const c = clamp(x + d, f.pool[0], f.pool[1]), a = acidAt(run, c); if (!run.T.solid(c, a + .4)) { from = c; break; } }
+  let from = null; for (const k of [1, -1, 1.3, -1.3, 1.6, -1.6, .6, -.6]) { const c = x + off * k; if (c > f.pool[0] && c < f.pool[1] && open(run, c)) { from = c; break; } }
+  if (from === null && !bait) return;
   f.from = from ?? clamp(x + off, f.pool[0], f.pool[1]); f.tx = x; f.ty = y; f.wait = wait; f.bait = bait ? 1 : 0; to(f, 'boil'); run.emit('boil', { x: f.from, y: acidAt(run, f.from), t: wait, f });
 }

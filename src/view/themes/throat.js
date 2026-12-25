@@ -5,7 +5,7 @@ import { THEMES, BLOCKS } from '../hull.js';
 import { PROPS } from '../props.js';
 import { Mesher, WARM, RED } from '../mesher.js';
 import { surface, tex } from '../materials.js';
-import { lerp, clamp, damp, smooth } from '../../core/math.js';
+import { Rng, lerp, clamp, damp, smooth } from '../../core/math.js';
 import { HEAD, RING, FLOOR, AT } from '../../levels/sepsis.js';
 import { FaceView } from '../bosses/face.js';
 import { when } from '../events.js';
@@ -62,6 +62,7 @@ function gullet(H, put) {
   H.mats.m.gristle ||= surface(new THREE.MeshStandardMaterial({ color: '#3b2b30', roughness: .62, metalness: 0, vertexColors: true }), false);
   const { path, rng: r } = H, L = H.level, mat = H.muscle = muscle(H), F = path.faces.slice(0, AT.mouth);
   for (const f of F) {
+    const wall = [], cords = [];   // where the lining is, row by row: only that can carry a cord, a vein or a rolled edge
     const mine = L.floors.filter(q => q.x1 > f.x0 && q.x0 < f.x1 && q.y0 < FLOOR + 23), yl = Math.min(...mine.map(q => q.y0)) - 16, yh = Math.max(...mine.map(q => q.y1)) + 20;
     const bays = Math.round(f.w / 7.6), bw = f.w / bays;
     for (let y0 = yl - (yl % 3.9), row = 0; y0 < yh; y0 += 7.8, row++) {
@@ -70,19 +71,21 @@ function gullet(H, put) {
         const a = f.x0 + b * bw, c = a + bw, room = f.i >= AT.room;
         // Some of the lining is gone. That's how you see how deep it goes.
         const open = room ? b > 0 && b < bays - 1 && row > 1 && row < 6 : r.chance(.42);
+        (wall[row] ||= [])[b] = open ? null : { a, y0, y1 };
         if (!open) {
           const N = 14, C = 10, bulge = r.range(1.2, 2.3), ph = r.next() * 6;
           const rows = Array.from({ length: N + 1 }, (_, i) => Array.from({ length: C + 1 }, (_, j) => {
             const y = y0 + (y1 - y0) * i / N, u = j / C, fold = Math.sin(y * 1.61 + ph * .1), deep = -5.4 - bulge * Math.sin(u * Math.PI);
             return [a + bw * u, y, deep + .42 * Math.abs(fold) + .22 * Math.sin(u * 9 + y * .5 + ph)];
           }));
+          Object.assign(wall[row][b], { foot: rows[0], head: rows[N] });
           m.grid('membrane', rows, { du: r.next(), dv: r.next(), shade: (i, j) => (.62 + .62 * Math.abs(Math.sin((y0 + 7.8 * i / N) * 1.61 + ph * .1))) * (.75 + .5 * Math.sin(j / C * Math.PI)) * (room ? 1.5 : 1.02), hue: room ? [1.02, .98, 1.12] : [.74, .7, .8], uv: (i, j, q) => [q[0] / 13 + ph, q[1] / 13 + ph * .3] });
         } else { // ragged edge, hanging cords, and light from behind
-          for (let i = 0; i < 3; i++) { const x = a + r.range(.8, bw - .8), l = r.range(3, 7.8); m.tube('membrane', [[x, y1 + .4, -5.2], [x + r.range(-.7, .7), y1 - l * .5, -5.8], [x + r.range(-.9, .9), y1 - l, -5.4]], k => .34 * (1 - k * .8), 7, { tint: 1.1 }); }
+          for (let i = 0; i < 3; i++) { const x = a + r.range(.8, bw - .8), l = r.range(3, 7.8); cords.push({ row, b, p: [[x, y1 + .5, -5.6], [x + r.range(-.7, .7), y1 - l * .5, -5.8], [x + r.range(-.9, .9), y1 - l, -5.4]] }); }
         }
         if (r.chance(.4)) { // an artery, lit by what's in it
           const x = a + r.range(1.4, bw - 1.4), p = Array.from({ length: 7 }, (_, k) => [x + Math.sin(k * 1.1 + b) * .7, y0 + 7.8 * k / 6, -4.7 + .3 * Math.cos(k)]);
-          m.tube('membrane', p, .3, 8, { tint: 1.5 }); m.tube('glow', p.map(q => [q[0] + .02, q[1], q[2] + .28]), .045, 5, { hue: HOT.map(q => q * r.range(.9, 2)) });
+          p[0][2] = p[6][2] = -6.6; if (!open) m.tube('membrane', p, .3, 8, { tint: 1.5 }); const hue = HOT.map(q => q * r.range(.9, 2)); if (!open) m.tube('glow', p.map(q => [q[0] + .02, q[1], q[2] + .28]), .045, 5, { hue });
         }
       }
       // Cartilage hoops, one on every other fold, with bronze stays.
@@ -93,6 +96,12 @@ function gullet(H, put) {
         for (const x of xs) if (r.chance(.24) && !H.nearBend(x, .6)) { m.at(x, y, -4.5); m.lathe('bronze', [[.52, -.28], [.52, .28]], 10, { axis: 'x' }); m.at(); }
       }
       const g = wet(put('throat', m), mat); void g;
+    }
+    { // Torn edges are thick and rolled, and what hangs in a gap hangs from the lining over it.
+      const m = H.batch();
+      for (const c of cords) { const over = wall[c.row + 1]?.[c.b]; if (!over) continue; const [p, q, e] = c.p, [, fy, fd] = over.foot.reduce((a, b) => Math.abs(b[0] - p[0]) < Math.abs(a[0] - p[0]) ? b : a); p[1] = fy + .3; p[2] = fd - .1; m.tube('membrane', Array.from({ length: 9 }, (_, i) => { const u = i / 8, v = 1 - u; return [0, 1, 2].map(j => v * v * p[j] + 2 * u * v * q[j] + u * u * e[j] + (j ? 0 : .12 * Math.sin(u * 7 + p[0]))); }), k => .3 * (1 - k * .82), 8, { tint: 1.1 }); }
+      wall.forEach((l, row) => l.forEach((w, b) => { if (!w) return; for (const [e, other] of [[w.foot, wall[row - 1]?.[b]], [w.head, wall[row + 1]?.[b]]]) if (!other && row && row < wall.length - 1) m.tube('membrane', e.map(([x, y, d], i) => [x, y + .14 * Math.sin(x * 2.3 + row), d - .12]), k => .34 + .1 * Math.sin(k * 11 + b), 8, { tint: .95 }); }));
+      wet(put('throat', m), mat);
     }
     // Columns between the bays, dark, with a lamp now and then: someone wired this place once.
     const m = H.batch();
@@ -147,7 +156,7 @@ function gullet(H, put) {
     for (let j = 0; j < n2; j++) {
       const c = x0 + w * (j + .5), h = w / 2 - .06;
       g.at(c, q.y, 0);
-      g.box('bronze', -h, -.8, -7.4, h, .8, -2.7, .2, { tint: 1.7 });
+      g.box('bronze', -h + .06, -.8, -7.4, h - .06, .8, -2.7, .2, { tint: 1.7 });
       g.plate('bronze', [[-h, -.62], [-h + .3, -.95], [h - .3, -.95], [h, -.62], [h, .62], [h - .3, .95], [-h + .3, .95], [-h, .62]], -3.3, -2.35, .22, { tint: 2.3 });
       g.box('plate_dark', -h * .62, -.5, -2.6, h * .62, .5, -2.18, .1, { tint: 1.3 });
       for (const s of [-1, 1]) { g.bolt(s * h * .82, .55, -2.36, .11); g.bolt(s * h * .82, -.55, -2.36, .11); }
@@ -199,7 +208,8 @@ function bile(H, set) {
 // ---------------------------------------------------------------- the mouth
 function mouth(H, put) {
   const f = H.path.faces[AT.mouth], r = H.rng, m = H.batch(), z = FLOOR + 24;
-  const rows = Array.from({ length: 24 }, (_, i) => H.cuts(f.x0, f.x1 - 1.6, 1.5).map(x => { const h = z - 14 + i * 1.45, k = (h - z) / 13; return [x, h, -9.5 + 5 * k * k + .5 * Math.sin(x * .8 + h * .4) + .35 * Math.sin(h * 2.2)]; }));
+  // The roof ends at the gum, where the cheek takes over. Any higher and it curls out past it, a sheet in the wind.
+  const rows = Array.from({ length: 21 }, (_, i) => H.cuts(f.x0, f.x1 - 1.6, 1.5).map(x => { const h = z - 14 + i * 1.45, k = (h - z) / 13; return [x, h, -9.5 + 5 * k * k + .5 * Math.sin(x * .8 + h * .4) + .35 * Math.sin(h * 2.2)]; }));
   m.grid('membrane', rows, { shade: (i, j) => .7 + .4 * Math.abs(Math.sin(i * .9)), hue: [1, .86, .84] });
   wet(put('mouth', m), H.muscle);
   // Back teeth: rows of them behind you, above and below.
@@ -208,7 +218,7 @@ function mouth(H, put) {
     molar(t, x + r.range(-.2, .2), z - 8, -5.4 + r.range(-.4, .4), 3.7, 3, 8.4 + r.range(-.5, .8), 1); molar(t, x + r.range(-.3, .3), z + 18, -5.6 + r.range(-.4, .4), 3.6, 3, 8.6 + r.range(-.6, .7), -1);
   }
   const g = H.batch(); g.tube('membrane', H.cuts(f.x0 + 1, f.x1 - 2, 2).map(x => [x, z - 4.6 + .4 * Math.sin(x), -4.4]), 1.9, 12, { tint: 1.3 }); g.tube('membrane', H.cuts(f.x0 + 1, f.x1 - 2, 2).map(x => [x, z + 14.6 + .5 * Math.sin(x * .8), -4.8]), 2.3, 12, { tint: 1.2 });
-  for (let i = 0; i < 9; i++) { const x = r.range(f.x0 + 4, f.x1 - 4), l = r.range(2, 5); g.tube('membrane', [[x, z + 13.5, -1.6], [x + .2, z + 13 - l, -1.4]], k => .13 * (1 - k * .7), 6); }
+  for (let i = 0; i < 9; i++) { const x = r.range(f.x0 + 4, f.x1 - 4), l = r.range(2, 5); g.tube('membrane', [[x, z + 13.2, -2.9], [x + .2, z + 13 - l, -2.7]], k => .13 * (1 - k * .7), 6); }
   put('mouth', t); wet(put('mouth', g), H.muscle);
 }
 // A tooth: broad, worn, stained at the root. s = 1 grows up from y, -1 hangs down.
@@ -231,17 +241,22 @@ function skull(H, put) {
     const lips = (x, y) => i === h && x > f.x0 + 13 && x < f.x0 + 31 && y > y0 - 4 && y < y0 + 11;
     // The skull itself, dark, with its machinery showing at the seams.
     let m = H.batch();
-    for (let y = yl; y < yh; y += 4) { const xs = H.cuts(f.x0, f.x1, 4); for (let j = 0; j < xs.length - 1; j++) { const x = (xs[j] + xs[j + 1]) / 2; if (clear(x, y + 2, -2.4) || lips(x, y + 2)) continue; for (const z of i < h + 2 ? [-6.2] : clear(x, y + 2, 4.2) ? [-10.4] : [-6.2, -10.4]) m.poly('guts', [[xs[j], y, z], [xs[j + 1], y, z], [xs[j + 1], y + 4, z], [xs[j], y + 4, z]], { tint: z < -7 ? .7 : 1.1 }); } }
+    for (let y = yl; y < yh - (i === h + 2 ? 0 : 6); y += 4) { const xs = H.cuts(f.x0, f.x1, 4); for (let j = 0; j < xs.length - 1; j++) { const x = (xs[j] + xs[j + 1]) / 2; if (clear(x, y + 2, -2.4) || lips(x, y + 2)) continue; for (const z of i < h + 2 ? [-6.2] : clear(x, y + 2, 4.2) ? [-10.4] : [-6.2, -10.4]) m.poly('guts', [[xs[j], y, z], [xs[j + 1], y, z], [xs[j + 1], y + 4, z], [xs[j], y + 4, z]], { tint: z < -7 ? .7 : 1.1 }); } }
     put('head', m); hide(H, put, f, yl, yh, eye, lips, i === h + 2);
     m = H.batch();
     for (let k = 0; k < 16; k++) { // cables in the seams, like tendons
       const x = r.range(f.x0 + 1, f.x1 - 1), y = r.range(yl, yh - 12), l = r.range(7, 15), s = r.range(-2.4, 2.4);
       if (clear(x, y + l / 2, 4) || clear(x, y, 3) || clear(x, y + l, 3) || lips(x, y + l / 2)) continue;
-      m.tube(r.chance(.35) ? 'bronze' : 'plate_dark', Array.from({ length: 9 }, (_, j) => [clamp(x + s * Math.sin(j / 8 * 3.1), f.x0 + .3, f.x1 - .3), y + l * j / 8, -3.1 - Math.sin(j / 8 * 3.1) * .5]), r.range(.12, .3), 7);
+      m.tube(r.chance(.35) ? 'bronze' : 'plate_dark', Array.from({ length: 9 }, (_, j) => [clamp(x + s * Math.sin(j / 8 * 3.1), f.x0 + .3, f.x1 - .3), y + l * j / 8, -3.1 - Math.sin(j / 8 * 3.1) * .5 - (j % 8 ? 0 : 3.3)]), r.range(.12, .3), 7);
     }
     put('head', m);
     if (eye) socket(H, put, fr, eye, i === h + 2);
     if (i === h) jawline(H, put, fr, f, y0);
+  }
+  { // The cheek over the mouth. From the face you look down on the roof of the mouth, and it needs a head round it.
+    const keep = H.rng, f = path.faces[AT.mouth], lo = FLOOR + 38; H.rng = new Rng(404); const m = H.batch();
+    for (const [z, a, b] of [[-6.2, lo, lo + 17], [-10.6, lo - 1, lo + 17]]) { const xs = H.cuts(f.x0, f.x1, 4); for (let j = 0; j < xs.length - 1; j++) m.poly('guts', [[xs[j], a, z], [xs[j + 1], a, z], [xs[j + 1], b, z], [xs[j], b, z]], { tint: .9 }); }
+    put('head', m); hide(H, put, f, lo, lo + 17, null, () => false, false); H.rng = keep;
   }
   // The bridge of the nose and the ridge of the temple, where the head turns.
   for (const [c, y0, y1, s] of [[h + 1, HEAD.lip - 20, HEAD.brow1 + 36, 2.1], [h + 2, HEAD.brow1 + 4, HEAD.crown, 1.7], [h + 3, HEAD.brow2 - 6, HEAD.crown + 18, 1.5], [h, HEAD.lip - 24, HEAD.lip - 1.4, 1.5], [h, HEAD.lip + 12, HEAD.brow1 + 6, 1.6]]) {
@@ -336,10 +351,10 @@ function spire(m, x, y, d, h, w, r) {
 function crown(H, put) {
   const { path, rng: r } = H;
   for (const [i, n, y, lo, hi] of [[AT.head + 2, 13, HEAD.crown - 3, 13, 34], [AT.head + 3, 13, HEAD.crown + 20, 12, 30], [AT.head + 1, 11, HEAD.crown + 1, 16, 30]]) {
-    const f = path.faces[i], fr = flat(path, i); let m = new Mesher(fr);
-    for (let k = 0; k < n; k++) { const x = f.x0 - 2 + (f.w + 6) * (k + r.range(.1, .9)) / n, h = r.range(lo, hi) * (.7 + .5 * Math.sin((k + .5) / n * Math.PI)), d = r.range(-22, -7); spire(m, x, y - 2, d, h, h * .13 + .6, r); if (k % 4 === 3) { put('head', m); m = new Mesher(fr); } }
-    // Flying buttresses between them.
-    for (let k = 0; k < 7; k++) { const x = f.x0 + f.w * k / 7, h = r.range(4, 10), w = f.w / 7; m.tube('bone', Array.from({ length: 9 }, (_, j) => [x + w * j / 8, y + h + 2.2 * Math.sin(j / 8 * Math.PI), -10]), .32, 6, { tint: .8 }); }
+    const f = path.faces[i], fr = flat(path, i), up = []; let m = new Mesher(fr);
+    for (let k = 0; k < n; k++) { const x = f.x0 - 2 + (f.w + 6) * (k + r.range(.1, .9)) / n, h = r.range(lo, hi) * (.7 + .5 * Math.sin((k + .5) / n * Math.PI)), d = r.range(-22, -7); spire(m, x, y - 2, d, h, h * .13 + .6, r); if (i === AT.head + 1) { const q = (h * .13 + .6) * .54; m.at(x, y - 2, d); m.box('bone', -q, -19, -q * 1.8, q, .1, .06, q * .14, { tint: .7 }); m.at(); } up.push({ x, d, h, w: h * .13 + .6 }); if (k % 4 === 3) { put('head', m); m = new Mesher(fr); } }
+    // Flying buttresses between them, each from one tower to the next.
+    for (let k = 0; k < 7; k++) { const h = r.range(4, 10), a = up[Math.floor(k * (n - 1) / 7)], b = up[Math.floor(k * (n - 1) / 7) + 1], t = Math.min(h, Math.min(a.h, b.h) * .45); m.tube('bone', Array.from({ length: 9 }, (_, j) => [lerp(a.x, b.x, j / 8), y - 2 + t + 2.2 * Math.sin(j / 8 * Math.PI), lerp(a.d - .3, b.d - .3, j / 8)]), .32, 6, { tint: .8 }); }
     put('head', m);
   }
 }
@@ -450,13 +465,13 @@ export function brow(H, m, x0, x1, y0, y1) {
   const r = H.rng, h = y1 - y0, xs = H.cuts(x0, x1, 6);
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i], b = xs[i + 1], c = (a + b) / 2, w = (b - a) / 2;
-    m.poly('deck_calm', [[a, y1, 1.1], [b, y1, 1.1], [b, y1, -5], [a, y1, -5]], { shade: [1.2, 1.2, .5, .5] });
+    const free = H.bare(a, b, y1), covered = !free.length; for (const [p, q] of free) { m.poly('deck_calm', [[p, y1, 1.1], [q, y1, 1.1], [q, y1, -5], [p, y1, -5]], { shade: [1.2, 1.2, .5, .5] }); H.lip(m, p, q, y1, 1.32); }
     m.poly('plate_dark', [[a, y0, -5], [b, y0, -5], [b, y0, .5], [a, y0, .5]], { shade: [.3, .3, .8, .8] });
     m.poly('plate_dark', [[a, y0, .5], [b, y0, .5], [b, y1, .9], [a, y1, .9]], { tint: 1.2 });
     if (w < .9 || H.nearBend(c, w - .4)) continue;   // too narrow and the outline folds through itself
     m.at(c, y0, 0);
     m.plate(r.chance(.76) ? 'plate' : 'bone_plain', [[-w + .06, .7], [-w + .8, -.55], [w - .8, -.55], [w - .06, .7], [w - .06, h - .7], [w - .5, h - .12], [-w + .5, h - .12], [-w + .06, h - .7]], -.4, 1.5, .34, { tint: r.range(.88, 1.04), du: r.next(), dv: r.next(), side: 'plate_dark' });
-    m.box('trim', -w, h - .16, .9, w, h + .02, 1.3, .05, { tint: 1.9 }); m.bolt(-w + 1, h * .5, 1.5, .18); m.bolt(w - 1, h * .5, 1.5, .18); m.at();
+    if (!covered) m.box('trim', -w, h - .16, .9, w, h - .04, 1.3, .05, { tint: 1.9 }); m.bolt(-w + 1, h * .5, 1.5, .18); m.bolt(w - 1, h * .5, 1.5, .18); m.at();
   }
   // Where it turns a corner the plates splay apart; a knuckle covers the gap.
   for (const q of H.path.corners) if (q.x > x0 && q.x < x1) { m.at(q.x, y0, .15); m.plate('plate', [[-2.5, .5], [-1.8, -.75], [1.8, -.75], [2.5, .5], [2.5, h - .6], [1.9, h - .08], [-1.9, h - .08], [-2.5, h - .6]], -1.4, 1.35, .34, { tint: 1.02, du: r.next(), dv: r.next(), side: 'plate_dark', strips: 6, lift: (X, Y) => -(X * X) * .12 }); for (const s of [-1, 1]) m.bolt(s * 1.5, h * .45, 1.1, .18); m.at(); }

@@ -36,5 +36,22 @@ const page = async () => {
   } finally { await b.close(); srv.kill(); }
   return 'title and four levels start';
 };
-const t = Date.now(), done = await Promise.all([syntax(), sim(), same(), kind(), duel(), page()]);
+// The same pages again as a player gets them: clock running, sound on. An error in the sound code shows only here.
+const heard = async () => {
+  if (!chromium) return 'sound not tried';
+  const { port, srv } = await own(), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+  try {
+    const queue = [...ORDER], lane = async () => { for (let level; (level = queue.shift()); ) {
+      const p = await b.newPage({ viewport: { width: 480, height: 270 } }), say = m => bad.push(`playing ${level}: ${m.slice(0, 220)}`);
+      p.on('pageerror', e => say(e.message)); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) say(m.text()); });
+      await p.goto(`http://127.0.0.1:${port}/?god&level=${level}`, { waitUntil: 'commit' });
+      if (!await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 20000 }).then(() => true, () => false)) { say('never became ready'); break; }
+      await p.keyboard.press('KeyD'); if (!await p.waitForFunction(() => HB.run?.time > 1.2 && HB.sound?.ctx?.state === 'running' && HB.sound.loaded, null, { timeout: 20000 }).then(() => true, () => false)) say('no sound: ' + await p.evaluate(() => `time ${HB.run?.time?.toFixed(1)}, sound ${HB.sound?.ctx?.state}, loaded ${HB.sound?.loaded}`)); else await p.waitForTimeout(700);
+      await p.close();
+    } };
+    await Promise.all([lane(), lane()]);
+  } finally { await b.close(); srv.kill(); }
+  return 'every level plays with its sound on';
+};
+const t = Date.now(), done = await Promise.all([syntax(), sim(), same(), kind(), duel(), page(), heard()]);
 console.log(bad.length ? 'NOT OK\n' + [...new Set(bad)].join('\n') : 'OK  ' + done.join(', '), `(${((Date.now() - t) / 1000).toFixed(1)} s)`); process.exit(bad.length ? 1 : 0);

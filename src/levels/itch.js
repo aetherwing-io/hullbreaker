@@ -15,7 +15,7 @@ export function itch() {
     .ledge(31, 47, 2.6, 2.6, { look: 'plate' })            // first gap, 3.5 wide
     .ledge(18, 23, 5.6).ledge(24.5, 31, 8.4).ledge(33, 37.5, 5.8)
     .block(39, 2.6, 43, 11).ledge(38.6, 47, 11, 11, { look: 'plate' })
-    .prop('camp', 5.5, 0).prop('cloth', 11.5, 6.6, { w: 9, d: -2.2 }).prop('paint', 26, 13.6, { w: 11, style: 'stencil', rot: -.05 }).prop('suit', 35.6, 2.6).prop('banner', 19.4, 15.5, { kind: 'tall', h: 6.4, d: -2.4, rot: .04 }).prop('banner', 44.6, 17, { kind: 'paint', h: 4.6, d: -2.5 }).prop('rope', 41, 11, { l: 8.4, d: 1.3 })
+    .prop('camp', 5.5, 0).prop('cloth', 11.5, 6.6, { w: 9, d: -2.2 }).prop('paint', 26, 13.6, { w: 11, style: 'stencil', rot: -.05 }).prop('suit', 35.6, 2.6).prop('banner', 19.4, 15.5, { kind: 'tall', h: 6.4, d: -2.4, rot: .04 }).prop('banner', 66, 16.55, { kind: 'paint', h: 4.6, d: -2.95 }).prop('rope', 41, 11, { l: 8.4, d: 1.3 })
     .item(20.5, 7.6, 'A')
     .wave([12, -2, 26, 9], [['mite', 26.5, 3], ['mite', 34, 3, { wait: .4 }]])
     .wave([14, -1, 34, 10], [['bulwark', 33, 2.7, { asleep: 1 }]])   // the sentry: asleep, with its back to you. The dark side is the soft side
@@ -28,7 +28,7 @@ export function itch() {
     .rungs(7, 11.6, 10, 20.6).ledge(2.5, 11, 20.8).ledge(13.5, 19, 17.4)
     .ledge(14, 21, 23.4, 24.6, { look: 'rib' }).ledge(23.5, 29, 21.6).block(30, 17, 33.4, 29).ledge(29.6, 37, 29, 29, { look: 'plate' })
     .ledge(4, 10, 27).ledge(12.5, 18, 29.4).ledge(20, 26.5, 31, 32, { look: 'rib' })
-    .prop('paint', 6, 24, { w: 4.5, style: 'brush', d: -2.9 }).prop('rope', 21.5, 31, { l: 12 }).prop('suit', 24.4, 21.6).prop('banner', 31, 36, { kind: 'wide', h: 4.4, d: -2.6, rot: -.05 }).prop('banner', 12.4, 33, { kind: 'tall', h: 7, d: -2.5 })
+    .prop('paint', 6, 24, { w: 4.5, style: 'brush', d: -2.9 }).prop('rope', 21.5, 31, { l: 12 }).prop('suit', 24.4, 21.6).prop('banner', 26.4, 36.7, { kind: 'wide', h: 4.4, d: -2.6, rot: -.05 }).prop('banner', 12.4, 33, { kind: 'tall', h: 7, d: -2.5 })
     .item(5, 23.2, 'S').item(15, 32, '?', { heal: 2 }).item(16.5, 19.2, '?', { heal: 1 })   // under the rib: here you learn to drop
     .wave([4, 11, 14, 22], [['iris', 19, 27.6]])
     .wave([2, 18, 36, 27], [['mast', 23, 31.7, { post: 1 }]])          // the bell tower: it lobs down the zigzag, always at your next ledge

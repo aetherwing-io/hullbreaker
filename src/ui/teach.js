@@ -33,7 +33,7 @@ const FORWARD = { move: 14, jump: 5, spin: 5 };
 
 export class Teach {
   // Start over: every lesson counts as new, this minute.
-  again() { this.pokes = this.hurts = this.blows = 0; this.drop(.4); this.snooze = {}; this.up = {}; this.quiet = 0; }
+  again() { this.pokes = this.hurts = this.blows = 0; this.drop(.4); this.snooze = {}; this.up = {}; this.quiet = 0; if (this.input.touch?.ghosts) this.input.touch.ghosts.t = 0; }
   constructor(root, input) { this.input = input; this.box = el('teach'); root.append(this.box); this.k = null; this.pokes = 0; this.hurts = 0; this.blows = 0; }
   enter(run) {
     this.drop(0); this.still = 0; this.need = {}; this.snooze = {}; this.up = {}; this.quiet = 1.2; this.fell = false; this.pinch = null; this.off = !!run.level.noTeach; this.held = this.lean = 0; this.nest = { x: 0, y: 0, t: 0 }; this.covered = false; this.rails = run.T.blocks.filter(b => b.look === 'rail');
@@ -59,10 +59,12 @@ export class Teach {
   // The railing at the end of this floor, on that side of him (0: either), if it's this close.
   railing(p, d, r) { return this.rails.find(b => { const x = b.x0 - p.x; return Math.abs(x) < r && x * d > -.6 && Math.abs(b.y0 - p.y) < 1.5 + Math.abs(x) * .3; }); }
   closed(run, k) { const p = run.p; return FORWARD[k] && this.railing(p, k === 'move' ? 1 : Math.abs(p.vx) > 1 ? Math.sign(p.vx) : p.dir, FORWARD[k]); }
+  // The ghost thumbs are saying it already.
+  told(k) { const G = this.input.scheme === 'touch' && this.input.touch?.ghosts; return !!G && (k === 'move' && G.showing('stick') || k === 'fire' && G.showing('fire')); }
   // Which lesson does this moment call for? Each returns true while it applies.
   wants(run, k) {
-    const p = run.p, T = run.T, d = p.dir, foes = run.foes, close = r => foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < r);
-    if (this.closed(run, k)) return false;
+    const p = run.p, T = run.T, d = p.dir, foes = run.foes.filter(f => f.shy !== true), close = r => foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < r);
+    if (this.closed(run, k) || k !== 'shake' && this.told(k)) return false;
     if (k === 'finger') return this.pinch !== null && run.boss.t - this.pinch > 6 && !!ramp(run.boss);
     if (k === 'shake') return this.clung && (!save.taught.shake || this.held > GRIP);
     if (k === 'rail') return this.lean > 0 && (this.lean > LEAN || this.k === k);
@@ -98,7 +100,7 @@ export class Teach {
     if (b?.k === 'hand' && b.phase === 'pinch') { this.pinch ??= b.t; if (b.aboard) this.learnt('finger'); } else this.pinch = null;
 
     if (run.flags.still && !run.ending && !this.mute) return this.farewell(run, at);
-    if (this.off || this.mute || hushed(run)) { if (this.k || this.gone) this.drop(1); this.gone = 0; this.box.className = 'teach'; return; }
+    if (this.off || this.mute || hushed(run) || run.hush > 0 || shy(run) && !this.clung) { if (this.k || this.gone) this.drop(1); this.gone = 0; this.box.className = 'teach'; return; }
     // Out of sight while he's being hit, but it's the same hint that comes back.
     // The one lesson that can't wait for calm: there's a second and a half to act on it.
     if (this.k !== 'shake' && this.wants(run, 'shake')) { this.drop(0); this.k = 'shake'; }
@@ -222,4 +224,7 @@ function aboard(p, r) {
 }
 // Moments that aren't for lessons: a boss making its entrance, the ear, the ending.
 export const hushed = r => { const b = r.boss; return !!(r.ending || r.won || r.flags.still || (b && (b.t < 2 || b.phase === 'arrive' || b.st === 'rise' || b.st === 'wake')) || r.duel?.t < 2.5); };
+// Somebody who hasn't raised a hand is near: a truce, an ambush, something frozen in a block. Not a word.
+// (true, no more: a platelet keeps the place of a scab under that name.)
+const shy = r => r.foes.some(f => f.shy === true && !f.dead && Math.hypot(f.x - r.p.x, f.y - r.p.y) < 15);
 const below = (T, p, d) => { const g = T.ground(p.x, p.y, .1); return g && p.y - g.y < d; };

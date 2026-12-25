@@ -130,7 +130,7 @@ PROPS.suit = (H, m, q) => {
   }
   if (kind === 'helmet') { m.at(q.x, q.y, d); m.lamp(flip * f.lx / px, (f.foot - f.ly) / px, .06, .07, .06, WARM, 3.2); m.at(); }
 };
-PROPS.rope = (H, m, q) => { const n = 12, l = q.l || 12; m.tube('bronze', Array.from({ length: n + 1 }, (_, i) => [q.x + Math.sin(i * .5) * .12, q.y - l * i / n, (q.d ?? -1) + Math.sin(i * .9) * .08]), .04, 5, { tint: 1.4 }); for (let i = 1; i < n; i += 2) { m.at(q.x + Math.sin(i * .5) * .12, q.y - l * i / n, q.d ?? -1); m.lathe('bronze', [[.09, -.05], [.09, .05]], 6, { axis: 'y' }); m.at(); } };
+PROPS.rope = (H, m, q) => { const n = 12, l = q.l || 12; H.feet.push({ x: q.x, y: q.y, d: q.d ?? -1, up: 1, r: .04, of: q }); m.tube('bronze', Array.from({ length: n + 1 }, (_, i) => [q.x + Math.sin(i * .5) * .12, q.y - l * i / n, (q.d ?? -1) + Math.sin(i * .9) * .08]), .04, 5, { tint: 1.4 }); for (let i = 1; i < n; i += 2) { m.at(q.x + Math.sin(i * .5) * .12, q.y - l * i / n, q.d ?? -1); m.lathe('bronze', [[.09, -.05], [.09, .05]], 6, { axis: 'y' }); m.at(); } };
 // The camp at the bottom: crates, a lamp on a pole, a tarp, a kettle.
 PROPS.camp = (H, m, q) => {
   m.at(q.x, q.y, -2.4); for (const [x, y, s, z] of [[-1.6, 0, 1.1, 0], [-.4, 0, .8, .2], [-1.4, 1.1, .7, -.1], [2.2, 0, .9, -.2]]) m.box('painted', x - s / 2, y, z - s / 2, x + s / 2, y + s * .8, z + s / 2, .06, { tint: .9 });

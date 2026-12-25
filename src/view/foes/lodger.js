@@ -4,41 +4,47 @@ import { VIEWS } from '../foes.js';
 import { when } from '../events.js';
 import { thrift } from './bones.js';
 import { mesher, once, loft, Limb, gait, stamp, swing, spring } from './parts.js';
+import { edged } from './edge.js';
 import { damp, clamp } from '../../core/math.js';
 
 // Lodger. Black against the haze: a piece of junk with legs. Dark means shut. What's
 // pale is soft, and you only see it while it's out of its shell.
-const PALE = [1, .96, .84], INK = [.62, .58, .46], LIT = [1.5, 1.3, .9], HOT = [2.6, .85, .1], SPARK = [1.8, 1.1, .4], DUST = [.34, .31, .2], SULPHUR = [.62, .54, .16];
+const PALE = [1, .96, .84], INK = [.62, .58, .46], LIT = [1.5, 1.3, .9], HOT = [2.5, .5, .03], SPARK = [1.8, 1.1, .4], DUST = [.34, .31, .2], SULPHUR = [.62, .54, .16];
 
 // Wet, and never seen the sun.
 let wet = null; const skin = () => (wet ||= surface(new THREE.MeshStandardMaterial({ color: '#e6d6a4', emissive: '#5a4a26', emissiveIntensity: .5, roughness: .22, metalness: 0, vertexColors: true }), false));
 export const pale = o => { o.traverse(m => { if (m.isMesh) m.material = skin(); }); return o; };
-// Shells are modelled standing up, open end down, and laid over by the pose.
+// Shells are modelled standing up, open end down, and laid over by the pose. Profiles run
+// bottom to top and plates counter-clockwise, or you'd see their insides.
 const SKIN = {
   can() { // dented, half its label left, the lid still hanging on
-    const m = mesher(3); m.lathe('plate_dark', [[0, .5], [.36, .5], [.42, .46], [.43, .3], [.4, .27], [.43, .24], [.43, -.02], [.39, -.05], [.43, -.08], [.43, -.4], [.45, -.46], [.38, -.46], [.36, -.1], [0, 0]], 14, { axis: 'y', tint: 3.4, hue: [1.05, .95, .78] });
-    m.lathe('plate', [[.438, .2], [.444, .18], [.444, .02], [.438, 0]], 14, { axis: 'y', tint: 1.9, hue: [1.1, 1.15, .95] });
-    m.at(.3, -.5, 0, -.9); m.plate('plate_dark', Array.from({ length: 10 }, (_, i) => { const a = i / 10 * 6.283; return [.3 + Math.cos(a) * .36, Math.sin(a) * .36]; }), -.02, .02, .01, { tint: 3.4 }); m.at(0, 0, 0); return m;
+    const m = mesher(3); m.lathe('plate_dark', [[0, .5], [.36, .5], [.42, .46], [.43, .3], [.4, .27], [.43, .24], [.43, -.02], [.39, -.05], [.43, -.08], [.43, -.4], [.45, -.46], [.38, -.46], [.36, -.1], [0, 0]].reverse(), 14, { axis: 'y', tint: 5.6, hue: [1.05, .95, .78] });
+    m.lathe('plate', [[.438, .2], [.444, .18], [.444, .02], [.438, 0]].reverse(), 14, { axis: 'y', tint: 2.8, hue: [1.1, 1.15, .95] });
+    m.at(.74, -.3, 0, .5); m.lathe('plate_dark', [[0, -.02], [.36, -.02], [.37, 0], [.36, .02], [0, .02]], 14, { axis: 'y', tint: 5.6 }); m.at(0, 0, 0); return m;
   },
-  bell() { // off some ship
-    const m = mesher(3); m.lathe('bronze', [[0, .5], [.12, .5], [.2, .44], [.28, .3], [.33, .05], [.38, -.2], [.52, -.42], [.53, -.47], [.44, -.47], [.3, -.2], [.24, .1], [0, .2]], 18, { axis: 'y', tint: 1.7 });
-    m.lathe('bronze', [[.345, .06], [.365, .04], [.365, 0], [.35, -.02]], 18, { axis: 'y', tint: 3 }); m.tube('plate_dark', [[-.1, .48, 0], [-.08, .64, 0], [.08, .64, 0], [.1, .48, 0]], .035, 6, { tint: 1.6 }); return m;
+  tub() { // upside down, feet in the air, the tap still on
+    const m = mesher(3), A = { around: 16, lo: .5 }; m.at(0, 0, 0, -Math.PI / 2);       // cast iron outside: only the rim is white, or you'd take it for something soft
+    loft(m, 'plate_dark', [[-.3, 0, .03, .03], [-.29, 0, .3, .18], [-.22, 0, .41, .26], [.05, 0, .47, .3], [.3, 0, .5, .32], [.38, 0, .54, .36]], { ...A, hue: [1.02, .98, .84], tint: 5.2 });
+    loft(m, 'enamel', [[.38, 0, .54, .36], [.41, 0, .6, .41], [.46, 0, .6, .41], [.48, 0, .53, .34]], { ...A, hue: [1.12, 1.02, .8], tint: 1 }); loft(m, 'plate_dark', [[.48, 0, .53, .34], [.2, 0, .44, .27], [-.12, 0, .36, .2], [-.13, 0, .03, .03]], { ...A, hue: [1, .95, .8], tint: 1.6 }); m.at(0, 0, 0);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) m.tube('plate_dark', [[x * .3, .2, z * .17], [x * .42, .33, z * .2], [x * .36, .44, z * .21], [x * .46, .5, z * .22]], .04, 5, { tint: 4.6 });
+    m.tube('plate_dark', [[-.5, -.3, 0], [-.64, -.26, 0], [-.66, -.4, 0]], .045, 6, { tint: 4.6 }); return m;
   },
   lamp() { // a street lamp, and it still works
-    const m = mesher(3), N = 6; m.lathe('plate_dark', [[0, .66], [.05, .64], [.05, .56], [.16, .52], [.46, .3], [.46, .25], [.36, .25]], N, { axis: 'y', tint: 2.8 });
-    m.lathe('glow', [[.33, .24], [.27, -.28]], N, { axis: 'y', hue: [.62, .47, .24] }); m.lathe('plate_dark', [[.27, -.28], [.34, -.28], [.34, -.38], [.3, -.44], [.2, -.44], [0, -.2]], N, { axis: 'y', tint: 2.8 });
+    const m = mesher(3), N = 6; m.lathe('plate_dark', [[0, .66], [.05, .64], [.05, .56], [.16, .52], [.46, .3], [.46, .25], [.36, .25]].reverse(), N, { axis: 'y', tint: 2.8 });
+    m.lathe('glow', [[.33, .24], [.27, -.28]].reverse(), N, { axis: 'y', hue: [.62, .47, .24] }); m.lathe('plate_dark', [[.27, -.28], [.34, -.28], [.34, -.38], [.3, -.44], [.2, -.44], [0, -.2]].reverse(), N, { axis: 'y', tint: 2.8 });
     for (let i = 0; i < N; i++) { const a = i / N * 6.283; m.tube('plate_dark', [[Math.cos(a) * .35, .26, Math.sin(a) * .35], [Math.cos(a) * .29, -.3, Math.sin(a) * .29]], .022, 4, { tint: 1.7 }); } return m;
   },
 };
 const flesh = () => { const m = mesher(4); loft(m, 'dark', [[-.34, -.02, .02, .02], [-.26, 0, .16, .18], [-.05, .02, .22, .24], [.14, .02, .19, .21], [.3, -.02, .12, .14], [.38, -.04, .03, .04]], { around: 10, hue: PALE, lo: .55, rib: 2 }); return m; };
 const stalk = () => { const m = mesher(6); m.tube('dark', [[0, 0, 0], [.03, .16, 0], [.09, .3, 0]], .034, 6, { hue: PALE }); return m; };
 // Two halves of a claw. The big one is half as long as it is.
-const jaw = up => () => { const m = mesher(5), s = up ? 1 : -1; m.plate('plate_dark', [[0, 0], [.14, s * .13], [.36, s * .16], [.56, s * .06], [.66, -s * .03], [.5, s * .01], [.34, s * .035], [.12, s * .01]].sort(() => 0).map(q => q)[up ? 'slice' : 'reverse'](), -.1, .1, .04, { hue: INK, tint: 3.4 }); return m; };
-const arm = () => { const m = mesher(6); m.box('plate_dark', 0, -.05, -.05, .3, .05, .05, .03, { hue: INK, tint: 3.4 }); return m; };
+const jaw = up => () => { const m = mesher(5), s = up ? 1 : -1; m.plate('plate_dark', [[0, 0], [.14, s * .13], [.36, s * .16], [.56, s * .06], [.66, -s * .03], [.5, s * .01], [.34, s * .035], [.12, s * .01]][up ? 'reverse' : 'slice'](), -.1, .1, .04, { hue: INK, tint: 4.8 }); return m; };
+const arm = () => { const m = mesher(6); m.box('plate_dark', 0, -.05, -.05, .3, .05, .05, .03, { hue: INK, tint: 4.8 }); return m; };
 const thigh = () => { const m = mesher(7); m.box('plate_dark', 0, -.035, -.035, .3, .035, .035, .02, { hue: INK, tint: 3 }); return m; };
 const shin = () => { const m = mesher(7); m.poly('plate_dark', [[0, -.035, .03], [.42, 0, .01], [.42, .01, .01], [0, .035, .03]], { hue: INK, tint: 3.4 }); m.poly('plate_dark', [[0, .035, -.03], [.42, .01, -.01], [.42, 0, -.01], [0, -.035, -.03]], { hue: INK, tint: 1.4 }); m.poly('plate_dark', [[0, .035, .03], [.42, .01, .01], [.42, .01, -.01], [0, .035, -.03]], { hue: INK, tint: 2.4 }); return m; };
 const leg = v => { const l = Object.create(Limb.prototype); l.l1 = .3; l.l2 = .42; l.g = new THREE.Group(); l.a = once('ld.thigh', v, thigh); l.b = once('ld.shin', v, shin); l.g.add(l.a, l.b); return l; };
-const W = new THREE.Vector3();
+const W = new THREE.Vector3(), A = new THREE.Vector3(), SOCKET = [.03, .02, .012];
+const front = o => A.set(0, 0, 1).transformDirection(o.g.matrixWorld);   // out of the wall, toward whoever's looking
 
 VIEWS.lodger = {
   make(v, f) {
@@ -46,7 +52,7 @@ VIEWS.lodger = {
     const sh = once('ld.' + wears, v, SKIN[wears]); home.add(sh); body.add(pale(once('ld.flesh', v, flesh))); const eyes = [-1, 1].map(z => { const e = pale(once('ld.stalk', v, stalk)); e.position.set(.16, .12, .08 * z); body.add(e); return e; });
     const claw = (G, k) => { const u = once('ld.jawU', v, jaw(true)), d = once('ld.jawD', v, jaw(false)), a = once('ld.arm', v, arm); u.position.x = d.position.x = .26; G.add(a, u, d); G.scale.setScalar(k); body.add(G); return { u, d }; };
     const A = claw(big, 1.5), B = claw(small, .75); big.position.set(.2, .02, .2); small.position.set(.22, 0, -.18);
-    const legs = [0, 1, 2, 3, 4, 5].map(() => leg(v)); flip.add(home, body, ...legs.map(l => l.g)); g.add(flip); g.scale.setScalar(1.28); thrift(v, g);
+    const legs = [0, 1, 2, 3, 4, 5].map(() => leg(v)); flip.add(home, body, ...legs.map(l => l.g)); g.add(flip); g.scale.setScalar(1.6); thrift(v, g); for (const q of [home, big, small, body.children[0]]) edged(q);
     return { g, flip, home, body, big, small, A, B, eyes, legs, parts: [home, body, ...legs.map(l => l.g)], out: 1, travel: 0, lx: f.x, sq: { x: 0, v: 0 }, up: { x: 0, v: 0 }, open: 0, tip: 0 };
   },
   update(v, f, o, dt) {
@@ -71,9 +77,12 @@ VIEWS.lodger = {
       if (air) l.pose(hx, lift - .12, zz, hx + (n - 1) * .22 - .1, lift - .62 + Math.sin(t * 22 + i) * .04, zz + near * .18, n ? 1 : -1); else l.pose(hx, lift - .12, zz, (n - 1) * .42 + gx * out, Math.max(0, gy), zz + near * .24, n ? 1 : -1);
     });
     stamp(v, o, f);
-    // Two eyes, warm and small. They go orange just before it jumps.
-    if (out > .5) for (const e of o.eyes) { e.localToWorld(W.set(.1, .36, 0)); const h = rear ? 1 : 0; v.draw.world(6, W, .06 + h * .04, h ? HOT : LIT, 1); if (h) v.draw.world(1, W, .3 + f.stT * .5, HOT, .5 + f.stT * .6); }
-    if (f.skin === 'lamp' && !f.bare) { o.home.localToWorld(W.set(0, 0, 0)); v.draw.world(1, W, .75, [.9, .74, .42], (shut ? .3 : .42) + .06 * Math.sin(t * 11) * Math.sin(t * 3.7), .2); }
+    // Two eyes, lit: that's what you look for. They go orange just before it jumps. Shut, they
+    // look out of the dark of the shell.
+    const h = rear ? 1 : 0; if (out > .3) for (const e of o.eyes) { e.localToWorld(W.set(.1, .36, 0)); W.addScaledVector(front(o), .55); v.draw.worldSmoke(W, h ? .3 : .2, SOCKET, .95, 0, 0); W.addScaledVector(A, .03); v.draw.world(6, W, .11 + h * .07, h ? HOT : LIT, 1); if (h) v.draw.world(1, W, .45 + f.stT * .7, HOT, .7 + f.stT); else v.draw.world(1, W, .34, LIT, .35); }
+    else if (!f.bare) { const k = Math.sin(t * 1.9) > -.9 ? 1 : 0; o.home.localToWorld(W.set(0, -.44, .3)); v.draw.world(1, W, .5, LIT, .3); for (const z of [-.09, .09]) { o.home.localToWorld(W.set(z, -.42, .34)); v.draw.world(6, W, .07, LIT, k); } }
+    // Bright until its second leap is gone.
+    if (f.skin === 'lamp' && !f.bare) { const hot = f.again || rear || lunge; o.home.localToWorld(W.set(0, 0, 0)); v.draw.world(1, W, hot ? 1.5 : .9, hot ? [1.9, 1.1, .35] : [.9, .74, .42], (shut ? .3 : stuck ? .12 : hot ? .8 : .42) + .06 * Math.sin(t * 11) * Math.sin(t * 3.7), .2); }
     if (shut && Math.abs(f.vx) > 3 && f.on && Math.random() < .5) v.fx.smoke(f.x - Math.sign(f.vx) * .4, f.y + .05, 1, DUST, 1, { w: .2, op: .35, life: .4 });
   },
 };

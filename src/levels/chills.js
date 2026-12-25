@@ -1,5 +1,6 @@
 import { Level } from './kit.js';
 import { handsArena } from './arenas/hands.js';
+import { fill } from './chills.foes.js';
 import { stepChill, chillDanger } from '../sim/chill.js';
 import { stepWind, carry } from '../sim/wind.js';
 import { clamp } from '../core/math.js';
@@ -37,15 +38,17 @@ export function chills() {
   let f;
 
   // 0. The forearm. You're on it before you know what it is, and it swings. Where its
-  // plates have gone there's bone just underneath: nobody falls off the first ten seconds.
+  // plates have gone the bone underneath runs up to the next one: just keep running, and
+  // nobody falls off the first ten seconds.
   f = L.face(80, 60);
-  arm(L, f, 74, .085, [[-.6, -2.4], [13, 0], [22, 2], [31, 4], [36.6, 5.4]], [[36.6, 3.9], [41.6, 5]], [[41.6, 6.5], [50, 8.6], [57, 10.3]], [[57, 8.8], [62, 10]], [[62, 11.5], [69, 13], [74, 14]], [[27, 7.4], [33, 8.6]], [[46, 12], [52, 13.4]]);
+  arm(L, f, 74, .085, [[-.6, -2.4], [13, 0], [22, 2], [31, 4], [36.6, 5.4]], [[36.6, 4.2], [41.6, 6.5]], [[41.6, 6.5], [50, 8.6], [57, 10.3]], [[57, 9.1], [62, 11.5]], [[62, 11.5], [69, 13], [74, 14]], [[27, 7.4], [33, 8.6]], [[46, 12], [52, 13.4]]);
   snow(f, 75.4, 81, 14); f.point(78, 14); view(f, -8, -30, 76, 60, 22); f.say([42, -20, 74, 40], 'chills_2');
 
   // 1. The armpit. Out of the wind. Let it shiver once with nobody about.
   f = lift(L.face(58, 60), 14);
   snow(f, -1, 13, 0); snow(f, 13, 19, 0, 1.6); snow(f, 19, 35, 1.6); snow(f, 35, 39, .4); snow(f, 39, 59, 1.6);
   spikes(f, 10.5, 1.5, 22, 23.6, 25.4, 27, 28.8, 30.4);
+  f.item(9, 2.6, 'A');
   pillar(f, 45.5, 2.4, 1.6, 8, 21); rock(f, 50, 1.6, 59, 14); snow(f, 50, 59, 14);
 
   // 2. The hollow. Ice between two walls, a vent every second hop.
@@ -53,33 +56,35 @@ export function chills() {
   snow(f, -1, 48.2, 14); rock(f, 48, 14, 57, 40); snow(f, 48, 57, 40);
   warm(f, 38, 44, 17.2); frost(f, [30, 35, 20.2], [22, 27, 23.4]); warm(f, 12, 19, 26.4); frost(f, [4.4, 9.4, 29.4], [12, 17, 32.6]);
   warm(f, 20, 26, 35.4); frost(f, [28.6, 33.4, 37.6], [36, 41, 39]); f.ledge(43, 46.4, 40, 40, { look: 'snow' });
-  spikes(f, 24.6, 1.3, 31.4, 33.4); f.point(4, 14).point(16, 26.4);
+  spikes(f, 24.6, 1.3, 31.4, 33.4); f.point(4, 14).point(16, 26.4).item(23, 38, 'S');
 
   // 3. The elbow. Frozen shut. Shoot through, or bring fire.
   f = lift(L.face(54, 60), 4);
-  snow(f, -1, 34, 50); f.point(4, 50); rock(f, 11, 55, 30, 60); curtain(f, 13, 50, 14.8, 55); curtain(f, 26, 50, 27.8, 55, 90);
+  snow(f, -1, 34, 50); f.point(4, 50).item(8, 52.6, 'B');   // fire, right in front of a wall of ice
+  rock(f, 11, 55, 30, 60); curtain(f, 13, 50, 14.8, 55); curtain(f, 26, 50, 27.8, 55, 90);
   snow(f, 34, 46, 50); rock(f, 46, 50, 55, 78); snow(f, 46, 55, 78);
   pillar(f, 41, 2.4, 50, 8, 72); snow(f, 28, 36.6, 61.6); warm(f, 19, 25, 64.6); frost(f, [11, 16, 67.6], [3.6, 8.6, 70.6]);
-  warm(f, 10.6, 16, 73.6); frost(f, [19, 24, 75.4], [27, 32, 77]); warm(f, 35, 43.4, 78); f.point(22, 64.6);
+  warm(f, 10.6, 16, 73.6); frost(f, [19, 24, 75.4], [27, 32, 77]); warm(f, 35, 43.4, 78); f.point(22, 64.6).item(13.3, 76.2, null, { heal: 1 });
 
   // 4. The upper arm. The big one.
   f = lift(L.face(86, 60), 4);
   snow(f, -1, 8, 78); f.point(4, 78);
   arm(L, f, 78, .11, [[13.4, 74], [23, 77.4]], [[28, 79, 1], [33.4, 81, 1]], [[33.4, 81], [42, 84]], [[47.4, 86, 1], [52.6, 87.8, 1]], [[52.6, 87.8], [62, 91]], [[67, 92.8], [78, 96]], [[36, 85.8], [41, 87.6]], [[55, 92.6], [60, 94.4]]);
+  f.item(83.4, 98.6, 'A');
   snow(f, 79.6, 87, 96); view(f, 2, 50, 80, 120, 23);
 
   // 5. The overhang. What hangs there comes down in order.
   f = lift(L.face(56, 60), 4);
   snow(f, -1, 18.4, 96); f.point(4, 96); pillar(f, 14.6, 2.4, 96, 7.8, 118);
   snow(f, 20, 45, 107.6); spikes(f, 117, 1.6, 27, 29, 31, 33); pillar(f, 41, 2.4, 107.6, 7.8, 130);
-  snow(f, 22, 36.4, 119.4); f.point(24, 119.4); pillar(f, 25.6, 2.4, 119.4, 7.4, 142); frost(f, [31, 36, 129.4], [39, 44, 131.6]); warm(f, 46, 57, 133.4);
+  snow(f, 17.6, 38.8, 119.4); f.point(24, 119.4).item(34, 110.2, 'R').item(51.5, 136, null, { heal: 1 }); pillar(f, 25.6, 2.4, 119.4, 7.4, 142); frost(f, [31, 36, 129.4], [39, 44, 131.6]); warm(f, 46, 57, 133.4);
   rock(f, 47, 96, 57, 133.4);
 
   // 6. The crevasse. Too wide for any leap. One good shiver is enough for both bridges.
   f = lift(L.face(64, 60), 4);
   snow(f, -1, 14, 133.4); f.point(5, 133.4); rock(f, 2, 108, 14, 133.2); bridge(f, 14, 32, 133.4, 149); snow(f, 32, 47, 133.4); rock(f, 32, 108, 46, 133.2); rock(f, 47, 133.2, 65, 159.55);
   warm(f, 40.6, 46.4, 136.6); frost(f, [33.4, 38, 139.8]); warm(f, 40.6, 46.4, 143); frost(f, [33.4, 38, 146.2]); snow(f, 40.6, 46.4, 149); snow(f, 32, 38, 149.4);
-  bridge(f, 14, 32, 149.4, 167); snow(f, 4, 14, 149.4); f.point(9, 149.4); warm(f, 1, 6.4, 152.6); frost(f, [9, 14, 155.4], [17, 21, 157.4], [25.4, 29.6, 158.6]); snow(f, 32.6, 47, 160); f.point(35, 160);
+  bridge(f, 14, 32, 149.4, 167); snow(f, 4, 14, 149.4); f.point(9, 149.4).item(43.5, 145.6, 'S'); warm(f, 1, 6.4, 152.6); frost(f, [9, 14, 155.4], [17, 21, 157.4], [25.4, 29.6, 158.6]); snow(f, 32.6, 47, 160); f.point(35, 160);
   // Out of the weather: one warm vent under a roof, and room for two.
   warm(f, 47, 60, 160); snow(f, 60, 65, 160); rock(f, 45, 172, 62, 177); snow(f, 48.5, 53, 163.9); snow(f, 55.4, 59.6, 163.9); snow(f, 51.4, 56.8, 167.4);
   L.vent = { x: f.X(53.5), y: 164, x0: f.X(47), x1: f.X(60) }; L.shelter = { x0: f.X(46), x1: f.X(61), y0: 163, y1: 176 }; f.prop('vent', 53.5, 160);
@@ -91,16 +96,20 @@ export function chills() {
   L.sheet = { x0: f.X(11), w: 13, y: Y, pts: [[17.5, 0], [26, -1.6], [38, -5.4], [50, -7.8], [60, -8.2], [70, -12.4], [86, -17]].map(([x, y]) => [f.X(x), Y + y]) };
   const ride = () => ({ look: 'none', sheet: 1, mv: { x: 80, y: 0, period: Infinity, phase: .5 } });   // moved by slide()
   f.ledge(11, 24, Y, Y, ride()).block(11, Y, 11.5, Y + 1.1, { ...ride(), slick: true }).block(23.5, Y, 24, Y + 1.1, { ...ride(), slick: true });   // a ridge at each end: you can jump it, not run off it
-  snow(f, 79, 105, Y - 17.4); view(f, 8, Y - 34, 90, Y + 16, 24);
+  snow(f, 79, 105, Y - 17.4); f.item(101, Y - 14.8, null, { heal: 1 }); view(f, 8, Y - 34, 90, Y + 16, 24);
 
   // 8. The dome. The top of the shoulder. Nothing over you but sky.
   const Z = Y - 17.4;
   f = L.face(64, 0);
-  snow(f, -1, 14, Z); f.point(6, Z); snow(f, 14, 26, Z, Z + 3.4); warm(f, 26, 32, Z + 3.4); frost(f, [34.6, 39.6, Z + 5.4]); snow(f, 42, 50, Z + 7.4, Z + 9.4); snow(f, 50, 65, Z + 9.4, Z + 10);
+  snow(f, -1, 14, Z); f.point(6, Z); snow(f, 14, 26, Z, Z + 3.4); warm(f, 26, 32, Z + 3.4); frost(f, [34.6, 39.6, Z + 5.4]); snow(f, 42, 50, Z + 7.4, Z + 9.4); snow(f, 50, 65, Z + 9.4, Z + 10); f.item(52.5, Z + 12.2, 'A').item(57.5, Z + 12.4, 'B');   // a pair before the hands
   view(f, -8, Z - 16, 66, Z + 34, 21); L.dome = f.X(15);
 
   // 9. The hug (arenas/hands.js). It ends in the mouth.
   const map = handsArena(L, Z + 10, { deck: 'snow', ledge: 'snow', gate: 'armor', wall: 'armor' }); L.exit = { x: map.cx, y: Z + 10 };
+
+  // Who lives here is in chills.foes.js. Nobody on the opening arm: the first ten seconds
+  // belong to the titan alone.
+  fill(L);
 
   // Out in the open the gust carries you a little (see gust()).
   for (const i of OPEN) { const x0 = L.faces.slice(0, i).reduce((a, q) => a + q.w, 0); L.air.push({ x0, x1: x0 + L.faces[i].w, y0: -1e3, y1: 1e3, v: [4.5, 0], k: 0 }); }
@@ -111,7 +120,7 @@ export function chills() {
   // always comes down in front of you.
   const pit = L.faces[0].w + 30; L.step = (run, input, dt) => { const c = run.chill, x = run.p.x; if (c && c.first === undefined && x > pit) { c.first = c.hold = false; if (x < pit + 8) c.t = c.period - 1.9; }
     if (x > L.dome && x < L.dome + 35 && !run.flags.asked) { run.flags.asked = true; run.emit('say', { id: 'chills_3' }); }   // once: the truce at the vent may have asked already
-    passed(run); tilt(run); anchor(run); slide(run, dt); stepChill(run, dt); if (run.chill.tell > 0 && !run.chill.n && !run.cold && run.checkpoint.i < 1) { run.cold = true; run.emit('say', { id: 'chills_1' }); } gust(run, L); stepWind(run, dt); L.view = zone(L, run.p); now.ride = run.ride; now.t = run.time; now.sheet = run.sheet; };
+    passed(run); tilt(run); anchor(run); slide(run, dt); stepChill(run, dt); if (run.chill.tell > 0 && !run.chill.n && !run.cold && run.checkpoint.i < 1) { run.cold = true; run.emit('say', { id: 'chills_1' }); } gust(run, L); stepWind(run, dt); L.view = zone(L, run.p) * (1 - .3 * (run.hush || 0)); now.ride = run.ride; now.t = run.time; now.sheet = run.sheet; };
   L.tick = run => melt(run);
   // For whoever plans ahead: where the sheet will be, and the ride it gives you.
   L.push = (run, dt, time) => {
@@ -171,7 +180,9 @@ function glide(S, x) {
 // calm, it blows, it's calm, it's about to shiver. run.gust: v how hard it blows and
 // which way (-1..1 along x), soon the seconds until it does. Kites fly by it.
 function gust(run, L) {
-  const c = run.chill, t = c.t, u = (t - BLOWS) / GUST, k = c.hold ? 0 : u > 0 && u < 1 ? Math.min(1, Math.min(u, 1 - u) * 5) : 0, i = run.path.face(run.p.x).i, g = run.gust ||= { v: 0, soon: 9, dir: 1 };
+  // On the opening arm the shiver's clock stands still, and the wind goes by the run's
+  // own. Later, a clock that's held (by the boss) means calm.
+  const c = run.chill, early = c.first === undefined, t = early ? run.time % c.period : c.t, u = (t - BLOWS) / GUST, k = c.hold && !early ? 0 : u > 0 && u < 1 ? Math.min(1, Math.min(u, 1 - u) * 5) : 0, i = run.path.face(run.p.x).i, g = run.gust ||= { v: 0, soon: 9, dir: 1 };
   g.open = OPEN.includes(i); g.v = g.dir * k * (g.open ? 1 : .35); g.soon = t < BLOWS ? BLOWS - t : u < 1 ? 0 : c.period + BLOWS - t; for (const z of L.air) z.k = k;
 }
 // Fire goes through ice five times as fast.

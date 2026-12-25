@@ -18,6 +18,7 @@ import { casket } from './casket.js';
 import { lodger } from './lodger.js';
 import { shoal } from './shoal.js';
 
+// onLost(run, f): it left without dying (too far off, fell). Take your floors and blocks along.
 // An enemy kind is { hp, w, h, points, heat, touch, init?(run,f,o), step(run,f,dt), ... }.
 // f.x is its centre, f.y its feet. Kinds register here by name.
 Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer, lodger, shoal, kite, whitecell, casket });
@@ -45,7 +46,7 @@ export function stepFoes(run, dt) {
   const p = run.p;
   for (let n = 0; n < run.foes.length; n++) {
     const f = run.foes[n], K = FOES[f.k];
-    if (f.dead) { f.deadT = (f.deadT || 0) + dt; continue; }
+    if (f.dead) { if (f.lost && !f.deadT) K.onLost?.(run, f); f.deadT = (f.deadT || 0) + dt; continue; }
     f.t += dt; f.stT += dt; f.flash = Math.max(0, f.flash - dt);
     if (f.stun > 0) f.stun -= dt;
     K.step(run, f, dt);

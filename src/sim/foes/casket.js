@@ -20,6 +20,7 @@ export const casket = {
   },
   onHit(run, f, hurt) { if ((f.lastHit?.els || '').includes('B')) { f.hp -= hurt * 2; f.melt = 1; } f.byHand = true; run.emit('casketChip', { x: f.lastHit.x, y: f.lastHit.y, f }); },
   onDie(run, f) { open(run, f); },
+  onLost(run, f) { f.block.live = false; },
   step(run, f, dt) {
     const T = run.T, q = f.inner, S = shake(run); f.melt = Math.max(0, f.melt - dt * 2);
     // It stands on whatever it was put on, and goes where that goes. Take it away and it falls, and that's half the job done.

@@ -12,7 +12,7 @@ import { along } from '../../sim/foes/kite.js';
 // Kite: the antibody the body makes against cold has five arms, like a snowflake. Seen
 // from the side it's a long flat blade with a keel; it only shows the star when it tips
 // over to strike, or rolls. Local space: nose toward +x (upwind), flat on the xz plane.
-const RIME = [1.15, 1.25, 1.4], KEEL = [.55, .62, .74], SKIN = [.62, .72, .9], SPAN = 2.1, SNOW = [.9, 1, 1.25];
+const RIME = [1.15, 1.25, 1.4], KEEL = [.55, .62, .74], SKIN = [.62, .72, .9], SPAN = 2.1, HOT = [2.4, 1.05, .18], SNOW = [.9, 1, 1.25];
 const spin = (a, r, z = 0) => [Math.cos(a) * r, z, Math.sin(a) * r];
 const star = v => once('kite.star', v, () => {
   const m = mesher(5);
@@ -52,10 +52,11 @@ VIEWS.kite = {
     const flap = f.st === 'buck' ? Math.sin(t * 60) * .12 : limp ? Math.sin(t * 5) * .07 - .13 : Math.abs(W.v) * Math.sin(t * 38) * .035 + .03;
     o.arms.forEach((a, i) => { a.rotation.z = flap + (limp ? Math.sin(t * 4 + i * 1.3) * .05 : 0); });
     flash(o.g, f);
-    // Its line, drawn in blown snow the way it will go. Bright once it can't change its mind.
+    if (f.st === 'aim' || f.st === 'ride') { const q = f.st === 'aim' ? clamp(f.stT * 1.6, 0, 1) : 1, c = Math.cos(f.rot), sn = Math.sin(f.rot); D.glow(f.x + W.dir * c * SPAN * .9, y + W.dir * sn * SPAN * .9, .35 + .55 * q, HOT, .9 * q, .3); }
+    // Its line, the way it will go: embers running down it, faster and hotter until it can't change its mind.
     if (f.line && hunt) {
       const L = f.line, way = W.dir, k = f.st === 'aim' ? clamp(f.stT * 2, 0, 1) : .4, far = (L.x3 - f.x) * way, n = 16; let px = f.x + way * .6, py = along(L, px, way);
-      for (let i = 1; i <= n; i++) { const x = f.x + way * far * i / n, yy = along(L, x, way), on = (t * 3 - i * .12) % 1; D.beam(px, py, x, yy, f.lock ? .05 : .02, f.lock ? [2.2, 1.35, .4] : SNOW, (f.lock ? .85 : .28 + .4 * Math.max(0, on)) * k * (1 - i / n * .5), .1); px = x; py = yy; }
+      for (let i = 1; i <= n; i++) { const x = f.x + way * far * i / n, yy = along(L, x, way), on = 1 - ((i * .16 - t * 2.6) % 1 + 1) % 1; D.beam(px, py, x, yy, f.lock || f.st === 'ride' ? .075 : .035 + .03 * Math.max(0, on), HOT, (f.lock ? 1 : .45 + .5 * Math.max(0, on)) * k * (1 - i / n * .45), .1); px = x; py = yy; }
       if (f.st === 'aim') { const u = clamp(f.stT / 1.1, 0, 1); D.sprite(RING, f.x, y, 2.9 - u * 1.8, [1.6, 1, .35], u * .5, .2, 0, .95); }
     }
     // The wind over its arms.

@@ -126,45 +126,49 @@ function flinch(run, f, at) {
 // ------------------------------------------------------------------- the vent
 
 // There's one warm place up here and it got there first. It won't start anything: it's
-// as cold as you are. Come up without shooting and it moves over. Sit out a shiver
-// beside it and it gets up, salutes, and goes. One stray shot it will forgive: it's on
+// as cold as you are. You see it first: its back to you, the gun on the ground. Come up
+// without shooting and it moves over. Keep still and you sit down too (p.warm). Sit out
+// a shiver beside it and it gets up, salutes, and goes. One stray shot it will forgive: it's on
 // its feet with the gun up, and waits to see if there's another.
 //   run.flags.truce: 'kept' or 'broken'. The duel in the throat goes by it.
 // f.shy: nothing should shoot at this by itself (see the touch controls' auto-fire).
 //   states: sit, look (at you), shift (over), share (the fire), warned (up, aiming, waiting), rise, honor
-const SEAT = 2.7;
+const SEAT = 2.7, HEAR = 9.5, EDGE = 6.6, STILL = 1.5, LETGO = .9;   // LETGO: how long you have to take your finger off
 function truce(run, f, dt) {
-  const b = f.b, p = run.p, dx = p.x - b.x, d = hypot(dx, p.y - b.y), S = shake(run), armed = !!run.gun.firing || run.gun.charge > .1, near = Math.abs(p.x - f.vent) < 4.4 && Math.abs(p.y - b.y) < 2 && !!p.on, eyes = Math.atan2(p.y + 1 - b.y - .8, dx), i = { x: 0, y: -1 }; let look = b.x > f.vent + .3 ? Math.PI + .5 : b.x < f.vent - .3 ? -.5 : dx > 0 ? -.5 : Math.PI + .5;
+  const b = f.b, p = run.p, dx = p.x - b.x, d = hypot(dx, p.y - b.y), S = shake(run), armed = !!run.gun.firing || run.gun.charge > .1, near = Math.abs(p.x - f.vent) < EDGE && Math.abs(p.y - b.y) < 2 && !!p.on, eyes = Math.atan2(p.y + 1 - b.y - .8, dx), i = { x: 0, y: -1 }; let look = b.x > f.vent + .3 ? Math.PI + .5 : b.x < f.vent - .3 ? -.5 : dx > 0 ? -.5 : Math.PI + .5;
   f.trust = armed ? 0 : d < 9.5 ? f.trust + dt : Math.max(0, f.trust - dt); f.hold = Math.max(0, (f.hold || 0) - dt);
   if (S.k > .5 && near && (f.st === 'share')) f.shook = true;
-  // The storm stays outside, and so does the band.
-  f.hush = damp(f.hush || 0, d < 11 && f.st !== 'warned' ? 1 : 0, 1.6, dt); run.hush = Math.max(f.hush, 0);
+  // Keep still beside the fire and you sit down as well, until you do anything at all.
+  const busy = !p.on || p.st !== 'ground' || p.crouch || Math.abs(p.vx) > .3 || armed || p.hurtT > 0; f.idle = busy ? 0 : (f.idle || 0) + dt;
+  p.warm = near && f.idle > STILL && ['share', 'rise', 'honor2'].includes(f.st) ? f.vent : null;
+  // The storm stays outside, and so does the band: it's quiet before you're close enough to shoot.
+  f.hush = damp(f.hush || 0, f.st === 'warned' ? 0 : clamp((19 - d) / 11, 0, 1), 1.6, dt); run.hush = Math.max(f.hush, 0); run.gaze = f;   // and the camera looks where you should (camera.js)
   switch (f.st) {
-    case 'sit': if (d < 14 && run.sees(b.x, b.y + 1, p.x, p.y + 1)) { to(f, 'look'); run.emit('ktNotice', { f, x: b.x, y: b.y + 1 }); } break;
-    case 'look': look = eyes; if (d > 17) to(f, 'sit'); else if (f.trust > 1.2 && d < 8.5) { f.way = -Math.sign(p.x - f.vent) || 1; to(f, 'shift'); run.emit('ktShift', { f, x: b.x, y: b.y }); } break;
+    case 'sit': if (d < HEAR && run.sees(b.x, b.y + 1, p.x, p.y + 1)) { to(f, 'look'); run.emit('ktNotice', { f, x: b.x, y: b.y + 1 }); } break;
+    case 'look': look = eyes; if (d > 14) to(f, 'sit'); else if (f.trust > 1.2 && d < 8.5) { f.way = -Math.sign(p.x - f.vent) || 1; to(f, 'shift'); run.emit('ktShift', { f, x: b.x, y: b.y }); } break;
     case 'shift': { const gx = f.vent + f.way * SEAT, e = gx - b.x; i.y = 0; b.vx = damp(b.vx, clamp(e * 3, -2.4, 2.4), 9, dt); look = f.way > 0 ? -.3 : Math.PI + .3; if (Math.abs(e) < .12 || f.stT > 2.6) { b.vx = 0; to(f, 'share'); } break; }
     case 'share':
       if (d < 9 && Math.sin(f.t * .9) > .8) look = eyes;                  // now and then it has a look at you
       if (near) { f.warm += dt; f.alone = 0; } else f.alone += dt;
-      if (f.warm > 2.2 && !f.asked) { f.asked = true; run.emit('truceAsk', { x: f.vent, y: b.y }); }
-      if (S.k < .05 && (f.shook && f.warm > 5 && (f.calmT = (f.calmT || 0) + dt) > 1.1 || f.alone > 5 && f.warm > 1)) to(f, 'rise');
+      if (f.warm > 2.2 && !run.flags.asked) { run.flags.asked = true; run.emit('truceAsk', { x: f.vent, y: b.y }); run.emit('say', { id: 'chills_3' }); }
+      if (S.k < .05 && (f.shook && f.warm > 5 && (f.calmT = (f.calmT || 0) + dt) > 1.1 || f.alone > 5 && f.warm > 1 || f.alone > 14)) to(f, 'rise');   // or you'd rather stand over there. Fine.
       break;
-    case 'warned': i.y = 0; look = eyes; if (armed && f.stT > .5) f.again = true; if (armed) f.stT = Math.min(f.stT, .9); if (f.stT > 2) { f.hurtSum = 0; f.trust = 0; to(f, 'look'); } break;
+    case 'warned': i.y = 0; look = eyes; if (armed && f.stT > LETGO) f.again = true; if (armed) f.stT = Math.min(f.stT, LETGO + .3); if (f.stT > 2) { f.hurtSum = 0; f.trust = 0; to(f, 'look'); } break;
     case 'rise': i.y = 0; look = eyes; if (f.stT > .7) { to(f, 'honor2'); run.emit('ktHonor', { f, x: b.x, y: b.y + 1.6 }); } break;
-    case 'honor2': i.y = 0; look = eyes; if (f.stT > 1.15) { run.flags.truce = 'kept'; run.hush = 0; f.mode = 'watch'; leave(run, f); run.emit('truceKept', { x: b.x, y: b.y }); } break;
+    case 'honor2': i.y = 0; look = eyes; if (f.stT > 1.15) { run.flags.truce = 'kept'; run.hush = 0; p.warm = null; f.mode = 'watch'; leave(run, f); run.emit('truceKept', { x: b.x, y: b.y }); } break;
   }
   // You went by. That's all right too.
-  if (Math.abs(p.x - f.vent) > 20 && f.st !== 'warned' && f.t > 4 && (f.seenHim ||= false)) { run.flags.truce = 'kept'; run.hush = 0; f.dead = f.lost = true; }
+  if (Math.abs(p.x - f.vent) > 20 && f.st !== 'warned' && f.t > 4 && (f.seenHim ||= false)) { run.flags.truce = 'kept'; run.hush = 0; p.warm = null; f.dead = f.lost = true; }
   if (d < 12) f.seenHim = true;
   f.look = angTo(f.look, look, 6 * dt); if (f.st === 'reel') return;
   i.aim = dir(f.look); const vx = b.vx; stepPlayer(f.env, i, dt); f.hands = i; if (f.st === 'shift') b.vx = vx;
 }
 function stung(run, f) {
-  f.hp = f.max; if (f.st === 'warned' && f.again) {
-    run.flags.truce = 'broken'; run.hush = 0; f.shy = false; f.mode = 'skirmish'; f.hurtSum = 0; f.g = { st: 'ready', t: .6, n: 0 }; to(f, 'fight'); run.emit('truceBroken', { f, x: f.b.x, y: f.b.y + 1 }); return;
+  f.hp = f.max; if (f.st === 'warned' ? f.again : f.told) {
+    run.flags.truce = 'broken'; run.hush = 0; run.p.warm = null; f.shy = false; f.mode = 'skirmish'; f.hurtSum = 0; f.g = { st: 'ready', t: .6, n: 0 }; to(f, 'fight'); run.emit('truceBroken', { f, x: f.b.x, y: f.b.y + 1 }); return;
   }
-  // Whatever it was, once is once: only what you fire after it's up counts, not what was still in the air. It pulls out what's still sticking in it, too.
-  if (f.st !== 'warned') { f.b.vx = 0; f.again = false; to(f, 'warned'); for (const q of mineNails(run, f)) { q.f = null; q.o = null; q.hull = true; q.t = q.life; } run.emit('ktWarned', { f, x: f.b.x, y: f.b.y + 1.2 }); }
+  // Whatever it was, once is once, and there's no second time: only what you fire after it's up counts, not what was still in the air. It pulls out what's still sticking in it, too.
+  if (f.st !== 'warned') { run.p.warm = null; f.b.vx = 0; f.again = false; f.told = true; to(f, 'warned'); for (const q of mineNails(run, f)) { q.f = null; q.o = null; q.hull = true; q.t = q.life; } run.emit('ktWarned', { f, x: f.b.x, y: f.b.y + 1.2 }); }
 }
 
 // The two of you, one look, before anything flies. It turns to face you, and

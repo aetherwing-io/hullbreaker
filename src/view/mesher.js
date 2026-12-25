@@ -14,7 +14,10 @@ export class Mesher {
   at(x, y, d = 0, rz = 0, s = 1, ry = 0, rx = 0) {
     if (x === undefined) { this.rigid = null; return this; }
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')).scale(v.set(s, s, s));
-    this.rigid = { x, y, d, m, q: this.path.span(x) };
+    // On a bend it stands on the line halfway round, where swept pieces are mitred, so a post meets its rail.
+    const b = this.path.bends.find(q => Math.abs(q.x - x) < 1e-4); let q = this.path.span(x);
+    if (b) { const th = q.th - b.a / 2; q = { ...q, th, c: Math.cos(th), s: Math.sin(th) }; d /= Math.cos(b.a / 2); }
+    this.rigid = { x, y, d, m, q };
     return this;
   }
   map(x, y, d, out) {
@@ -163,6 +166,9 @@ export class Mesher {
       rows.push(Array.from({ length: seg + 1 }, (_, j) => { const a = j / seg * Math.PI * 2, c = Math.cos(a) * rr, d = Math.sin(a) * rr; return [P[i].x + s.x * c + q.x * d, P[i].y + s.y * c + q.y * d, P[i].z + s.z * c + q.z * d]; }));
     }
     const sz = (SIZE[k] || 3) / this.uvk;
+    if (o.cap !== false && P[0].distanceTo(P.at(-1)) > .01) for (const [row, back] of [[rows[0], 0], [rows.at(-1), 1]]) { // closed ends: nobody should look into a pipe
+      if (Math.hypot(row[0][0] - row[seg >> 1][0], row[0][1] - row[seg >> 1][1], row[0][2] - row[seg >> 1][2]) < .11) continue; const c = row.slice(0, seg); this.poly(k, back ? c.reverse() : c, { tint: (o.tint ?? 1) * .8, hue: o.hue });
+    }
     return this.grid(k, rows, { ...o, wrap: true, flip: !o.flip, uv: (i, j) => [j / seg * .8, L[i] / sz] });
   }
   // The Meridian's mark: a wheel with a three-bladed hub.

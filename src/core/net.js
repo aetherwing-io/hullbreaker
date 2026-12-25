@@ -24,7 +24,7 @@ function first(url, ask) {
 
 // There are two roads to the server (see tools/site.mjs): a request without credentials gets a
 // connection of its own. We start on the one that was faster, and ask again on the other.
-const road = (u, n) => fetch(u, { credentials: (+(globalThis.document?.documentElement.dataset.road || 0) + n) % 2 ? 'omit' : 'same-origin' });
+const road = (u, n) => fetch(u, { priority: u.startsWith('sound/') ? 'low' : 'auto', credentials: (+(globalThis.document?.documentElement.dataset.road || 0) + n) % 2 ? 'omit' : 'same-origin' });
 const nth = u => +(u.match(/again=(\d+)/)?.[1] || 0);
 
 export const get = (url, as = 'json') => first(url, async u => { const r = await road(u, nth(u)); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { gone: r.status === 404 }); return r[as](); });
@@ -36,3 +36,18 @@ export const picture = url => first(url, async u => {
   const r = await road(u, n); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { gone: r.status === 404 });
   const o = URL.createObjectURL(await r.blob()); try { return await image(o); } finally { URL.revokeObjectURL(o); }
 }).catch(() => null);
+
+// The same for the graphics card: unpacked away from the main thread and already the right way
+// up, so handing it over is a plain copy. An <img> is unpacked the moment it is handed over,
+// which costs a big one two or three frames. Older browsers ignore flipY: we try it once.
+const FLAT = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+const flips = (async () => {
+  try {
+    const c = document.createElement('canvas'); c.width = 1; c.height = 2; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#f00'; g.fillRect(0, 0, 1, 1); g.fillStyle = '#00f'; g.fillRect(0, 1, 1, 1);
+    const b = await createImageBitmap(await new Promise(r => c.toBlob(r)), FLAT); g.drawImage(b, 0, 0); return g.getImageData(0, 0, 1, 1).data[2] > 200;
+  } catch { return false; }
+})();
+export const bitmap = async url => {
+  if (!await flips) return picture(url);
+  try { return await createImageBitmap(await get(url, 'blob'), FLAT); } catch { return picture(url); }
+};

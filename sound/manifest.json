@@ -1757,8 +1757,8 @@
    "files": [
     "sfx/hiccup_tell.m4a"
    ],
-   "gain": 0.7,
-   "pitchVar": 0.04,
+   "gain": 0.8,
+   "pitchVar": 0,
    "loop": null,
    "max": 1
   },
@@ -2145,6 +2145,228 @@
     1.82
    ],
    "max": 1
+  },
+  "rattle_all": {
+   "files": [
+    "sfx/rattle_all_1.m4a",
+    "sfx/rattle_all_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 1
+  },
+  "fog": {
+   "files": [
+    "sfx/fog_1.m4a",
+    "sfx/fog_2.m4a",
+    "sfx/fog_3.m4a"
+   ],
+   "gain": 1.0,
+   "pitchVar": 0.01,
+   "loop": null,
+   "max": 1
+  },
+  "gong": {
+   "files": [
+    "sfx/gong_1.m4a",
+    "sfx/gong_2.m4a",
+    "sfx/gong_3.m4a"
+   ],
+   "gain": 0.75,
+   "pitchVar": 0.015,
+   "loop": null,
+   "max": 3
+  },
+  "white_breath": {
+   "files": [
+    "sfx/white_breath_1.m4a",
+    "sfx/white_breath_2.m4a",
+    "sfx/white_breath_3.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "white_hush": {
+   "files": [
+    "sfx/white_hush_1.m4a",
+    "sfx/white_hush_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "white_leap": {
+   "files": [
+    "sfx/white_leap_1.m4a",
+    "sfx/white_leap_2.m4a",
+    "sfx/white_leap_3.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "white_found": {
+   "files": [
+    "sfx/white_found_1.m4a",
+    "sfx/white_found_2.m4a"
+   ],
+   "gain": 0.7,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "kite_hum": {
+   "files": [
+    "sfx/kite_hum_1.m4a",
+    "sfx/kite_hum_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 2
+  },
+  "kite_ride": {
+   "files": [
+    "sfx/kite_ride_1.m4a",
+    "sfx/kite_ride_2.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "kite_drum": {
+   "files": [
+    "sfx/kite_drum_1.m4a",
+    "sfx/kite_drum_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "kite_buck": {
+   "files": [
+    "sfx/kite_buck_1.m4a",
+    "sfx/kite_buck_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "can_shut": {
+   "files": [
+    "sfx/can_shut_1.m4a",
+    "sfx/can_shut_2.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.08,
+   "loop": null,
+   "max": 2
+  },
+  "can_knock": {
+   "files": [
+    "sfx/can_knock_1.m4a",
+    "sfx/can_knock_2.m4a",
+    "sfx/can_knock_3.m4a",
+    "sfx/can_knock_4.m4a"
+   ],
+   "gain": 0.45,
+   "pitchVar": 0.09,
+   "loop": null,
+   "max": 3
+  },
+  "ship_bell": {
+   "files": [
+    "sfx/ship_bell_1.m4a",
+    "sfx/ship_bell_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 2
+  },
+  "claw_rear": {
+   "files": [
+    "sfx/claw_rear_1.m4a",
+    "sfx/claw_rear_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "scoot": {
+   "files": [
+    "sfx/scoot_1.m4a",
+    "sfx/scoot_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "latch": {
+   "files": [
+    "sfx/latch_1.m4a",
+    "sfx/latch_2.m4a",
+    "sfx/latch_3.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 2
+  },
+  "stomp": {
+   "files": [
+    "sfx/stomp_1.m4a",
+    "sfx/stomp_2.m4a",
+    "sfx/stomp_3.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 2
+  },
+  "slide_loop": {
+   "files": [
+    "sfx/slide_loop.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    4.12
+   ],
+   "max": 1
+  },
+  "squeeze_loop": {
+   "files": [
+    "sfx/squeeze_loop.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    6.12
+   ],
+   "max": 2
+  },
+  "hands_peek": {
+   "files": [
+    "sfx/hands_peek_1.m4a",
+    "sfx/hands_peek_2.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0.02,
+   "loop": null,
+   "max": 2
   }
  },
  "music": {
@@ -2856,14 +3078,14 @@
    "who": "titan",
    "text": "There you are.",
    "gain": 1.0,
-   "speech": 2.61
+   "speech": 2.58
   },
   "both_4": {
    "file": "voice/both_4.m4a",
    "who": "titan",
    "text": "Down you go.",
    "gain": 1.0,
-   "speech": 2.47
+   "speech": 2.61
   }
  }
 }

@@ -14,15 +14,16 @@ export class Hull {
   constructor(run, materials, view) {
     this.view = view; this.lights = [];
     this.run = run; this.path = run.path; this.mats = materials; this.level = run.level;
-    this.group = new THREE.Group(); this.movers = []; this.spinners = []; this.pumps = []; this.live = []; this.marks = [];
+    this.group = new THREE.Group(); this.movers = []; this.spinners = []; this.pumps = []; this.live = []; this.marks = []; this.feet = [];
     this.rng = new Rng(run.level.id.length * 977 + 5);
     const L = this.level;
     this.lo = Math.min(...L.floors.map(f => f.y0)) - 26;
     this.hi = Math.max(...L.floors.map(f => Math.max(f.y0, f.y1))) + 34;
-    this.route();
+    this.route(); const own = this.group.children.length;
     (THEMES[L.theme] || THEMES.leg)(this);
     drawDamage(this); stencils(this); foreground(this);
     const m = this.batch(); for (const q of L.props) PROPS[q.k] ? PROPS[q.k](this, m, q) : console.warn('no such prop', q.k); this.add(m);
+    moor(this, own);
   }
   // A fresh batch of geometry. Batches are culled as units, so keep them local.
   batch() { return new Mesher(this.path); }
@@ -45,17 +46,31 @@ export class Hull {
     for (const face of this.path.faces) {
       const m = this.batch();
       const mine = o => (o.x0 + o.x1) / 2 >= face.x0 && (o.x0 + o.x1) / 2 < face.x1;
-      for (const f of T.floors) if (mine(f) && !f.mv && !f.hp && !f.loose && f.look !== 'none') walk(m, f);
+      for (const f of T.floors) if (mine(f) && !f.mv && !f.hp && !f.loose && f.look !== 'none') for (const q of this.laid(f)) walk(m, q);
       for (const b of T.blocks) if (mine(b) && !b.mv && !b.hp && !b.loose && b.look !== 'none') BLOCKS[b.look] ? BLOCKS[b.look](this, m, b) : block(m, b);
       for (const r of T.rungs) if (mine(r)) ladder(m, r);
       for (const b of T.bars) if (mine(b)) bar(m, b);
       this.add(m);
     }
     for (const o of [...T.floors, ...T.blocks]) if ((o.mv || o.hp || o.loose) && o.look !== 'none') {
-      const m = this.batch(), solid = T.blocks.includes(o); solid ? (BLOCKS[o.look] || ((H, a, b) => block(a, b)))(this, m, o) : walk(m, o);
+      const m = this.batch(), solid = T.blocks.includes(o); solid ? (BLOCKS[o.look] || ((H, a, b) => block(a, b)))(this, m, o) : (o.mv || o.hp || o.loose < 60 ? [o] : this.laid(o)).forEach(q => walk(m, q));
       const g = this.add(m); this.movers.push({ o, g, block: solid });
     }
   }
+
+  // Two floors at one height are one floor: the part of f that nothing else already draws.
+  laid(f) {
+    const at = (q, x) => lerp(q.y0, q.y1, (x - q.x0) / (q.x1 - q.x0 || 1)), rank = q => (q.look === 'plate' ? 3e4 : q.look === 'rib' ? 2e4 : 1e4) + (q.x1 - q.x0) * 10 - q.id / 1e3;
+    const same = q => q !== f && !q.mv && !q.hp && q.look !== 'none' && q.gate === f.gate && (q.loose || 0) === (f.loose || 0);
+    // Where a ramp runs into a flat they share a line at one end; past it only the upper one shows.
+    const hidden = q => { const d = [Math.max(q.x0, f.x0), Math.min(q.x1, f.x1)].map(x => at(q, x) - at(f, x)), flat = d.every(v => Math.abs(v) < .04); return flat ? rank(q) > rank(f) : d.some(v => Math.abs(v) < .04) && d.every(v => v > -.04 && v < .7); };
+    return without(f.x0, f.x1, this.run.T.floors.filter(q => same(q) && q.x1 > f.x0 && q.x0 < f.x1 && hidden(q)))
+      .map(([x0, x1]) => x0 === f.x0 && x1 === f.x1 ? f : { ...f, x0, x1, y0: at(f, x0), y1: at(f, x1) });
+  }
+  // The stretches of a block's top that no floor lies on.
+  bare(x0, x1, y) { return without(x0, x1, this.run.T.floors.filter(q => !q.mv && !q.hp && !q.loose && q.look !== 'none' && q.x1 > x0 && q.x0 < x1 && Math.abs(q.y0 - y) < .04 && Math.abs(q.y1 - y) < .04)); }
+  // The bright worn edge that says "stand here".
+  lip(m, a, b, y, d, k = 'trim_long') { m.poly(k, [[a, y - .07, d], [b, y - .07, d], [b, y + .004, d - .1], [a, y + .004, d - .1]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 2.1 }); }
 
   // A ledge that won't hold: crooked, cracked through, its white edge broken, hung from
   // one cable, with a red lamp. It has to look like this before anyone steps on it.
@@ -70,7 +85,7 @@ export class Hull {
       m.poly('plate_dark', [[a, y(a) - t, back], [b, y(b) - t, back], [b, y(b) - t, fd - .14], [a, y(a) - t, fd - .14]], { shade: [.3, .3, .7, .7] });
     }
     const hx = seed % 2 ? f.x0 + .35 : f.x1 - .35, hy = lerp(f.y0, f.y1, (hx - f.x0) / wide), lx = f.x0 + f.x1 - hx;
-    m.tube('bronze', [[hx, hy, .35], [hx + .06, hy + 1.6, -.9], [hx + .02, hy + 3.4, -2.9]], .045, 5, { tint: 1.3 }); m.at(hx, hy, .35); m.box('bronze', -.14, -.05, -.14, .14, .14, .14, .04, { tint: 1.4 });
+    m.tube('bronze', [[hx, hy, .35], [hx + .06, hy + 1.6, -.9], [hx + .02, hy + 3.4, -2.9]], .045, 5, { tint: 1.3 }); this.feet.push({ x: hx + .02, y: hy + 3.4, d: -2.9, up: 1, r: .045, of: f }); m.at(hx, hy, .35); m.box('bronze', -.14, -.05, -.14, .14, .14, .14, .04, { tint: 1.4 });
     m.at(lx, hy - .5, .3); m.box('dark', -.13, -.05, -.13, .13, .13, .13, .03); m.poly('glow', [[-.1, -.06, .15], [.1, -.06, .15], [.1, .1, .15], [-.1, .1, .15]], { hue: RED.map(c => c * 4) }); m.at();
   }
 
@@ -113,6 +128,7 @@ export class Hull {
         m.poly('plate_dark', [[-.14, .05, deep - .45], [.14, .05, deep - .45], [.14, -reach, back + .1], [-.14, -reach, back + .1]].reverse(), { tint: 1.2 });
         m.box('plate_dark', -.16, -.3, back, .16, .08, deep - .4, .04);
         m.tube('bronze', [[0, -.2, deep - .7], [0, -reach + .2, back + .4]], .075, 6);
+        m.box('plate_dark', -.1, -reach - .06, back, .1, .1, back + .22, .03, { tint: 1.2 }); this.feet.push({ x, y: yy - reach, d: back + .1, of: f });   // the upright that closes the bracket
         if ((i + seed) % 2) { m.box('dark', -.2, -.2, deep - .5, .2, -.02, deep - .16, .03); m.poly('glow', [[-.14, -.21, deep - .46], [.14, -.21, deep - .46], [.14, -.21, deep - .2], [-.14, -.21, deep - .2]], { hue: WARM.map(c => c * 5) }); this.lights?.push([x, yy - .4, deep - .3]); }
         m.at();
       }
@@ -131,7 +147,8 @@ export class Hull {
     if (this.path.bends.some(q => q.x > x0 && q.x < x1)) { this.bent(m, b, k); return; }
     m.at(c, y0, 0);
     const hw = w / 2;
-    m.box('plate_dark', -hw, 0, d0, hw, h, d1 - .22, .1, { top: 'deck' });
+    const open = this.bare(x0, x1, y1), all = open.length === 1 && open[0][0] === x0 && open[0][1] === x1;
+    m.box('plate_dark', -hw, 0, d0, hw, h - .07, d1 - .22, .1, { top: 'deck' });
     // Armor panels bolted to the front, with a seam of machinery between them.
     const rows = Math.max(1, Math.round(h / 2.9)), gap = .09;
     for (let r = 0; r < rows; r++) {
@@ -141,7 +158,8 @@ export class Hull {
     }
     // Climbable sides get a row of worn grips; slick ones are bare.
     if (!b.slick && h > 1.4) for (const s of [-1, 1]) for (let y = .5; y < h - .2; y += .62) m.box('bronze', s > 0 ? hw - .02 : -hw - .1, y, -.75, s > 0 ? hw + .1 : -hw + .02, y + .1, .75, .03, { tint: 1.25 });
-    m.box('trim', -hw - .06, h - .2, d0 + .4, hw + .06, h, d1 + .1, .05, { tint: 1.9, top: 'deck' });
+    if (!all) m.box('trim', -hw - .03, h - .2, d0 + .4, hw + .03, h - .03, d1 + .04, .05, { tint: 1.5, top: 'deck' });   // under a floor
+    for (const [p, q] of open) { const a = p === x0 ? -hw - .06 : p - c, e = q === x1 ? hw + .06 : q - c; m.box('trim', a, h - .2, d0 + .4, e, h, d1 + .1, .05, { tint: 1.9, top: 'deck' }); this.lip(m, a, e, h, d1 + .11); }
     m.at();
   }
   bent(m, b, k) {
@@ -149,14 +167,15 @@ export class Hull {
     for (let i = 0; i < xs.length - 1; i++) {
       const [a, c] = [xs[i], xs[i + 1]];
       m.poly(k, [[a, b.y0, 1.15], [c, b.y0, 1.15], [c, b.y1, 1.15], [a, b.y1, 1.15]]);
-      m.poly('deck_calm', [[a, b.y1, 1.15], [c, b.y1, 1.15], [c, b.y1, -4.4], [a, b.y1, -4.4]]);
+      m.poly('plate_dark', [[a, b.y0, -4.4], [c, b.y0, -4.4], [c, b.y0, 1.15], [a, b.y0, 1.15]], { tint: .7 });
     }
+    for (const [p, q] of this.bare(b.x0, b.x1, b.y1)) { const w = this.cuts(p, q, 3); for (let i = 0; i < w.length - 1; i++) { m.poly('deck_calm', [[w[i], b.y1, 1.15], [w[i + 1], b.y1, 1.15], [w[i + 1], b.y1, -4.4], [w[i], b.y1, -4.4]]); this.lip(m, w[i], w[i + 1], b.y1, 1.16); } }
     for (const [x, s] of [[b.x0, -1], [b.x1, 1]]) { const q = [[x, b.y0, -4.4], [x, b.y0, 1.15], [x, b.y1, 1.15], [x, b.y1, -4.4]]; m.poly('plate_dark', s < 0 ? q : q.reverse()); }
   }
   ladder(m, r) {
     const c = (r.x0 + r.x1) / 2, w = (r.x1 - r.x0) / 2, h = r.y1 - r.y0;
     m.at(c, r.y0, 0);
-    m.box('plate_dark', -w - .25, -.3, -3.2, w + .25, h + .2, -1.15, .12);
+    m.box('plate_dark', -w - .25, -.3, -1.7, w + .25, h + .2, -1.15, .12); for (const s of [-1, 1]) for (let y = .6; y < h; y += 5.5) this.feet.push({ x: c + s * w * .8, y: r.y0 + y, d: -1.7, r: .1, wall: 1, of: r });   // a board, not a slab, stood off from whatever is behind
     for (const s of [-1, 1]) m.tube('bronze', [[s * w, -.4, -.78], [s * w, h + .5, -.78]], .085, 7);
     for (let y = .2; y < h; y += .55) m.tube('bronze', [[-w, y, -.78], [w, y, -.78]], .055, 6, { tint: 1.5 });
     for (let y = .6; y < h; y += 2.75) for (const s of [-1, 1]) m.box('plate_dark', s * w - .12, y, -1.4, s * w + .12, y + .2, -.7, .03);
@@ -166,7 +185,7 @@ export class Hull {
   bar(m, b) {
     const xs = this.cuts(b.x0, b.x1, 2.5);
     m.tube('bronze', xs.map(x => [x, b.y, 0]), .1, 8, { tint: 1.6 });
-    for (let i = 0; i < xs.length; i += 1) { if (this.nearBend(xs[i], .4)) continue; m.at(xs[i], b.y, 0); m.tube('plate_dark', [[0, 0, 0], [0, .5, -.5], [0, 1.1, -2.8]], .07, 6); m.lathe('bronze', [[.17, -.1], [.17, .1]], 8, { axis: 'x' }); m.at(); }
+    for (let i = 0; i < xs.length; i += 1) { if (this.nearBend(xs[i], .4)) continue; m.at(xs[i], b.y, 0); m.tube('plate_dark', [[0, 0, 0], [0, .5, -.5], [0, 1.1, -2.8]], .07, 6); this.feet.push({ x: xs[i], y: b.y + 1.1, d: -2.8, up: 1, r: .07, of: b }); m.lathe('bronze', [[.17, -.1], [.17, .1]], 8, { axis: 'x' }); m.at(); }
   }
   nearBend(x, r) { return this.path.bends.some(b => Math.abs(b.x - x) < r) || this.path.corners.some(c => Math.abs(c.x - x) < BEVEL + r); }
   // Lowest and highest walkway between two points along the path.
@@ -228,6 +247,51 @@ export class Hull {
     for (const p of this.pumps) { const [, y] = offset(p.mv, t); p.g.position.y = y; }
     this.last = t;
   }
+}
+
+// What's left of [a, b] once these have had their share. Slivers don't count.
+function without(a, b, list) {
+  let out = [[a, b]]; for (const q of list) out = out.flatMap(([p, r]) => q.x1 <= p || q.x0 >= r ? [[p, r]] : [[p, q.x0], [q.x1, r]]).filter(([p, r]) => r - p > .2);
+  return out;
+}
+
+// What holds things up. Every strut that reaches back for a wall leaves a note where it ends
+// (H.feet). Once the level stands, look at it from the front with the ledges out of the way and
+// see what's really there: if the wall is further back, the strut goes on to it; if there's none,
+// a post goes up or down to the nearest beam, shell or ledge. Works for any theme.
+function moor(H, own) {
+  const r = H.view?.r, { path, feet, lo, hi } = H, T = H.run.T; if (!r || !feet.length) return;
+  const PX = 4, NEAR = 1.9, DEEP = 9, maps = [], hid = [], room = new THREE.Scene(), kids = H.group.children, cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, DEEP), was = r.getRenderTarget(), color = new THREE.Color(), alpha = r.getClearAlpha(); r.getClearColor(color);
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying float z; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); z = -v.z; gl_Position = projectionMatrix * v; }', fragmentShader: `varying float z; void main(){ float v = clamp(z / ${DEEP}., 0., .999) * 255.; gl_FragColor = vec4(floor(v) / 255., fract(v), 0., 1.); }` });
+  kids.forEach((o, i) => { if (i < own && o.visible) { o.visible = false; hid.push(o); } }); H.group.traverse(o => { if (o.isMesh && (o.material.transparent || o.material.side === THREE.BackSide) && o.visible) { o.visible = false; hid.push(o); } });
+  room.add(H.group); room.overrideMaterial = mat; r.setClearColor(0xffffff, 1); const shade = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
+  for (const f of path.faces) {
+    const w = Math.ceil((f.w + 6) * PX), h = Math.min(4000, Math.ceil((hi - lo) * PX)), rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), px = new Uint8Array(w * h * 4), x = (f.x0 + f.x1) / 2, y = lo + h / PX / 2;
+    path.at(x, y, -NEAR, cam.position); cam.rotation.set(0, path.heading(x), 0); cam.left = -w / PX / 2; cam.right = -cam.left; cam.top = h / PX / 2; cam.bottom = -cam.top; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    r.setRenderTarget(rt); r.clear(); r.render(room, cam); r.readRenderTargetPixels(rt, 0, 0, w, h, px); rt.dispose(); maps.push({ w, h, px, x0: x - w / PX / 2 });
+  }
+  r.setRenderTarget(was); r.setClearColor(color, alpha); r.shadowMap.autoUpdate = shade; room.remove(H.group); for (const o of hid) o.visible = true; mat.dispose();
+  // Depth of the scenery behind (x, y), or null for open air.
+  const look = (x, y) => { const m = maps[path.face(x).i], i = Math.floor((x - m.x0) * PX), j = Math.floor((y - lo) * PX), k = (j * m.w + i) * 4; if (i < 0 || j < 0 || i >= m.w || j >= m.h || m.px[k] === 255) return null; return -NEAR - (m.px[k] + m.px[k + 1] / 255) / 255 * DEEP; };
+  const near = (x, y) => { let best = null; for (const a of [0, -.25, .25]) for (const b of [0, -.25, .25]) { const d = look(x + a, y + b); if (d !== null && (best === null || d > best)) best = d; } return best; };
+  const height = (f, x) => lerp(f.y0, f.y1, (x - f.x0) / (f.x1 - f.x0 || 1)), first = new Map(); for (const q of feet) { const l = first.get(q.of) || first.set(q.of, []).get(q.of); l.push(q); }
+  const m = H.batch(); let n = 0; const posts = new Map(), late = new Map();
+  for (const l of first.values()) l.forEach((q, i) => {
+    const { x, y, d } = q, k = q.r || .1, wall = near(x, y + (q.past || 0)), to = q.of.gate ? late.get(q.of.id) || late.set(q.of.id, H.batch()).get(q.of.id) : m;   // what holds a ledge that isn't there yet comes with the ledge
+    if (T.solid(x, y) || (wall !== null && wall > d - .4)) { if (q.past) m.tube('plate_dark', [[x, y, d], [x, y + 3 * Math.sign(q.past), d]], k, 6, { tint: 1.1 }); return; }   // a hose goes on well behind the plate that hides its end
+    if (wall !== null && wall > d - 5.5) { // the wall is there, only further back
+      to.tube('plate_dark', [[x, y, d], [x, y, wall - .25]], k, 6, { tint: 1.3, cap: false }); to.at(x, y, wall); to.box('bronze', -k * 2.6, -k * 2.6, -.3, k * 2.6, k * 2.6, .1, .04, { tint: 1.1 }); to.at(); n++; return;
+    }
+    if (q.wall || !q.up && i && i < l.length - 1) return;   // two posts carry a ledge
+    let best = null; for (const g of q.past ? [Math.sign(q.past)] : q.up ? [1, -1] : [-1, 1]) for (let s = q.past ? 1.5 : .5; s < (q.up ? 24 : g > 0 ? 5 : 13) && !best; s += .25) { // the nearest thing to hold on to
+      const v = y + g * s, f = T.floors.find(o => o !== q.of && !o.mv && !o.hp && !o.loose && o.look !== 'none' && o.x0 < x - .1 && o.x1 > x + .1 && Math.abs(height(o, x) - v) < .2), z = near(x, v);
+      if (f && (f.look === 'plate' || d > -3.2)) { best = [x, height(f, x) - (g > 0 ? .5 : .05), Math.max(d, f.look === 'plate' ? -4.3 : -2.9)]; break; } if (T.blocks.some(b => !b.gate && !b.mv && !b.hp && !b.loose && x > b.x0 && x < b.x1 && v > b.y0 && v < b.y1)) { best = [x, v, d]; break; } if (z !== null && z > d - (q.up && !q.past ? 6 : 2.6) && z < d + (d < -5 ? 4 : 1)) { best = [x, v + g * .3, z - .3]; break; }
+    }
+    if (!best) return; const key = [...best.map(v => v.toFixed(1)), best[1] > y, q.of.gate].join(), old = posts.get(key), l2 = Math.abs(best[1] - y);
+    if (!old || old.l < l2) posts.set(key, { p: [x, y, d], best, k, l: l2, to });   // shelves in a stack share one post: the longest
+  });
+  for (const { p, best, k, to } of posts.values()) { const e = Math.min(Math.max(1.2, Math.abs(best[2] - p[2])), Math.abs(best[1] - p[1]) * .6) * Math.sign(p[1] - best[1]); to.tube('plate_dark', Math.abs(best[2] - p[2]) < .15 ? [p, best] : [p, [p[0], best[1] + e, p[2]], best], k, 6, { tint: 1.3 }); to.at(best[0], best[1], best[2]); to.box('bronze', -k * 2.2, -k * 1.6, -k * 2.2, k * 2.2, k * 1.6, k * 2.2, .03, { tint: 1.1 }); to.at(); n++; }
+  H.add(m); H.moored = n; for (const [id, b] of late) H.movers.find(v => !v.block && v.o.id === id)?.g.add(b.build(H.mats));
 }
 
 // Ripped plate and bent bars along the top of a shell, wherever nothing covers it.
@@ -293,7 +357,8 @@ export const THEMES = {
       }
       for (let i = 0; i < 12; i++) {
         const x = rng.range(x0 + 1, x1 - 1), y = rng.range(yl, yh - 10), l = rng.range(8, 18), s = rng.range(-3, 3), r = rng.range(.12, .42);
-        m.tube(rng.chance(.3) ? 'bronze' : 'plate_dark', Array.from({ length: 9 }, (_, k) => [clamp(x + s * Math.sin(k / 8 * 3.1), x0, x1), y + l * k / 8, -4.7 - Math.sin(k / 8 * 3.1) * rng.range(.3, 1.2)]), r, 7);
+        m.tube(rng.chance(.3) ? 'bronze' : 'plate_dark', Array.from({ length: 9 }, (_, k) => [clamp(x + s * Math.sin(k / 8 * 3.1), x0, x1), y + l * k / 8, -4.7 - Math.sin(k / 8 * 3.1) * rng.range(.3, 1.2) - (k % 8 ? 0 : 2.6)]), r, 7);   // both ends go in behind the plates
+        for (const e of [y, y + l]) H.feet.push({ x, y: e, d: -7.3, up: e > y, past: e > y ? .9 : -.9, r: r * .8, of: {} });
       }
       H.add(m);
     }

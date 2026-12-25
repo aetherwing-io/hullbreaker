@@ -16,8 +16,9 @@ function kit() {
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), key = [x, y, z].map(q => q.toFixed(3)).join(), m = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)); if (!seen.has(key)) seen.set(key, (.9 + rnd() * .16) / m); const k = 1 + (seen.get(key) - 1) * .82; P.setXYZ(i, clamp(x * k, -1, 1), clamp(y * k, -1, 1), clamp(z * k, -1, 1)); }
     geo.computeVertexNormals();
   }
-  ice ||= surface(new THREE.MeshStandardMaterial({ color: '#a9cdf2', emissive: '#5f8fc4', emissiveIntensity: .22, roughness: .12, metalness: 0, transparent: true, opacity: .46, depthWrite: false, flatShading: true }), false);
-  rim ||= new THREE.MeshBasicMaterial({ color: '#dff0ff', transparent: true, opacity: .2, side: THREE.BackSide, depthWrite: false, fog: false });
+  ice ||= surface(new THREE.MeshStandardMaterial({ color: '#a9cdf2', emissive: '#5f8fc4', emissiveIntensity: .22, roughness: .12, metalness: 0, transparent: true, opacity: .24, depthWrite: false, flatShading: true }), false);
+  // The far wall holds the light, so whoever's in there stands dark against it.
+  rim ||= new THREE.MeshBasicMaterial({ color: '#a8d4ff', transparent: true, opacity: .62, side: THREE.BackSide, depthWrite: false, fog: false });
 }
 VIEWS.casket = {
   make(v, f) {

@@ -2,11 +2,11 @@ import { THREE, U, AIR_GLSL, airUniforms } from '../shared.js';
 import { THEMES, Hull } from '../hull.js';
 import { MOODS } from '../sky.js';
 import { Mesher, WARM } from '../mesher.js';
-import { SALVAGE } from '../materials.js';
+import { SALVAGE, SWALLOWED } from '../materials.js';
 import { when } from '../events.js';
 import { Rng, lerp, clamp, smooth, damp } from '../../core/math.js';
 import { offset } from '../../sim/terrain.js';
-import { squeeze } from '../../levels/nausea.js';
+import { squeeze, slope } from '../../levels/nausea.js';
 import { stage, skin, folds, crease, FLAT, pipe, chain } from './knee.js';
 
 // NAUSEA: the gut. One enormous cave full of yellow light, and everything the
@@ -36,8 +36,8 @@ const poster = (m, k, w, h, d, o = {}) => { const [u0, v0, u1, v1] = SALVAGE[k];
 THEMES.gut = H => {
   H.far = H.path.faces.map(() => []); H.lamps = H.lights.map(([x, y, d]) => ({ x, y, d, c: WARM, p: 11, r: 8, soft: 4 })); H.sets = H.path.faces.map(() => []); H.stages = H.path.faces.map((f, i) => stage(H, i));
   cave(H); H.stages.forEach(S => SETS[S.set]?.(H, S));
-  basins(H); floats(H); trams(H); squeezes(H); acid(H);
-  beacon(H); lights(H); air(H); H.live.push((run, t, dt) => tend(H, run, t, dt));
+  basins(H); floats(H); trams(H); lost(H); squeezes(H); acid(H);
+  beacon(H); wanderer(H); lights(H); air(H); H.live.push((run, t, dt) => tend(H, run, t, dt));
 };
 
 // ---------------------------------------------------------------- the cave itself
@@ -59,7 +59,7 @@ function cave(H) {
         vec3 pic = texture2D(t, vec2(a / 60. * 2., .404 + (q.y + 2.) / 520.)).rgb; vec3 p2 = pow(pic, vec3(.82)) * vec3(2.9, 2.2, 1.45); c = mix(c * .55, p2 * (.36 + .34 * mid) + c * .2, open);
         gl_FragColor = vec4(c * (1. - sick * .55), 1.); }` }));
   g.renderOrder = -9; g.frustumCulled = false; H.group.add(g);
-  H.live.push((run, t, dt, cam) => { const p = cam.c.position; g.position.set(p.x, cam.look.y + 6, p.z); uni.y.value = cam.look.y; uni.sick.value = damp(uni.sick.value, H.gulp || 0, 8, dt); const set = H.level.faces[run.path.face(run.p.x).i].set; uni.open.value = damp(uni.open.value, set === 'gullet' || set === 'passage' ? .35 : 1, 2, dt); });
+  H.live.push((run, t, dt, cam) => { const p = cam.c.position; g.position.set(p.x, cam.look.y + 6, p.z); uni.y.value = cam.look.y; uni.sick.value = damp(uni.sick.value, Math.max(H.gulp || 0, 1.5 * (H.view.gloom || 0)), 8, dt); const set = H.level.faces[run.path.face(run.p.x).i].set; uni.open.value = damp(uni.open.value, set === 'gullet' || set === 'passage' ? .35 : 1, 2, dt); });
 }
 // Far things, all of them black and all of them real: haze does the rest. They show
 // only from their own stage: round a corner, one stage's distance is another's foreground.
@@ -154,9 +154,9 @@ function mass(H, m, b) {
   const T = H.run.T, passage = H.level.faces[H.path.face((x0 + x1) / 2).i].set === 'passage', s = (x0 * .37 + y0 * .11) % 7, fo = folds(s, 2.7, .9, 5.2), cr = crease(s, 2.7), h = O('gut').hue, k = K('gut'), top = y1, d0 = -10;
   m.at(); const cut = (y, f) => { for (let a = y0; a < top; a += 16) f(a, Math.min(top, a + 16)); };
   cut(y0, (a, e) => skin(m, k, x0, x1, a, e, (x, y) => { const q = Math.min(x - x0, x1 - x, y - y0, top - y); return .9 + (q < .05 ? -.2 : fo(x, y) * .8); }, { sx: .9, sy: 1.1, tint: (x, y) => cr(x, y) * lerp(1.35, passage ? .16 : .42, smooth(.4, passage ? 2.6 : 5, Math.min(T.solid(x0 - .4, y) ? 99 : x - x0, T.solid(x1 + .4, y) ? 99 : x1 - x, T.solid(x, y0 - .4) ? 99 : y - y0, T.solid(x, y1 + .4) ? 99 : y1 - y))), hue: h }));
-  const side = (x, s2) => cut(y0, (a, e) => { const n = Math.max(2, Math.ceil((e - a) / .9)), rows = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: 8 }, (_, i) => { const d = lerp(.75, d0, i / 7), y = lerp(a, e, j / n); return [x - s2 * (.02 + .3 * Math.pow(Math.abs(Math.sin(y * 1.15 + Math.sin(d * .5) * .6)), 2)) * (i ? 1 : .2), y, d]; })); m.grid(k, s2 > 0 ? rows : rows.map(r => [...r].reverse()), { hue: h, uv: (r, c, f) => [f[2] / 6, f[1] / 6], shade: (r, c) => lerp(1.25, .35, (s2 > 0 ? c : 7 - c) / 7) }); });
+  const side = (x, s2) => cut(y0, (a, e) => { const n = Math.max(2, Math.ceil((e - a) / .9)), rows = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: 8 }, (_, i) => { const d = lerp(.75, d0, i / 7), y = lerp(a, e, j / n); return [x - s2 * (.02 + .3 * Math.pow(Math.abs(Math.sin(y * 1.15 + Math.sin(d * .5) * .6)), 2)) * (i ? 1 : .2), y, d]; })); m.grid(k, s2 > 0 ? rows : rows.map(r => [...r].reverse()), { hue: h, uv: (r, c, f) => [f[2] / 11, f[1] / 11], shade: (r, c) => lerp(1.25, .35, (s2 > 0 ? c : 7 - c) / 7) }); });
   if (!T.solid(x0 - .3, (y0 + Math.min(y1, y0 + 40)) / 2)) side(x0, -1); if (!T.solid(x1 + .3, (y0 + Math.min(y1, y0 + 40)) / 2)) side(x1, 1);
-  const flat = (y, s2) => { const n = Math.max(2, Math.ceil((x1 - x0) / .9)), rows = Array.from({ length: 6 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => { const x = lerp(x0, x1, i / n), d = lerp(1.05, -7, j / 5); return [x, y - s2 * (.01 + (j ? .16 * Math.pow(Math.abs(Math.sin(x * 1.1 + d * .4)), 2) : .02)), d]; })); m.grid(k, s2 > 0 ? rows : [...rows].reverse(), { hue: h, uv: (r, c, f) => [f[0] / 6, f[2] / 6], shade: r => lerp(1.3, .35, (s2 > 0 ? r : 5 - r) / 5) }); };
+  const flat = (y, s2) => { const n = Math.max(2, Math.ceil((x1 - x0) / .9)), rows = Array.from({ length: 6 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => { const x = lerp(x0, x1, i / n), d = lerp(1.05, -7, j / 5); return [x, y - s2 * (.01 + (j ? .16 * Math.pow(Math.abs(Math.sin(x * 1.1 + d * .4)), 2) : .02)), d]; })); m.grid(k, s2 > 0 ? rows : [...rows].reverse(), { hue: h, uv: (r, c, f) => [f[0] / 11, f[2] / 11], shade: r => lerp(1.3, .35, (s2 > 0 ? r : 5 - r) / 5) }); };
   if (!T.solid((x0 + x1) / 2, y1 + .3)) { flat(y1, 1); lip(m, [x0, x1], () => y1, 1.06); } if (!T.solid((x0 + x1) / 2, y0 - .3)) flat(y0, -1);
 }
 
@@ -190,6 +190,7 @@ THEMES.gut.walk = function (m, f) {
     m.at(c, f.y0, 0); m.box(K('stone'), -wide / 2 - .12, -.42, 1.2, wide / 2 + .12, -.16, 1.5, .05, O('stone', { tint: 1.5 })); m.at();
     for (let i = 0; i < n; i++) { const x = lerp(f.x0, f.x1, (i + .5) / n); m.at(x, y(x) - .85, 0); m.plate(K('stone'), [[-.22, -1.9], [.22, -1.9], [.42, -1], [.9, 0], [-.9, 0], [-.42, -1]], -2.6, .7, .12, O('stone', { tint: 1.1 })); m.at(); } return; }
   if (look === 'flesh') { slab(H, m, f, 'gut', 1.5, 1.5, -6, { rough: true, tint: 1.2 }); return; }
+  if (f.slab !== undefined) { slab(H, m, f, 'stone', .7, 1.4, -4.2, { rough: true, tint: 1.1 }); m.at(c, f.y0, 0); for (let x = -wide / 2 + .5; x < wide / 2 - .4; x += 1.5) m.box('enamel', x, -.02, -1.55, x + .8, .012, -1.38, .005, { tint: .9 }); for (let k = 0; k < 4; k++) { const x = r.range(-wide / 2 + .4, wide / 2 - .4); m.tube('dark', [[x, -.4, 1.2], [x + r.range(-.3, .3), -1.1, 1.3], [x + r.range(-.5, .5), -r.range(1.5, 2.1), 1.1]], .035, 4); } m.at(); return; }
   const wood = look === 'planks', th = wood ? .34 : .62, { y } = slab(H, m, f, wood ? 'planks' : 'hulk', th, 1.4, -3.4, { tint: wood ? 1.3 : 1.5, trim: !wood });
   if (wood) { for (let x = f.x0 + 1; x < f.x1 - .5; x += 3.2) { if (H.nearBend(x, .5)) continue; const l = r.range(2.5, 5.5); m.at(x, y(x) - th, 0, r.range(-.05, .05)); m.box(K('planks'), -.17, -l, -1.9, .17, .05, -1.5, .04, O('planks', { tint: .8 })); m.box(K('planks'), -.13, -l * .8, .3, .13, .05, .62, .04, O('planks', { tint: 1 })); m.at(); } return; }
   // Torn steel: angle iron along the front, a bent stay, a cable up to something you can't see.
@@ -229,12 +230,7 @@ const SETS = {
     rose(H, S, 23, y0 + 21.5, -8.4, 7.4); bell(H, S, 21.5, y0 + 48.6, -1.2);
     column(H, S, 6, -46, 5, y0 - 40, y0 + 80); column(H, S, 52, -38, 5, y0 - 40, y0 + 80);
   },
-  passage(H, S) {
-    curtain(H, S, -6, S.w + 4, S.y0 - 14, S.y1 + 12, -5, { seed: 2.6, tint: 3.4 }); halo(H, S, 30, S.y0 + 2, -4.2, 26, .16);
-    works(H, S, 11, 27, S.y0 - 7.6, S.y0 - 1.4, .2, { ribs: 2 }); works(H, S, 31, 49, S.y0 - 7.6, S.y0 - 1.4, .2, { ribs: 3, valve: false }); works(H, S, 10, 22, S.y0 + 5, S.y0 + 13, .1, { ribs: 1 }); works(H, S, 27.2, 42.6, S.y0 + 5, S.y0 + 13, .1, { ribs: 2, seam: false });
-    const q = H.batch(); for (const f of H.run.T.floors) if (f.fold) slab(H, q, f, 'gut', .5, 1.1, -4, { rough: true, tint: 1.6 }); H.add(q);
-    for (const x of [10.8, 19.8, 29.8, 39.8, 49]) H.lamps.push({ x: S.f.x0 + x, y: S.y0 + 2.6, d: -1.6, c: [1, .72, .28], p: 46, r: 13 });
-  },
+  passage(H, S) { way(H, S); },
   rising(H, S) {
     const w = S.w; curtain(H, S, -8, w + 8, S.y0 - 16, S.y1 + 20, -11, { seed: 6.2, hole: [w / 2, S.y0 + 20, 11, 30], tint: .9 }); off(H, S, works(H, S, 6, 29, S.y0 + 47, S.y1 + 14, -10.6, { ribs: 3 }));
     column(H, S, 12, -46, 5, S.y0 - 40, S.y1 + 60); const m = dark(S); board(S, m, 26, S.y0 + 14, -26, 11, 5.4, .1); off(H, S, S.add(m, { cast: false }));
@@ -251,11 +247,34 @@ const SETS = {
     column(H, S, 2, -22, 3, y0 - 30, y0 + 60); column(H, S, 60, -24, 3.4, y0 - 30, y0 + 60);
   },
 };
+// The passage: a gut that climbs toward the light. Everything else in it is dark, so the
+// light is the way, and when it goes the squeeze has it.
+function way(H, S) {
+  const L = H.level.faces[S.i], q = H.level.plugs.find(p => p.i === S.i), R = L.ramp, at = slope(R), y0 = S.y0, [a, , b] = R, k = K('gut'), hue = HU('gut'), fo = folds(3.1, 2.9, .9, 5), cr = crease(3.1, 2.9), n = 28, xs = Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), Y = x => y0 + at(x);
+  curtain(H, S, -6, S.w + 4, y0 - 14, S.y1 + 14, -6.4, { seed: 2.6, tint: .5 });
+  // The floor it's all lying on.
+  let m = S.mesh(); const rows = Array.from({ length: 9 }, (_, j) => xs.map(x => { const v = j / 8, y = lerp(y0 - 13, Y(x), v); return [x, y, 1 + (j === 8 ? 0 : fo(x, y) * .7)]; }));
+  m.grid(k, rows, { hue, shade: (j, i) => cr(xs[i], j) * lerp(.12, 1.4, (j / 8) ** 3) }); m.grid(k, Array.from({ length: 6 }, (_, j) => xs.map(x => [x, Y(x) - (j ? .12 * Math.abs(Math.sin(x * 1.3 + j)) : 0), lerp(1.02, -6.2, j / 5)])), { hue, uv: (r, c, f) => [f[0] / 11, f[2] / 11], shade: (j, i) => lerp(1.7, .5, j / 5) * lerp(.7, 1.25, i / n) });
+  for (const [x, s] of [[a, -1], [b, 1]]) { const c = Array.from({ length: 8 }, (_, j) => Array.from({ length: 6 }, (_, i) => [x - s * .15 * Math.abs(Math.sin(j * 1.4)), lerp(y0 - 13, Y(x), j / 7), lerp(.95, -6, i / 5)])); m.grid(k, s > 0 ? c : c.map(z => [...z].reverse()), { hue, uv: (r, c2, f) => [f[2] / 11, f[1] / 11], shade: (j, i) => lerp(.2, 1.1, j / 7) }); }
+  lip(m, xs, Y, 1.06); S.add(m);
+  works(H, S, 10, 22, y0 - 8.4, y0 - 2, .3, { ribs: 2 }); works(H, S, 24, 33, y0 - 7, y0 + .4, .3, { ribs: 2, valve: false });
+  m = H.batch(); for (const f of H.run.T.floors) if (f.fold) slab(H, m, f, 'gut', .4, 1.1, -5.4, { rough: true, tint: 1.6 }); H.add(m);
+  // The light in the tunnel: strongest at the way out, gone behind the plug.
+  const uni = { uTm: U.time, plug: { value: 99 }, k: { value: 1 }, skin: { value: H.mats.get('gut').map } }, P = [], C = [], I = [], v = new THREE.Vector3(); xs.forEach((x, i) => { for (const z of [0, 1]) { S.P.mitre(x, Y(x) + z * 3.25, -5.2, v); P.push(v.x, v.y, v.z); C.push(x, z, (x - a) / (b - a)); } if (i) { const o = i * 2; I.push(o - 2, o, o - 1, o, o + 1, o - 1); } });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('loc', new THREE.Float32BufferAttribute(C, 3)); geo.setIndex(I);
+  const g = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute vec3 loc; varying vec3 l; void main(){ l = loc; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 l; uniform float uTm, plug, k; uniform sampler2D skin; void main(){ float grain = clamp(dot(texture2D(skin, vec2(l.x, l.y * 3.25 + l.x * .16) / 7.).rgb, vec3(.4, .4, .2)) * 5.2, .16, 1.5); float fold = .55 + .45 * pow(abs(sin(l.x * 1.35 + sin(l.y * 3. + l.x) * .35)), .7), u = clamp(l.z, 0., 1.), lit = l.x > plug ? 1. : k; vec3 c = mix(vec3(.24, .10, .015), vec3(1.35, .80, .20), u * sqrt(u)) * fold * lit * (grain + .12); c *= .8 + .2 * smoothstep(0., .25, l.y) * smoothstep(1., .7, l.y); c *= .94 + .06 * sin(uTm * 2.2 - l.x * .8); gl_FragColor = vec4(c, 1.); }` })); H.group.add(g); H.sets[S.i].push(g);
+  // A ship's lantern somebody hung at the way out.
+  m = S.mesh(); const lx = b + 1.5, ly = y0 + 9.2; m.at(lx, ly, .2); m.tube('dark', [[0, 14, -1], [0, 1, 0]], .07, 5); m.lathe('bronze', [[.12, 1.1], [.5, .85], [.62, .7], [.4, .62]], 12, { axis: 'y', tint: 1.5 }); m.lathe('glow', [[0, -.62], [.34, -.5], [.46, 0], [.36, .55], [0, .6]], 12, { axis: 'y', hue: [3.4, 2.2, .8] }); for (let i = 0; i < 6; i++) { const z = i * 1.047; m.tube('dark', [[Math.cos(z) * .5, -.6, Math.sin(z) * .5], [Math.cos(z) * .5, .66, Math.sin(z) * .5]], .035, 4); } m.lathe('bronze', [[.3, -.95], [.58, -.7], [.5, -.58]], 12, { axis: 'y', tint: 1.4 }); m.at(); S.add(m);
+  H.lamps.push({ x: S.f.x0 + lx, y: ly - .4, d: 1.8, c: [1, .72, .3], p: 130, r: 22 }, ...[12, 22, 31].map(x => ({ x: S.f.x0 + x, y: Y(x) + 2.2, d: -1.5, c: [1, .7, .26], p: 18 + x, r: 11 })));
+  H.live.push((run, t, dt) => { if (!g.visible) return; const s = squeeze(q, run.time), D = H.view.draw; uni.plug.value = s?.go ? s.at - S.f.x0 : 99; uni.k.value = damp(uni.k.value, s ? s.go ? .16 : 1 - .8 * s.u ** 1.5 : 1, 10, dt || .01); H.dusk = 1 - uni.k.value; if (dt <= 0 || run.path.face(run.p.x).i !== S.i) return;
+    D.glow(S.f.x0 + lx, ly, 3.4, [2.6, 1.7, .6], .55, .3); const sh = .13 * uni.k.value; for (let i = 0; i < 3; i++) D.streak(S.f.x0 + a + 3 + i * 5, Y(a + 3 + i * 5) + 1, S.f.x0 + lx - 1, ly - 1.4, .5, 2.6, [1.5, 1, .36], sh, -2.4 - i * .7); });
+}
 // The gullet: a tube of muscle, rib after rib.
 function tube(H, S, y0, y1, a, b) {
   const c = (a + b) / 2, R = (b - a) / 2 + .4; for (let y = y0; y < y1; y += 12) { const m = S.mesh(.9), rows = [], T = [], n = 22, M = 14;
     for (let j = 0; j <= M; j++) { const z = lerp(y, y + 12.05, j / M), rib = Math.pow(Math.abs(Math.sin(z * .785)), .7); rows.push(Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * i / n, rr = R * (1 - .1 * rib) + .3 * Math.sin(t * 7 + z * .4); return [c - Math.cos(t) * rr, z, -1.6 - Math.sin(t) * rr * .78]; })); T.push(rib); }
-    m.grid(K('gut'), rows, { hue: HU('gut'), shade: (r, i) => (1.0 + 1.5 * T[r]) * (.7 + .6 * Math.sin(Math.PI * i / n)), uv: (r, i, f) => [i / n * 6, f[1] / 6] }); S.add(m, { cast: false }); }
+    m.grid(K('gut'), rows, { hue: HU('gut'), shade: (r, i) => (1.0 + 1.5 * T[r]) * (.7 + .6 * Math.sin(Math.PI * i / n)), uv: (r, i, f) => [i / n * 3, f[1] / 11] }); S.add(m, { cast: false }); }
 }
 // The rose window. Whatever light there is in here comes through it.
 function rose(H, S, x, y, d, R) {
@@ -344,6 +363,24 @@ function trams(H) {
     H.live.push((run, t) => { const [a, b] = offset(q.mv, t); g.position.set(a, b, 0); g.rotation.z = (q.mv.x || 0) * .008 * Math.sin(t / q.mv.period * 6.283); }); });
 }
 
+// Small things that were somebody's. They lie between and behind the floats, never at the
+// play plane, and never with a pale edge: nobody should try to stand on a piano.
+//   [what, x, depth, size, lean, how high out of the acid (or, with y, where it's stuck)]
+const LOST = {
+  shore: [['bus', 15, -15, 1.25, .16, -.9], ['piano', 34.2, -5.4, 1.5, -.06], ['angel', 49.4, -7, 1.9, .03], ['boat', 42, -10, 1.3, .05], ['buoy', 57, -9, 1.6, 0]],
+  trams: [['lamp', 5.6, -6, 1.7, .08, -.2], ['car', 38, -7, 1.25, -.2, -.7], ['horse', 21, -5.4, 1.4, .05]],
+  gullet: [['bus', 13, -8.2, 1.15, 1.16, 0, 24], ['car', 22.4, -6.6, 1.1, -2.5, 0, 31], ['anchor', 7.2, -6.4, 1.3, .3, 0, 14.6]],
+  church: [['angel', 8.2, -8, 2.5, -.03], ['horse', 29, -5, 1.4, -.06], ['boat', 40.6, -6.4, 1.3, .06], ['piano', 19.4, -6, 1.4, .07]],
+  rising: [['buoy', 6.6, -7, 1.4, 0], ['horse', 27.4, -7, 1.4, .06]],
+  vista: [['angel', 3.6, -7, 2.2, .04], ['boat', 15, -7, 1.4, -.05], ['lamp', 36.4, -9, 2, -.05, -.2], ['buoy', 47.6, -13, 1.9, 0], ['piano', 28.8, -6, 1.4, -.08]],
+};
+function lost(H) {
+  const L = []; H.stages.forEach((S, i) => { for (const [k, x, d, s, lean, sink = 0, y] of LOST[S.set] || []) { const [u0, v0, u1, v1, w, h] = SWALLOWED[k];
+    const g = S.part(m => m.poly('swallowed', [[-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0]], { uv: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], tint: 1.5 }), x, 0, d); g.scale.setScalar(s); g.rotation.z = lean; if (y !== undefined) { g.position.y = S.y0 + y; continue; }
+    L.push({ g, i, lean, sink: sink * s, p: x * 1.7, a: k === 'angel' ? .3 : k === 'bus' || k === 'car' ? .4 : 1 }); } });
+  H.live.push((run, t) => { for (const q of L) { if (!q.g.parent.visible) continue; q.g.position.y = run.level.pools[q.i].y - .12 + q.sink + .16 * q.a * Math.sin(t * 1.25 + q.p) - .5 * (H.gulp || 0); q.g.rotation.z = q.lean + .07 * q.a * Math.sin(t * .85 + q.p * 2); } });
+}
+
 // ---------------------------------------------------------------- the squeeze
 const HOT = [1.75, .98, .62];
 // Muscle shutting: a fat ring that travels, and before it goes, the walls it comes from swell and glow.
@@ -355,10 +392,10 @@ function squeezes(H) {
     edge(m, -w / 2, w / 2, 0, 1.5);
     const g = m.build(H.mats), at = new THREE.Group(); H.path.at((q.x0 + q.x1) / 2, q.a, 0, at.position); at.rotation.y = S.th; at.add(g); H.group.add(at); H.sets[q.i].push(at);
     H.live.push((run, t) => { const s = squeeze(q, run.time); g.visible = !!s?.go; if (s?.go) at.position.y = s.at; }); });
-  H.level.plugs.forEach(q => { const S = H.stages[q.i], h = q.y1 - q.y0, m = new Mesher(FLAT), k = K('gut'), M = 14, prof = u => q.w / 2 * (.35 + .75 * Math.sin(Math.PI * u)); m.at(0, 0, 0);
+  H.level.plugs.forEach(q => { const S = H.stages[q.i], h = q.h + .25, m = new Mesher(FLAT), k = K('gut'), M = 14, prof = u => q.w / 2 * (.35 + .75 * Math.sin(Math.PI * u)); m.at(0, 0, 0);
     for (const s of [-1, 1]) { const rows = Array.from({ length: M + 1 }, (_, j) => { const u = j / M; return Array.from({ length: 9 }, (_, i) => { const a = lerp(1.57, -1.2, i / 8), R = prof(u) * (1 + .06 * Math.sin(u * 19 + i)); return [s * R * Math.cos(a), u * h, 1.4 * Math.sin(a) * (i > 5 ? 4 : 1) - .1]; }); }); m.grid(k, s > 0 ? rows : rows.map(r => [...r].reverse()), { hue: HOT, shade: (r, c) => 2.8 - .2 * (s > 0 ? c : 8 - c), uv: (r, c, f) => [f[2] / 6 + f[0] / 9, f[1] / 6] }); }
-    const g = m.build(H.mats), at = new THREE.Group(); H.path.at(q.a, q.y0, 0, at.position); at.rotation.y = S.th; at.add(g); H.group.add(at); H.sets[q.i].push(at);
-    const c = Math.cos(S.th), z = Math.sin(S.th), x0 = q.a; H.live.push((run, t) => { const s = squeeze(q, run.time); g.visible = !!s?.go; if (s?.go) { g.position.x = s.at - x0; g.scale.x = 1 + .08 * Math.sin(t * 11); } }); });
+    const g = m.build(H.mats), at = new THREE.Group(); H.path.at(q.a, q.floor(q.a), 0, at.position); at.rotation.y = S.th; at.add(g); H.group.add(at); H.sets[q.i].push(at);
+    const c = Math.cos(S.th), z = Math.sin(S.th), x0 = q.a; H.live.push((run, t) => { const s = squeeze(q, run.time); g.visible = !!s; if (s) { const u = s.go ? 1 : smooth(.15, 1, s.u); g.position.set(s.at - x0, q.floor(s.at) - q.floor(q.a) - .1 + (1 - u) * h * .5, 0); g.scale.set((1 + .08 * Math.sin(t * 11)) * (.5 + .5 * u), .04 + .96 * u, 1); } }); });
 }
 
 // ---------------------------------------------------------------- light and air
@@ -382,15 +419,16 @@ function air(H) {
   H.live.push((run, t, dt) => {
     const V = H.view, S = V.sky; if (!S) return; const set = H.level.faces[run.path.face(run.p.x).i].set, A = AIR[set], k = first ? 1 : 1 - Math.exp(-2 * dt); first = false;
     for (const c of ['near', 'far', 'glow', 'key', 'sky', 'gnd', 'rim']) C[c].lerp(A[c], k); for (const n of ['keyP', 'hemi', 'fill']) C[n] = lerp(C[n], A[n], k); for (let i = 0; i < 3; i++) C.fog[i] = lerp(C.fog[i], A.fog[i], k);
-    U.fogNear.value.copy(C.near); const g = H.gulp || 0, dim = 1 - g * .5; U.fogFar.value.copy(C.far).multiplyScalar(dim); U.fogGlow.value.copy(C.glow).multiplyScalar(dim); U.rim.value.copy(C.rim); U.fogDepth.value.set(...C.fog, 0); U.wet.value = .55;
+    U.fogNear.value.copy(C.near); const g = Math.max(H.gulp || 0, 1.5 * (V.gloom || 0)), dim = Math.max(.08, 1 - g * .5); U.fogFar.value.copy(C.far).multiplyScalar(dim); U.fogGlow.value.copy(C.glow).multiplyScalar(dim); U.rim.value.copy(C.rim); U.fogDepth.value.set(...C.fog, 0); U.wet.value = .55;
     S.key.color.copy(C.key); MOODS.gut.keyP = C.keyP; S.hemi.color.copy(C.sky); S.hemi.groundColor.copy(C.gnd); S.hemi.intensity = C.hemi * (1 - Math.max(0, g) * .4); S.fill.intensity = C.fill; S.fill.color.copy(C.rim);
     S.dome.visible = dt <= 0; V.scene.background.copy(C.near);
-    const H2 = V.cam.hold, x = run.p.x - run.path.face(run.p.x).x0, wide = set === 'vista' && x > 9 && x < 36; if (!H2 || H2.gut) V.cam.hold = { gut: true, view: { shore: 18.5, trams: 19.5, gullet: 18.5, church: 20, passage: 15.5, rising: 19.5, vista: wide ? 27 : 19, lake: 21 }[set] || 18, ...(wide ? { y: run.p.y + 8, k: .55 } : {}) };
+    const H2 = V.cam.hold, x = run.p.x - run.path.face(run.p.x).x0, wide = set === 'vista' && x > 9 && x < 36; if (!H2 || H2.gut) V.cam.hold = { gut: true, view: { shore: 18.5, trams: 19.5, gullet: 18.5, church: 20, passage: 19, rising: 19.5, vista: wide ? 27 : 19, lake: 21 }[set] || 18, ...(wide ? { y: run.p.y + 8, k: .55 } : set === 'passage' && x < 34 ? { x: run.p.x - x + 23, k: .35 } : {}) };
   });
 }
-// The lighthouse. You see it from the first screen, small, its beam going round, and
-// every stage you climb it's nearer. At the last it stops turning: it has found you.
-// Then the light goes out. It has left home to come and look at you.
+// There is one lamp in here, and somebody carries it. On the first screen it's in the
+// lighthouse, small on the horizon, its beam going round. Then the lighthouse stands
+// dark, nearer every stage, and the lamp is out in the haze on a black ferry. At the
+// last it's home again. It stops turning: it has found you. And it goes out.
 const EYE = [2.5, 1.95, 1.0], v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), LAMP = 25.2;
 const FAR = { shore: [33, -118, .68, .03], trams: [30, -108, .74, -.03], church: [23, -96, .78, .04], rising: [17, -84, .84, -.05], vista: [27, -40, .98, -.07] };
 function beacon(H) {
@@ -400,13 +438,27 @@ function beacon(H) {
     const up = run.level.pools[i].y - run.level.pools[i].rest; q.g.position.y = q.y0 + up; q.S.P.mitre(q.x, q.y + up, q.d, v0);
     const c = cam.c.position, to = Math.atan2(c.z - v0.z, c.x - v0.x), vista = q.S.set === 'vista', lx = run.p.x - q.S.f.x0;
     if (vista && lx > 27 && !B.done) { let e = to - B.a; e -= Math.round(e / 6.2832) * 6.2832; B.a += Math.max(-1.6, Math.min(1.6, e * 3)) * dt; if (Math.abs(e) < .06) B.hold += dt; if (B.hold > 2.1) { B.done = true; } } else B.a += dt * .62;
-    B.on = damp(B.on, B.done ? 0 : 1, B.done ? 14 : 2, dt); if (B.on < .01) return;
+    const home = q.S.set === 'shore' || vista; B.on = damp(B.on, home && !B.done ? 1 : 0, B.done ? 14 : home ? 2 : .9, dt); H.lampHome = B.on; if (B.on < .01) return;
     // Two beams, back to back. One that comes toward you must stop short of the lens.
     const fx = -Math.sin(cam.head), fz = -Math.cos(cam.head), far0 = (v0.x - c.x) * fx + (v0.z - c.z) * fz; let glare = 0;
     for (const s of [0, Math.PI]) { const a = B.a + s, cx = Math.cos(a), cz = Math.sin(a), toward = -(cx * fx + cz * fz), len = Math.min(110, toward > .05 ? (far0 - 16) / toward : 110), face = smooth(.965, 1, Math.cos(a - to)); glare = Math.max(glare, face);
       v1.set(v0.x + cx * len, v0.y - len * (.02 + .05 * Math.max(0, toward)), v0.z + cz * len); const k = .16 * B.on * (1 - .5 * face); D.worldStreak(v1, v0, 2 + len * .085, .5 * q.s, EYE, k); v2.copy(v1).lerp(v0, .45); D.worldStreak(v2, v0, 1 + len * .04, .35 * q.s, EYE, k * 1.1); }
     D.world(1, v0, (3 + 7 * glare) * (.6 + q.s * .6), EYE, B.on * (.45 + .3 * glare)); D.world(1, v0, 1.5 * q.s, EYE, B.on); if (glare > .05) D.world(3, v0, Math.min(15, 24 * q.s) * glare, EYE, .5 * glare * B.on);
     H.glare = glare * B.on; });
+}
+// Somebody on their way home: a ferry, black, never where it was. The lamp on its bow
+// looks about; when it finds you it stops, and goes out.
+function wanderer(H) {
+  const m = new Mesher(FLAT), q = { tint: .6 }, k = 'dark'; m.at(0, 0, 0);
+  m.plate(k, [[-13, 0], [-11, -3.4], [11, -3.4], [15, 1.4], [-13.4, 1.4]], -3, 3, .3, q); m.box(k, -11.4, 1.4, -2.6, 9.6, 4.2, 2.6, .15, q); m.box(k, -9.6, 4.4, -2.2, 6.4, 6.8, 2.2, .15, q); m.box(k, 1.6, 6.9, -1.8, 6, 9, 1.8, .15, q); for (const x of [-6, -1.6]) m.lathe(k, [[1, 6], [.95, 11], [1.1, 11.1], [1.1, 11.6]], 12, { axis: 'y', ...q }); m.tube(k, [[4, 9, 0], [4, 13.4, 0]], .08, 4);
+  const g = m.build(H.mats, { cast: false }), W = { g, k: 0, x: 0, dir: 1, face: -1, swing: 0 }; g.scale.setScalar(.9); g.visible = false; H.group.add(g);
+  H.live.push((run, t, dt, cam) => { const i = run.path.face(run.p.x).i, set = H.level.faces[i].set, S = H.stages[i], out = ['trams', 'church', 'rising'].includes(set); if (dt <= 0) { g.visible = true; return; }
+    if (W.face !== i) { W.face = i; W.x = -30; W.dir = 1; W.k = 0; }                        // a new stage: it comes in from the side again
+    const lx = run.p.x - S.f.x0, want = out ? lx + 9 * Math.sin(t * .11 + i * 2) : W.x, sea = run.level.pools[i].y; W.x += Math.max(-2.2, Math.min(2.2, want - W.x)) * dt; W.k = damp(W.k, out ? 1 : 0, 1.4, dt);
+    g.visible = out && W.k > .02; if (!g.visible) return;
+    S.P.mitre(W.x, sea + 1.4 + .4 * Math.sin(t * .8), -52, g.position); g.rotation.set(0, S.th, .04 * Math.sin(t * .6) + .03);
+    // One lamp on the bow. It looks about; when it finds you it stops, and goes out.
+    W.swing += dt * .5; const a = Math.sin(W.swing), seen = Math.max(0, 1 - Math.abs(a) * 5), lit = W.k * (1 - Math.min(1, H.lampHome || 0)) * (1 - .95 * seen) * (.9 + .1 * Math.sin(t * 23)), D = H.view.draw; S.P.mitre(W.x + 11, sea + 7, -50, v0); D.world(1, v0, 5.5, EYE, .8 * lit); D.world(1, v0, 1.6, EYE, lit); S.P.mitre(W.x + 11 + a * 60, sea + 6 + 9 * Math.cos(a * 2), -30, v1); D.worldStreak(v1, v0, 8, .6, EYE, .30 * lit); D.worldStreak(v1.lerp(v0, .35), v0, 4, .4, EYE, .26 * lit); });
 }
 function tend(H, run, t, dt) {
   const p = run.p, i = run.path.face(p.x).i, key = dt <= 0 ? -1 : i, L = run.level;
@@ -419,7 +471,8 @@ function tend(H, run, t, dt) {
   if (u > 0 && !L.hicHold && Math.random() < u) { const x = clamp(p.x + (Math.random() - .5) * 30, F.x0 + 1, F.x1 - 1); fx.smoke(x, y + .1, 1, [.62, .5, .2], 1.2, { vy: 1.6 + u * 3, w: .35, op: .4, life: .7, d: Math.random() * 3 - 2 }); }
   // Swelling where a squeeze is gathering.
   for (const q of L.rings) { const s = squeeze(q, run.time); if (!s || Math.abs(p.y - (s.at ?? 0)) > 26 || i !== q.i) continue; const c = (q.x0 + q.x1) / 2; if (!s.go) { const k = s.u * (.6 + .4 * Math.sin(t * 22)); for (const e of [q.x0 + .4, q.x1 - .4]) D.glow(e, q.a + 5, 3.4, TOLD, .4 * k, .2); D.beam(q.x0, q.a + 4.2, q.x1, q.a + 4.2, .16, TOLD, .5 * k, .8); } else if (Math.random() < .5) fx.smoke(q.x0 + Math.random() * (q.x1 - q.x0), s.at + .2, 1, [.6, .48, .2], 1, { vy: 3, w: .3, op: .35, life: .6 }); }
-  for (const q of L.plugs) { const s = squeeze(q, run.time); if (!s || i !== q.i) continue; if (!s.go) { const k = s.u * (.6 + .4 * Math.sin(t * 22)); for (const z of [q.y0 + .3, q.y1 - .3]) D.beam(q.b, z, q.a, z, .12, TOLD, .4 * k, .9); D.glow(q.a, (q.y0 + q.y1) / 2, 3.4, TOLD, .5 * k, .4); } }
+  if (run.T.lids && L.faces[i].set === 'rising') for (const b of run.T.lids) { if (!b.live || p.x < b.x0 - .3 || p.x > b.x1 + .3) continue; const k = smooth(3.4, .6, b.y0 - p.y - 1.72) * (b.y0 > p.y ? 1 : 0); if (k > .02) { D.streak(b.x0, b.y0 - .1, b.x1, b.y0 - .1, .5, .5, [1.5, .34, .03], .75 * k * (.7 + .3 * Math.sin(t * 22)), 1.7); D.glow(p.x, b.y0, 2.4, TOLD, .45 * k, 1.4); } }
+  for (const q of L.plugs) { const s = squeeze(q, run.time); if (!s || s.go || i !== q.i) continue; const k = s.u * (.6 + .4 * Math.sin(t * 22)); for (const z of [.12, q.h - .1]) D.beam(q.b, q.floor(q.b) + z, q.a, q.floor(q.a) + z, .1, TOLD, .35 * k, .9); D.glow(q.a, q.floor(q.a) + q.h / 2, 3, TOLD, .5 * k, .4); }
 }
 const R = (a, b) => a + (b - a) * Math.random();
 when('hic', (v, e, run, fx, cam) => { const H = v.hull; if (!H?.boats) return; H.hicAt = run.time; if (H.bell) { H.bell.v += 1.9 * (run.level.hics % 2 ? 1 : -1); H.bell.cv -= 2.4 * (run.level.hics % 2 ? 1 : -1); } cam.shake(.55 * e.power); cam.kick = Math.max(cam.kick, .9); const F = run.path.face(run.p.x), y = run.level.pools[F.i].y;
@@ -474,7 +527,7 @@ function acid(H) {
   H.live.push((run, t, dt, cam) => { const p = run.p, i = run.path.face(p.x).i, L = run.level; uni.gulp.value = H.gulp || 0;
     H.pools.forEach((g, k) => { const y = L.pools[k].y; g.position.y = y; g.visible = dt <= 0 || k === i && Math.abs(y - p.y) < 40 || Math.abs(k - i) < 2 && Math.abs(y - p.y) < 13; });
     // One sea for the whole cave, cut off along the front of whatever face you're on.
-    const S = H.stages[i], shut = S.set === 'gullet' || S.set === 'passage'; H.sea.position.set(cam.c.position.x, L.pools[i].y - .06 - .5 * (H.gulp || 0), cam.c.position.z); H.sea.visible = !shut || dt <= 0; S.world(0, 0, 0).toArray(tmpA); cutv.value.set(Math.sin(S.th), Math.cos(S.th), tmpA[0] * Math.sin(S.th) + tmpA[2] * Math.cos(S.th) - 8.6); runv.value.set(Math.cos(S.th), -Math.sin(S.th), tmpA[0] * Math.cos(S.th) - tmpA[2] * Math.sin(S.th), S.w); if (!i) { runv.value.z -= 80; runv.value.w += 80; }
+    const S = H.stages[i], shut = S.set === 'gullet' || S.set === 'passage'; H.sea.position.set(cam.c.position.x, L.pools[i].y - .06 - .5 * (H.gulp || 0), cam.c.position.z); H.sea.visible = !shut || dt <= 0; S.world(0, 0, 0).toArray(tmpA); cutv.value.set(Math.sin(S.th), Math.cos(S.th), tmpA[0] * Math.sin(S.th) + tmpA[2] * Math.cos(S.th) - 8.6); runv.value.set(Math.cos(S.th), -Math.sin(S.th), tmpA[0] * Math.cos(S.th) - tmpA[2] * Math.sin(S.th), OPEN.includes(S.set) ? S.w - 2.6 : S.w); if (!i) { runv.value.z -= 80; runv.value.w += 80; }
     const y = L.pools[i].y; glow.forEach((l, k) => { l.intensity = 42 * smooth(20, 2, p.y - y) * (1 + .1 * Math.sin(t * 2 + k * 2)); H.path.at(p.x + (k ? 6 : -6), y + 1.4, -1.2, l.position); });
     if (dt > 0 && p.y - y < 20 && Math.random() < .2) { const F = run.path.face(p.x), x = F.x0 + 1 + Math.random() * (F.w - 2); H.view.fx?.smoke(x, y + .1, 1, [.6, .48, .18], .6, { vy: 1.4, w: .3, op: .3, life: .9, d: R(-3, 1) }); } });
 }

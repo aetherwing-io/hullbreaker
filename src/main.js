@@ -26,7 +26,7 @@ function start(id, from, carry) {
   if (carry?.from && !footing(run, carry.from)) run = new Run(LEVELS[id](), { ...keep, from: undefined });
   warm(run);   // every enemy's map of the level, worked out before anyone moves
   if (q.has('god')) run.god = true;
-  view.enter(run, from !== true && !(mode === 'title' && view.level === id)); view.fade = 1; ui.enter(run, from !== true, !q.has('level') || q.has('card')); sound.enter(run); mode = 'play'; paused = false; acc = 0; wait = 0;
+  view.enter(run, from !== true && !(mode === 'title' && view.level === id)); view.fade = 1; ui.enter(run, from !== true, !q.has('level') || q.has('card')); sound.enter(run); mode = 'play'; paused = false; acc = 0; wait = 0; entered = performance.now();
 }
 // A saved spot may be from before the level was changed. Is there still a floor there?
 function footing(run, at) { const g = run.T.ground(at.x, at.y + .6); return !!g && at.y - g.y < 4 && !run.T.solid(at.x, at.y + .9); }
@@ -53,8 +53,12 @@ function menu() {
 // Browser timers wobble. On a 60 or 120 Hz screen treat a near miss as exact, so
 // every frame shows the same number of steps and running looks perfectly even.
 const steady = dt => { for (const h of [1 / 120, 1 / 60, 1 / 30]) if (Math.abs(dt - h) < h * .14) return h; return dt; };
+// A level waits behind its card until its own pictures are here; but not for ever.
+let entered = 0;
+const held = () => mode === 'play' && view.mats.opening && performance.now() - entered < 15000;
 function step(dt) {
   if (!run || paused) return;
+  if (held()) { view.fade = 0; acc = 0; return; }
   const i = mode === 'play' ? input.read(view.shoulder(run)) : {};
   acc += Math.min(steady(dt), .1) * run.slow;
   let n = 0;
@@ -70,12 +74,12 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000 || .016); last = now;
   menu(); step(dt); if (mode === 'play' && !paused) view.pace(dt);
-  view.frame(run, paused ? 0 : dt, mode); ui.frame(run, paused ? 0 : dt); sound.frame(run, dt, mode);
+  const still = paused || held(); view.frame(run, still ? 0 : dt, mode); ui.frame(run, still ? 0 : dt); sound.frame(run, dt, mode);
 }
 
 // Automation: drive the game deterministically from tools/shot.mjs.
 window.HB = {
-  get run() { return run; }, view, ui, start, THREE,
+  get run() { return run; }, view, ui, sound, start, THREE,
   flush(dt, draw = true) { events(); view.frame(run, dt, 'play', !draw); ui.frame(run, dt, 'keys'); },
   // Advance by hand: inputs is a function of time, or a fixed input.
   advance(sec, inp) { const n = Math.round(sec * 60); for (let k = 0; k < n; k++) { const i = typeof inp === 'function' ? inp(run.time, run) : inp; for (let j = 0; j < 2; j++) run.step({ x: 0, y: 0, ...i }); events(); view.frame(run, 1 / 60, 'play', k < n - 1); ui.frame(run, 1 / 60, 'keys'); } },
@@ -88,4 +92,6 @@ if (q.has('auto') || q.has('level')) { ui.hideTitle(); start(levelId); } else ti
 addEventListener('blur', () => { if (!q.has('level')) pause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
 if (!q.has('manual')) requestAnimationFrame(frame);
+if (q.has('manual')) await view.mats.opened(true);
 document.documentElement.dataset.ready = '1';
+if (!q.has('manual')) sound.load();   // the picture first: on a slow line they'd share it

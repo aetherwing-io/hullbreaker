@@ -121,7 +121,7 @@ function nose(mats) {
 // Foot at the origin, the lamp TOWER.tall above it.
 function tower(mats, r, wins) {
   const m = mesher(1.1), H = 8.5, rad = y => lerp(2.25, 1.42, y / H);
-  for (let i = 0; i < 5; i++) { const a = H * i / 5, b = H * (i + 1) / 5; m.lathe(i % 2 ? 'painted' : 'enamel', [[rad(a), a], [rad(b), b]], 26, { axis: 'y', hue: i % 2 ? [1.6, .5, .38] : CREAM, tint: i % 2 ? 1.1 : 1.05 }); }
+  for (let i = 0; i < 5; i++) { const a = H * i / 5, b = H * (i + 1) / 5; m.lathe(i % 2 ? 'painted' : 'enamel', [[rad(a), a], [rad(b), b]], 26, { axis: 'y', hue: i % 2 ? [1.25, .56, .42] : [1.1, 1.04, .86], tint: i % 2 ? 1.1 : 1.05 }); }
   // The foot it tore off with: a ragged lump of the rock it stood on.
   m.lathe('corroded', [[.3, -2.4], [1.3, -1.9], [2.2, -1], [2.75, -.2], [2.7, .35], [2.3, .5]], 13, { axis: 'y', hue: [1, .9, .75], tint: 1.1, shade: (a, c) => (.6 + .1 * a) * (c % 2 ? 1 : .75) });
   // Door, windows up the stairs.
@@ -130,7 +130,7 @@ function tower(mats, r, wins) {
   m.lathe('plate_dark', [[1.4, H - .5], [2.1, H - .05], [2.15, H + .15], [1.4, H + .16]], 24, { axis: 'y', tint: 1.5 }); m.lathe('enamel', [[2.16, H - .02], [2.18, H + .14]], 24, { axis: 'y', hue: CREAM, tint: 1.6 });
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, x = Math.cos(a) * 2.05, z = Math.sin(a) * 2.05; m.tube('plate_dark', [[x, H + .1, z], [x, H + .95, z]], .035, 5, { tint: 1.8 }); } for (const y of [.55, .95]) m.tube('plate_dark', Array.from({ length: 25 }, (_, i) => [Math.cos(i / 24 * TAU) * 2.05, H + y, Math.sin(i / 24 * TAU) * 2.05]), .035, 5, { tint: 1.8 });
   for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; m.tube('plate_dark', [[Math.cos(a) * 1.32, H + .1, Math.sin(a) * 1.32], [Math.cos(a) * 1.32, H + 2.9, Math.sin(a) * 1.32]], .06, 5, { tint: 1.5 }); }
-  m.lathe('painted', [[1.62, H + 2.85], [1.7, H + 3.05], [1.35, H + 3.6], [.7, H + 4.1], [.22, H + 4.35], [.2, H + 4.6], [0, H + 4.7]], 20, { axis: 'y', hue: [1.6, .5, .38] }); m.lathe('bronze', [[.12, H + 4.6], [.24, H + 4.85], [.12, H + 5.1], [.03, H + 5.2], [.02, H + 6.6]], 8, { axis: 'y', tint: 1.6 });
+  m.lathe('painted', [[1.62, H + 2.85], [1.7, H + 3.05], [1.35, H + 3.6], [.7, H + 4.1], [.22, H + 4.35], [.2, H + 4.6], [0, H + 4.7]], 20, { axis: 'y', hue: [1.25, .56, .42] }); m.lathe('bronze', [[.12, H + 4.6], [.24, H + 4.85], [.12, H + 5.1], [.03, H + 5.2], [.02, H + 6.6]], 8, { axis: 'y', tint: 1.6 });
   for (let i = 0; i < 18; i++) { const a = r.range(-1.2, 1.2), y = r.next() ** 2 * 5, q = rad(y), k = r.range(.09, .24); m.at(Math.sin(a) * q, y, Math.cos(a) * q, 0, 1, a); m.lathe('bone_plain', [[k, 0], [k * .8, k * .8], [k * .4, k * 1.2], [k * .3, k * .7]], 7, { hue: PALE, tint: .85 }); } m.at(0, 0, 0);
   return m.build(mats);
 }
@@ -140,6 +140,37 @@ function eye(mats, rr, hue, o = {}) {
   orb(b, rr, 0, 0, 0, hue, 1); const white = lit(b, mats, mat); p.lathe('dark', [[rr * .52, rr * .82], [rr * .3, rr * .96], [0, rr * 1.02]], 16, { tint: .25 }); let ir = null; if (o.iris) { const q = mesher(4); q.lathe('glow', [[rr * .74, rr * .68], [rr * .5, rr * .88]], 18, { hue: o.iris }); ir = lit(q, mats, mat); ball.add(ir); } const gl = mesher(4); gl.at(rr * .22, rr * .24, rr * .99); gl.lathe('glow', [[rr * .11, 0], [0, .02]], 8, { hue: [3, 3, 2.8] }); const wet = o.iris ? [] : [gl.build(mats)]; ball.add(white, p.build(mats, { cast: false }), ...wet); g.add(ball);
   for (const s of [1, -1]) { const l = mesher(4), rows = []; for (let i = 0; i <= 5; i++) { const t = i / 5 * PI * .5; rows.push(Array.from({ length: 15 }, (_, k) => { const a = k / 14 * PI; return [Math.cos(a) * Math.cos(t * .98) * rr * 1.12, s * Math.sin(t) * rr * 1.12, Math.sin(a) * Math.cos(t * .98) * rr * 1.12]; })); } l.grid('chitin', rows, { hue: SHELL, tint: 1.5, flip: s > 0, shade: a => lerp(1.3, .6, a / 5) }); const lg = new THREE.Group(); lg.add(l.build(mats)); g.add(lg); lids.push(lg); }
   return { g, ball, lids, mat };
+}
+
+// Its own two: old, wet, yellow, too much of it seen. Everything is worked out on the
+// ball, in view space, so the shine stays with the light while the eye turns under it.
+const eyeMat = seed => new THREE.ShaderMaterial({ uniforms: { pup: { value: .3 }, mad: { value: 0 }, lit: { value: 1 }, lid: { value: .5 }, time: U.time, seed: { value: seed } },
+  vertexShader: 'varying vec3 o, N, P, G; void main(){ o = position; N = normalMatrix * normal; G = mat3(modelViewMatrix) * vec3(0., 0., 1.); vec4 q = modelViewMatrix * vec4(position, 1.); P = q.xyz; gl_Position = projectionMatrix * q; }',
+  fragmentShader: `varying vec3 o, N, P, G; uniform float pup, mad, lit, lid, time, seed;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+    float vein(vec2 q, float k, float w){ float e = 0., x = q.x * k + 1.5 * n(q * vec2(3., 4.) + seed) + .8 * n(q * vec2(9., 11.) - seed); e = abs(fract(x) - .5) * 2.; return 1. - smoothstep(w * .35, w, e); }
+    void main(){ vec3 p = normalize(o), M = normalize(N), g = normalize(G), V = normalize(-P); float a = acos(clamp(p.z, -1., 1.)), th = atan(p.y, p.x), I = .56; vec2 s = p.xy / (1.2 + p.z);
+      vec2 q = vec2(th, a); float b = n(s * 3.5 + seed) * .6 + n(s * 9. + seed) * .4;
+      vec3 c = mix(vec3(.86, .76, .47), vec3(.66, .46, .2), b); c = mix(c, vec3(.44, .13, .07), smoothstep(.9, 1.75, a + .3 * b) * .8);
+      float v = vein(q, 1.9, .05 + .1 * smoothstep(.7, 1.6, a)) * smoothstep(I + .02, .95, a) + .6 * vein(q + 3.7, 4.3, .1) * smoothstep(I + .2, 1.4, a); c = mix(c, vec3(.42, .03, .02), min(1., v) * .78);
+      float f = n(vec2(th * 13., a * 5.)) * .6 + n(vec2(th * 31., a * 9.)) * .4; vec3 ir = mix(vec3(.2, .075, .015), vec3(.86, .45, .07), f * f * 1.5); ir = mix(ir, vec3(.95, .74, .3), .55 * smoothstep(.1, 0., abs(a - pup - .07))); ir *= 1. - .86 * smoothstep(I - .17, I, a);
+      c = mix(ir, c, smoothstep(I - .015, I + .05, a)); c = mix(vec3(.004, .003, .002), c, smoothstep(-.02, .025, a - pup * (1. + .05 * sin(th * 5. + seed))));
+      vec3 L = normalize(vec3(-.42, .78, .5)); float d = dot(M, L) * .5 + .5; vec3 li = vec3(.98, .82, .53) * d * d + vec3(.27, .21, .1) * (.75 - .25 * M.y); li *= 1. - .62 * smoothstep(.95 - lid, 1.15 - lid * .6, M.y);
+      vec3 col = c * li * lit; col = mix(col, vec3(1.9, .62, .1) * (.45 + .55 * d) * (1. - .75 * v) * step(I, a) + c * vec3(2.2, .8, .2) * (1. - step(I, a)), mad * .8);
+      float k = smoothstep(I + .14, .1, a); vec3 C = normalize(M + (M - g * dot(M, g)) * k * 1.1 + .02 * vec3(sin(time * 2.1 + p.y * 7.), cos(time * 1.7 + p.x * 6.), 0.));
+      float hi = pow(max(0., dot(C, normalize(L + V))), 260.) * 2.8 + pow(max(0., dot(C, normalize(vec3(-.1, .95, .35) + V))), 40.) * .16, lo = pow(max(0., dot(C, normalize(vec3(.35, -.8, .5) + V))), 34.) * .34, rim = pow(1. - max(0., dot(M, V)), 3.);
+      gl_FragColor = vec4(col + vec3(1., .96, .84) * hi + vec3(1.1, .78, .2) * lo + vec3(.5, .34, .12) * rim * .5, 1.); }` });
+function wetEye(mats, rr, seed) {
+  const g = new THREE.Group(), ball = new THREE.Group(), mat = eyeMat(seed), lids = []; ball.add(new THREE.Mesh(new THREE.SphereGeometry(rr, 40, 28), mat)); g.add(ball);
+  // Lids like old leather: a fold, a fold, a thick raw edge.
+  for (const s of [1, -1]) {
+    const l = mesher(3), rows = [], N = 9; for (let i = 0; i <= N; i++) { const t = i / N * PI * .56; rows.push(Array.from({ length: 21 }, (_, k) => { const a = lerp(-.12, 1.12, k / 20) * PI, q = rr * (1.1 + (s > 0 ? .05 : .02) * Math.abs(Math.sin(i * 1.05)) + .015 * Math.sin(k * 1.9 + i * 1.3 + seed)); return [Math.cos(a) * Math.cos(t * .98) * q, s * Math.sin(t) * q, Math.sin(a) * Math.cos(t * .98) * q]; })); }
+    l.grid('chitin', rows, { hue: [.95, .55, .5], tint: 1.05, flip: s > 0, shade: a => (a % 3 ? 1 : .55) * lerp(1.15, .6, a / N) });
+    const rim = (R, y, w, hue, tint) => l.tube('chitin', Array.from({ length: 17 }, (_, k) => { const a = lerp(-.06, 1.06, k / 16) * PI; return [Math.cos(a) * R, s * y + s * .02 * Math.sin(k * 1.7 + seed), Math.sin(a) * R]; }), w, 7, { hue, tint });
+    rim(rr * 1.13, .02, rr * (s > 0 ? .13 : .085), [1, .55, .5], 1.25); rim(rr * 1.05, -.03, rr * .055, [2.4, 1, .75], 1.7);
+    const lg = new THREE.Group(); lg.add(l.build(mats)); g.add(lg); lids.push(lg);
+  }
+  return { g, ball, lids, u: mat.uniforms };
 }
 
 // Soft things: a tube of flesh, skinned again every frame.
@@ -211,6 +242,7 @@ function build(view) {
   W.twLamp = lampMat(); { const w = [mesher(1), mesher(1)]; W.tower = put(new THREE.Group()); W.tower.add(tower(mats, r, w), lit(w[1], mats, W.twLamp)); W.lamp = eye(mats, 1.28, [1.3, 1.16, .72], { iris: [2.6, .9, .5] }); W.lamp.g.position.set(0, TOWER.tall, 0); W.lamp.lids.forEach(l => { l.visible = false; }); W.tower.add(W.lamp.g); W.beams = [new Beam(), new Beam()]; for (const q of W.beams) put(q.g); }
   // Two folds of the gut, out of sight until it clenches.
   W.folds = [-1, 1].map(s => { const m = mesher(1), k = mats.m.stomach ? 'stomach' : 'membrane'; m.grid(k, Array.from({ length: 25 }, (_, j) => Array.from({ length: 17 }, (_, i) => { const y = lerp(-16, 34, j / 24), a = (i / 16 - .5) * PI, w = 9 + 2.6 * Math.sin(y * .42 + s) + 1.1 * Math.sin(y * 1.1); return [Math.sin(a) * w * .8, y, Math.cos(a) * w * .5 + .35 * Math.sin(y * 2.1 + i)]; })), { hue: mats.m.stomach ? [1.15, 1.05, .8] : [.9, 1, .5], tint: 1.25, shade: (j, i) => .45 + .75 * Math.sin(i / 16 * PI) }); const g = m.build(mats, { cast: false }); return put(g); });
+  { const m = mesher(1.4); for (let i = 0; i < 6; i++) m.box('deck', -1.75 + i * .6, -.12, -1.9 + (i % 2) * .08, -1.2 + i * .6, 0, .72 - (i % 3) * .06, .03, { tint: 1.05 }); m.poly('trim_long', [[-1.75, -.1, .74], [1.85, -.1, .74], [1.85, .01, .7], [-1.75, .01, .7]], { uv: [[0, .93], [.3, .93], [.3, 1], [0, 1]], tint: 2.2 }); for (const z of [-1.5, .4]) m.box('plate_dark', -1.7, -.3, z - .08, 1.8, -.12, z + .08, .03, { tint: 1.4 }); W.plank = put(m.build(mats)); }
   // Bell.
   { const m = mesher(1.5); m.lathe('bronze', [[1.78, 0], [1.84, .12], [1.6, .35], [1.24, .95], [1.06, 1.7], [.98, 2.1], [.7, 2.45], [.22, 2.58], [0, 2.6]], 26, { axis: 'y', tint: 1.9, hue: [1.5, 1.25, .66] }); for (const y of [.42, 1.75]) m.lathe('bronze', [[1.6 - y * .28 + .02, y], [1.64 - y * .28, y + .05], [1.6 - y * .28 + .02, y + .1]], 26, { axis: 'y', tint: 2.2 }); m.lathe('dark', [[1.72, .02], [1.1, .9], [0, 1.4]], 20, { axis: 'y', tint: .5, flip: true }); m.tube('bronze', Array.from({ length: 9 }, (_, i) => [Math.cos(i / 8 * PI) * .36, 2.5 + Math.sin(i / 8 * PI) * .5, 0]), .1, 7, { tint: 1.6 }); W.bell = put(new THREE.Group()); W.bell.add(m.build(mats)); }
 
@@ -224,7 +256,7 @@ function build(view) {
     m.at(0, 0, 0); for (let i = 0; i < 34; i++) { const a = r.range(.25, PI - .25), x = r.range(-1.4, 1.5), k = r.range(.07, .24), h = 1.18 * Math.sqrt(1 - (x / 2.6) ** 2), y = .3 + Math.sin(a) * h, z = Math.cos(a) * h * 1.32; m.at(x, y, z, 0, 1, Math.atan2(Math.cos(a), .001) * .8, -a + PI / 2 - .0); m.lathe('bone_plain', [[k, 0], [k * .85, k * .8], [k * .45, k * 1.25], [k * .3, k * .7]], 7, { axis: 'y', hue: PALE, tint: r.range(.6, 1.1) }); }
     m.at(0, 0, 0); for (const s of [-1, 1]) loft(m, 'chitin', [[1.6, -.55, .3, .2], [2.2, -.7, .3, .26], [2.65, -.85, .18, .16], [2.75, -.95, .05, .05]].map(q => [q[0], q[1], q[2], q[3]]), { ...o, tint: 1.6 });
     W.body.add(m.build(mats)); const jaw = mesher(3); loft(jaw, 'chitin', [[0, 0, .16, .13], [.5, -.1, .17, .14], [.95, -.4, .1, .09], [1.1, -.65, .03, .03]], { hue: [1.5, .8, .7], tint: 1.5 }); W.jaws = [-1, 1].map(s => { const g = new THREE.Group(); g.add(jaw.build(mats)); g.position.set(2.05, -.42, s * .3); W.body.add(g); return g; }); }
-  W.eyes = [-1, 1].map(s => { const q = eye(mats, .6, [1.18, .98, .55]); put(q.g); return { ...q, s, p: V(), at: V() }; });
+  W.eyes = [-1, 1].map(s => { const q = wetEye(mats, .6, s * 2.3 + 5); put(q.g); return { ...q, s, p: V(), at: V(), rx: 0, ry: 0, jx: 0, jy: 0, jt: 0 }; });
   const bit = (k, L, a, b, o = {}) => { const m = mesher(2.4), n = 5, rings = Array.from({ length: n + 1 }, (_, i) => { const u = i / n, w = lerp(a, b, u) * (1 + .16 * Math.sin(u * PI)); return [u * L, (o.arch || 0) * Math.sin(u * PI), w, w * .86, 2.5]; }); loft(m, k, rings, { hue: o.hue || SHELL, tint: o.tint || 1.35, around: 10, lo: .38 }); if (o.spikes) for (let i = 0; i < o.spikes; i++) { const u = (i + .7) / (o.spikes + .4), w = lerp(a, b, u); m.at(u * L, w * .95 + (o.arch || 0) * Math.sin(u * PI), 0, -.35); m.lathe('bone_plain', [[w * .26, 0], [w * .12, w * .5], [0, w * .8]], 6, { axis: 'y', hue: PALE }); } m.at(0, 0, 0); if (o.ball) m.lathe('chitin', [[a * 1.25, -a], [a * 1.4, -a * .3], [a * 1.4, a * .3], [a * 1.25, a]], 12, { hue: SHELL, tint: 1.7 }); return m; };
   W.thigh = many(mats, 12, bit('chitin', 3, .4, .3, { spikes: 4, ball: true, arch: .1 })); W.shin = many(mats, 12, bit('chitin', 3.6, .3, .05, { spikes: 3, ball: true, arch: .12, tint: 1.5 })); W.arm = many(mats, 4, bit('chitin', 3, .42, .5, { spikes: 3, ball: true, arch: .08 })); W.stalk = many(mats, 24, (() => { const m = mesher(4); m.lathe('chitin', [[.16, -.12], [.23, 0], [.16, .12]], 10, { axis: 'x', hue: SHELL, tint: 1.7 }); return m; })()); for (const q of [W.thigh, W.shin, W.arm, W.stalk]) put(q.g);
   W.claws = [1.05, 1.4].map((k, i) => { // palm, a fixed finger, and one that isn't
@@ -252,10 +284,10 @@ PROPS.tenant = (H, _, q) => {
 function asleep(W, run, b, t) {
   const gone = run.flags.tenant === 'dead'; for (const o of W.root.children) o.visible = false; if (gone) return;
   W.ship.visible = true; for (const h of W.halves) { h.position.set(0, -HULL.piv, 0); h.rotation.set(0, 0, 0); h.visible = true; } W.ship.position.set(20, -HULL.deck + HULL.piv, 0); W.ship.rotation.z = 0; for (const l of W.lamps) l.color.setScalar(.02); W.sky.visible = true;
-  back(W, t); far(W, t, 1, -.16); W.bell.visible = true; W.bell.position.set(47.5, 0, -2.4); W.bell.rotation.set(0, .4, -.22); W.bell.scale.setScalar(1);
+  W.plank.visible = true; W.plank.position.set(7.9, 0, 0); W.plank.rotation.z = 0; back(W, t); far(W, t, run.p.x < b.m.x0 ? 0 : 1, -.16); W.bell.visible = true; W.bell.position.set(47.5, 0, -2.4); W.bell.rotation.set(0, .4, -.22); W.bell.scale.setScalar(1);
 }
 const back = (W, t) => { const g = W.cars[2]; g.visible = W.nose.g.visible = true; v1.set(21.5, -4.6 + .12 * Math.sin(t * .9), -7.6); v2.set(24.6, 3.2 + .16 * Math.sin(t * .9), -7.2); setCar(W, 2, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, -1); W.nose.mat.color.setScalar(.04); W.carLamp.color.setScalar(.03); };
-const far = (W, t, k, lean) => { W.tower.visible = true; W.tower.position.set(30, -2.2, -14.5); W.tower.rotation.set(0, 0, lean + .012 * Math.sin(t * .6)); W.twLamp.color.setScalar(.02); W.lamp.g.visible = true; W.lamp.mat.color.setScalar(.05); void k; };
+const far = (W, t, k, lean) => { if (k < 1) { W.tower.visible = false; return; } W.tower.visible = true; W.tower.position.set(30, -2.2, -14.5); W.tower.rotation.set(0, 0, lean + .012 * Math.sin(t * .6)); W.twLamp.color.setScalar(.02); W.lamp.g.visible = true; W.lamp.mat.color.setScalar(.05); };
 // A car from a to b, roof toward side s of the line (seen from the front).
 function setCar(W, i, ax, ay, az, bx, by, bz, s) {
   const x = bx - ax, y = by - ay, l = Math.hypot(x, y) || 1, nx = -y / l * s, ny = x / l * s, g = W.cars[i]; v1.set(ny, -nx, 0); v2.set(nx, ny, 0); g.matrix.makeBasis(v1, v2, OUT).setPosition((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); g.matrixWorldNeedsUpdate = true;
@@ -265,20 +297,21 @@ function setCar(W, i, ax, ay, az, bx, by, bz, s) {
 BOSS_VIEWS.tenant = {
   make(view, run, b) {
     const W = build(view), sky = view.sky; stage(W, view, run, b.m); Object.assign(W, { t: 0, yaw: -PI / 2, last: 2, warm: false, dark: 0, blink: 2, blinkT: 0, junk: 0, was: null, hemi: sky.hemi.intensity, fill: sky.fill.intensity }); for (const f of W.feet) { f.set = false; f.t = 1; } view.tenant = W;
-    return { W, update: (run, b, dt) => update(W, run, b, dt), dispose() { sky.hemi.intensity = W.hemi; sky.fill.intensity = W.fill; view.tenant = null; view.scene.remove(W.root); } };
+    return { W, update: (run, b, dt) => update(W, run, b, dt), dispose() { sky.hemi.intensity = W.hemi; sky.fill.intensity = W.fill; view.tenant = null; view.gloom = 0; view.scene.remove(W.root); } };
   },
 };
 
 function update(W, run, b, dt) {
   const view = W.view, D = view.draw, fx = view.fx, X0 = b.m.x0, Y = b.Y, t = W.t += dt, q = b.body, p = run.p, s = b.shell, lx = x => x - X0, ly = y => y - Y;
   // The room goes dark when it wants to be alone.
-  W.dark = damp(W.dark, b.dark, 6, dt); view.sky.key.intensity *= 1 - .86 * W.dark; view.sky.hemi.intensity = W.hemi * (1 - .74 * W.dark); view.sky.fill.intensity = W.fill * (1 - .7 * W.dark);
+  W.dark = damp(W.dark, b.dark, 6, dt); view.gloom = W.dark * (1.05 + .08 * (1 - Math.min(1, b.lamp))); view.sky.key.intensity *= 1 - .86 * W.dark; view.sky.hemi.intensity = W.hemi * (1 - .74 * W.dark); view.sky.fill.intensity = W.fill * (1 - .7 * W.dark);
   for (const o of W.root.children) o.visible = true; for (const o of W.wrecks) o.visible = false; for (const o of W.marks) o.visible = false;
 
   // --- the ferry, whole or in halves
   const B = b.broke, sinking = B?.shell === 'ferry' && B.t < 2.4 && !['tram', 'light', 'dark'].includes(b.phase); W.ship.visible = s === 'ferry' || sinking; W.sky.visible = s === 'ferry';
   if (s === 'ferry') { W.ship.position.set(lx(b.x) + Math.sin(t * 57) * .04 * b.shiver, b.rim + HULL.piv, 0); W.ship.rotation.z = b.tilt; for (const h of W.halves) { h.position.set(0, -HULL.piv, 0); h.rotation.set(0, 0, 0); } }
   else if (sinking) { const u = B.t; W.ship.position.set(lx(B.x), B.rim + HULL.piv, 0); W.ship.rotation.z = B.tilt; W.halves.forEach((h, i) => { const k = i ? 1 : -1; h.position.set(k * (.6 * smooth(0, .3, u) + 3.6 * u * u), -HULL.piv + 2 * u - 7.5 * u * u, -7 * smooth(0, 1.1, u)); h.rotation.set(-.25 * u, 0, -k * (.12 + .75 * u * u) * smooth(0, .4, u) * 1.4); }); }
+  { const u = b.rim + HULL.deck; W.plank.visible = b.phase === 'wake' && u < 7; W.plank.position.set(7.9 + .1 * u, -.9 * u * u, 0); W.plank.rotation.z = -.5 * Math.min(2, u); }
   const glare = b.glare ? 1 : 0; W.lamps.forEach((l, i) => { const on = b.phase === 'wake' ? smooth(i * .2, i * .2 + .12, b.lit) * (b.lit < 1 && Math.random() < .12 ? .2 : 1) : s === 'ferry' ? 1 : Math.random() < .5 ? .3 : .02, k = b.crisis ? .3 : 1; glare ? l.color.setRGB(1.1 * on, .5 * on, .16 * on) : l.color.setRGB(.62 * on * k, .56 * on * k, .46 * on * k); });
 
   // --- streetcars
@@ -300,12 +333,12 @@ function update(W, run, b, dt) {
 
   // --- the lighthouse
   const lh = s === 'light', fell = B?.shell === 'light' && b.phase === 'die'; W.tower.visible = !fell || B.t < 2.2; const LX = lx(b.lampX), LY = ly(b.lampY);
-  if (lh) { const z = lerp(-4.7, -14.5, b.back0 || 0), c = Math.cos(b.lean), sn = Math.sin(b.lean); W.tower.position.set(LX - sn * TOWER.tall, LY - c * TOWER.tall, z); W.tower.rotation.z = -b.lean; W.tz = z; }
+  if (lh) { const z = lerp(-4.7, -14.5, b.back0 || 0), c = Math.cos(b.lean), sn = Math.sin(b.lean); const fwd = .27 * smooth(.45, 1.1, Math.abs(b.lean)); W.tower.position.set(LX - sn * TOWER.tall, LY - c * TOWER.tall, z); v1.set(sn, c, fwd).normalize(); W.tower.quaternion.setFromUnitVectors(UP, v1); W.tz = z + v1.z * TOWER.tall; W.lean3 = fwd; }   // bowing, it comes out in front of its own arm
   else if (fell) { const u = B.t; W.tower.rotation.z = -B.lean - B.side * .9 * u * u * .5; W.tower.position.y -= dt * (2 + 7 * u); W.tower.position.z -= dt * 5; }
   else far(W, t, 1, -.16);
   const L = b.lamp; W.twLamp.color.setScalar(lh ? 1 : .02); W.lamp.g.visible = L > .02 || !fell; const lock = b.beams.reduce((a, c) => Math.max(a, c.lock), 0); const jolt = b.soft.kind === 'lamp' ? b.soft.jolt : 0;
   lock > 0 ? W.lamp.mat.color.setRGB(1.7 * L, .74 * L, .24 * L) : W.lamp.mat.color.setRGB((.86 + jolt) * L + .02, (.8 + jolt * .5) * L + .02, (.68 + jolt * .3) * L + .02);
-  if (b.beams[0]) { const a = b.beams[0].a, tz = W.tower.rotation.z; W.lamp.ball.rotation.set(clamp(-Math.sin(a) * 1.1, -1.2, 1.2), clamp(Math.cos(a) * 1.3, -1.2, 1.2), 0); W.lamp.g.rotation.z = -tz; W.lamp.ball.scale.setScalar(1 + .12 * jolt); }
+  if (b.beams[0]) { const a = b.beams[0].a; W.lamp.ball.rotation.set(clamp(-Math.sin(a) * 1.1, -1.2, 1.2), clamp(Math.cos(a) * 1.3, -1.2, 1.2), 0); W.lamp.g.rotation.z = b.lean; W.lamp.ball.scale.setScalar(1 + .12 * jolt); }
   W.beams.forEach((q, i) => {
     const c = b.beams[i]; q.g.visible = !!c && c.on && L > .05 && (lh || b.phase === 'dark'); if (!q.g.visible) return;
     const ox = LX, oy = LY, floor = a => { const sy = Math.sin(a), cx = Math.cos(a); if (sy > -.02) return 60; let d = (oy + 2.2) / -sy; const road = oy / -sy, rx = ox + cx * road; const sl = slabAt(b, X0 + rx); if (rx < 7 || rx > 53 || sl && sl.f.live) d = road; for (const w of b.covers) if (w.live) { const h = (oy - ly(w.y)) / -sy; if (h > 0 && h < d) { const hx = ox + cx * h; if (hx > lx(w.x0) - .1 && hx < lx(w.x1) + .1) d = h; } } return Math.min(60, d); };
@@ -365,13 +398,13 @@ function crab(W, run, b, dt, t) {
 
   // Claws. The sim says where the tip is. Bare, it holds them in front of itself.
   b.claws.forEach((c, i) => {
-    const o = W.claws[i], k = o.k * (s === 'ferry' ? 1.25 : s === 'light' ? 1.35 : 1) * sq, sd = c.side, act = c.mode !== 'rest'; o.g.visible = !hid; if (hid) return; v5.set(1.5, -.25, (front ? -sd : sd) * -1.05).applyMatrix4(W.body.matrix); if (front) v5.set(bx + sd * (s === 'ferry' ? 2.5 : 1.3) * bs, by - .1, bz + (s === 'ferry' ? .5 : 1.3));
+    const o = W.claws[i], k = o.k * (s === 'ferry' ? 1.25 : s === 'light' ? 1.35 : 1) * sq, sd = c.side, act = c.mode !== 'rest'; o.g.visible = !hid; if (hid) return; v5.set(1.5, -.25, (front ? -sd : sd) * -1.05).applyMatrix4(W.body.matrix); const rear = s === 'light' && act && c.z < -2; if (front) v5.set(bx + sd * (s === 'ferry' ? 2.5 : 1.3) * bs, by - .1, bz + (s === 'ferry' ? .5 : rear ? .2 : 1.3));
     const over = s === 'ferry' && act && ly(c.y) > b.rim + 2.6; if (over) v5.set(lx(c.x) + sd * 3.6, b.rim - .4, 1.7);
     let tx = lx(c.x), ty = ly(c.y), tz = c.z; if (bare || s === 'tram' && !act) { const w = t * 2 + i * 2, d = q.dir, u = cow; v6.set(lerp(2.6, 2.2, u), lerp(-.5 + .25 * Math.sin(w), .55 + .06 * Math.sin(t * 40 + i), u), (i ? 1 : -1) * lerp(1.5, .45, u)); if (roll > 1) v6.set(1.6 + .5 * Math.sin(t * 13 + i), -1.2, (i ? 1 : -1) * 1.6); if (b.bell.on) v6.set(1.6 + .5 * Math.sin(t * 15 + i * 3), -.9, (i ? 1 : -1) * 2); v6.applyMatrix4(W.body.matrix); tx = v6.x; ty = Math.max(.25, v6.y); tz = v6.z; void d; }
     o.p = o.p || V(); o.p.set(tx, ty, tz); if (!act) { o.q = o.q || V().copy(o.p); o.q.lerp(o.p, 1 - Math.exp(-14 * dt)); o.p.copy(o.q); } else (o.q ||= V()).copy(o.p);
     // Which way it points: down for a blow, away from the body otherwise.
-    v1.subVectors(o.p, v5).normalize(); if (act) v1.lerp(v2.set(sd * -.12, -1, 0), c.mode === 'aim' ? .75 : .85).normalize(); const dir = (o.d ||= V().copy(v1)).lerp(v1, 1 - Math.exp(-16 * dt)).normalize(); v6.copy(o.p).addScaledVector(dir, -2.35 * k);   // the wrist
-    const l = 2.6 * k, d = v5.distanceTo(v6), st = Math.max(1, d / (l * 2) * 1.01); over ? v4.set(sd, .3, .8) : s === 'ferry' && !act ? v4.set(sd, .35, -.7) : v4.set(sd * .5, .9, front ? .9 : .5); const pole = (o.pole ||= V()).copy(v4), sh = (o.sh ||= V()).copy(v5), wr = (o.wr ||= V()).copy(v6), el = joint(sh, wr, l * st, l * st, pole, o.el ||= V());
+    v1.subVectors(o.p, v5).normalize(); if (act) v1.lerp(c.flat ? v2.set(-c.flat, -.12, 0) : v2.set(sd * -.12, -1, 0), c.flat ? .95 : c.mode === 'aim' ? .75 : .85).normalize(); const dir = (o.d ||= V().copy(v1)).lerp(v1, 1 - Math.exp(-16 * dt)).normalize(); v6.copy(o.p).addScaledVector(dir, -2.35 * k);   // the wrist
+    const l = 2.6 * k, d = v5.distanceTo(v6), st = Math.max(1, d / (l * 2) * 1.01); over ? v4.set(sd, .3, .8) : s === 'ferry' && !act ? v4.set(sd, .35, -.7) : v4.set(sd * .5, .9, rear ? -.7 : front ? .9 : .5); const pole = (o.pole ||= V()).copy(v4), sh = (o.sh ||= V()).copy(v5), wr = (o.wr ||= V()).copy(v6), el = joint(sh, wr, l * st, l * st, pole, o.el ||= V());
     W.arm.add(bone(m4, sh, el, UP, 3, k * .8)); W.arm.add(bone(m4, el, wr, UP, 3, k * .72));
     v1.copy(dir); v3.crossVectors(v1, act ? v2.set(-sd, .1, 0) : UP).normalize(); v2.crossVectors(v3, v1); o.g.matrix.makeBasis(v1, v2, v3).scale(v4.set(k, k, k)).setPosition(wr); o.g.matrixWorldNeedsUpdate = true; o.f.rotation.z = (1 - c.grip) * .75 + (roll > 1 || cow > .5 ? .2 * Math.sin(t * 25 + i) : 0);
   });
@@ -382,14 +415,17 @@ function crab(W, run, b, dt, t) {
   W.eyes.forEach((e, i) => {
     v5.set(1.72, .75, (front ? -e.s : e.s) * .52).applyMatrix4(W.body.matrix); let hx = bx, hy = by, hz = bz, z1 = 1; e.g.visible = !(q.gone && !under) && s !== 'light' && (s !== 'ferry' || pp || b.rim > -.3);   // up there it has a better one
     if (under) { hx = lx(b.bell.x) + e.s * .55; hy = ly(b.bell.y) + .5 + .06 * Math.sin(t * 3); hz = 1.15; v5.set(hx, hy + .3, .2); }
-    else if (pp) { const e0 = lx(b.x) - 10, e1 = lx(b.x) + 10, x = clamp(lx(pp.x), e0, e1), far = lx(p.x) - x; hx = x + e.s * .72 * (.7 + .3 * pp.k) + clamp(far * .12, -1.6, 1.6); hy = ly(b.deck.y0) - 1.6 + 3.5 * pp.k + .1 * Math.sin(t * 2.6 + i); hz = 1.7; v5.set(x + e.s * .3 - pp.side * .5, ly(b.deck.y0) - 2.6, 1.6); }
+    else if (pp) { const e0 = lx(b.x) - 10, e1 = lx(b.x) + 10, x = clamp(lx(pp.x), e0, e1), far = lx(p.x) - x; hx = x + e.s * .72 * (.7 + .3 * pp.k) + clamp(far * .12, -1.6, 1.6); hy = ly(b.deck.y0) - 1.6 + (3.5 + (pp.up = damp(pp.up || 0, clamp(p.y - b.deck.y0, 0, 4.6), 5, dt))) * pp.k + .1 * Math.sin(t * 2.6 + i); hz = 1.7; v5.set(x + e.s * .3 - pp.side * .5, ly(b.deck.y0) - 2.6, 1.6); }
     else if (s === 'ferry') { const w = W.lean = damp(W.lean || 0, clamp((lx(p.x) - bx) * .4, -4.2, 4.2), 2.4, dt), up = smooth(1.5, 4, b.rim); if (Math.abs(w) < 3 && up > .2) W.lean += (w < 0 ? -1 : 1) * dt * 4; hx = bx + e.s * .85 + w; hy = Math.max(.75, by - .9 + .2 * up) + .12 * Math.sin(t * 2.4 + i * 2); hz = 1; }
     else if (s === 'light') { hx = bx + e.s * .8; hy = by + 1.1 + .1 * Math.sin(t * 2.4 + i * 2); hz = bz + 2.6; z1 = .8; }
     else { v6.set(2.05 + .1 * Math.sin(t * 2 + i), lerp(1.75, 1.2, cow) + .1 * Math.sin(t * 3.1 + i * 2), e.s * .78).applyMatrix4(W.body.matrix); hx = v6.x; hy = v6.y; hz = v6.z + .2; if (b.bell.on && b.phase === 'bare' && q.bell > .5) e.g.visible = false; }
-    if (!W.warm || e.p.lengthSq() === 0) e.p.set(hx, hy, hz); e.p.lerp(v6.set(hx, hy, hz), 1 - Math.exp(-15 * dt)); e.g.position.copy(e.p); e.g.scale.setScalar(z1 * (s === 'ferry' ? 1.25 : 1) * (1 + .12 * fear)); e.g.rotation.set(0, 0, roll > 1 ? PI : 0);
-    const look = q.look === 2 ? [0, .6] : roll > 1 ? [Math.sin(t * 9 + i * 2.6) * 3, Math.cos(t * 9 + i * 2.6) * 3] : [lx(p.x) - e.p.x, ly(p.y + 1) - e.p.y], ll = Math.hypot(look[0], look[1]) + 3; e.ball.rotation.set(clamp(-look[1] / ll, -.8, .8), clamp(look[0] / ll * 1.25, -1.1, 1.1) + (cow > .5 ? Math.sin(t * 37 + i) * .06 : 0), 0);
-    const shut = blink ? 1 : mean ? .42 : fear ? (die ? .3 : -.05) : .2, low = blink ? 1 : mean ? .3 : fear ? 0 : .1; e.up = damp(e.up ?? .2, shut, 24, dt); e.lo = damp(e.lo ?? .1, low, 24, dt); e.lids[0].rotation.set(-(1 - e.up) * 1.35, 0, 0); e.lids[1].rotation.set((1 - e.lo) * 1.35, 0, 0); e.g.rotation.z += (mean ? -e.s * .32 : die || cow > .6 ? e.s * .3 : 0);
-    mean ? e.mat.color.setRGB(1.5, .52, .12) : e.mat.color.setScalar(s === 'ferry' ? .62 : .55); if (!e.g.visible) return;
+    if (!W.warm || e.p.lengthSq() === 0) e.p.set(hx, hy, hz); e.p.lerp(v6.set(hx, hy, hz), 1 - Math.exp(-15 * dt)); e.g.position.copy(e.p); e.g.scale.setScalar(z1 * (s === 'ferry' ? 1.25 : 1) * (1 + .1 * fear) * (e.s > 0 ? 1.06 : .9)); e.g.rotation.set(0, 0, roll > 1 ? PI : 0);
+    const look = q.look === 2 ? [0, .6] : roll > 1 ? [Math.sin(t * 9 + i * 2.6) * 3, Math.cos(t * 9 + i * 2.6) * 3] : [lx(p.x) - e.p.x, ly(p.y + 1) - e.p.y], ll = Math.hypot(look[0], look[1]) + 3; if ((e.jt -= dt) < 0) { e.jt = R(.25, 1.3); e.jx = R(-.07, .07); e.jy = R(-.09, .09); }   // never quite still
+    // The lid goes first, the ball after it.
+    const px = clamp(-look[1] / ll, -.8, .8), py = clamp(look[0] / ll * 1.25, -1.1, 1.1) + (cow > .5 ? Math.sin(t * 37 + i) * .06 : 0); e.rx = damp(e.rx, px + e.jx, 15, dt); e.ry = damp(e.ry, py + e.jy, 15, dt); e.ball.rotation.set(e.rx, e.ry, 0);
+    const shut = blink ? 1 : mean ? .64 : fear ? (die ? .44 : .16) : .5 + .16 * px, low = blink ? .92 : mean ? .36 : fear ? (die ? .16 : .02) : .16; e.up = damp(e.up ?? .5, shut + (e.s < 0 && !fear && !blink ? .07 : 0), blink ? 30 : 17, dt); e.lo = damp(e.lo ?? .1, low, 24, dt); e.lids[0].rotation.set(-(1 - e.up) * 1.35, 0, 0); e.lids[1].rotation.set((1 - e.lo) * 1.35, 0, 0); e.g.rotation.z += (mean ? -e.s * .34 : die || cow > .6 ? e.s * .3 : e.s * .07);
+    // Wide in the dark and in fear, a pinprick in the light or when it's hit.
+    const wide = pp ? lerp(.46, .2, smooth(.3, .62, pp.k)) : mean ? .17 : b.soft.jolt > .3 ? .15 : fear ? .4 : s === 'ferry' ? lerp(.4, .27, smooth(1, 4, b.rim)) : .27; e.u.pup.value = damp(e.u.pup.value, wide + .012 * Math.sin(t * 1.7 + i), wide < e.u.pup.value ? 7 : 2.6, dt); e.u.mad.value = damp(e.u.mad.value, mean, 14, dt); e.u.lid.value = e.up; e.u.lit.value = s === 'ferry' ? 1.12 : 1; if (!e.g.visible) return;
     if (s === 'ferry' && b.rim < 2.4 || pp) D.glow(X0 + e.p.x, Y + e.p.y, 1.5, mean ? HOT : [1.2, .9, .4], .12, e.p.z + .3);
     if (under) return; const n = 5; for (let j = 0; j < n; j++) { const u = (j + .5) / n, w = 1 - u; v4.lerpVectors(v5, e.p, u); v4.y += Math.sin(u * PI) * .18; v1.subVectors(e.p, v5).normalize(); v2.crossVectors(OUT, v1).normalize(); v3.crossVectors(v1, v2); const k = lerp(1.2, .85, u); m4.makeBasis(v1, v2, v3).scale(v6.set(Math.max(.9, e.p.distanceTo(v5) / n * 4.6), k, k)).setPosition(v4); W.stalk.add(m4); void w; }
   });
@@ -408,8 +444,8 @@ function crab(W, run, b, dt, t) {
     W.lump.set((u, i) => k * (.28 + .92 * Math.sin(clamp(u, .02, .98) * PI) ** .7 + .075 * Math.sin(i * 2.2 + t * 6) + .14 * S.jolt * Math.sin(i * 2.7 + t * 70)));
   }
   // The same sign every time: shoot here.
-  if (S.kind && !(b.phase === 'die')) { const z = S.kind === 'lamp' ? -2.6 : .6, big = S.r * (1.42 + .1 * pulse); D.sprite(RING, S.x, S.y, big, SOFT, (.34 + .3 * pulse + .6 * S.jolt) * S.k, z, 0, .72); D.glow(S.x, S.y, S.r * 1.7, SOFT, (.1 + .1 * pulse + .35 * S.jolt) * S.k, z); if (t - (W.lt || 0) > .1 && S.kind !== 'lamp') { W.lt = t; fx.light(fx.at(S.x, S.y, 2), SOFT, 16 + 20 * S.jolt, 8, .18); } }
-  W.fleshMat.emissiveIntensity = .5 + .5 * pulse * (S.kind ? 1 : .3) + S.jolt * 1.6; W.warm = true;
+  if (S.kind && !(b.phase === 'die')) { const z = S.kind === 'lamp' ? (W.tz ?? -4.7) + 2.1 : .6, big = S.r * (1.42 + .1 * pulse); D.sprite(RING, S.x, S.y, big, SOFT, (.3 + .3 * pulse + .16 * S.jolt) * S.k, z, 0, .72); D.glow(S.x, S.y, S.r * 1.7, SOFT, (.06 + .08 * pulse + .1 * S.jolt) * S.k, z); if (t - (W.lt || 0) > .1 && S.kind !== 'lamp') { W.lt = t; fx.light(fx.at(S.x, S.y, 2), SOFT, 14 + 8 * S.jolt, 8, .18); } }
+  W.fleshMat.emissiveIntensity = .5 + .5 * pulse * (S.kind ? 1 : .3) + S.jolt * .7; W.warm = true;
 }
 
 // A gate in here is whatever got stuck: ribs of a bridge, let down like teeth.
@@ -420,11 +456,11 @@ BLOCKS.tenGate = (H, m, b) => {
 };
 
 // A corner of the gut for the test level, so the fight can be looked at without the rest of it.
-MOODS.lair = { sky: 'sky_fever', near: '#120e08', far: '#7a5a20', glow: '#dba244', key: '#ffd8a0', keyP: 1.9, hemi: ['#a8966a', '#7a5812'], hemiP: 1.15, rim: '#ffce6c', rain: 0, wet: .5, fog: [28, 105, .88], expo: 1.35, inside: true };
+MOODS.lair = { sky: 'sky_haze', near: '#120e08', far: '#7a5a20', glow: '#dba244', key: '#ffd8a0', keyP: 1.9, hemi: ['#a8966a', '#7a5812'], hemiP: 1.15, rim: '#ffce6c', rain: 0, wet: .5, fog: [28, 105, .88], expo: 1.35, inside: true };
 THEMES.lair = H => {
   const L = H.level, w = L.faces.reduce((a, f) => a + f.w, 0), y0 = Math.min(...L.floors.filter(f => f.slab === undefined).map(f => f.y0)), k = H.mats.m.stomach ? 'stomach' : 'membrane'; let m = H.batch();
   m.grid(k, Array.from({ length: 17 }, (_, j) => Array.from({ length: 41 }, (_, i) => { const x = lerp(-20, w + 20, i / 40), y = lerp(-14, 40, j / 16); return [x, y0 + y, -24 - 5 * Math.sin(x * .22 + Math.sin(y * .2)) - 4 * Math.sin(y * .5 + x * .1)]; })), { hue: [.8, .72, .5], shade: j => lerp(.9, .5, j / 16) }); H.add(m, { cast: false });
-  m = H.batch(); m.poly('acid', [[-20, y0 - 2.2, 7], [w + 20, y0 - 2.2, 7], [w + 20, y0 - 2.2, -30], [-20, y0 - 2.2, -30]], { tint: 1.3 }); m.poly('acid', [[-20, y0 - 9, 7], [w + 20, y0 - 9, 7], [w + 20, y0 - 2.2, 7], [-20, y0 - 2.2, 7]], { shade: [.1, .1, .7, .7] }); H.lairAcid = H.add(m, { cast: false });
+  m = H.batch(); m.grid('acid', Array.from({ length: 13 }, (_, j) => Array.from({ length: 31 }, (_, i) => { const x = lerp(-20, w + 20, i / 30); return [x, y0 - 2.2 + .12 * Math.sin(x * .3 + j), lerp(7, -30, j / 12)]; })), { shade: (j, i) => lerp(1.25, .28, Math.sqrt(j / 12)) * (.9 + .1 * Math.sin(i * 1.3 + j)), uv: (j, i, f) => [f[0] / 27 + .06 * Math.sin(j * .9), f[2] / 19 + .05 * Math.sin(i * .7)] }); m.poly('acid', [[-20, y0 - 9, 7], [w + 20, y0 - 9, 7], [w + 20, y0 - 2.2, 7], [-20, y0 - 2.2, 7]], { shade: [.1, .1, .7, .7] }); H.lairAcid = H.add(m, { cast: false });
   H.live.push(run => { if (run.tide) H.lairAcid.position.y = run.tide.y - y0 + 2.2; });
   for (const [x, d] of [[-6, -15], [22, -19], [48, -17], [76, -15]]) { m = H.batch(); m.at(x, y0 - 12, d); m.lathe(k, Array.from({ length: 12 }, (_, i) => [2.2 + .9 * Math.abs(Math.sin(i * 1.3 + x)) + (i > 9 ? (i - 9) * 1.4 : 0), i * 5]), 14, { axis: 'y', hue: [.7, .62, .42] }); m.at(); H.add(m, { cast: false }); }
 };

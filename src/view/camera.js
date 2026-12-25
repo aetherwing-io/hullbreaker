@@ -34,7 +34,11 @@ export class Camera {
   want(run) { return this.hold?.view ?? run.level.view ?? 17; }
 
   // A duel is a picture of two people. How big it has to be, and its middle.
+  // run.gaze: somebody worth seeing before you get to them, no fight (the vent in CHILLS).
   duo(run, aspect) {
+    const g = run.gaze; if (g && !run.boss && g.shy && !g.dead && this.faceAt(g.x) === this.face) {
+      const p = run.p, d = Math.abs(g.x - p.x), k = smooth(26, 18, d); return k > 0 && Math.abs(g.y - p.y) < 9 ? { view: Math.max(this.want(run), Math.min(24, (d + 7) / aspect) * k), x: p.x + (g.x - p.x) * .5 * k, soft: true } : null;
+    }
     const b = run.boss, f = b?.pair, p = run.p; if (!f || this.faceAt(f.x) !== this.face) return null;
     const need = Math.max((Math.abs(f.x - p.x) + 8) / aspect, Math.abs(f.y - p.y) + 8.5);
     return { view: clamp(need, b.still ? 10.5 : 15, 27), x: (f.x + p.x) / 2, y: (f.y + p.y) / 2 };
@@ -74,7 +78,7 @@ export class Camera {
     const speed = Math.abs(p.vx);
     if (speed > 2 || p.st === 'cling') this.lead = damp(this.lead, p.st === 'cling' ? p.dir * .3 : p.dir, 3, dt);
     const duo = this.duo(run, aspect), want = duo ? duo.view : this.want(run) + (run.boss?.view || 0);
-    this.view = damp(this.view, want, duo ? (run.boss.still ? 5 : want > this.view ? 4 : .9) : 2.2, dt);   // out at once, back in slowly
+    this.view = damp(this.view, want, duo && !duo.soft ? (run.boss.still ? 5 : want > this.view ? 4 : .9) : 2.2, dt);   // out at once, back in slowly
     this.wide = this.wide > .002 ? this.wide * Math.exp(-dt * (this.wide > .8 ? 1.1 : 2.6)) : 0;
     const H = this.view * (1 + this.wide * 1.5), W = H * aspect;
     // Vertical: settle on what RIG stands on, lead upward when climbing.
@@ -84,7 +88,7 @@ export class Camera {
     const climb = p.st === 'cling' || p.st === 'rungs' ? clamp(p.vy * .35, -2, 2.6) : 0;
     let ty = this.floor + H * (.17 + this.wide * .1) + climb, tx = p.x + this.lead * W * .1 * Math.min(1, W / 24);
     if (this.hold) { const h = this.hold; if (h.x !== undefined) tx = lerp(tx, h.x, h.k ?? .6); if (h.y !== undefined) ty = lerp(ty, h.y, h.k ?? .6); }
-    if (duo) { tx = duo.x; ty = duo.y - H * .02; }   // a little high in the picture: the words go underneath
+    if (duo?.soft) tx = duo.x; else if (duo) { tx = duo.x; ty = duo.y - H * .02; }   // a little high in the picture: the words go underneath
     else if (run.boss?.focus) { const f = run.boss.focus; tx = lerp(tx, f.x, f.k ?? .35); ty = lerp(ty, f.y, f.ky ?? f.k ?? .35); }
     const side = duo ? .43 : .36; tx = clamp(tx, p.x - W * side, p.x + W * side); ty = clamp(ty, p.y - H * .3, p.y + H * .36);
     this.x = damp(this.x, tx, 6.5, dt); this.y = damp(this.y, ty, 7.5, dt);

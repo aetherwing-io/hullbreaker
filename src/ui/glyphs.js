@@ -11,6 +11,7 @@ const face = { // pad face buttons
 };
 const pad = (i, kind) => `<kbd class="pad">${face[kind][i]}</kbd>`;
 const stick = `<kbd class="pad"><svg viewBox="0 0 24 24"><path d="M12 1l4 5H8zM12 23l4-5H8zM1 12l5-4v8zM23 12l-5-4v8z"/><path d="M9 7.500h6l1.500 1.500v6L15 16.500H9L7.500 15V9z"/></svg></kbd>`;
+const THUMBSTICK = '<kbd class="pad"><svg viewBox="0 0 24 24"><path d="M7 1.500h10L22.500 7v10L17 22.500H7L1.500 17V7zM8 4L4 8v8l4 4h8l4-4V8l-4-4z" fill-rule="evenodd"/><path d="M12.500 7.500h4L19 10v4l-2.500 2.500h-4L10 14v-4z"/></svg></kbd>';
 
 // Marks shared by the touch buttons and the touch drawing.
 export const ICON = {
@@ -38,7 +39,7 @@ export const press = input => ({ touch: 'TAP', mouse: 'CLICK' })[input.scheme] |
 // One line of controls for the title.
 export function line(input) {
   const w = { touch: [['move', 'MOVE'], ['fire', 'DRAG TO AIM'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']], mouse: [['move', 'MOVE'], ['aim', 'AIM'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']] }[input.scheme] || [['move', 'MOVE'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']];
-  return w.map(([a, t]) => { const g = a === 'move' && input.scheme === 'touch' ? '<kbd class="pad"><i class="thumb"></i></kbd>' : glyph(input, a); return `<span>${g}${t}</span>`; }).join('');
+  return w.map(([a, t]) => { const g = a === 'move' && input.scheme === 'touch' ? THUMBSTICK : glyph(input, a); return `<span>${g}${t}</span>`; }).join('');
 }
 
 // The whole scheme as a drawing, for the pause sheet.
@@ -58,7 +59,7 @@ export function picture(input) {
   const b = (x, y, r, a) => `<path class="ln" d="M${x - r} ${y - r * .45}l${r * .55} ${-r * .55}h${r * .9}l${r * .55} ${r * .55}v${r * .9}l${-r * .55} ${r * .55}h${-r * .9}l${-r * .55} ${-r * .55}z"/><svg x="${x - r * .5}" y="${y - r * .5}" width="${r}" height="${r}" viewBox="0 0 48 48" class="fill">${ICON[a].replace(/<\/?svg[^>]*>/g, '')}</svg>`;
   // Two thumbs on a tablet, or its mirror.
   const L = save.set.lefty, X = x => (L ? 620 - x : x), way = a => (L ? { start: 'end', end: 'start' }[a] || a : a), T = (x, y, w, a = 'middle') => t(X(x), y, w, way(a)), O = (x, y, r, on) => `<path class="${on ? 'on' : 'ln'}" d="M${X(x) - r} ${y - r * .42}l${r * .58} ${-r * .58}h${r * .84}l${r * .58} ${r * .58}v${r * .84}l${-r * .58} ${r * .58}h${-r * .84}l${-r * .58} ${-r * .58}z"/>`, I = (x, y, r, a) => `${O(x, y, r)}<svg x="${X(x) - r * .5}" y="${y - r * .5}" width="${r}" height="${r}" class="in">${ICON[a]}</svg>`;
-  return S('0 0 620 300', `<path class="ln" d="M40 14h540l20 20v190l-20 20H40l-20-20V34z"/>${O(112, 138, 38)}${O(126, 128, 17, true)}${T(112, 200, 'MOVE, CLIMB')}
+  return S('0 0 620 300', `<path class="ln" d="M40 14h540l20 20v190l-20 20H40l-20-20V34z"/>${O(112, 138, 38)}${O(126, 128, 17, true)}${T(112, 200, 'MOVE, CLIMB')}${T(112, 220, 'FLICK UP: JUMP')}
     ${O(470, 74, 34)}${O(492, 58, 14, true)}${T(424, 64, 'DRAG:', 'end')}${T(424, 84, 'AIM, FIRE', 'end')}${I(512, 156, 32, 'jump')}${T(512, 214, 'JUMP')}${I(434, 164, 23, 'dash')}${T(434, 214, 'DASH')}${I(372, 134, 20, 'purge')}${T(362, 178, 'THROW')}
     ${t(310, 270, 'PRESS JUMP AND DRAG: AIM IN THE AIR', 'middle')}${t(310, 294, 'FLICK: DASH THAT WAY', 'middle')}`, 'pic');
 }

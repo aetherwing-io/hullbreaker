@@ -46,7 +46,7 @@ export class Sky {
     this.bolt = 4;
   }
   // Until it has loaded, a sky is a plain colour and a cloud is nothing at all.
-  map(k) { return (this.maps[k] ||= tex(`art/sky/${k}.webp`, { fall: k.startsWith('sky') ? '#1a3a44' : 'rgba(0,0,0,0)' })); }
+  map(k) { return (this.maps[k] ||= tex(`art/sky/${k}.webp`, { fall: k.startsWith('sky') ? '#14120f' : 'rgba(0,0,0,0)' })); }
 
   set(theme, path, level) {
     const m = this.m = MOODS[theme] || MOODS.leg;
