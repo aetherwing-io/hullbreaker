@@ -34,6 +34,30 @@ export function glyph(input, a) {
   if (a === 'back' || a === 'pause') return key('ESC', 'mid');
   return MAP[s]?.[a] || '';
 }
+// An arrow for which way to push a stick.
+export const turn = deg => `<svg class="way" viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M12 2l9 10h-5.500v10h-7V12H3z"/></svg>`;
+
+const PLUS = '<i>+</i>', THEN = '<i class="then">THEN</i>';
+const ways = input => { const s = input.scheme, touch = s === 'touch', to = { up: 0, right: 90, down: 180 }; return a => (touch || s === 'pad' ? (touch ? THUMBSTICK : stick) + turn(to[a]) : glyph(input, a)); };
+// What's new since he last climbed: name, what to press, three words, and RIG doing it.
+export function news(input) {
+  const touch = input.scheme === 'touch', g = a => glyph(input, a), d = ways(input);
+  return `<div class="news">${[
+    ['SLIDE', d('down'), 'WHILE YOU RUN'], ['LONG JUMP', g('dash') + THEN + g('jump'), 'OR OUT OF A SLIDE'], ['WALL RUN', d('right') + PLUS + g('jump'), 'INTO THE WALL'],
+    ['DIVE', touch ? g('fire') + turn(180) : d('down') + PLUS + g('dash'), touch ? 'FLICK DOWN IN THE AIR' : 'IN THE AIR'], ['CATCH AN EDGE', d('right'), 'JUST HOLD ON'],
+  ].map(([n, k, w], i) => `<div><i class="clip" style="background-image:url(art/ui/moves.webp);--n:${i}"></i><span><b>${n}</b><span class="k">${k}</span><em>${w}</em></span></div>`).join('')}</div>`;
+}
+// Everything RIG can do, for whoever looks it up. Name, what to press, and when.
+export function moves(input) {
+  const s = input.scheme, touch = s === 'touch', g = a => glyph(input, a), d = ways(input);
+  const aim = touch ? g('fire') : s === 'mouse' ? mouse('l') : g('fire');
+  return `<dl class="moves">${[
+    ['RUN', touch ? THUMBSTICK : s === 'pad' ? stick : g('left') + g('right'), ''], ['FIRE', aim, touch ? 'DRAG TO AIM' : s === 'mouse' ? 'POINT TO AIM' : s === 'pad' ? 'RIGHT STICK AIMS AND FIRES' : 'THE ARROWS AIM'],
+    ['JUMP', g('jump'), 'AGAIN IN THE AIR'], ['CLIMB', d('up'), 'AT A WALL OR LADDER'], ['DROP DOWN', d('down') + PLUS + g('jump'), 'THROUGH A THIN FLOOR'], ['DASH', g('dash'), 'UNTOUCHABLE WHILE IT LASTS'],
+    ['SLIDE', d('down'), 'WHILE RUNNING'], ['LONG JUMP', g('dash') + THEN + g('jump'), 'OR SLIDE, THEN JUMP'], ['DIVE', touch ? g('fire') + turn(180) : d('down') + PLUS + g('dash'), touch ? 'FLICK DOWN IN THE AIR' : 'IN THE AIR'], ['WALL RUN', d('right') + PLUS + g('jump'), 'INTO A WALL'],
+    ['CATCH AN EDGE', d('right'), 'HOLD TOWARDS IT'], ['THROW CELL', g('purge'), 'WITH TWO CELLS'],
+  ].map(([n, k, w]) => `<dt>${n}</dt><dd class="k">${k}</dd><dd>${w}</dd>`).join('')}</dl>`;
+}
 export const press = input => ({ touch: 'TAP', mouse: 'CLICK' })[input.scheme] || 'PRESS';
 
 // One line of controls for the title.

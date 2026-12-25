@@ -42,7 +42,7 @@ const BEAM = { vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position =
 class Pair {
   constructor(mats) {
     const M = frosted(mats), r = new Rng(77), G = this.g = new THREE.Group(), glow = () => pierce(hook(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })), false);
-    const made = m => { const g = m.build(M); g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.material === M.get('plate') || o.material === M.get('plate_dark'); } }); return g; };
+    const made = m => { const g = m.build(M); g.traverse(o => { if (o.isMesh) o.castShadow = o.material === M.get('plate') || o.material === M.get('plate_dark'); }); return g; };   // rigid parts, so what's out of the picture is skipped
     const P = made(palm(r, false)), A = made(forearm(r)), seg = FINGERS.map((q, i) => [0, 1, 2].map(s => made(phalanx(i, s, r))));
     const kn = FINGERS.map(q => {
       const w = q.w / 2 * .96, k = mesher(1.2), c = mesher(1.2), g = mesher(1), pat = mesher(1.2);

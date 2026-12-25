@@ -20,11 +20,12 @@ export const lodger = {
   init(run, f, o) {
     f.hw = .68; f.skin = o.skin || run.rng.pick(SHELLS); f.cool = run.rng.range(.1, .4); f.roll = 0; f.quiet = 0; f.on = null; f.heat2 = 0; f.hicT = run.level.hicAt; f.jolt = false;
     f.guard = (r, q, at, els, dmg = 3) => knock(r, q, at, els || 'R', dmg);
-    to(f, o.st || 'drop');
+    to(f, o.st || 'drop'); if (o.shy) { f.shy = true; f.dir = 1; f.guard = null; f.ghost = true; f.touch = 0; to(f, 'shy'); if (run.flags.lost?.tenant) f.dead = f.lost = true; }
   },
   onDie(run, f) { done(f); run.emit('lodgerDie', { x: f.x, y: f.y + .5, f, skin: f.skin, bare: f.bare }); },
   step(run, f, dt) {
     const T = run.T, p = run.p, s = sense(run, f), n = nerve(run), up = hiccup(run, f);
+    if (f.shy) { gawk(run, f, dt); return; }
     f.cool -= dt; f.heat2 = Math.max(0, f.heat2 - dt * .8);
     f.touch = f.st === 'lunge' || f.st === 'drop' && f.vy < -7 || (f.st === 'walk' || f.st === 'rear') && !f.bare ? 1 : f.st === 'shut' && Math.abs(f.vx) > FAST && Math.sign(p.x - f.x) === Math.sign(f.vx) && run.time - (f.mine || -9) > .35 ? 1 : 0;
     if (up) { f.vy = up; f.vx += run.rng.range(-2.5, 2.5); f.on = null; f.y += .02; if (!f.bare && f.st !== 'shut') shut(run, f); }
@@ -94,6 +95,19 @@ function knock(run, f, at, els, dmg) {
   run.emit('shove', { x: at.x, y: at.y, vx, vy, f }); return true;
 }
 function crack(run, f, v) { f.bare = true; f.guard = null; f.hp = Math.min(f.hp, 3); f.vx = -v * .25; f.vy = 5; f.on = null; f.w = .7; f.h = .6; f.hw = .3; run.emit('crackShell', { x: f.x, y: f.y + .5, f, vx: v, skin: f.skin }); run.shake(f.x, f.y, .2); to(f, 'bare'); }
+// The one on the bank, before the Tenant. It's only looking at the ferry. Then the ferry
+// looks back. Nothing touches it and it touches nobody. Not on a second try: once is a joke.
+function gawk(run, f, dt) {
+  const b = run.boss?.k === 'tenant' ? run.boss : null; f.touch = 0;
+  if (f.st === 'shy') {
+    f.vx = 0; drop(run.T, f, dt);
+    if (b && !f.look) { f.look = true; f.vy = 7; f.on = null; f.y += .02; run.emit('gasp', { x: f.x, y: f.y + 1, f }); }
+    if (b && (b.phase !== 'wake' || b.rim > -3.5)) { f.dir = -1; to(f, 'flee'); run.emit('flee', { x: f.x, y: f.y + 1, f }); }
+    return;
+  }
+  f.vx = damp(f.vx, -10, 5, dt); if (f.on && Math.abs(f.vx) > 3) { f.vy = 4.5; f.on = null; f.y += .02; } drop(run.T, f, dt);
+  if (f.stT > 2 || f.y < acidAt(run, f.x)) f.dead = f.lost = true;
+}
 // It floats, for as long as it takes something to notice.
 function sink(run, f, acid, dt) {
   if (!f.wet) { f.wet = run.time; f.fly = true; done(f); f.vx *= .4; f.vy = 0; plop(run, f.x); if (!f.bare) to(f, 'shut'); }

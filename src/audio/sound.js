@@ -17,11 +17,11 @@ const songs = (run, mode) => mode === 'title' ? ['title', 'itch'] : [run.level.i
 // Lines for any time. The titan is not a chatterbox.
 const QUIPS = { adapt: [['adapt_1', 'adapt_2'], .55], mutate: [['mutate_1'], .4], rise: [['rise_1', 'rise_2', 'rise_3'], .7], down: [['down_1', 'down_2'], .4], back: [['back_1', 'back_2', 'back_3'], .4] };
 // The hundredth clank in a row says no more than the fourth did. These fade as they repeat.
-const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom_s: .07, maw_crunch: .2, saw_bounce: .15 };
+const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom_s: .07, maw_crunch: .2, saw_bounce: .15, can_knock: .08, tub: .08, can_shut: .1 };
 // Lines the whole scene stops for.
 const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4']);
 // Sounds that only one level makes. They're fetched when it begins, and on a tablet let go of after it.
-const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|icicle|frost|quake|snow_|hands_|white_|kite_|scoot)/ };
+const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|tub|boil_up|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|frost|snow_|hands_|white_|kite_|scoot)/ };
 // The fights can be played on their own; they sound like the place they belong to.
 const HOME = { tenant: 'nausea', hands: 'chills' }, home = id => HOME[id] || id;
 const whose = n => Object.keys(ONLY).find(k => ONLY[k].test(n));
@@ -140,7 +140,7 @@ export class Sound {
     const q = this.last[name] ||= { t: -9, i: -1 }; if (!o.at && t - q.t < (o.gap ?? .02)) return;
     const w = o.self ? { g: 1, pan: 0 } : this.place(e && (e.x === undefined && e.f ? e.f : e), o.far, o.side); g *= m.gain * w.g; if (this.saying && !o.self && o.far > 1) g *= .5; if (g < .012) return;
     let i = o.pick ?? Math.random() * m.files.length | 0; if (o.pick === undefined && i === q.i && m.files.length > 1) i = (i + 1) % m.files.length;
-    const b = this.buf[m.files[Math.min(i, m.files.length - 1)]]; if (!b) return; q.i = i; if (WEARY[name]) { q.w = (q.w || 0) * Math.exp((q.t - t) / 1.2) + 1; g /= 1 + Math.max(0, q.w - 4) * WEARY[name]; } q.t = t;
+    const b = this.buf[m.files[Math.min(i, m.files.length - 1)]]; if (!b) { const w = whose(name); if (w && this.here && w !== this.here) this.slip('only loaded in ' + w + ', asked for in ' + this.here + ': ', { message: name }); return; } q.i = i; if (WEARY[name]) { q.w = (q.w || 0) * Math.exp((q.t - t) / 1.2) + 1; g /= 1 + Math.max(0, q.w - 4) * WEARY[name]; } q.t = t;
     const list = this.live[name] = (this.live[name] || []).filter(v => v.end > t);
     if (o.near && list.length >= m.max && list.every(v => v.v > g)) return;   // there's one nearer already
     if (list.length >= m.max) { const v = list.shift(); v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, .012); v.src.stop(t + .08); }

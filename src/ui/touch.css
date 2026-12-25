@@ -36,3 +36,17 @@ body:not(.tablet)[data-scheme=touch] .line:not(.high){margin-left:23vw;margin-ri
 .arrange{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:1.7rem;letter-spacing:.08em}
 .arrange b{display:block;font-family:"Hull Heavy";font-weight:400;font-size:2.3rem;letter-spacing:0;line-height:1.1;white-space:nowrap;text-shadow:0 .1em 0 rgba(7,18,24,.85),0 0 .6em rgba(7,18,24,.9)}
 .arrange div{display:flex;justify-content:center;gap:.8rem;margin-top:1.4rem}.arrange button{min-height:44px;padding:.75em 1em .65em;background:rgba(7,18,24,.86);color:var(--bone)}.arrange button.dn{background:var(--orange);color:var(--ink)}
+
+/* ---- CONTROLS: every move, on any device. See moves() in glyphs.js. */
+.moves{display:grid;grid-template-columns:auto auto auto;align-items:center;justify-content:start;gap:.5em 1.3em;margin:0;font-size:min(1.4rem,3.3vh);letter-spacing:.08em;white-space:nowrap}
+.moves dt{font-size:1em;letter-spacing:.08em}.moves dd{margin:0;opacity:.7}.moves .k{display:flex;align-items:center;gap:.25em;opacity:1}.moves .k i{font-style:normal;font-size:1.4em;line-height:1;opacity:.85}.moves .k .then{font-size:.72em}
+.moves .key,.moves .pad{font-size:.85em;letter-spacing:0}.moves .mouse{height:1.9em}.moves .way{width:1.5em;height:1.5em;fill:var(--orange)}
+/* NEW MOVES: five of them, filmed in the game, 14 frames each in one picture. See news() in glyphs.js. */
+.news{display:grid;gap:1.1vh;font-size:min(1.5rem,3.5vh);letter-spacing:.08em;white-space:nowrap}.news>div{display:flex;align-items:center;gap:1.2em}
+.news .clip{flex:none;width:min(13.2em,24vh);aspect-ratio:12/7;background-color:rgba(7,18,24,.6);background-size:1400% 500%;background-position:0 calc(var(--n)*25%);animation:clip 1.4s steps(14,jump-none) infinite}
+@keyframes clip{0%{background-position-x:0}85%,to{background-position-x:100%}}
+.news span{display:grid;gap:.4em;justify-items:start}.news b{font-family:"Hull Heavy";font-weight:400;font-size:1.15em;letter-spacing:0;line-height:1}.news .k{display:flex;align-items:center;gap:.25em}.news em{font-style:normal;opacity:.75;font-size:.9em;line-height:1}
+.news .k i{font-style:normal;font-size:1.4em;line-height:1;opacity:.85}.news .k .then{font-size:.72em}.news .key,.news .pad{font-size:.85em;letter-spacing:0}.news .way{width:1.5em;height:1.5em;fill:var(--orange)}
+@media (prefers-reduced-motion:reduce){.news .clip{animation:none!important;background-position-x:46%}}
+/* Four lines on a low screen: closer to the name, and they matter more than the row of keys. */
+@media (max-height:420px){#title.many .menu{margin-top:1vh}#title.many .keys{display:none}}

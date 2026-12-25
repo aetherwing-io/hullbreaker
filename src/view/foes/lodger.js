@@ -56,7 +56,7 @@ VIEWS.lodger = {
     return { g, flip, home, body, big, small, A, B, eyes, legs, parts: [home, body, ...legs.map(l => l.g)], out: 1, travel: 0, lx: f.x, sq: { x: 0, v: 0 }, up: { x: 0, v: 0 }, open: 0, tip: 0 };
   },
   update(v, f, o, dt) {
-    const st = f.st, shut = st === 'shut', rear = st === 'rear', stuck = st === 'stuck', lunge = st === 'lunge', air = !f.on, t = v.t + f.id;
+    const st = f.st, shut = st === 'shut', rear = st === 'rear', stuck = st === 'stuck', lunge = st === 'lunge', flee = st === 'flee', air = !f.on, t = v.t + f.id;
     v.place(o.g, f.x, f.y, .1); o.flip.rotation.set(0, 0, 0); swing(o.flip, o, f.dir, dt, 12, .25);
     const s = o.flip.scale.x, d = Math.abs(f.x - o.lx); o.travel += d < 1.5 ? d : 0; o.lx = f.x;
     // In like a drawer slamming; out again a bit at a time.
@@ -70,8 +70,8 @@ VIEWS.lodger = {
     o.body.visible = out > .12; o.body.position.set(-.1 + out * .32, lift - .04 - (1 - out) * .1, 0); o.body.rotation.z = up * .5 - (stuck ? .35 : 0) + Math.sin(t * 3) * .03 * out; o.body.scale.setScalar(.35 + .65 * out);
     o.eyes.forEach((e, i) => { e.rotation.z = (rear ? .15 : stuck ? .9 + Math.sin(t * 30) * .15 : Math.sin(t * 1.7 + i * 2) * .22) - .1; });
     // Claw: closed, then wide open over its head, then buried in the deck.
-    o.open = damp(o.open, rear ? 1 : lunge ? .7 : stuck ? 0 : .12 + .1 * Math.sin(t * 2.6), rear ? 14 : 18, dt); o.A.u.rotation.z = o.open * .62; o.A.d.rotation.z = -o.open * .62; o.B.u.rotation.z = .2 + .15 * Math.sin(t * 4); o.B.d.rotation.z = -o.B.u.rotation.z;
-    o.big.rotation.z = rear ? 1.05 + Math.sin(t * 34) * .05 : lunge ? -.1 : stuck ? -.75 : -.12 + Math.sin(t * 2.1) * .1; o.small.rotation.z = rear ? .7 : -.3 + Math.sin(t * 2.7) * .12;
+    o.open = damp(o.open, rear || flee ? 1 : lunge ? .7 : stuck ? 0 : .12 + .1 * Math.sin(t * 2.6), rear ? 14 : 18, dt); o.A.u.rotation.z = o.open * .62; o.A.d.rotation.z = -o.open * .62; o.B.u.rotation.z = .2 + .15 * Math.sin(t * 4); o.B.d.rotation.z = -o.B.u.rotation.z;
+    o.big.rotation.z = flee ? 1.2 + Math.sin(t * 26) * .35 : rear ? 1.05 + Math.sin(t * 34) * .05 : lunge ? -.1 : stuck ? -.75 : -.12 + Math.sin(t * 2.1) * .1; o.small.rotation.z = flee ? 1.2 + Math.cos(t * 24) * .4 : rear ? .7 : -.3 + Math.sin(t * 2.7) * .12;
     o.legs.forEach((l, i) => {
       l.g.visible = out > .25; if (!l.g.visible) return; const near = i % 2 ? 1 : -1, n = i >> 1, hx = -.2 + n * .2, zz = near * .2, [gx, gy] = gait(o.travel, (n * .33 + (i % 2) * .5) % 1, .4, .13);
       if (air) l.pose(hx, lift - .12, zz, hx + (n - 1) * .22 - .1, lift - .62 + Math.sin(t * 22 + i) * .04, zz + near * .18, n ? 1 : -1); else l.pose(hx, lift - .12, zz, (n - 1) * .42 + gx * out, Math.max(0, gy), zz + near * .24, n ? 1 : -1);

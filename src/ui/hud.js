@@ -99,6 +99,8 @@ export class Hud {
     if (n > 1) $('i', this.chain).style.transform = `scaleX(${clamp(run.chainT / 2.4, 0, 1)})`;
 
     for (const k of ['armor', 'gun', 'tr']) { this.on[k] = Math.max(0, (this.on[k] || 0) - dt); const v = this.on[k] > 0; if (v !== this['v' + k]) { this['v' + k] = v; this[k].classList.toggle('show', v); } }
+    // A boss that wants to be looked at: no names and nothing to press beside it.
+    const hush = !!run.boss?.quiet; if (hush !== this.hushed) { this.hushed = hush; for (const e of [this.word, this.name]) { e.style.transition = 'opacity .2s'; hush ? e.style.setProperty('opacity', '0', 'important') : e.style.removeProperty('opacity'); } }
     this.bossBar(run, dt);
     if (this.vtr) this.trace(run, dt);
   }

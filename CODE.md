@@ -71,6 +71,11 @@ and tight; bloom does the rest. RIG and incoming fire must always read first.
 Budget: 60 fps at 2560x1440 on a laptop. Merge geometry, reuse materials, no
 per-frame allocation in hot loops, at most a few hundred draw calls.
 
+## After dying
+A retry makes a new run with a new level, but the drawn level stays. So a theme or a boss view
+may never keep a floor, a block, a mover or the level itself from the build: read them from
+`H.run` in every frame. `tools/again.mjs <level>` compares a retry with a fresh start.
+
 ## Known and left alone
 - `Mesher.tube` ignores `tint`; `hue` works. Making `tint` work would change the colours of every finished level.
 

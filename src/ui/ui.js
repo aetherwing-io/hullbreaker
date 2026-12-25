@@ -10,7 +10,7 @@ import { Menu, way } from './menu.js';
 import { Touch, TABLET, auto, hops } from './touch.js';
 import { Arrange } from './arrange.js';
 import { Attract } from './attract.js';
-import { glyph, line, picture, press } from './glyphs.js';
+import { glyph, line, moves, news, picture, press } from './glyphs.js';
 
 // A boss's last moments belong to it: from no health left until it says it's over
 // (bossDead) or is simply gone. Two are different. The Hand can still land a blow
@@ -73,13 +73,14 @@ export class Ui {
     const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
     const turn = far ? by => { const n = save.far + 1; this.pick = (this.pick + by + n) % n; sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
     const levels = { note: `<u>‹</u><span>${name(id)}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
-    this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, { label: 'OPTIONS', go: () => this.options(true) }] : [
-      ...(C ? [{ label: 'CONTINUE', note: `<span>${name(C.level)}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }] : []),
-      ...(far ? [{ label: C ? 'START AT' : 'CONTINUE', ...levels }] : []),
+    const fresh = save.news < 3 ? [{ label: 'NEW MOVES', go: () => this.newMoves() }] : [];
+    this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, ...fresh, { label: 'OPTIONS', go: () => this.options(true) }] : [
+      ...(C ? [{ label: 'CONTINUE', note: `<span>${name(C.level)}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }, ...fresh] : []),
+      ...(far ? [{ label: C ? 'START AT' : 'CONTINUE', ...levels }, ...(C ? [] : fresh)] : []),
       ...(C && far ? [] : [{ label: 'FROM THE START', go: () => this.climb(order[0]) }]),
       { label: 'OPTIONS', go: () => this.options(true) },
     ], i);
-    this.menu.root.classList.toggle('one', this.first()); this.scheme = null;
+    this.menu.root.classList.toggle('one', this.first()); $('#title').classList.toggle('many', this.menu.rows.length > 3); this.scheme = null;
     const u = this.menu.root.querySelectorAll('u'); u.forEach((q, n) => q.addEventListener('click', e => { e.stopPropagation(); turn(n ? 1 : -1); }));
   }
   // Back to the last checkpoint, exactly as a death would put you there.
@@ -196,7 +197,7 @@ export class Ui {
   // Every key on screen follows whatever was touched last.
   dress() {
     const { input } = this.game; this.scheme = input.scheme; this.padKind = input.padKind; this.body.dataset.scheme = input.scheme;
-    $('#title .keys').innerHTML = line(input); $('#pause .how').innerHTML = picture(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
+    $('#title .keys').innerHTML = line(input); $('#pause .how').innerHTML = !this.up ? picture(input) : this.fresh ? news(input) : moves(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
     $('#pause .menu').classList.toggle('touch', input.scheme === 'touch');
   }
 
@@ -217,18 +218,25 @@ export class Ui {
     const { sound, input } = this.game, S = save.set, bar = k => ({ get: () => S[k], set: v => { S[k] = v; save.put(); sound.mix?.({ [k]: v }); } });
     const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.taught = {}; save.put(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
     return [{ label: 'SOUND', gap: true, bar: bar('sfx') }, { label: 'MUSIC', bar: bar('music') }, { label: 'VOICE', bar: bar('voice') },
-      ...(input.scheme === 'touch' ? [{ label: 'CONTROLS', go: () => this.controls() }] : []), hints];
+      { label: 'CONTROLS', go: () => this.controls() }, hints];
   }
-  // Only for thumbs. Opens in place of the sheet it was on, and goes back to it.
+  // Once, for whoever climbed before RIG learnt these. Opening it is enough.
+  newMoves() {
+    save.told(3); this.set('options'); this.fresh = true; this.up = () => { this.up = null; this.options(false); this.titleRows(0); };
+    this.sheetMenu.open([{ label: 'ALL CONTROLS', go: () => this.controls() }, { label: 'BACK', gap: true, go: this.up }]);
+    $('#pause .where').innerHTML = '<b>NEW MOVES</b>'; this.scheme = null; kick($('#pause'), 'in');
+  }
+  // Every move, for whoever looks it up, and for thumbs where the buttons go. Opens in place of the sheet it was on, and goes back to it.
   controls() {
-    const S = save.set, from = this.state, back = this.up = () => { this.up = null; if (from === 'paused') { this.set('paused'); this.sheet(); } else this.options(true); };
-    this.sheetMenu.open([{ label: 'MOVE THE BUTTONS', go: () => { this.set('arrange'); this.arrange.show(() => { this.set(from); this.controls(); }); } },
+    this.fresh = false; const S = save.set, from = this.state, back = this.up = () => { this.up = null; if (from === 'paused') { this.set('paused'); this.sheet(); } else this.options(true); };
+    this.sheetMenu.open([...(this.game.input.scheme !== 'touch' ? [] : [{ label: 'MOVE THE BUTTONS', go: () => { this.set('arrange'); this.arrange.show(() => { this.set(from); this.controls(); }); } },
       { label: 'LEFT-HANDED', flag: { get: () => !!S.lefty, set: v => { S.lefty = v; save.put(); this.touch.place(); this.scheme = null; } } },
       { label: 'FLICK UP TO JUMP', flag: { get: hops, set: v => { S.flickup = v; save.put(); } } },
-      { label: 'AUTO FIRE', flag: { get: auto, set: v => { S.autofire = v; save.put(); } } }, { label: 'BACK', gap: true, go: back }]);
+      { label: 'AUTO FIRE', flag: { get: auto, set: v => { S.autofire = v; save.put(); } } }]), { label: 'BACK', gap: true, go: back }]);
     $('#pause .where').innerHTML = '<b>CONTROLS</b>'; this.scheme = null;
   }
   options(on) {
+    this.up = null; this.fresh = false;
     this.set(on ? 'options' : 'title');
     if (!on) { this.titleRows(this.menu.rows.length - 1); return; }
     this.sheetMenu.open([...this.settings(), { label: 'BACK', gap: true, go: () => this.options(false) }]);

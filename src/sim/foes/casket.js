@@ -15,7 +15,7 @@ export const casket = {
     f.holds = FOES[o.holds] ? o.holds : 'hound'; f.jolt = false; f.shivers = o.shivers || 2; f.seenN = null; f.vy = 0; f.on = null; f.melt = 0;
     const q = run.addFoe(f.holds, f.x, f.y, { ...(o.o || {}) }); run.foes.splice(run.foes.indexOf(q), 1);
     q.dir = f.dir; q.st = q.st || 'drop'; f.inner = q; f.w = Math.max(1.7, q.w + (LONG[f.holds] || .9)); f.h = Math.max(1.7, q.h + .7); f.hw = f.w / 2;
-    f.block = run.T.addDriven('block', { x0: f.x - f.hw + .15, y0: f.y, x1: f.x + f.hw - .15, y1: f.y + f.h - .08, slick: true, casket: true });
+    f.block = run.T.addDriven('block', { x0: f.x - f.hw + .15, y0: f.y, x1: f.x + f.hw - .15, y1: f.y + f.h - .08, slick: true, casket: true, hp: ICE }); f.was = ICE;
     f.st = 'ice'; f.shy = true;   // nothing opens this for you
   },
   onHit(run, f, hurt) { if ((f.lastHit?.els || '').includes('B')) { f.hp -= hurt * 2; f.melt = 1; } f.byHand = true; run.emit('casketChip', { x: f.lastHit.x, y: f.lastHit.y, f }); },
@@ -23,6 +23,9 @@ export const casket = {
   onLost(run, f) { f.block.live = false; },
   step(run, f, dt) {
     const T = run.T, q = f.inner, S = shake(run); f.melt = Math.max(0, f.melt - dt * 2);
+    // From close up every shot meets the ice before it meets what's drawn in it. That counts as well.
+    const B = f.block, bit = f.was - B.hp; if (bit > .01) { const p = run.p, e = Math.sign(p.x - f.x) || 1; B.live = true; run.strike(f, bit, run.gun.key, { x: f.x + e * f.hw, y: clamp(p.y + 1.1, f.y + .2, f.y + f.h - .2), vx: -e * 8, vy: 0 }); if (f.dead) return; }
+    B.hp = f.was = Math.max(1, f.hp);
     // It stands on whatever it was put on, and goes where that goes. Take it away and it falls, and that's half the job done.
     if (f.on && f.on.live) { f.x += f.on.dx || 0; f.y = T.height && f.on.y0 !== undefined && !f.on.slab ? topOf(T, f.on, f.x) : f.y; f.vy = 0; }
     else {

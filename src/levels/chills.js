@@ -33,7 +33,7 @@ export function chills() {
   const spikes = (f, y, l, ...xs) => xs.forEach((x, i) => L.ice.push({ k: 'spike', x: f.X(x), y: y + (f.up || 0), l: l * (1 + .3 * Math.sin(x * 7)) }));
   const pillar = (f, x, w, y, h, root) => { const id = L.ice.length; f.block(x - w / 2, y, x + w / 2, y + h, { look: 'pillar', pillar: id, loose: 99 }); L.ice.push({ k: 'pillar', id, x: f.X(x), y: root + (f.up || 0) }); };
   const bridge = (f, x0, x1, y, root) => { const id = L.ice.length; f.ledge(x0, x1, y, y, { look: 'none', pillar: id, loose: 99 }); L.ice.push({ k: 'pillar', flat: 1, id, x: f.X((x0 + x1) / 2), y: root + (f.up || 0), w: 2.4, h: 11.5 }); };
-  const curtain = (f, x0, y0, x1, y1, hp = 70) => f.block(x0, y0, x1, y1, { look: 'iceWall', ice: 1, hp, slick: true });
+  const curtain = (f, x0, y0, x1, y1, hp = 70) => f.block(x0, y0, x1, y1, { look: 'iceWall', ice: 1, hp, whole: hp, slick: true });
   const view = (f, x0, y0, x1, y1, v) => L.views.push({ box: [f.X(x0), y0 + (f.up || 0), f.X(x1), y1 + (f.up || 0)], v });
   let f;
 
@@ -189,7 +189,14 @@ function gust(run, L) {
 }
 // Fire goes through ice five times as fast.
 function melt(run) {
-  for (const b of run.walls ||= run.T.blocks.filter(q => q.ice)) if (b.live) { if (b.hp < (b.was ?? b.hp) && run.gun.key.includes('B')) run.crack(b, (b.was - b.hp) * 4); b.was = b.hp; }
+  // Every shiver cracks the walls near you by a third: whatever gun you carry, nobody
+  // stands in front of one for good. (Not every gun can hurt a wall.)
+  const c = run.chill, quake = c?.shake > 0 && c.walls !== c.n; if (quake) c.walls = c.n;
+  for (const b of run.walls ||= run.T.blocks.filter(q => q.ice)) if (b.live) {
+    if (b.hp < (b.was ?? b.hp) && run.gun.key.includes('B')) run.crack(b, (b.was - b.hp) * 4);
+    if (quake && b.live && Math.abs((b.x0 + b.x1) / 2 - run.p.x) < 16 && Math.abs(b.y0 - run.p.y) < 8) run.crack(b, b.whole / 3 + .1);
+    b.was = b.hp;
+  }
 }
 // Nobody should lose a checkpoint for being quick (as in FEVER).
 function passed(run) {

@@ -68,7 +68,7 @@ export const hands = {
     const q = b.h.flatMap(h => h.f).find(f => f.hunt?.set)?.hunt; if (q) return { x: q.x + (q.x > (b.cage?.x ?? b.map.cx) ? -5 : 5), y: Y };
     if (b.pin) { const f = b.pin.f.filter((q, i) => i < 4).reduce((a, q) => (Math.abs(q.T[0] - p.x) < Math.abs(a.T[0] - p.x) ? q : a)); return { x: f.T[0] - b.pin.side * 1.2, y: Y }; }
     if (b.cage) return { x: b.cage.x + b.cage.near * (b.cage.g - 1.4), y: Y };
-    return b.phase === 'calm' || b.phase === 'gone' || b.phase === 'arrive' ? null : { x: X(b, 32), y: Y + 4.3 };
+    return ['arrive', 'calm', 'cup', 'gone'].includes(b.phase) ? null : { x: X(b, 32), y: Y + 4.3 };
   },
 };
 
@@ -76,7 +76,9 @@ export const hands = {
 // minute of the climb. Everything else RIG can still do.
 function quiet(L) {
   if (L.quieted) return; L.quieted = true; const was = L.step;
-  L.step = (run, input, dt) => { const i = was?.(run, input, dt) || input; return run.boss?.hush ? { ...i, fire: false, purge: false, aim: { x: .5 * (Math.sign(i.x) || run.p.dir), y: -1 } } : i; };
+  L.step = (run, input, dt) => { const i = was?.(run, input, dt) || input; const b = run.boss; if (!b?.hush) return i;
+    if (b.eaten) return { x: 0, y: 0, aim: { x: 0, y: -1 } };   // swallowed: no dashing about behind the teeth
+    return { ...i, fire: false, purge: false, aim: { x: .5 * (Math.sign(i.x) || run.p.dir), y: -1 } }; };
 }
 
 function makeHand(run, b, i, side) {
@@ -110,7 +112,7 @@ const look = (b, x, y, k = .7) => { b.focus = { x, y, k, ky: k }; };
 const other = (b, h) => b.h[1 - h.i];
 
 // It shivers when I say so. In a level without weather, only the ground does.
-const shiver = run => { const c = run.chill; if (c && !(c.shake > 0) && !(c.tell > 0)) c.t = c.period - 1.7; else if (!c) run.emit('handsShiver', { x: run.p.x, y: run.p.y }); };
+const shiver = run => { const c = run.chill; if (c && !(c.shake > 0) && !(c.tell > 0)) c.t = c.period - 1.699; else if (!c) run.emit('handsShiver', { x: run.p.x, y: run.p.y }); };
 
 // A hunting finger. Its mark follows you, then stops: that is when to step off.
 const SET = .5;
@@ -341,7 +343,7 @@ function* calm(run, b) {
   const top = b.map.mouth, y0 = Y, x0 = Q.x; run.emit('handsLift', { x: Q.x, y: Q.y, t: 7 });
   yield* hold(7, (k, s) => { const u = smooth(0, 1, k); Q.y = lerp(y0, top.y + 4.4, u); Q.x = lerp(x0, top.x, smooth(.15, .95, k)); b.lift = u; cup(1); b.view = lerp(4, 13, smooth(.2, .8, k)); look(b, Q.x, Q.y + lerp(5, 3, u), 1); });
   run.emit('say', { id: 'both_3' });
-  yield* hold(2.3, () => { cup(1); look(b, Q.x, Q.y + 1, 1); });
+  yield* hold(3.2, () => { cup(1); look(b, Q.x, Q.y + 1, 1); });   // the line is 2.6 s long, and the hands don't open before the next one is heard
   // "Down you go."
   run.emit('say', { id: 'both_4' }); b.fed = true; run.emit('handsOpen', { x: Q.x, y: Q.y });
   yield* hold(1.5, k => { cup(1 - .25 * smooth(.3, 1, k), smooth(0, 1, k)); Q.g = lerp(5, 1.6, k); });

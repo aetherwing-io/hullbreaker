@@ -37,7 +37,7 @@ export const macrophage = {
     };
     run.tide = null; run.arenaKill = -1e9; if (run.time < 5) { b.y = 163; b.stT = 1.1; }     // back from the dead: it's already on its way
     // Walking in here is the checkpoint. Nobody climbs back up to this twice.
-    if (o.door) { run.checkpoint = { x: o.door[0], y: o.door[1], i: run.director.points.length - 1 }; for (const q of run.director.points) q.done = true; run.heal(5); run.emit('checkpoint', { x: run.p.x, y: run.p.y, i: run.checkpoint.i }); }
+    if (o.door) { const had = run.checkpoint.i === run.director.points.length - 1; run.checkpoint = { x: o.door[0], y: o.door[1], i: run.director.points.length - 1 }; for (const q of run.director.points) q.done = true; run.heal(5); run.emit(had ? 'heal' : 'checkpoint', { x: run.p.x, y: run.p.y, i: run.checkpoint.i }); }
     // It shuts the way you came.
     T.addBlock({ x0: o.x + 1.6, y0: 171, x1: o.x + 3.2, y1: 176.8, look: 'liner', slick: true });
     b.lid = T.floors.find(f => f.look === 'lid'); b.tongue = T.floors.find(f => f.tongue); b.hatch = T.blocks.find(q => q.look === 'hatch'); b.hatchY = b.hatch.y0;

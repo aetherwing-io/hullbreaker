@@ -17,7 +17,7 @@ import { GLOW, STAR, RING } from '../draw.js';
 // streetcars, a lighthouse and a church bell far too small for it.
 const PI = Math.PI, TAU = PI * 2, R = (a, b) => a + (b - a) * Math.random();
 const CREAM = [1.12, 1.05, .9], NAVY = [.5, .62, .72], LEAD = [1.25, .5, .4], MAROON = [.95, .34, .3], SHELL = [1.2, .62, .6], FLESH = [1.75, 1.02, .9], PALE = [1.35, 1.25, 1.05];
-const SOFT = [2.7, 1.35, 1.05], HOT = [3, 1.15, .22], SUN = [2.5, 2.1, 1.25], SULPHUR = [1.9, 1.5, .3], DUST = [.26, .23, .15], ACID = [.62, .5, .12];
+const SOFT = [2.7, 1.35, 1.05], HOT = [3, 1.15, .22], SUN = [2.5, 2.1, 1.25], GO = [1.1, 2.35, .4], SULPHUR = [1.9, 1.5, .3], DUST = [.26, .23, .15], ACID = [.62, .5, .12];
 const V = () => new THREE.Vector3(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), v6 = V(), m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), OUT = new THREE.Vector3(0, 0, 1);
 
 // ---- small helpers ----------------------------------------------------------
@@ -241,7 +241,7 @@ function build(view) {
   // Lighthouse.
   W.twLamp = lampMat(); { const w = [mesher(1), mesher(1)]; W.tower = put(new THREE.Group()); W.tower.add(tower(mats, r, w), lit(w[1], mats, W.twLamp)); W.lamp = eye(mats, 1.28, [1.3, 1.16, .72], { iris: [2.6, .9, .5] }); W.lamp.g.position.set(0, TOWER.tall, 0); W.lamp.lids.forEach(l => { l.visible = false; }); W.tower.add(W.lamp.g); W.beams = [new Beam(), new Beam()]; for (const q of W.beams) put(q.g); }
   // Two folds of the gut, out of sight until it clenches.
-  W.folds = [-1, 1].map(s => { const m = mesher(1), k = mats.m.stomach ? 'stomach' : 'membrane'; m.grid(k, Array.from({ length: 25 }, (_, j) => Array.from({ length: 17 }, (_, i) => { const y = lerp(-16, 34, j / 24), a = (i / 16 - .5) * PI, w = 9 + 2.6 * Math.sin(y * .42 + s) + 1.1 * Math.sin(y * 1.1); return [Math.sin(a) * w * .8, y, Math.cos(a) * w * .5 + .35 * Math.sin(y * 2.1 + i)]; })), { hue: mats.m.stomach ? [1.15, 1.05, .8] : [.9, 1, .5], tint: 1.25, shade: (j, i) => .45 + .75 * Math.sin(i / 16 * PI) }); const g = m.build(mats, { cast: false }); return put(g); });
+  W.folds = [-1, 1].map(s => { const m = mesher(1), k = mats.m.stomach ? 'stomach' : 'membrane'; m.grid(k, Array.from({ length: 91 }, (_, j) => Array.from({ length: 27 }, (_, i) => { const y = lerp(-16, 34, j / 90), a = (i / 26 - .5) * PI, w = 9 + 2.6 * Math.sin(y * .42 + s) + 1.1 * Math.sin(y * 1.1); return [Math.sin(a) * w * .8, y, Math.cos(a) * w * .5 + .35 * Math.sin(y * 2.1 + i * .62)]; })), { hue: mats.m.stomach ? [1.15, 1.05, .8] : [.9, 1, .5], tint: 1.25, shade: (j, i) => .45 + .75 * Math.sin(i / 26 * PI) }); const g = m.build(mats, { cast: false }); return put(g); });
   { const m = mesher(1.4); for (let i = 0; i < 6; i++) m.box('deck', -1.75 + i * .6, -.12, -1.9 + (i % 2) * .08, -1.2 + i * .6, 0, .72 - (i % 3) * .06, .03, { tint: 1.05 }); m.poly('trim_long', [[-1.75, -.1, .74], [1.85, -.1, .74], [1.85, .01, .7], [-1.75, .01, .7]], { uv: [[0, .93], [.3, .93], [.3, 1], [0, 1]], tint: 2.2 }); for (const z of [-1.5, .4]) m.box('plate_dark', -1.7, -.3, z - .08, 1.8, -.12, z + .08, .03, { tint: 1.4 }); W.plank = put(m.build(mats)); }
   // Bell.
   { const m = mesher(1.5); m.lathe('bronze', [[1.78, 0], [1.84, .12], [1.6, .35], [1.24, .95], [1.06, 1.7], [.98, 2.1], [.7, 2.45], [.22, 2.58], [0, 2.6]], 26, { axis: 'y', tint: 1.9, hue: [1.5, 1.25, .66] }); for (const y of [.42, 1.75]) m.lathe('bronze', [[1.6 - y * .28 + .02, y], [1.64 - y * .28, y + .05], [1.6 - y * .28 + .02, y + .1]], 26, { axis: 'y', tint: 2.2 }); m.lathe('dark', [[1.72, .02], [1.1, .9], [0, 1.4]], 20, { axis: 'y', tint: .5, flip: true }); m.tube('bronze', Array.from({ length: 9 }, (_, i) => [Math.cos(i / 8 * PI) * .36, 2.5 + Math.sin(i / 8 * PI) * .5, 0]), .1, 7, { tint: 1.6 }); W.bell = put(new THREE.Group()); W.bell.add(m.build(mats)); }
@@ -286,7 +286,7 @@ function asleep(W, run, b, t) {
   W.ship.visible = true; for (const h of W.halves) { h.position.set(0, -HULL.piv, 0); h.rotation.set(0, 0, 0); h.visible = true; } W.ship.position.set(20, -HULL.deck + HULL.piv, 0); W.ship.rotation.z = 0; for (const l of W.lamps) l.color.setScalar(.02); W.sky.visible = true;
   W.plank.visible = true; W.plank.position.set(7.9, 0, 0); W.plank.rotation.z = 0; back(W, t); far(W, t, run.p.x < b.m.x0 ? 0 : 1, -.16); W.bell.visible = true; W.bell.position.set(47.5, 0, -2.4); W.bell.rotation.set(0, .4, -.22); W.bell.scale.setScalar(1);
 }
-const back = (W, t) => { const g = W.cars[2]; g.visible = W.nose.g.visible = true; v1.set(21.5, -4.6 + .12 * Math.sin(t * .9), -7.6); v2.set(24.6, 3.2 + .16 * Math.sin(t * .9), -7.2); setCar(W, 2, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, -1); W.nose.mat.color.setScalar(.04); W.carLamp.color.setScalar(.03); };
+const back = (W, t) => { W.last = 2; const g = W.cars[2]; g.visible = W.nose.g.visible = true; v1.set(21.5, -4.6 + .12 * Math.sin(t * .9), -7.6); v2.set(24.6, 3.2 + .16 * Math.sin(t * .9), -7.2); setCar(W, 2, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, -1); W.nose.mat.color.setScalar(.04); W.carLamp.color.setScalar(.03); };
 const far = (W, t, k, lean) => { if (k < 1) { W.tower.visible = false; return; } W.tower.visible = true; W.tower.position.set(30, -2.2, -14.5); W.tower.rotation.set(0, 0, lean + .012 * Math.sin(t * .6)); W.twLamp.color.setScalar(.02); W.lamp.g.visible = true; W.lamp.mat.color.setScalar(.05); };
 // A car from a to b, roof toward side s of the line (seen from the front).
 function setCar(W, i, ax, ay, az, bx, by, bz, s) {
@@ -316,17 +316,19 @@ function update(W, run, b, dt) {
 
   // --- streetcars
   const J = b.tail.J, tr = s === 'tram', cy = ly(b.carY || Y); W.last = b.tail.n > 1 ? 2 : 1; for (const c of W.cars) c.visible = false; W.nose.g.visible = false;
+  // Over a wreck it stands further back, so there's room to see yourself in there.
+  W.deep = damp(W.deep || 0, tr && b.covers.some(c => c.live && b.x > c.x0 - 5 && b.x < c.x1 + 5) ? 2.3 : 0, 5, dt); const zd = -1.9 - W.deep;
   if (tr) {
-    W.cars[0].visible = true; const tilt = .03 * Math.sin(t * 2.3) + (b.shiver ? .03 * Math.sin(t * 50) * b.shiver : 0); setCar(W, 0, lx(b.x) - 4.3, cy + 1.5 - tilt * 4, -1.9, lx(b.x) + 4.3, cy + 1.5 + tilt * 4, -1.9, 1);
+    W.cars[0].visible = true; const tilt = .03 * Math.sin(t * 2.3) + (b.shiver ? .03 * Math.sin(t * 50) * b.shiver : 0); setCar(W, 0, lx(b.x) - 4.3, cy + 1.5 - tilt * 4, zd, lx(b.x) + 4.3, cy + 1.5 + tilt * 4, zd, 1);
     const mx = (J[0][0] + J[2][0]) / 2, my = (J[0][1] + J[2][1]) / 2;
-    for (let i = 0; i < b.tail.n; i++) { const P = J[i], Q = J[i + 1], ex = Q[0] - P[0], ey = Q[1] - P[1], sd = b.tail.n > 1 ? Math.sign(-ey * (J[1][0] - mx) + ex * (J[1][1] - my)) || 1 : -b.tail.turn >= 0 ? 1 : ex > 0 ? 1 : -1; W.cars[i + 1].visible = true; const sgn = b.tail.n > 1 ? sd : (W.side1 = Math.abs(ex) > .8 ? Math.sign(ex) : W.side1 || 1); setCar(W, i + 1, lx(P[0]), ly(P[1]), -1.9, lx(Q[0]), ly(Q[1]), i + 1 === W.last ? -1.3 : -1.7, sgn); }
+    for (let i = 0; i < b.tail.n; i++) { const P = J[i], Q = J[i + 1], ex = Q[0] - P[0], ey = Q[1] - P[1], sd = b.tail.n > 1 ? Math.sign(-ey * (J[1][0] - mx) + ex * (J[1][1] - my)) || 1 : -b.tail.turn >= 0 ? 1 : ex > 0 ? 1 : -1; W.cars[i + 1].visible = true; const sgn = b.tail.n > 1 ? sd : (W.side1 = Math.abs(ex) > .8 ? Math.sign(ex) : W.side1 || 1); setCar(W, i + 1, lx(P[0]), ly(P[1]), zd, lx(Q[0]), ly(Q[1]), (i + 1 === W.last ? -1.3 : -1.7) - W.deep * .7, sgn); }
     W.nose.g.visible = true; const a = b.tail.aim, lock = b.tail.lock, tm = b.tail.mode, k = tm === 'aim' ? 1 : tm === 'slam' ? 2 : .25; lock || tm === 'slam' ? W.nose.mat.color.setRGB(3.2, 1.2, .25) : W.nose.mat.color.setRGB(1.6 * k, 1.5 * k, 1.1 * k); { const u = tm === 'aim' || tm === 'slam' ? .62 : .4; W.carLamp.color.setRGB(u, u * .86, u * .62); }
     if (a && tm === 'aim') { const n = J[b.tail.n], c = lock ? HOT : SUN; for (const [w, o] of [[1.5, .05], [.8, .1], [.3, .16]]) D.streak(a[0], a[1] + .1, n[0], n[1], w * 1.3, w * .25, c, o * (lock ? 2.4 : 1), -.4, 1); D.sprite(STAR, n[0], n[1], lock ? 2.6 : 1.7, c, .8, .3, t); }
   } else if (['wake', 'ferry', 'bare'].includes(b.phase) && b.tail.n === 0 && !(b.phase === 'bare' && q.gone)) back(W, t);
 
   // --- what's left lying about
   b.covers.forEach((c, i) => {
-    const g = W.wrecks[i]; if (!g) return; g.visible = true; const cr = c.look === 'car', a = g.userData.car, h = g.userData.house; a.visible = cr; h.visible = !cr; const u = smooth(0, 1, c.t / .9), f = c.from, x = lx(c.c), y = c.off;
+    const g = W.wrecks[i]; if (!g) return; g.visible = c.off > -12; const cr = c.look === 'car', a = g.userData.car, h = g.userData.house; a.visible = cr; h.visible = !cr; const u = smooth(0, 1, c.t / .9), f = c.from, x = lx(c.c), y = c.off;
     if (f && u < 1) { g.position.set(lerp(lx(f[0]), x, u), lerp(ly(f[1]), y + 1.55, u) + Math.sin(u * PI) * 1.6, lerp(-1.6, -.9, u)); let r = f[2]; r = Math.atan2(Math.sin(r), Math.cos(r)); if (r > PI / 2) r -= PI; if (r < -PI / 2) r += PI; g.rotation.z = r * (1 - u); } else { g.position.set(x, y + 1.55 - .25 * c.dent, -.9); g.rotation.z = .02 * Math.sin(t * 1.3 + c.i * 2) + .04 * c.dent * Math.sin(t * 40); }
     h.position.y = -1.55; if (c.t > .85 && c.t - dt <= .85) { fx.smoke(c.c, Y + .3, 14, DUST, 5, { w: 1, op: .55, r: 3 }); fx.chunks(c.c, Y + 1, 10, 9, .35); view.cam.shake(.4); }
   });
@@ -364,7 +366,7 @@ function update(W, run, b, dt) {
     if (m.kind === 'spot' || m.kind === 'drop' || m.kind === 'burst') { const g = W.marks[n++]; if (!g) break; g.visible = true; const w = m.kind === 'drop' ? m.x1 - m.x0 : m.r * 2.3, x = m.kind === 'drop' ? (m.x0 + m.x1) / 2 : m.x; g.position.set(lx(x), ly(m.kind === 'drop' ? Y : m.y) + .07, -.7); g.scale.set(w, m.kind === 'drop' ? 3.4 : m.r * 1.9, 1); g.material.uniforms.k.value = m.k; g.material.uniforms.w.value = m.kind === 'drop' ? 7 : 1; for (let i = -2; i <= 2; i++) D.glow(x + i * w * .22, (m.kind === 'drop' ? Y : m.y) - .3, .5, HOT, m.k * (.45 + .35 * Math.sin(t * 14 + i)), 1.4); }
     else { const x1 = m.kind === 'drag' ? m.x1 : m.x + m.dir * m.len, c = Math.ceil(Math.abs(x1 - m.x) / 1.5); for (let i = 0; i <= c; i++) { const x = lerp(m.x, x1, i / c), w = Math.max(0, Math.sin(t * 13 - i * .8)); D.glow(x, Y - .3, .5 + .35 * w * m.k, HOT, m.k * (.45 + .6 * w), 1.5); if (w > .75) D.glow(x, Y + .1, 1.5, HOT, .15 * m.k, .8); } }
   }
-  if (b.waves.length) for (const w of b.waves) if (w.wait <= 0) { const x = w.x; for (let i = 0; i < 3; i++) fx.spark(fx.at(x + R(-.4, .4), Y + .1, R(-1.5, .8)), fx.dir(x, w.dir * R(0, 5), R(8, 19), R(-1, 2)), SULPHUR, .5, .07, 40); fx.smoke(x, Y + .4, 1, ACID, 2, { vy: 5, w: .8, op: .5, life: .6 }); D.glow(x, Y + .5, 1.7, HOT, .5, .3); D.streak(x, Y - .1, x, Y + 1.7, .7, .1, HOT, .5, .2, 1); }
+  if (b.waves.length) for (const w of b.waves) if (w.wait <= 0) { const x = w.x; for (let i = 0; i < 3; i++) fx.spark(fx.at(x + R(-.4, .4), Y + .1, R(-1.5, .8)), fx.dir(x, w.dir * R(0, 5), R(6, 15), R(-1, 2)), HOT, .42, .075, 40); fx.smoke(x - w.dir * .8, Y + .3, 1, ACID, 1.4, { vy: 3, w: .5, op: .3, life: .45 }); D.glow(x, Y + .6, 2.1, HOT, .75, .3); D.streak(x, Y - .1, x + w.dir * .5, Y + 1.9, .95, .14, HOT, .95, .2, 1); D.streak(x - w.dir * 2.2, Y + .1, x, Y + .4, .1, .5, HOT, .5, .3, 1); }
   if (run.time === 0) for (const o of W.root.children) o.visible = true;   // the loading screen: compile and send everything now
 }
 
@@ -373,7 +375,7 @@ function crab(W, run, b, dt, t) {
   const view = W.view, D = view.draw, fx = view.fx, X0 = b.m.x0, Y = b.Y, q = b.body, p = run.p, s = b.shell, lx = x => x - X0, ly = y => y - Y, die = b.phase === 'die', bare = !s, hid = q.gone || die && q.under > .97;
   const front = s === 'ferry' || s === 'light', want = s === 'tram' ? (b.tail.side > 0 ? -.45 : -PI + .45) : front ? -PI / 2 + clamp((p.x - q.x) * .03, -.35, .35) : q.look === 2 ? -PI / 2 : (q.dir > 0 ? -.52 : -PI + .52); W.yaw = damp(W.yaw, want, 9, dt);
   const roll = q.roll || 0, sq = die ? 1 - .55 * (q.under || 0) : 1, cow = q.cower || 0; let bx = lx(q.x), by, bz = q.z;
-  by = s === 'ferry' ? b.rim - .5 + .12 * Math.sin(t * 2.1) : s === 'tram' ? ly(b.carY) - .2 : s === 'light' ? 2.3 - 5 * (1 - b.up) + .1 * Math.sin(t * 1.9) : (1.75 - .5 * cow + .06 * Math.sin(t * (b.moving > .3 ? 22 : 3))) * sq + q.hop; if (s === 'ferry') bz = -3; if (s === 'tram') { bz = -1.5; W.out = damp(W.out ?? b.tail.turn, b.tail.side, 6, dt); bx += W.out * 4.6; by += .35; }
+  by = s === 'ferry' ? b.rim - .5 + .12 * Math.sin(t * 2.1) : s === 'tram' ? ly(b.carY) - .2 : s === 'light' ? 2.3 - 5 * (1 - b.up) + .1 * Math.sin(t * 1.9) : (1.75 - .5 * cow + .06 * Math.sin(t * (b.moving > .3 ? 22 : 3))) * sq + q.hop; if (s === 'ferry') bz = -3; if (s === 'tram') { bz = -1.5 - W.deep; W.out = damp(W.out ?? b.tail.turn, b.tail.side, 6, dt); bx += W.out * 4.6; by += .35; }
   if (q.shake) bx += q.shake * .1; if (cow > .5 && bare) bx += Math.sin(t * 46) * .035 * cow; if (die && q.sunk) by -= q.sunk;
   const bs = (s === 'ferry' ? 1.15 : s === 'light' ? 1.2 : 1) * sq; W.body.visible = !hid; W.body.position.set(bx, by, bz); W.body.rotation.set(roll, W.yaw, bare ? .05 * Math.sin(t * 5) : b.tilt * .4); W.body.scale.setScalar(bs); W.body.updateMatrix();
   W.jaws.forEach((g, i) => { g.rotation.z = .25 * Math.sin(t * 9 + i * 1.7) - .1; g.rotation.y = (i ? 1 : -1) * .2; });
@@ -382,7 +384,7 @@ function crab(W, run, b, dt, t) {
   const ls = s === 'ferry' ? 1.3 : s === 'light' ? 1.25 : s === 'tram' ? 1 : .8 * sq, cy = Math.cos(W.yaw), sy = Math.sin(W.yaw), vx = b.moving > .1 ? (bx - (W.bx ?? bx)) / (dt || 1) : 0; W.bx = bx; let up = 0; for (const f of W.feet) if (f.t < 1) up++;
   for (const f of W.feet) {
     f.hip.set((.9 - f.n * .85), -.35, f.side * 1.15).applyMatrix4(W.body.matrix); let hx, hz;
-    if (front) { hx = bx - f.side * (s === 'ferry' ? 3 + f.n * 2.5 : 2.6 + f.n * 2.1); hz = Math.min(-.7, bz + 1.6 - f.n * 1.3); } else { const a = [.55, 1.45, 2.35][f.n], r = (s === 'tram' ? 3.4 : 2.7 - .8 * cow) * sq; const ox = Math.cos(a) * r, oz = Math.sin(a) * r * f.side; hx = bx + ox * cy + oz * sy; hz = Math.min(s === 'tram' ? -.7 : .9, bz - ox * sy + oz * cy); }
+    if (front) { hx = bx - f.side * (s === 'ferry' ? 3 + f.n * 2.5 : 2.6 + f.n * 2.1); hz = Math.min(-.7, bz + 1.6 - f.n * 1.3); } else { const a = [.55, 1.45, 2.35][f.n], r = (s === 'tram' ? 3.4 : 2.7 - .8 * cow) * sq; const ox = Math.cos(a) * r, oz = Math.sin(a) * r * f.side; hx = bx + ox * cy + oz * sy; hz = Math.min(s === 'tram' ? -.7 - W.deep : .9, bz - ox * sy + oz * cy); }
     const sl = slabAt(b, X0 + hx), fy = hx > 7 && hx < 53 && sl && !sl.f.live ? -2.5 : (sl?.free ? sl.y : 0) + .05;
     if (!f.set || hid) { f.p.set(hx, fy, hz); f.set = !hid; f.t = 1; }
     if (roll > 1) { const w = t * 17 + f.i * 1.9; v5.set(f.hip.x + (f.hip.x - bx) * .6 + Math.sin(w) * .7, f.hip.y + 2.3 + Math.cos(w * 1.1) * .7, f.hip.z + (f.hip.z - bz) * .7); f.p.lerp(v5, 1 - Math.exp(-16 * dt)); }
@@ -403,7 +405,7 @@ function crab(W, run, b, dt, t) {
     let tx = lx(c.x), ty = ly(c.y), tz = c.z; if (bare || s === 'tram' && !act) { const w = t * 2 + i * 2, d = q.dir, u = cow; v6.set(lerp(2.6, 2.2, u), lerp(-.5 + .25 * Math.sin(w), .55 + .06 * Math.sin(t * 40 + i), u), (i ? 1 : -1) * lerp(1.5, .45, u)); if (roll > 1) v6.set(1.6 + .5 * Math.sin(t * 13 + i), -1.2, (i ? 1 : -1) * 1.6); if (b.bell.on) v6.set(1.6 + .5 * Math.sin(t * 15 + i * 3), -.9, (i ? 1 : -1) * 2); v6.applyMatrix4(W.body.matrix); tx = v6.x; ty = Math.max(.25, v6.y); tz = v6.z; void d; }
     o.p = o.p || V(); o.p.set(tx, ty, tz); if (!act) { o.q = o.q || V().copy(o.p); o.q.lerp(o.p, 1 - Math.exp(-14 * dt)); o.p.copy(o.q); } else (o.q ||= V()).copy(o.p);
     // Which way it points: down for a blow, away from the body otherwise.
-    v1.subVectors(o.p, v5).normalize(); if (act) v1.lerp(c.flat ? v2.set(-c.flat, -.12, 0) : v2.set(sd * -.12, -1, 0), c.flat ? .95 : c.mode === 'aim' ? .75 : .85).normalize(); const dir = (o.d ||= V().copy(v1)).lerp(v1, 1 - Math.exp(-16 * dt)).normalize(); v6.copy(o.p).addScaledVector(dir, -2.35 * k);   // the wrist
+    v1.subVectors(o.p, v5).normalize(); if (act) v1.lerp(v2.set(sd * -.12, -1, 0), c.mode === 'aim' ? .75 : .85).normalize(); const dir = (o.d ||= V().copy(v1)).lerp(v1, 1 - Math.exp(-16 * dt)).normalize(); v6.copy(o.p).addScaledVector(dir, -2.35 * k);   // the wrist
     const l = 2.6 * k, d = v5.distanceTo(v6), st = Math.max(1, d / (l * 2) * 1.01); over ? v4.set(sd, .3, .8) : s === 'ferry' && !act ? v4.set(sd, .35, -.7) : v4.set(sd * .5, .9, rear ? -.7 : front ? .9 : .5); const pole = (o.pole ||= V()).copy(v4), sh = (o.sh ||= V()).copy(v5), wr = (o.wr ||= V()).copy(v6), el = joint(sh, wr, l * st, l * st, pole, o.el ||= V());
     W.arm.add(bone(m4, sh, el, UP, 3, k * .8)); W.arm.add(bone(m4, el, wr, UP, 3, k * .72));
     v1.copy(dir); v3.crossVectors(v1, act ? v2.set(-sd, .1, 0) : UP).normalize(); v2.crossVectors(v3, v1); o.g.matrix.makeBasis(v1, v2, v3).scale(v4.set(k, k, k)).setPosition(wr); o.g.matrixWorldNeedsUpdate = true; o.f.rotation.z = (1 - c.grip) * .75 + (roll > 1 || cow > .5 ? .2 * Math.sin(t * 25 + i) : 0);
@@ -439,12 +441,12 @@ function crab(W, run, b, dt, t) {
   const S = b.soft, pulse = .5 + .5 * Math.sin(t * 7); W.rump.g.visible = !hid && (bare || !front && s !== 'tram');
   if (W.rump.g.visible) { const c = W.rump.c, wag = Math.sin(t * (b.moving > .3 ? 15 : 3.2)) * (.18 + .12 * b.moving), P = [[-1.1, .1, 0], [-2.2, .16 + wag * .3, wag * .4], [-3.3, -.1 + wag * .6, wag], [-4.1, .35 + wag, wag * 1.2], [-3.75, 1.25 + wag * 1.1, wag * 1.1]]; P.forEach((v, i) => { c[i].set(v[0] * lerp(1, .82, cow), v[1] * (1 + .3 * cow), v[2]).applyMatrix4(W.body.matrix); c[i].y = Math.max(.55 - .1 * i, c[i].y); }); W.rump.set((u, i) => (1.18 * (1 - u * .62) * (u > .93 ? Math.sqrt(Math.max(0, (1 - u) / .07)) : 1) + .09 * Math.sin(i * 1.9 + t * 5) * (1 - u) + .1 * S.jolt * Math.sin(i * 2.4 + t * 60)) * sq); }
   const on = S.kind && S.kind !== 'rump' && S.kind !== 'lamp', K = on ? S.k : S.kind ? 0 : S.k * .999; if (on) W.lumpAt = S.kind; const show = W.lumpAt && s && s !== 'light' && (on || S.k > .03); W.lump.g.visible = !!show;
-  if (show) { const c = W.lump.c, k = Math.max(.02, on ? K : S.k), x = lx(S.x), y = ly(S.y), w = W.lumpAt, z = w === 'belly' ? -1.3 : w === 'tail' ? -.8 : w === 'hatch' ? -.6 : -1, g = .18 * Math.sin(t * 6), dx = w === 'belly' || w === 'hatch' ? 1 : .8, n = Math.sin(t * 3) * .12;
+  if (show) { const c = W.lump.c, k = Math.max(.02, on ? K : S.k), x = lx(S.x), y = ly(S.y), w = W.lumpAt, z = w === 'belly' ? -1.3 : w === 'tail' ? -.8 : w === 'hatch' ? -.6 : -1 - (W.deep || 0) * .6, g = .18 * Math.sin(t * 6), dx = w === 'belly' || w === 'hatch' ? 1 : .8, n = Math.sin(t * 3) * .12;
     const up = w === 'hatch' ? -1.4 : w === 'belly' ? 1.5 : 0; for (let i = 0; i < 5; i++) { const u = i / 2 - 1; c[i].set(x + u * 1.35 * dx * k, y + (up ? up * u * u * .75 * (2 - k) : 0) + (up ? up * (1 - k) * .9 : 0) + g * (1 - u * u) * .6 + n * u, z + .5 * (1 - u * u)); }
     W.lump.set((u, i) => k * (.28 + .92 * Math.sin(clamp(u, .02, .98) * PI) ** .7 + .075 * Math.sin(i * 2.2 + t * 6) + .14 * S.jolt * Math.sin(i * 2.7 + t * 70)));
   }
   // The same sign every time: shoot here.
-  if (S.kind && !(b.phase === 'die')) { const z = S.kind === 'lamp' ? (W.tz ?? -4.7) + 2.1 : .6, big = S.r * (1.42 + .1 * pulse); D.sprite(RING, S.x, S.y, big, SOFT, (.3 + .3 * pulse + .16 * S.jolt) * S.k, z, 0, .72); D.glow(S.x, S.y, S.r * 1.7, SOFT, (.06 + .08 * pulse + .1 * S.jolt) * S.k, z); if (t - (W.lt || 0) > .1 && S.kind !== 'lamp') { W.lt = t; fx.light(fx.at(S.x, S.y, 2), SOFT, 14 + 8 * S.jolt, 8, .18); } }
+  if (S.kind && !(b.phase === 'die')) { const z = S.kind === 'lamp' ? (W.tz ?? -4.7) + 2.1 : .6, big = S.r * (1.42 + .1 * pulse); D.sprite(RING, S.x, S.y, big, GO, (.3 + .3 * pulse + .16 * S.jolt) * S.k, z, 0, .72); D.glow(S.x, S.y, S.r * 1.7, SOFT, (.06 + .08 * pulse + .1 * S.jolt) * S.k, z); if (t - (W.lt || 0) > .1 && S.kind !== 'lamp') { W.lt = t; fx.light(fx.at(S.x, S.y, 2), SOFT, 14 + 8 * S.jolt, 8, .18); } }
   W.fleshMat.emissiveIntensity = .5 + .5 * pulse * (S.kind ? 1 : .3) + S.jolt * .7; W.warm = true;
 }
 

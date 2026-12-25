@@ -53,7 +53,8 @@ export const face = {
       if (b.stT > 1.6 && !b.opened) { b.opened = true; gate(run, b.stage); }
       if (b.stT > .8) show(run, b, b.stT - .8, dt);   // looking first, so it opens in front of you
       const next = L.head[b.stage];
-      if (b.stT > 2.4 && p.x > next + .8 && p.y > (b.stage === 1 ? HEAD.brow1 : HEAD.brow2) - .5) {
+      const brow = b.stage === 1 ? HEAD.brow1 : HEAD.brow2;
+      if (b.stT > 2.4 && (p.x > next + .8 ? p.y > brow - .5 : p.y > brow + 6)) {   // or up the outside of the first ledges, without ever turning the corner
         b.stage++; b.opened = false; b.st = 'wake'; b.stT = 0; b.wait = 1; b.turn = 0; b.fear = 1;
         arm(run, b, b.eyes[b.stage - 1]);
         L.save?.(run, b.stage); run.emit('faceWake', { stage: b.stage });

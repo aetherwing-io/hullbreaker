@@ -93,15 +93,15 @@ VIEWS.killer = {
   update(v, f, o, dt) {
     const b = f.b, D = v.draw, S = f.st, st = S === 'arrive' || S === 'reel' ? 'line' : b.hurtT > 0 && S !== 'dying' ? 'hurt' : b.st, seat = S === 'sit' || S === 'look' || S === 'share', bow = S === 'honor' || S === 'honor2', down = S === 'dying' || S === 'stagger' || S === 'mend', wind = S === 'ram' && b.st !== 'dash';
     const face = st === 'dash' ? (b.dx ? Math.sign(b.dx) : b.dir) : Math.cos(f.look) >= 0 ? 1 : -1; o.face = damp(o.face, face, 26, dt); const F = o.face < 0 ? -1 : 1;
-    const cold = f.mode === 'truce' || seat ? .012 + .05 * shake(v.run).k : 0; o.sit = damp(o.sit || 0, seat ? 1 : 0, 8, dt);
+    const chill = f.mode === 'truce' || seat ? shake(v.run).k : 0, cold = f.mode === 'truce' || seat ? .012 + .05 * chill : 0; o.hunch = damp(o.hunch || 0, seat ? chill : 0, 7, dt); o.sit = damp(o.sit || 0, seat ? 1 : 0, 8, dt);
     o.off = damp(o.off || 0, b.st === 'cling' ? -(b.side || 0) * .2 : 0, 20, dt); v.place(o.g, b.x + o.off + Math.sin(v.t * 71) * cold, b.y, .05); /* room for the sacs on its back */ o.g.rotateY((1 - Math.min(1, Math.abs(o.face))) * -1.2 * F); o.body.scale.set(F * BIG, BIG, BIG);
     // Aim, in the frame it's facing.
     let al = Math.atan2(Math.sin(f.look), Math.cos(f.look) * F); al = clamp(al, -1.75, 1.75);
     o.sq = damp(o.sq, 0, 13, dt); o.kick = damp(o.kick, 0, 14, dt); o.slump = damp(o.slump, S === 'dying' ? 1 : down ? .55 : 0, S === 'dying' ? 3.5 : 9, dt);
     const run = st === 'ground' && Math.abs(b.vx) > 1.2, way = Math.sign(b.vx) * F || 1, ph = b.stride / 2.35, air = st === 'air' || st === 'hurt';
-    const eyeY = seat ? .84 : wind ? .92 : down ? .88 - .16 * o.slump : b.crouch ? .72 : st === 'hang' || st === 'line' ? 1.05 : 1.2; o.eye = damp(o.eye, eyeY, 22, dt);
+    const eyeY = seat ? .84 - .1 * o.hunch : wind ? .92 : down ? .88 - .16 * o.slump : b.crouch ? .72 : st === 'hang' || st === 'line' ? 1.05 : 1.2; o.eye = damp(o.eye, eyeY, 22, dt);
     const breath = Math.sin(v.t * 2.4) * .012, bob = run ? Math.abs(Math.sin(ph * Math.PI * 2)) * .06 - .05 : breath, sq = o.sq;
-    const lean = seat ? -.3 : bow ? .02 : st === 'dash' ? -1.05 : wind ? .38 : run ? -.26 * way : air ? clamp(-b.vx * F * .018, -.25, .25) - (b.vy < -8 ? .1 : 0) : st === 'cling' ? .12 : down ? -.42 * o.slump : -.09; o.lean = damp(o.lean, lean, 15, dt);
+    const lean = seat ? -.3 - .3 * o.hunch : bow ? .02 : st === 'dash' ? -1.05 : wind ? .38 : run ? -.26 * way : air ? clamp(-b.vx * F * .018, -.25, .25) - (b.vy < -8 ? .1 : 0) : st === 'cling' ? .12 : down ? -.42 * o.slump : -.09; o.lean = damp(o.lean, lean, 15, dt);
     o.pitch = damp(o.pitch, al, 30, dt);
     // Hips hang below the shoulder that carries the gun.
     const hx = Math.sin(o.lean) * -.3 - (run ? .04 : 0), sy = o.eye + .04 + bob + sq * .18, hy = Math.max(.3, sy - .46 * Math.cos(o.lean)), sx = hx + Math.sin(-o.lean) * .46;

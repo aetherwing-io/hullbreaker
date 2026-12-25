@@ -107,7 +107,7 @@ export class RigView {
     this.g.add(this.lo.mesh, this.hi.mesh, this.lo.edge, this.hi.edge);   // both outlines go behind both halves, or one would cross his belt
     this.lo.edge.position.z = this.hi.edge.position.z = -.03;
     this.star = new Sprite(S, { light: 2.6 }); this.jets = [0, 1].map(() => new Sprite(S, { light: 2.2, order: 1.5 })); this.g.add(this.star.mesh, ...this.jets.map(j => j.mesh)); this.star.mesh.position.z = .3;
-    this.lean = 0; this.squash = 0; this.t = 0; this.trail = []; this.tail = []; this.flipNow = 1; this.turn = 0; this.landT = 0; this.jetT = 0; this.skidT = 0; this.stopT = 0; this.bounceT = 0; this.slipX = 0; this.slipY = 0; this.oxP = 0; this.oyP = 0; this.stP = ''; this.was1 = false; this.rollT = 0; this.slideT = 0; this.satT = 0; this.riseT = 0; this.seat = ''; this.calmT = 0; this.shakeT = 0; this.snow = 0; this.wet = 0; this.vault = null; this.fl = 0; this.flecks = Array.from({ length: 28 }, () => ({ t: 1, life: 0, x: 0, y: 0, vx: 0, vy: 0, c: SNOW })); this.vx0 = 0; this.wasSlide = 0; this.way = 1; this.push = 0; this.heave = 0; this.swing = 0; this.hold = 0; this.ramp = 0; this.step = 0; this.shot = null; this.neck = { x: 0, y: 0 };
+    this.lean = 0; this.squash = 0; this.t = 0; this.trail = []; this.tail = []; this.flipNow = 1; this.turn = 0; this.landT = 0; this.jetT = 0; this.skidT = 0; this.stopT = 0; this.bounceT = 0; this.slipX = 0; this.slipY = 0; this.oxP = 0; this.oyP = 0; this.stP = ''; this.was1 = false; this.rollT = 0; this.slideT = 0; this.satT = 0; this.riseT = 0; this.hugT = 0; this.lookT = 0; this.seat = ''; this.calmT = 0; this.shakeT = 0; this.snow = 0; this.wet = 0; this.vault = null; this.fl = 0; this.flecks = Array.from({ length: 28 }, () => ({ t: 1, life: 0, x: 0, y: 0, vx: 0, vy: 0, c: SNOW })); this.vx0 = 0; this.wasSlide = 0; this.way = 1; this.push = 0; this.heave = 0; this.swing = 0; this.hold = 0; this.ramp = 0; this.step = 0; this.shot = null; this.neck = { x: 0, y: 0 };
     this.tip = { x: 0, y: 0 };   // the painted muzzle, in hull space
     // A soft patch of shade on the wall behind him, so whatever he's in front of steps back.
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: .62 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float k; void main(){ float r = length(v); gl_FragColor = vec4(.004, .014, .02, k * pow(max(0., 1. - r), 1.3)); }' }));
@@ -233,7 +233,7 @@ export class RigView {
       if (st === 'cling' || st === 'rungs' || st === 'air') oy += surge;   // in the air it fades out, so topping a wall doesn't jolt him
       if (st === 'hang') { oy = 1.95; gx = -(u?.hx || 0) * K * flip; gy = -(u?.hy || 231) * K; roll = this.swing * flip; }
     }
-    if (full?.startsWith('warm')) { ox = Math.sin(this.t * 71) * .013 * Math.exp(-this.satT / 5); if (full === 'warm_1' && this.rubs) oy += Math.sin(this.t * 25) * .0045; }   // shivering, less and less; and the rubbing
+    if (full?.startsWith('warm')) { ox = Math.sin(this.t * 71) * (.013 * Math.exp(-this.satT / 5) + .028 * (run.chill?.k || 0)); if (full === 'warm_1' && this.rubs) oy += Math.sin(this.t * 25) * .0045; }   // shivering, less and less; and the rubbing
     if (full?.startsWith('mantle')) { const V = this.vault; ox = V.ex + Math.max(0, (p.x - V.ex) * V.dir) * V.dir * .7 - p.x; oy = V.ey - p.y + (full === 'mantle_0' ? (p.y - V.ey + .9) * .4 : Math.min(0, p.y - V.ey + .1) * .5); }   // hand and boot stay by the edge while he heaves himself past it
     if (st === 'roll') oy = .56;
     // One pose may hold his belt half a metre from the next. On the ground that's the
@@ -297,11 +297,14 @@ export class RigView {
       let met = false, goes = false; for (const f of run.foes) if (f.mode === 'truce' && !f.dead) { met = T > 1.2 && Math.sin(f.t * .9) > .8; goes = f.st !== 'share'; }   // when that one gets up to go, he watches till it's gone
       // Too far off to reach the warmth he keeps his hands together: held out to nothing, they'd say stop.
       const rubs = !goes && c > 3.6 && c < 5.6, far = Math.abs(p.warm - p.x) > 3.8; this.rubs = rubs;
-      this.seat = T < .17 ? 'warm_in' : rubs ? 'warm_1' : goes || met || c > 1.7 && c < 3 ? 'warm_2' : far ? 'warm_1' : 'warm_0'; this.riseT = .05; return true;
+      // When the shiver comes he wraps his arms round himself, and it's a moment before he trusts the warmth again.
+      // First he looks across: did it get you too?
+      const q = run.chill; if (q && (q.k > .12 || q.tell > .7)) { this.hugT = .45; this.lookT = 1.7; } else if (this.hugT > 0) this.hugT -= dt; else this.lookT -= dt;
+      this.seat = T < .17 ? 'warm_in' : this.hugT > 0 && !goes ? 'warm_3' : this.lookT > 0 ? 'warm_2' : rubs ? 'warm_1' : goes || met || c > 1.7 && c < 3 ? 'warm_2' : far ? 'warm_1' : 'warm_0'; this.riseT = .05; return true;
     }
     if (this.satT > 0) { // up again: never while he shoots, and never longer than a few frames
       this.riseT -= dt; if (this.riseT > 0 && p.on && !run.gun?.firing && p.hurtT <= 0) { this.seat = 'warm_in'; return true; }
-      this.satT = 0; this.wasSlide = .06;
+      this.satT = this.hugT = this.lookT = 0; this.wasSlide = .06;
     }
     return false;
   }

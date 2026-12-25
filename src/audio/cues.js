@@ -182,20 +182,23 @@ kill, crash: (S, e) => {
   endLower: ['plate_in', .4, .7, self], endHold: () => {}, endRise: () => {}, endBrow: () => {}, endTitle: () => {}, endDone: () => {}, endSit: ['sit_groan', 1, 1, self], endSitDown: S => { S.play('sit_down', null, 1, 1, self); S.jolt(1.6); },
 };
 // ---- NAUSEA, CHILLS and who lives there.
-const skin = (S, e, g, r = 1) => { const k = e.skin || e.f?.skin; if (k === 'bell') S.play('ship_bell', e, g, r, { gap: .1 }); else if (k === 'lamp') S.play('icicle', e, g * .7, 1.3 * r, { gap: .1 }); };
+const skin = (S, e, g, r = 1) => { const k = e.skin || e.f?.skin; if (k === 'lamp') S.play('tesla', e, g * .5, 1.5 * r, { gap: .1 }); else if (k === 'tub') S.play('tub', e, g * 1.5, r, { gap: .08 }); };
 Object.assign(CUES, {
   // The hiccup is the level's drum: the gulp of air a second ahead, then everything jumps.
   // The breath lasts exactly as long as the warning does, with the world holding still under it, so it can be learned by ear.
-  hicTell: (S, e) => { S.sink = e.big ? .9 : 1.05; S.play('hiccup_tell', null, e.big ? 1.3 : 1, e.big ? .8 : 1, { ...self, clear: true, ...(e.big && { cut: .88 }) }); },
+  hicTell: (S, e) => { S.sink = e.big ? .9 : 1.05; S.play('hiccup_tell', null, (e.big ? 1.3 : 1) * (S.saying && !S.saying.wait && S.saying.t < S.saying.dur ? .3 : 1),   // never over a word
+     e.big ? .8 : 1, { ...self, clear: true, ...(e.big && { cut: .88 }) }); },
   hic: (S, e) => { const k = e.power || 1; S.sink = 0; S.play('hiccup', null, k, 1, self); S.play('rattle_all', null, .7 * k, 1, { ...self, at: .06 }); S.play('acid_splash', null, .7 * k, .7, { ...self, at: .16 }); S.jolt(.35); }, hicLeap: [['stomp', .55, 1.25, self], ['jump', .9, 1.15, self], ['leap_air', 1, .9, self]],
   squeezeTell: ['squeeze_tell', 1, 1, { ...wide, gap: .2 }], squeeze: (S, e) => S.play('squeeze', e, e.boss ? 1.3 : .8, e.boss ? .75 : 1, { ...(e.boss ? vast : wide), gap: .2 }), squeezeEnd: [['splat', .8, .6, { ...wide, gap: .1 }], ['gust', .5, .8, { ...wide, gap: .1 }]],
   plop: (S, e) => S.play('acid_splash', e, .35 + .5 * (e.big || 1), 1.25 - .3 * (e.big || 1), { gap: .05 }), acidEat: [['acid_burn', 1, .9, { gap: .08 }], ['acid_splash', .7, .9, { gap: .08 }]],
   // Lodgers: a claw in a tin can.
-  // It sounds like what it lives in: a can, a ship's bell, a street lamp.
-  rear: ['claw_rear', 1.1, 1, wide], lunge: ['mite_leap', 1, .7], shut: (S, e) => { S.play('can_shut', e, 1, 1, { gap: .06 }); skin(S, e, .3); }, shove: (S, e) => { S.play('can_knock', e, .8, 1, { gap: .05 }); skin(S, e, .16); }, clank: (S, e) => { const v = e.v ?? .5; S.play('nailed', e, .3 + .45 * v, 1.25 - .2 * v, { gap: .06 }); skin(S, e, .25 + .6 * v); },
+  // It sounds like what it lives in: a can, a bathtub, a street lamp. The lamp goes twice, and the second warning is short.
+  rear: (S, e) => S.play('claw_rear', e, 1.1, e.f?.again ? 1.35 : 1, { ...wide, ...(e.f?.again && { cut: .3 }) }), lunge: ['mite_leap', 1, .7], shut: (S, e) => { S.play('can_shut', e, 1, 1, { gap: .06 }); skin(S, e, .3); }, shove: (S, e) => { S.play('can_knock', e, .8, 1, { gap: .05 }); skin(S, e, .16); }, clank: (S, e) => { const v = e.v ?? .5; S.play('nailed', e, .3 + .45 * v, 1.25 - .2 * v, { gap: .06 }); skin(S, e, .25 + .6 * v); },
   kickShell: (S, e) => { S.play('stomp', e, .9, 1.1); skin(S, e, .9); }, cooked: [['acid_burn', .8, 1.1], ['yelp', .7, 1.2]], crackShell: (S, e) => { S.play('dent', e, 1.1, .7); S.play('debris', e, .8, 1.2); S.play('yelp', e, .5, 1.4, { at: .08 }); skin(S, e, 1, .7); }, lodgerDie: (S, e) => { S.play('splat', e, .9, 1.15); if (!e.bare) S.play('debris', e, .6, 1.1); },
+  // One of them is only looking at the ferry. Then the ferry looks back.
+  gasp: [['breath_in', .55, 2.8, { ...wide, cut: .22 }], ['yelp', .35, 1.75, { ...wide, at: .06 }], ['can_shut', .8, 1.2, { ...wide, at: .1 }]], flee: (S, e) => { S.play('skitter', e, .9, 1.2, wide); for (let i = 0; i < 3; i++) S.play('can_knock', e, .7 - i * .14, 1.15, { ...wide, gap: 0, at: .12 + i * .16 }); },
   // Fish. The boil is the warning.
-  boil: (S, e) => S.play('acid_burn', e, .9, .72, { ...wide, gap: .05, cut: (e.t || .5) + .04 }), fishUp: ['acid_splash', .7, 1.2, { gap: .05 }], flop: ['splat', .35, 1.7, { gap: .09 }], fishDie: ['splat', .6, 1.5], feast: [['acid_splash', 1, .85], ['maw_crunch', .4, 1.5, { at: .1 }]],
+  boil: (S, e) => S.play('boil_up', e, 1, 1, { ...wide, gap: .05, cut: (e.t || .5) + .04 }), fishUp: ['acid_splash', .7, 1.2, { gap: .05 }], flop: ['splat', .35, 1.7, { gap: .09 }], fishDie: ['splat', .6, 1.5], feast: [['acid_splash', 1, .85], ['maw_crunch', .4, 1.5, { at: .1 }]],
   // ---- the Tenant
   tenPhase: () => {}, tenGone: () => {}, tenDing: (S, e) => S.play('bell', e, .14 + .16 * e.v, 1.35, { gap: .09, cut: .8 }),
   tenStir: ['hull_groan', 1, .8, vast], tenWake: (S, e) => { S.play('foghorn', e, .85, .84, { ...vast, at: .15, cut: 2.2 }); S.play('shell_on', e, 1, .72, vast); S.play('hull_groan', e, 1, .65, { ...vast, at: .25 }); S.play('acid_splash', e, 1, .6, { ...vast, at: .4 }); S.jolt(.6); },
@@ -227,6 +230,8 @@ Object.assign(CUES, {
   whiteBreath: ['white_breath', 2.6, 1, { side: 4, far: 1.7, clear: true }], whiteHush: (S, e) => { S.play('white_hush', e, 1.9, 1, { side: 4, clear: true }); S.sink = e.T || .55; }, whiteLeap: (S, e) => { S.sink = 0; S.play('white_leap', e, 1, 1, { side: 2 }); }, whiteSplat: [['snow_step', 1.4, .8], ['splat', .4, .9]], whiteFound: ['white_found', 1],
   casketChip: ['ice_tell', .5, 1.2, { gap: .07 }], casketCrack: ['ice_tell', 1.1, .75, wide], casketThud: [['ice_break', .6, 1.1], ['land_hard', .7, .9]], casketOpen: [['ice_break', 1, 1.05, wide], ['icicle', .9, .9, { at: .06 }]],
   kiteAim: (S, e) => S.play('kite_hum', e, 1, Math.min(1.5, Math.max(.8, 1.15 / (e.T || 1.1))), wide), kiteRide: ['kite_ride', 1, 1, wide], kiteBoard: ['kite_drum', 1], kiteBuck: ['kite_buck', 1, 1, wide], kiteCrash: [['ice_break', .7, 1.2, wide], ['kite_buck', .8, .8, wide], ['yelp', .5, .8, { ...wide, at: .06 }]],
+  // It has learned about the boots: it takes hold of them, and throws.
+  ktCatch: (S, e) => { S.play('latch', e, 1.4, .8, wide); S.play('nailed', e, .7, .8, wide); S.play('dash', e, .9, .8, { ...wide, at: .08 }); S.jolt(.4); },
   // Two of you, one fire. Hardly a sound.
   ktNotice: ['cycle', .3, .75], ktShift: ['scoot', .8], truceAsk: () => {}, ktHonor: ['plate_in', .5, .72], truceKept: () => {}, ktWarned: [['latch', 1.3, .85, wide], ['cycle', .6, .8, { ...wide, at: .05 }]], truceBroken: (S, e) => { S.play('alert', e, 1, .75, wide); S.play('cycle', e, 1, .7, { ...wide, at: .12 }); S.jolt(.4); },
   // ---- BOTH HANDS

@@ -205,9 +205,9 @@ export class Wanderer extends Human {
     const fixed = !!BOSSES[run.boss.k]?.stand; if (fixed && !post) { this.next = -1; return null; }   // the boss is busy arriving, or leaving
     if (run.time < this.next) return this.spot;
     this.next = run.time + this.whim.range(2, 4.5); this.spot = null; if (!fixed && this.whim.chance(.5)) return null;
-    const c = post || run.p, w = fixed ? 27 : 20, low = Math.max(run.kill + 3, run.tide ? run.tide.y + 4 : -1e9, c.y - (fixed ? 12 : 5)), all = [];
-    let sum = 0; for (const f of run.T.floors) { if (!f.live || f.mv || f.hand || Math.min(f.y0, f.y1) < low || Math.max(f.y0, f.y1) > c.y + 12) continue; const a = Math.max(f.x0 + .6, c.x - w), b = Math.min(f.x1 - .6, c.x + w); if (b > a) { all.push([f, a, b]); sum += b - a; } }
-    let u = this.whim.next() * sum; for (const [f, a, b] of all) { if (u > b - a) { u -= b - a; continue; } const x = a + u; this.spot = { x, y: f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0 || 1) }; break; }
+    const c = post || run.p, w = fixed ? 27 : 20, low = Math.max(run.kill + 3, run.tide ? run.tide.y + 1.5 : -1e9, c.y - (fixed ? 12 : 5)), all = [];
+    let sum = 0; for (const f of run.T.floors) { const px = f.px || 0, y0 = f.y0 + (f.py || 0), y1 = f.y1 + (f.py || 0); if (!f.live || f.mv || f.hand || Math.min(y0, y1) < low || Math.max(y0, y1) > c.y + 12) continue; const a = Math.max(f.x0 + px + .6, c.x - w), b = Math.min(f.x1 + px - .6, c.x + w); if (b > a) { all.push([a, b, x => y0 + (y1 - y0) * (x - f.x0 - px) / (f.x1 - f.x0 || 1)]); sum += b - a; } }
+    let u = this.whim.next() * sum; for (const [a, b, at] of all) { if (u > b - a) { u -= b - a; continue; } this.spot = { x: a + u, y: at(a + u) }; break; }
     return this.spot;
   }
   hint(run, x, y, t) { return this.fight(run) && !this.tells ? 0 : run.peril(x, y, t); }

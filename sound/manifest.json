@@ -2225,7 +2225,7 @@
     "sfx/kite_hum_1.m4a",
     "sfx/kite_hum_2.m4a"
    ],
-   "gain": 0.8,
+   "gain": 1.1,
    "pitchVar": 0.03,
    "loop": null,
    "max": 2
@@ -2377,6 +2377,28 @@
    "pitchVar": 0.06,
    "loop": null,
    "max": 1
+  },
+  "tub": {
+   "files": [
+    "sfx/tub_1.m4a",
+    "sfx/tub_2.m4a",
+    "sfx/tub_3.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "boil_up": {
+   "files": [
+    "sfx/boil_up_1.m4a",
+    "sfx/boil_up_2.m4a",
+    "sfx/boil_up_3.m4a"
+   ],
+   "gain": 0.95,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 3
   }
  },
  "music": {
@@ -3030,9 +3052,9 @@
   "tenant_2": {
    "file": "voice/tenant_2.m4a",
    "who": "titan",
-   "text": "Hold on.",
+   "text": "Let me.",
    "gain": 1.0,
-   "speech": 1.77
+   "speech": 1.84
   },
   "tenant_3": {
    "file": "voice/tenant_3.m4a",

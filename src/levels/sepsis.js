@@ -167,7 +167,8 @@ export function sepsis() {
   brow(L, f, 'gate2', HEAD.brow2, 38, 43.6);
   f.ledge(43, 48, HEAD.brow2, HEAD.brow2, plate)
     .point(4, b1).item(40, b1 + 1.8, '?').item(23, b1 + 9.2, null, { heal: 2 }).item(2, b1 + 21.6, 'S').item(42.4, b1 + 21.6, 'R');
-  f.wave([.5, b1 - .5, 47, b1 + 34], [], { do: r => r.boss || r.startBoss('face', { stage: 2 }) });
+  // The outer edge of the left ledges sticks out past the corner. Climbing there wakes it as well.
+  for (const q of [[.5, b1 - .5, 47, b1 + 34], [-40, b1 + 6, .5, b1 + 34]]) f.wave(q, [], { do: r => r.boss || r.flags.still || r.startBoss('face', { stage: 2 }) });
 
   // 10. The temple. One eye left, and a hand to hide it behind. You fight at its
   // lower lid; when it's over the way up goes past it, close, with it looking at you.
@@ -192,8 +193,8 @@ export function sepsis() {
   L.marks = { gag: mark(F0(AT.chase) + 3.4, g0), duel: mark(F0(AT.chase) + 36, FLOOR), mouth: mark(F0(AT.mouth) + 3, FLOOR + 22), 1: mark(L.head[0] + 2.4, lip), 2: mark(L.head[1] + 4, b1), 3: mark(L.head[2] + 4, b2) };
   L.save = (run, k) => {
     const i = L.marks[k], q = run.director.points[i]; if (!q || q.done) return;
-    for (const o of run.director.points) if (o.i <= i) o.done = true;
-    run.checkpoint = { x: q.x, y: q.y, i }; run.heal(2); run.emit('checkpoint', { x: run.p.x, y: run.p.y, i });
+    const had = run.checkpoint.i >= i; for (const o of run.director.points) if (o.i <= i) o.done = true;
+    run.checkpoint = { x: q.x, y: q.y, i }; run.heal(2); if (!had) run.emit('checkpoint', { x: run.p.x, y: run.p.y, i });   // going past it may have saved it already: say it once
   };
   const m = machinery(L);
   L.step = (run, input, dt) => m(run, input, dt);

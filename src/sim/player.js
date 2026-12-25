@@ -13,19 +13,22 @@ export const TUNE = {
   dash: 25, dashTime: .16, dashWait: .34,
   climb: 7.4, slip: 1.4, wallX: 11.3, wallY: 20.1, wallLock: .13,
   rung: 6.8, step: 9, bar: 7,
+  // The second dimension. Nothing in a level ever asks for any of it.
+  slide: .42, slideV: 15, slideMax: 18, skip: 17.5, skipV: 18.5, leapV: 17, glide: 6, hot: .08,
+  rush: .34, rushV: 16, dive: 33, bounce: 20,
   hurtTime: .26, grace: 1.35, armor: 5,
 };
 
 export function makePlayer(x, y) {
   return {
     x, y, vx: 0, vy: 0, hw: .36, h: 1.7, dir: 1, st: 'air', on: null, wall: 0,
-    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0,
+    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0, swing: 0, duck: 0, slide: 0, slideT: 0, flat: 0, hot: 0, slam: 0, rush: 0, dive: false, diveT: 0,
     dashT: 0, dashWait: 0, dx: 1, dy: 0, hp: TUNE.armor, grace: 0, hurtT: 0, stride: 0,
     crouch: false, spin: 0, stT: 0, safe: { x, y }, safeT: 0, held: {}, recoil: 0,
   };
 }
 
-export const eye = p => ({ x: p.x, y: p.y + (p.crouch ? .72 : p.st === 'hang' ? 1.05 : 1.2) });
+export const eye = p => ({ x: p.x, y: p.y + (p.slide > 0 ? .8 : p.crouch ? .72 : p.st === 'hang' ? 1.05 : 1.2) });
 
 function set(p, st) { if (p.st !== st) { p.st = st; p.stT = 0; } }
 
@@ -34,7 +37,7 @@ export function stepPlayer(run, i, dt) {
   const press = k => i[k] && !p.held[k];
   const jump = press('jump'), dash = press('dash'), release = !i.jump && p.held.jump;
   p.press = { jump, dash, purge: press('purge'), fire: press('fire'), unfire: !i.fire && p.held.fire };
-  p.held = { jump: !!i.jump, dash: !!i.dash, purge: !!i.purge, fire: !!i.fire };
+  p.held = { jump: !!i.jump, dash: !!i.dash, purge: !!i.purge, fire: !!i.fire, down0: !!p.held.down, down: false };
   p.stT += dt;
   // Something else is pushing him (a breath, a blast, his own gun): how hard, lately.
   // His hands are quick against his own speed, not against that.
@@ -43,7 +46,12 @@ export function stepPlayer(run, i, dt) {
   p.dashWait = Math.max(0, p.dashWait - dt);
   p.lock = Math.max(0, p.lock - dt);
   p.buffer = jump ? K.buffer : Math.max(0, p.buffer - dt);
-  p.soon = dash ? K.early : Math.max(0, p.soon - dt); p.kickT = Math.max(0, p.kickT - dt); p.dropT = Math.max(0, p.dropT - dt);
+  p.soon = dash ? K.early : Math.max(0, p.soon - dt); p.kickT = Math.max(0, p.kickT - dt);
+  p.dropT = Math.max(0, p.dropT - dt); p.swing = Math.max(0, p.swing - dt); p.flat = Math.max(0, p.flat - dt); p.hot = Math.max(0, p.hot - dt); p.slam = Math.max(0, p.slam - dt);
+  if (p.dive && (p.st !== 'air' || p.vy > -20 || p.hurtT > 0)) p.dive = false;   // something threw him
+  if (p.slide > 0 && (p.st !== 'ground' || p.hurtT > 0)) p.slide = 0;
+  if (p.st !== 'air' || p.hurtT > 0) p.flat = 0;
+  if (p.st !== 'cling') p.rush = 0;
   p.recoil = damp(p.recoil, 0, 14, dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt);
 
@@ -53,6 +61,9 @@ export function stepPlayer(run, i, dt) {
   let ix = Math.abs(i.x) > .3 ? Math.sign(i.x) : 0, iy = Math.abs(i.y) > .4 ? Math.sign(i.y) : 0;
   if (p.hurtT > 0) { p.hurtT -= dt; ix = iy = 0; p.buffer = 0; }
 
+  p.held.down = iy < 0 && i.y < -.5 && -i.y > Math.abs(i.x) * .55;   // a stick that sags a little while he runs is not a slide
+  p.duck = p.held.down && !p.held.down0 ? K.buffer : Math.max(0, p.duck - dt);
+
   aim(run, p, i, ix, iy, dt);
 
   const low = x => { const q = T.solid(x, p.y + 1.72); return !!q && q.y0 + q.py > p.y + 1.04; };   // he stands 1.7 tall
@@ -61,14 +72,19 @@ export function stepPlayer(run, i, dt) {
   if (dash && p.st !== 'dash' && p.hurtT <= 0 && run.foes.some(f => f.st === 'latch' && !f.dead)) {
     p.spin = .42; p.vx = 0; p.vy = Math.max(p.vy, p.on ? 9 : 7); p.on = null; p.coyote = p.soon = 0; p.cutable = false; p.grace = Math.max(p.grace, .3); p.dashWait = .2; if (p.st !== 'air') set(p, 'air');
     run.emit('spin', { x: p.x, y: p.y });
+  } else if (p.soon > 0 && p.st === 'air' && !p.on && iy < 0 && Math.abs(i.x) < Math.abs(i.y) * .8 && p.dashWait <= 0 && p.hurtT <= 0 && p.airDash > 0) {
+    // Heels first, till something stops him.
+    p.airDash--; p.soon = 0; p.dive = true; p.diveT = 0; p.vy = -K.dive; p.spin = 0; p.flat = 0; p.dashWait = K.dashWait; p.grace = Math.max(p.grace, .1);
+    run.emit('rigDive', { x: p.x, y: p.y });
   } else if (p.soon > 0 && p.st !== 'dash' && p.dashWait <= 0 && p.hurtT <= 0 && (p.on || p.st !== 'air' || p.airDash > 0)) {
     let dx = ix, dy = p.on && iy < 0 ? 0 : iy;
     if (p.st === 'cling') dx = -p.wall || dx;
+    if (p.on && dy > 0 && low(p.x)) dy = 0;   // no way up in a crawl space
     if (!dx && !dy) dx = p.dir;
     const n = Math.hypot(dx, dy);
     p.dx = dx / n; p.dy = dy / n;
     if (!p.on) p.airDash--;
-    set(p, 'dash'); p.soon = 0; p.dashT = K.dashTime; p.dashWait = K.dashWait + K.dashTime;
+    set(p, 'dash'); p.soon = 0; p.dive = false; p.slide = 0; p.dashT = K.dashTime; p.dashWait = K.dashWait + K.dashTime;
     p.grace = Math.max(p.grace, K.dashTime + .07);
     if (dx) p.dir = Math.sign(dx);
     p.on = null; p.spin = 0;
@@ -78,6 +94,14 @@ export function stepPlayer(run, i, dt) {
   if (p.st === 'dash') {
     p.dashT -= dt;
     p.vx = p.dx * K.dash; p.vy = p.dy * K.dash;
+    if (p.dy < 0 && !p.on && stomp(run, p, dt)) { set(p, 'air'); p.dashT = 0; p.vx = p.dx * K.sky; return finish(run, p, dt); }   // a slanted one lands on heads too
+    if (p.buffer > 0 && Math.abs(p.dx) > .5 && p.dashT < K.dashTime - .025 && (p.on || p.coyote > 0 || p.air > 0) && !low(p.x)) {
+      // Jump out of a dash and its speed comes along.
+      const foot = p.on || p.coyote > 0; set(p, 'air'); p.on = null; p.coyote = p.buffer = p.dashT = 0; p.cutable = true; p.flat = .7;
+      p.vx = Math.sign(p.dx) * Math.max(K.sky, Math.abs(p.dx) * K.leapV); p.vy = foot ? K.jump : K.boost; if (!foot) { p.air--; p.spin = .42; }
+      run.emit(foot ? 'jump' : 'spin', { x: p.x, y: p.y, leap: 'dash' });
+      return stepAir(run, p, i, ix, iy, dt, release);
+    }
     if (p.buffer > 0 && p.dashT < K.dashTime * .55 && (p.on || p.air > 0)) p.dashT = 0;
     p.h = p.on && (low(p.x + Math.sign(p.dx) * .9) || low(p.x)) ? 1.05 : 1.7;
     move(T, p, dt);
@@ -88,6 +112,7 @@ export function stepPlayer(run, i, dt) {
       p.vx = p.dx * K.run * 1.12; p.vy = p.dy > 0 ? p.dy * 11 : p.dy * 6;
       if (ix && ix * p.dx > 0) p.vx = ix * Math.max(Math.abs(p.vx), p.on ? K.run : K.sky);   // a slanted dash still comes out running
       if (p.on) p.coyote = K.coyote;
+      if (Math.abs(p.dx) > .5) { p.hot = K.hot; p.hotX = Math.sign(p.dx); if (p.wall === p.hotX) p.slam = .05; }
     }
     return finish(run, p, dt);
   }
@@ -101,33 +126,50 @@ export function stepPlayer(run, i, dt) {
   if (p.upT > .06) { const r = T.rungAt(p.x, p.y + 1) || T.rungAt(p.x, p.y + 1.7); if (r && r.y1 > p.y + 1.2) { p.y = Math.max(p.y, r.y0 - .95); set(p, 'rungs'); p.rung = r; p.on = null; p.upT = 0; p.air = 1; p.airDash = 1; p.vx = p.vy = 0; run.emit('cling', { x: p.x, y: p.y + 1 }); return rungs(run, p, ix, iy, dt); } }
 
   // And up, pressed into a wall, takes hold of the wall.
-  const wq = p.wallO; p.upW = p.on && iy > 0 && ix && p.wall === ix && wq && !wq.slick && p.lock <= 0 && wq.y1 - wq.y0 > .9 && wq.y1 + wq.py > p.y + 1.9 && !(p.buffer > 0) ? (p.upW || 0) + dt : 0;
-  if (p.upW > .08) { p.upW = 0; set(p, 'cling'); p.on = null; p.y += .06; p.air = 1; p.airDash = 1; p.spin = 0; p.vx = p.vy = 0; p.dir = -p.wall; p.side = p.wall; p.holdO = wq; run.emit('cling', { x: p.x + p.wall * p.hw, y: p.y + 1 }); return cling(run, p, ix, iy, dt); }
+  p.pushT = p.on && ix && p.wall === ix ? (p.pushT || 0) + dt : 0;
+  const wq = p.wallO, fast = p.pushT > 0 && p.pushT < .1 && Math.abs(p.vx) > 9; p.upW = p.on && iy > 0 && ix && p.wall === ix && wq && !wq.slick && p.lock <= 0 && wq.y1 - wq.y0 > .9 && wq.y1 + wq.py > p.y + 1.9 && !(p.buffer > 0) ? (p.upW || 0) + dt : 0;
+  if (p.upW > (fast ? 0 : .08)) { p.upW = 0; p.slide = p.rush = 0; set(p, 'cling'); p.on = null; p.y += .06; p.air = 1; p.airDash = 1; p.spin = 0; p.vx = p.vy = 0; if (fast) rush(run, p, K.run); p.dir = -p.wall; p.side = p.wall; p.holdO = wq; run.emit('cling', { x: p.x + p.wall * p.hw, y: p.y + 1 }); return cling(run, p, ix, iy, dt); }
 
-  // Ground and air.
+  return stepAir(run, p, i, ix, iy, dt, release);
+}
+
+// Ground and air.
+function stepAir(run, p, i, ix, iy, dt, release) {
+  const T = run.T, K = TUNE, low = x => { const q = T.solid(x, p.y + 1.72); return !!q && q.y0 + q.py > p.y + 1.04; };
   const grounded = !!p.on;
   p.coyote = grounded ? K.coyote : Math.max(0, p.coyote - dt);
   // Under a low roof RIG ducks without being asked and keeps moving.
   p.low = grounded && (low(p.x - .3) || low(p.x + .3) || (!!ix && low(p.x + ix * .8)));
-  p.crouch = grounded && (p.low || (iy < 0 && !ix));
+  if (grounded && p.duck > 0 && ix && p.vx * ix > 7.5 && !(p.slide > 0) && !p.low) { p.slide = K.slide; p.slideT = p.duck = 0; p.vx = ix * Math.max(K.slideV, Math.abs(p.vx)); p.dir = ix; run.emit('slide', { x: p.x, y: p.y, dir: ix }); }
+  if (p.slide > 0 && (!grounded || p.wall || ix && ix !== Math.sign(p.vx) || Math.abs(p.vx) < 5)) p.slide = 0;
+  p.crouch = grounded && (p.low || p.slide > 0 || (iy < 0 && !ix));
   p.h = p.crouch ? 1.05 : 1.7;
-  if (p.lock <= 0) {
+  if (p.slide > 0) skid(run, p, iy, dt);
+  else if (p.dive) p.vx = approach(p.vx, ix * 6, 90 * dt);
+  else if (p.lock <= 0) {
     const top = grounded || p.vy < -K.drag ? K.run : K.sky, want = p.crouch && !p.low ? 0 : ix * top * (p.low ? .6 : 1), along = p.vx * ix;
-    const rate = Math.abs(p.vx) > top && along > 0 ? 12 : grounded ? (!ix ? K.brake : along < 0 ? K.turn : K.accel) : ix ? K.air : K.calm;
+    const rate = Math.abs(p.vx) > top && along > 0 ? (p.flat > 0 && !grounded ? K.glide : 12) : grounded ? (!ix ? K.brake : along < 0 ? K.turn : K.accel) : ix ? K.air : K.calm;
     p.vx = approach(p.vx, along < 0 && grounded ? 0 : want, (rate <= 12 ? rate : Math.max(grounded ? 120 : ix ? 72 : 40, rate - p.push)) * dt);
     if (grounded && want && p.vx * ix >= 0 && p.vx * ix < K.kick) p.vx = ix * K.kick;   // the first step is a step, not a slow start
     if (ix) p.dir = ix;
   }
 
+  if (p.dive && p.buffer > 0) p.dive = false;
   if (p.buffer > 0) {
-    if (p.kickT > 0 && !grounded && ix !== p.side) {
+    const hot = p.hot > 0 && ix === p.hotX;
+    if (p.slide > 0 && !p.low && !(p.slideT < .1 && isFloor(T, p.on))) {
+      // Out of a slide: long and flat.
+      const s = Math.sign(p.vx); p.vx = s * Math.max(K.skipV, Math.abs(p.vx)); p.vy = K.skip; p.flat = .7; p.slide = 0; p.on = null; p.coyote = p.buffer = 0; p.cutable = true; p.crouch = false; p.h = 1.7;
+      run.emit('jump', { x: p.x, y: p.y, leap: 'slide' });
+    } else if (p.kickT > 0 && !grounded && ix !== p.side) {
       kick(run, p, p.side, ix, iy);   // just let go of a wall: still a kick off it
     } else if (grounded && iy < 0 && isFloor(T, p.on)) {
-      p.drop = p.dropO = p.on; p.dropT = .7; p.on = null; p.coyote = 0; p.buffer = 0; p.vy = -3;
+      p.slide = 0; p.drop = p.dropO = p.on; p.dropT = .7; p.on = null; p.coyote = 0; p.buffer = 0; p.vy = -3;
       run.emit('drop', { x: p.x, y: p.y });
     } else if (p.coyote > 0 && !p.low) {
       p.vy = K.jump + (p.on?.dy > 0 ? Math.min(7, p.on.dy / dt * .5) : 0);
-      p.on = null; p.coyote = 0; p.buffer = 0; p.cutable = true;
+      p.on = null; p.coyote = 0; p.buffer = 0; p.cutable = true; p.slide = 0;
+      if (hot) { p.vx = ix * K.leapV; p.flat = .7; p.hot = 0; }
       run.emit('jump', { x: p.x, y: p.y });
     } else if (p.air > 0) {
       p.air--; p.vy = K.boost; p.buffer = 0; p.spin = .42; p.cutable = true;
@@ -138,7 +180,8 @@ export function stepPlayer(run, i, dt) {
   if (release && p.vy > 0 && p.cutable) { p.vy *= K.cut; p.cutable = false; }
 
   const g = p.vy > 0 ? K.gravity : K.gravity * 1.12;
-  p.vy = Math.max(p.vy - g * dt, -K.fall * (iy < 0 ? 1.25 : 1));
+  if (p.dive) { p.diveT += dt; p.vy = -K.dive; if (iy > 0 || p.diveT > 1.1) { p.dive = false; p.vy = -8; } else if (stomp(run, p, dt)) return finish(run, p, dt); }
+  else p.vy = Math.max(p.vy - g * dt, -K.fall * (iy < 0 ? 1.25 : 1));
   if (grounded && p.on) p.vy = Math.min(p.vy, 0);
 
   const fell = p.vy, floor = p.on;
@@ -147,22 +190,66 @@ export function stepPlayer(run, i, dt) {
   if (p.on) {
     if (!floor) {
       p.vy = 0; p.spin = 0;
-      run.emit(fell < -23 ? 'landHard' : 'land', { x: p.x, y: p.y, v: -fell });
+      if (p.dive) thump(run, p, ix);
+      run.emit(fell < -23 ? 'landHard' : 'land', { x: p.x, y: p.y, v: -fell, slam: p.dive });
     }
-    p.vy = 0; p.air = 1; p.airDash = 1; p.cutable = false;
+    p.vy = 0; p.air = 1; p.airDash = 1; p.cutable = p.dive = false; p.flat = 0;
     set(p, 'ground');
     const s = p.stride;
     p.stride += Math.abs(p.vx) * dt;
     if (Math.abs(p.vx) > 2 && Math.floor(p.stride / 1.55) !== Math.floor(s / 1.55)) run.emit('step', { x: p.x, y: p.y });
   } else {
-    set(p, 'air');
-    grabs(run, p, ix, iy);
+    set(p, 'air'); p.slide = 0;
+    if (!p.dive) grabs(run, p, ix, iy);
   }
   if (p.crush) { const q = p.crush, l = q.x0 + q.px - p.hw - .05, r = q.x1 + q.px + p.hw + .05; p.crush = null; run.hurt(1, (l + r) / 2, p.y + 2, 'crush'); p.x = p.x - l < r - p.x ? l : r; }
   finish(run, p, dt);
 }
 
-const isFloor = (T, o) => T.floors[o.id] === o;
+const isFloor = (T, o) => !!o && T.floors[o.id] === o;
+
+// Sliding. Downhill it doesn't end, and it gathers speed. Whatever is small and in the way gets both boots.
+function skid(run, p, iy, dt) {
+  const K = TUNE, s = Math.sign(p.vx), f = p.on, k = isFloor(run.T, f) ? (f.y1 - f.y0) / (f.x1 - f.x0) * s : 0;
+  p.slideT += dt; p.slide -= dt;
+  if (k < -.06 && iy < 0) { p.slide = Math.max(p.slide, .14); p.vx = approach(p.vx, s * K.slideMax, 24 * dt); } else p.vx = approach(p.vx, s * K.run, (k > .06 ? 24 : 11) * dt);
+  for (const f of run.foes) {
+    if (f.dead || f.ghost || f.part || f.boss || f.duel || f.w > 1.5 || f.slid > run.time - .5 || !run.strike) continue;
+    if (Math.abs(f.x - p.x - s * .5) > f.w * .5 + .7 || f.y > p.y + 1.2 || f.y + f.h < p.y - .1) continue;
+    f.slid = run.time; f.stun = Math.max(f.stun || 0, .9); f.vx = s * 11; f.vy = 8; p.grace = Math.max(p.grace, .14);
+    run.strike(f, 6, '', { x: f.x, y: f.y + f.h * .5, vx: s * 24, vy: 8, k: 'heel' }); run.emit('stomp', { x: f.x, y: f.y + f.h * .4, f, side: s });
+  }
+}
+// Heels on a head: up again, with everything back in his legs. A crowd is a staircase.
+// A floor on the way counts first. Of a boss, whatever is soft counts before the shell,
+// and the shell only bounces him. f.heel: what a boot does to it. f.boot(run, f): it has
+// seen this before, and true means it dealt with him itself.
+function stomp(run, p, dt) {
+  const K = TUNE, y1 = p.y + p.vy * dt; if (!run.strike) return false;
+  const g = run.T.ground(p.x, p.y + .05, 0); if (g && g.y >= y1 - .05 && g.o !== p.drop) return false;
+  let hit = null, top = 0;
+  for (const f of run.foes) {
+    if (f.b === p) return false;   // Killer T, in RIG's body
+    if (f.dead || f.ghost || hit && !(f.weak && !hit.weak)) continue;
+    const head = f.y + f.h;
+    if (f.shape ? f.shape(p.x, y1 - .1, p.x, p.y + .5, .4) : Math.abs(f.x - p.x) < f.w * .5 + p.hw + .15 && p.y > f.y + f.h * .35 && y1 < head + .05) { hit = f; top = f.shape ? p.y : head; }
+  }
+  if (!hit) return false;
+  p.dive = false; if (hit.boot?.(run, hit)) return true;
+  // On a boss it's a way up, not a way to win: little harm, hardly any cover, and the dash has to recover.
+  const big = hit.part || hit.duel || hit.boss; if (!big) p.dashWait = 0;
+  p.y = Math.max(p.y, top); p.vy = K.bounce; p.air = 1; p.airDash = 1; p.spin = .42; p.cutable = false; p.grace = Math.max(p.grace, big ? .1 : .22);
+  run.strike(hit, hit.heel ?? (big ? 3 : 10), '', { x: p.x, y: top, vx: 0, vy: -30, k: 'heel' }); run.emit('stomp', { x: p.x, y: top, f: hit, side: 0 });
+  return true;
+}
+function thump(run, p, ix) {
+  p.vx = ix * TUNE.run; if (!run.strike) return;
+  for (const f of run.foes) if (!f.dead && !f.ghost && !f.part && !f.boss && !f.duel && Math.abs(f.x - p.x) < 1.7 + f.w * .5 && Math.abs(f.y - p.y) < 1.2) run.strike(f, 4, '', { x: f.x, y: f.y + f.h * .5, vx: Math.sign(f.x - p.x) * 10, vy: 9, k: 'heel' });
+}
+// Speed into a wall turns into speed up it.
+function rush(run, p, v, fell = 0) {
+  p.rush = TUNE.rush; p.vy = Math.max(p.vy, Math.min(TUNE.rushV, v * 1.12) + fell * .5); run.emit('wallrun', { x: p.x + p.wall * p.hw, y: p.y, side: p.wall });
+}
 
 // A helmet that only clips the corner of something overhead slips round it.
 function nudge(T, p, dt) {
@@ -171,7 +258,7 @@ function nudge(T, p, dt) {
   if (!T.solid(x + (l ? 1 : -1) * p.hw, y) && !T.solid(x + (l ? 1 : -1) * p.hw, p.y + .1)) p.x = x;
 }
 function kick(run, p, side, ix, iy) {
-  const K = TUNE; p.buffer = p.kickT = 0; p.cutable = true;
+  const K = TUNE; p.buffer = p.kickT = p.rush = 0; p.cutable = true;
   if (ix === side && iy > 0) { p.vy = K.boost; p.vx = side * 1.5; p.lock = .16; }
   else { p.vx = -side * K.wallX; p.vy = K.wallY; p.lock = K.wallLock; p.dir = -side; }
   set(p, 'air');
@@ -198,7 +285,7 @@ function aim(run, p, i, ix, iy, dt) {
   else {
     let x = ix, y = iy;
     if (p.st === 'cling') { x = ix === p.wall ? 0 : ix || (y ? 0 : -p.wall); if (!x && !y) x = -p.wall; }
-    else if (p.st === 'ground' && y < 0 && !x) { x = p.dir; y = 0; }
+    else if (p.st === 'ground' && y < 0 && (!x || p.slide > 0)) { x = p.dir; y = 0; }
     if (!x && !y) x = p.dir;
     a = lean(run, p, Math.atan2(y, x));
   }
@@ -213,20 +300,28 @@ function aim(run, p, i, ix, iy, dt) {
 }
 
 function grabs(run, p, ix, iy) {
-  const T = run.T;
+  const T = run.T, K0 = TUNE;
   // A boot that nearly made the ledge makes the ledge.
   if (p.vy < 7 && ix) {
     const lip = T.ground(p.x + ix * .34, p.y + .62, 0);
     if (lip && lip.y > p.y + .02 && lip.y - p.y < .62 && lip.o !== p.drop && !(p.dropT > 0 && lip.o === p.dropO) && !T.solid(p.x, lip.y + 1) && !T.solid(p.x + ix * (p.hw + .17), lip.y + .9)) {
       p.y = lip.y + .01; p.x += ix * .16; p.vy = 0; p.on = lip.o; p.vx = Math.max(Math.abs(p.vx), 7) * ix;
-      run.emit('mantle', { x: p.x, y: p.y });
-      return;
+      if (!(p.swing > 0)) run.emit('mantle', { x: p.x, y: p.y });
+      p.swing = 0; return;
+    }
+  }
+  // And hands that nearly made it catch the edge and swing him up. Only an edge, not the middle of a floor overhead.
+  if (p.vy < 14 && p.vy > -16 && ix && iy >= 0 && p.lock <= 0) {
+    const lip = T.ground(p.x + ix * .6, p.y + 1.2, 0), h = lip ? lip.y - p.y : 0, o = lip?.o;
+    if (h >= .62 && (p.vy < 3 || p.vy * p.vy / 120 < h - .03) && isFloor(T, o) && (o !== p.dropO || !(p.dropT > 0)) && (ix > 0 ? p.x < o.x0 + o.px + .7 : p.x > o.x1 + o.px - .7) && !T.solid(p.x, lip.y + 1.2) && !T.solid(p.x + ix * .6, lip.y + 1)) {
+      p.vy = Math.sqrt(2 * K0.gravity * (h + .12)); p.vx = ix * 7; p.lock = .08; p.coyote = .12; p.cutable = false; p.spin = 0; p.flat = 0; p.swing = .3;
+      run.emit('mantle', { x: p.x, y: p.y, hands: lip.y }); return;
     }
   }
   if (p.wall && ix === p.wall && p.wallO && !p.wallO.slick && p.vy < 12 && p.lock <= 0) {
     const top = p.wallO.y1 + p.wallO.py;
     if (p.wallO.y1 - p.wallO.y0 > .9 && p.y + p.h * .5 < top + .4) {
-      set(p, 'cling'); p.air = 1; p.airDash = 1; p.spin = 0; p.vx = 0; p.vy = Math.max(0, p.vy * .5); p.dir = -p.wall;
+      set(p, 'cling'); p.air = 1; p.airDash = 1; p.spin = 0; const v = p.slam > 0 ? K0.dash : Math.abs(p.vx), fell = Math.min(0, p.vy); p.vx = 0; p.vy = Math.max(0, p.vy * .5); p.flat = p.slam = p.rush = 0; if (v > 9 && iy >= 0 && fell > -16) rush(run, p, v, fell); p.dir = -p.wall;
       p.side = p.wall; p.holdO = p.wallO;
       run.emit('cling', { x: p.x + p.wall * p.hw, y: p.y + 1 });
       return;
@@ -250,7 +345,8 @@ function cling(run, p, ix, iy, dt) {
   p.x = side > 0 ? q.x0 + q.px - p.hw : q.x1 + q.px + p.hw;
   const top = q.y1 + q.py, bottom = q.y0 + q.py;
   const v = iy > 0 ? K.climb : iy < 0 ? -K.climb * 1.7 : p.stT > .5 ? -K.slip : 0;
-  p.vy = approach(p.vy, v, 160 * dt); p.vx = 0;
+  if (p.rush > 0 && ix === side && iy >= 0) { p.rush -= dt; p.vy = approach(p.vy, K.climb * .5, 28 * dt); } else { p.rush = 0; p.vy = approach(p.vy, v, 160 * dt); }
+  p.vx = 0;
   const was = p.y;
   p.y += p.vy * dt;
   const roof = T.solid(p.x, p.y + p.h);
@@ -262,7 +358,7 @@ function cling(run, p, ix, iy, dt) {
     const next = T.solid(p.x + side * (p.hw + .1), p.y + .8);
     if (next && !next.slick) p.holdO = next;
     else if (p.vy > 0 && p.y + .7 > top) {
-      set(p, 'air'); p.y = Math.max(p.y, top - .55); p.vy = 9.8; p.vx = side * 9; p.lock = .1; p.dir = side; p.cutable = false; p.coyote = .12;
+      set(p, 'air'); p.y = Math.max(p.y, top - .55); p.vy = 9.8; p.vx = side * (p.rush > 0 ? K.sky : 9); p.rush = 0; p.lock = .1; p.dir = side; p.cutable = false; p.coyote = .12;
       run.emit('mantle', { x: p.x, y: p.y }); return finish(run, p, dt);
     } else if (p.vy < 0) { set(p, 'air'); return finish(run, p, dt); }
   }
@@ -333,14 +429,20 @@ export function reel(run) {
   if (p.st === 'recover' || p.st === 'down') return;
   run.hurt(1, p.x, p.y, 'fall');
   if (p.st === 'down') return;
-  p.from = { x: p.x, y: p.y };
+  p.from = { x: p.x, y: p.y }; clear(run.T, p);
   set(p, 'recover'); p.vx = p.vy = 0; p.on = null; p.hurtT = 0;
   run.emit('reel', { x: p.x, y: p.y });
+}
+// Something may have come down on that spot since. Then it's the nearest side of it.
+function clear(T, p) {
+  const q = T.solid(p.safe.x, p.safe.y + .6); if (!q) return;
+  const l = q.x0 + q.px - p.hw - .1, r = q.x1 + q.px + p.hw + .1, ok = x => { const g = T.ground(x, p.safe.y + .4, .1); return g && Math.abs(g.y - p.safe.y) < .7 && !T.solid(x, g.y + .6) ? g : null; };
+  for (const x of p.safe.x - l < r - p.safe.x ? [l, r] : [r, l]) { const g = ok(x); if (g) { p.safe.x = x; p.safe.y = g.y; return; } }
 }
 function recover(run, p, dt) {
   const k = clamp(p.stT / .55, 0, 1), e = 1 - (1 - k) ** 3;
   p.x = p.from.x + (p.safe.x - p.from.x) * e;
-  p.y = p.from.y + (p.safe.y + 1.2 - p.from.y) * e + Math.sin(k * Math.PI) * 2.2;
+  p.y = p.from.y + (p.safe.y + (run.T.solid(p.safe.x, p.safe.y + 1.8) ? .02 : 1.2) - p.from.y) * e + Math.sin(k * Math.PI) * 2.2;
   p.grace = 1.2;
   if (k >= 1) { set(p, 'air'); p.vy = 0; p.air = 1; p.airDash = 1; }
 }
