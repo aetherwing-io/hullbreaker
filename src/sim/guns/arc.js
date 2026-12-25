@@ -1,5 +1,5 @@
 import { spawn, fired, hits } from './index.js';
-import { alive, mid, reach, poke, swat, capsuleAt } from './kit.js';
+import { alive, fair, mid, reach, poke, swat, capsuleAt } from './kit.js';
 import { kick, flying } from './rivet.js';
 import { hypot, angDiff } from '../../core/math.js';
 
@@ -66,7 +66,7 @@ function pick(run, m, end) {
     const h = hits(f, m.ex, m.ey, end.x, end.y, .28), x = f.x, y = mid(f), d = hypot(x - m.ex, y - m.ey);
     if (h) { const s = hypot(h.x - m.ex, h.y - m.ey); if (s < bs) { bs = s; best = { f, at: h }; } continue; }
     const off = Math.abs(angDiff(m.a, Math.atan2(y - m.ey, x - m.ex)));
-    if (d > RANGE || off > .24 || !run.sees(m.ex, m.ey, x, y)) continue;
+    if (d > RANGE || off > .24 || !fair(run, f) || !run.sees(m.ex, m.ey, x, y)) continue;
     const s = d + off * 30 + 2;
     if (s < bs) { bs = s; best = { f, at: { x, y } }; }
   }
@@ -74,7 +74,7 @@ function pick(run, m, end) {
 }
 function neighbour(run, from, at) {
   let best = null, bd = 6;
-  for (const f of run.foes) if (f !== from && alive(f)) { const d = hypot(f.x - at.x, mid(f) - at.y); if (d < bd && run.sees(at.x, at.y, f.x, mid(f))) { bd = d; best = f; } }
+  for (const f of run.foes) if (f !== from && fair(run, f)) { const d = hypot(f.x - at.x, mid(f) - at.y); if (d < bd && run.sees(at.x, at.y, f.x, mid(f))) { bd = d; best = f; } }
   return best;
 }
 function lance(run, m, c) {

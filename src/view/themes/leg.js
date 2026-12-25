@@ -74,7 +74,7 @@ export function word(text, style = 'stencil', color = '#efe3c8') {
   g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
   if (style === 'stencil') { g.font = '900 330px "Hull Heavy", "Arial Black", Impact, sans-serif'; g.save(); g.translate(512, 200); g.scale(Math.min(1, 960 / g.measureText(text).width), 1); g.fillText(text, 0, 0); g.restore(); g.globalCompositeOperation = 'destination-out'; for (let i = 1; i < text.length * 2; i++) g.fillRect(1024 * i / (text.length * 2) - 9 + r.range(-4, 4), 0, 18, 384); }
   else { // brushed letters, stroke by stroke
-    const GL = { S: [[[.9, .12], [.5, 0], [.1, .16], [.16, .42], [.8, .56], [.9, .84], [.5, 1], [.08, .86]]], T: [[[0, .05], [1, 0]], [[.5, .02], [.46, 1]]], O: [[[.5, 0], [.08, .3], [.12, .8], [.52, 1], [.92, .7], [.86, .2], [.48, 0]]], P: [[[.12, 1], [.1, 0], [.8, .06], [.92, .34], [.6, .54], [.12, .52]]], U: [[[.06, 0], [.1, .8], [.5, 1], [.9, .78], [.92, 0]]] };
+    const GL = { S: [[[.9, .12], [.5, 0], [.1, .16], [.16, .42], [.8, .56], [.9, .84], [.5, 1], [.08, .86]]], T: [[[0, .05], [1, 0]], [[.5, .02], [.46, 1]]], O: [[[.5, 0], [.08, .3], [.12, .8], [.52, 1], [.92, .7], [.86, .2], [.48, 0]]], P: [[[.12, 1], [.1, 0], [.8, .06], [.92, .34], [.6, .54], [.12, .52]]], U: [[[.06, 0], [.1, .8], [.5, 1], [.9, .78], [.92, 0]]], '<': [[[1.02, .5], [.04, .5]], [[.44, .1], [.02, .5], [.46, .9]]] };
     g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = color;
     [...text].forEach((ch, i) => { for (const st of GL[ch] || []) for (let k = 0; k < 16; k++) { g.lineWidth = 9; g.globalAlpha = r.range(.4, .95); g.beginPath(); st.forEach(([x, y], n) => { const X = 60 + i * 235 + x * 175 + (k - 8) * 3.2 + r.range(-2, 2), Y = 55 + y * 265 + (k - 8) * 1.4 + r.range(-3, 3); n ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); } });
     g.globalAlpha = 1; for (let i = 0; i < 9; i++) { g.lineWidth = r.range(3, 8); const x = r.range(80, 960), y = r.range(180, 300); g.beginPath(); g.moveTo(x, y); g.lineTo(x + r.range(-3, 3), y + r.range(20, 80)); g.stroke(); }
@@ -92,6 +92,10 @@ const plane = (H, tex, w, h, x, y, d, o = {}) => {
 PROPS.paint = (H, m, q) => {
   const w = q.w || 6; if (q.board !== false) { m.at(q.x, q.y, (q.d ?? -2.6) - .12, q.rot || 0); m.plate(q.on || 'plate_dark', [[-w * .54, -w * .21], [w * .52, -w * .21], [w * .56, -w * .1], [w * .56, w * .2], [-w * .52, w * .2], [-w * .56, w * .1]], -.5, 0, .12, { tint: 1.2 }); m.at(); }
   plane(H, word(q.text || 'STOP', q.style, q.color), w, w * .375, q.x, q.y, (q.d ?? -2.6) + .02, { rot: q.rot });
+  if (q.lit) { // work lamps on arms over the top edge: this one is meant for you
+    for (const s of [-1, 1]) { m.at(q.x + s * w * .27, q.y + w * .2, q.d ?? -2.6, q.rot || 0); m.tube('bronze', [[0, 0, -.1], [0, .34, .1], [0, .36, .5]], .05, 5); m.box('dark', -.24, .22, .34, .24, .42, .7, .04); m.lamp(0, .32, .71, .36, .12, WARM, 7); m.at(); }
+    H.live.push(run => { if (Math.abs(run.p.y - q.y) < 22) for (const s of [-1, 1]) H.view.draw.glow(q.x + s * w * .27, q.y + w * .2 + .2, 1.9, WARM, .3, (q.d ?? -2.6) + .8); });
+  }
 };
 // A cloth banner hung between two lines, moving in the wind.
 PROPS.cloth = (H, m, q) => {

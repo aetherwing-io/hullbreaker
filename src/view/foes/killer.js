@@ -87,8 +87,10 @@ VIEWS.killer = {
     tor.add(torso(v, f)); gun.add(rifle(v)); const legs = [leg(v), leg(v)], arms = [arm(v), arm(v)], boots = [boot(v), boot(v)], pads = [0, 1].map(() => part('pad', v, 6, m => { m.at(0, -.03, 0, 1.57); husk(m, -.13, .17, .155, .185, 2.1, { belly: .25, around: 12, hue: [.27, .5, .25], tint: 1.1 }); m.at(0, -.03, 0, 1.57); husk(m, -.17, -.115, .175, .17, 2.15, { belly: 0, seg: 2, around: 12, tint: 1.15 }); }));
     body.add(tor, head.g, gun, ...legs.flatMap(l => [l.a, l.b]), ...arms.flatMap(l => [l.a, l.b]), ...boots, ...pads); g.add(body);
     thrift(v, g); if (f.mode === 'watch') g.traverse(o => { if (o.isMesh && o.material !== v.mats.m.glow) o.material = v.mats.m.dark; });
+    // Everything on it that shines, so that it can stop: see calm below.
+    const lit = v.mats.get('glow'), lamps = []; g.traverse(m => { if (m.isMesh && m.material === lit) lamps.push(m); }); const dim = lit.clone(); dim.onBeforeCompile = lit.onBeforeCompile;
     const edge = outline(g, .5, 1.75, .12, f.mode === 'watch' ? .45 : 1);
-    return { g, edge, body, tor, head, gun, legs, arms, boots, pads, parts: body.children.slice(), face: f.dir, eye: 1.2, lean: 0, pitch: 0, sq: 0, feet: [new THREE.Vector3(.2, 0, .12), new THREE.Vector3(-.2, 0, -.12)], tail: [], kick: 0, roll: 0, slump: 0, ghosts: [], blink: 0 };
+    return { g, edge, lamps, lit, dim, calm: f.mode === 'truce' ? 1 : 0, body, tor, head, gun, legs, arms, boots, pads, parts: body.children.slice(), face: f.dir, eye: 1.2, lean: 0, pitch: 0, sq: 0, feet: [new THREE.Vector3(.2, 0, .12), new THREE.Vector3(-.2, 0, -.12)], tail: [], kick: 0, roll: 0, slump: 0, ghosts: [], blink: 0 };
   },
   update(v, f, o, dt) {
     const b = f.b, D = v.draw, S = f.st, st = S === 'arrive' || S === 'reel' ? 'line' : b.hurtT > 0 && S !== 'dying' ? 'hurt' : b.st, seat = S === 'sit' || S === 'look' || S === 'share', bow = S === 'honor' || S === 'honor2', down = S === 'dying' || S === 'stagger' || S === 'mend', wind = S === 'ram' && b.st !== 'dash';
@@ -101,7 +103,11 @@ VIEWS.killer = {
     const run = st === 'ground' && Math.abs(b.vx) > 1.2, way = Math.sign(b.vx) * F || 1, ph = b.stride / 2.35, air = st === 'air' || st === 'hurt';
     const eyeY = seat ? .84 - .1 * o.hunch : wind ? .92 : down ? .88 - .16 * o.slump : b.crouch ? .72 : st === 'hang' || st === 'line' ? 1.05 : 1.2; o.eye = damp(o.eye, eyeY, 22, dt);
     const breath = Math.sin(v.t * 2.4) * .012, bob = run ? Math.abs(Math.sin(ph * Math.PI * 2)) * .06 - .05 : breath, sq = o.sq;
-    const lean = seat ? -.3 - .3 * o.hunch : bow ? .02 : st === 'dash' ? -1.05 : wind ? .38 : run ? -.26 * way : air ? clamp(-b.vx * F * .018, -.25, .25) - (b.vy < -8 ? .1 : 0) : st === 'cling' ? .12 : down ? -.42 * o.slump : -.09; o.lean = damp(o.lean, lean, 15, dt);
+    const grip = S === 'hold'; o.grip = damp(o.grip || 0, grip ? 1 : 0, 16, dt);
+    // The throw: a short pull back while it still has you, then the whole body goes after the arm.
+    // fling and nod run from 0 to 1 and are over.
+    const pull = grip && !f.grip?.soft ? clamp((f.stT - .34) / .14, 0, 1) : 0; o.fling = o.fling < 1 ? Math.min(1, o.fling + dt / .36) : 1; o.nod = o.nod < 1 ? Math.min(1, o.nod + dt / .55) : 1;
+    const swing = 1 - (1 - o.fling) ** 3, lean = o.fling < 1 ? -.62 * Math.sin(Math.min(1, swing * 1.15) * Math.PI) : o.nod < 1 ? -.06 - .03 * Math.sin(o.nod * Math.PI) : grip ? -.06 + .3 * pull : seat ? -.3 - .3 * o.hunch : bow ? .02 : st === 'dash' ? -1.05 : wind ? .38 : run ? -.26 * way : air ? clamp(-b.vx * F * .018, -.25, .25) - (b.vy < -8 ? .1 : 0) : st === 'cling' ? .12 : down ? -.42 * o.slump : -.09; o.lean = damp(o.lean, lean, 15, dt);
     o.pitch = damp(o.pitch, al, 30, dt);
     // Hips hang below the shoulder that carries the gun.
     const hx = Math.sin(o.lean) * -.3 - (run ? .04 : 0), sy = o.eye + .04 + bob + sq * .18, hy = Math.max(.3, sy - .46 * Math.cos(o.lean)), sx = hx + Math.sin(-o.lean) * .46;
@@ -111,16 +117,19 @@ VIEWS.killer = {
     o.tor.scale.set(1 - sq * .4, 1 + sq * .5 + breath, 1);
 
     const tilt = o.tor.rotation.z, nx = hx - Math.sin(tilt) * .56, ny = hy + Math.cos(tilt) * .56;
-    o.head.g.position.set(nx + .03, ny + .02, 0); o.head.g.rotation.z = damp(o.head.g.rotation.z, S === 'dying' ? (f.stT < 1.5 ? .45 : -.75) : clamp(o.pitch * .62, -.7, .75) + (S === 'mend' ? -.35 : 0), 9, dt);
+    o.head.g.position.set(nx + .03, ny + .02, 0); o.head.g.rotation.z = damp(o.head.g.rotation.z, S === 'dying' ? (f.stT < 1.5 ? .45 : -.75) : clamp(o.pitch * .62, -.7, .75) + (S === 'mend' ? -.35 : 0) - (o.nod < 1 ? .24 * Math.sin(o.nod * Math.PI) : 0), o.nod < 1 ? 22 : 9, dt);
     o.head.crack.visible = f.phase > 1 || f.worn > .05; const blink = S === 'dying' ? (f.stT > 1.75 ? 0 : Math.sin(f.stT * 40) > -.3 ? 1 : 0) : S === 'stagger' ? (Math.sin(v.t * 50) > 0 ? 1 : 0) : 1; o.head.visor.visible = !!blink;
 
     // Your gun, held like you hold it. One hand if the other is busy.
-    const rec = o.kick * .12, ca = Math.cos(o.pitch), sa = Math.sin(o.pitch), jeer = S === 'gloat', low = down ? -.95 * o.slump : -.8 * (o.vent = damp(o.vent || 0, f.vent > 0 && S === 'fight' ? 1 : 0, 14, dt)), ga = spin ? .5 : o.pitch + low, gx = sx * .5 - ca * rec, gy = o.eye - (down ? .14 : 0) - sa * rec; o.gun.position.set(gx + (-.35 - gx) * o.sit, gy + (.13 - gy) * o.sit, .2 + .32 * o.sit); o.gun.rotation.z = ga * (1 - o.sit) + (bow ? -.9 : 0);
+    const rec = o.kick * .12, ca = Math.cos(o.pitch), sa = Math.sin(o.pitch), jeer = S === 'gloat', low = down ? -.95 * o.slump : -.8 * (o.vent = damp(o.vent || 0, f.vent > 0 && S === 'fight' ? 1 : 0, 14, dt)), ga = spin ? .5 : o.pitch + low, gx = sx * .5 - ca * rec, gy = o.eye - (down ? .14 : 0) - sa * rec; o.gun.position.set(gx + (-.35 - gx) * o.sit, gy + (.13 - gy) * o.sit, .2 + .32 * o.sit); o.gun.rotation.z = ga * (1 - o.sit) + (bow ? -.9 : 0); if (o.grip > .02) { o.gun.position.x += (sx - .2 - o.gun.position.x) * o.grip; o.gun.position.y += (hy + .3 - o.gun.position.y) * o.grip; o.gun.rotation.z += (1.95 - o.gun.rotation.z) * o.grip; o.gun.position.z += (-.3 - o.gun.position.z) * o.grip; }
     const at = (x, y, out) => out.set(gx + Math.cos(ga) * x - Math.sin(ga) * y, gy + Math.sin(ga) * x + Math.cos(ga) * y, .2);
     const line = st === 'line' || st === 'hang', climb = st === 'cling' || st === 'rungs', shY = hy + Math.cos(tilt) * .42, shX = hx - Math.sin(tilt) * .42;
     o.arms.forEach((l, i) => {
       const z = i ? -.24 : .26; A.set(shX - .02, shY, z); if (i) at(.72, -.06, B); else at(.2, -.12, B); B.z = i ? .13 : .24;
       if (i && line) B.set(.04, 1.95, 0); else if (i && climb) { const k = b.stride * 2.4; B.set((b.side || F) * F * (st === 'cling' ? .5 : .1), 1.35 + Math.sin(k) * .22, -.1); } else if (i && S === 'dying') B.set(shX + .28, .12, -.2); else if (i && S === 'mend') B.set(hx + .22, hy + .22, .2); else if (seat) { const rub = Math.sin(v.t * 6 + i * 2.6) * .035; B.set(shX + .52 + rub, shY - .24 + rub * .6, z * .45); } else if (i && bow) B.set(nx + .2, ny + .16, -.2); else if (i && jeer) { const w = Math.sin(f.stT * 13); B.set(shX + .5 + w * .1, shY + .22 + w * .14, -.3); } // come on, then
+      if (i && o.grip > .5) B.set(sx - .12, hy + .34, -.3);
+      if (!i && o.fling < 1) { const a = 1.15 - 1.75 * swing; B.set(shX + Math.cos(a) * .74, shY + Math.sin(a) * .74, .5); }
+      if (!i && S === 'hold' && v.run.p.caught) B.set((v.run.p.caught.x - b.x) * F / BIG, (v.run.p.caught.y - b.y) / BIG, .56);
       P.set(-.45, -1, z * .9); poseLimb(l, A, B, P); o.pads[i].position.set(shX - .01, shY + .02, z * 1.12); o.pads[i].rotation.set(i ? .25 : -.25, 0, tilt * .6 + (i ? .1 : -.05));
     });
 
@@ -142,11 +151,16 @@ VIEWS.killer = {
       A.set(hx, hy - .06, z); B.set(foot.x, foot.y + .13, foot.z); P.set(seat ? .35 : 1, seat ? 1 : down && i ? -.6 : .25, z * .6); poseLimb(o.legs[i], A, B, P);
       o.boots[i].position.set(B.x, B.y, B.z); const bt = o.boots[i]; bt.rotation.z = damp(bt.rotation.z, toe, 22, dt);
     }
-    flash(o.g, f); o.edge(); o.g.visible = !(S === 'dying' && f.stT > 2.25);
+    // At the vent it's nobody's enemy: no green round it, only the fire on its armour, and a
+    // trace in the visor. It all comes back at once when it gets up, or has to.
+    const calm = o.calm = damp(o.calm, f.mode === 'truce' && ['sit', 'look', 'shift', 'share'].includes(S) ? 1 : 0, S === 'warned' || S === 'fight' ? 16 : 3.5, dt), loud = 1 - calm;
+    o.edge.color.setRGB(.5 + .72 * calm, 1.75 - 1.2 * calm, .12 + .06 * calm); o.dim.color.copy(o.lit.color).multiplyScalar(1 - .84 * calm);
+    flash(o.g, f); o.edge(); if (!(f.flash > 0)) for (const m of o.lamps) m.material = calm > .02 ? o.dim : o.lit;
+     o.g.visible = !(S === 'dying' && f.stT > 2.25);
 
     // ---- light
     const cx = Math.cos(f.look), sn = Math.sin(f.look), ey = b.y + o.eye * BIG, mx = b.x + cx * 1.36, my = ey + sn * 1.36, hdx = b.x + (nx + .16) * F * BIG, hdy = b.y + (ny + .06) * BIG;
-    if (blink) D.glow(hdx, hdy, f.wary > 0 ? .3 : .22, [.5, 1.5, .1], S === 'watch' ? .75 : .4, .45);
+    if (blink) D.glow(hdx, hdy, f.wary > 0 ? .3 : .22, [.5, 1.5, .1], (S === 'watch' ? .75 : .4) * (1 - .7 * calm), .45);
     f.key.split('').forEach((e, i, l) => { const q = l.length > 1 ? [.3, .47][i] : .385, G0 = o.gun.position, gA = o.gun.rotation.z, x = b.x + (G0.x + Math.cos(gA) * q + Math.sin(gA) * .05) * F * BIG, y = b.y + (G0.y + Math.sin(gA) * q - Math.cos(gA) * .05) * BIG; if (!spin && S !== 'watch') { const h = v.hue[e]; D.glow(x, y, .15, h, .75, .62); D.glow(x, y, .3, h, .22, .62); } });
     const G = f.g;
     if (S === 'fight' && (G.st === 'tell' || G.st === 'wait') || S === 'salute' || S === 'warned') {
@@ -164,13 +178,13 @@ VIEWS.killer = {
     if (wind) { const u = clamp(f.stT / .4, 0, 1); D.sprite(RING, b.x, b.y + 1, 1.9 - u * 1.3, [.5, 1.5, .12], u * .6, .3, 0, .95); D.sprite(STAR, hdx, hdy, .12 + u * .22, [1.1, 2.6, .3], u, .5, v.t * 9); }
     if (f.beam) { const q = f.beam, k = Math.min(1, q.k * 9) * Math.min(1, (1 - q.k) * 9), j = 1 + Math.sin(v.t * 90) * .14; D.beam(q.x0, q.y0, q.x1, q.y1, .26 * k * j, [.35, 1.1, .08], .8, .1); D.beam(q.x0, q.y0, q.x1, q.y1, .1 * k * j, [.9, 1.8, .25], 1, .2); D.sprite(STAR, q.x1, q.y1, .8 * k, [1, 2.5, .3], .9, .3, v.t * 11); if (q.wall) v.fx.burst(q.x1, q.y1, 2, [1.2, 2.4, .3], 8, { a: f.look + Math.PI, arc: 1.1, life: .3 }); }
     if (o.rail) { const r = o.rail, k = 1 - r.t / .22; r.t += dt; if (k <= 0) o.rail = null; else { D.beam(r.x0, r.y0, r.x1, r.y1, .3 * k * k, [.5, 1.6, .12], k, .15); D.beam(r.x0, r.y0, r.x1, r.y1, .09 * k, [1.2, 2.2, .6], k, .2); } }
-    D.glow(b.x, b.y + 1, 1.7, [.2, .62, .05], S === 'watch' ? .28 : .24, -.6); // lifts it off the hull
+    D.glow(b.x, b.y + 1, 1.7, [.2 + .32 * calm, .62 - .36 * calm, .05], S === 'watch' ? .28 : .24, -.6); // lifts it off the hull
     if (st === 'line') { const y1 = b.y + 26, x1 = b.x + .04 * F; D.beam(x1, b.y + 1.9, x1, y1, .022, [.6, 1.6, .2], .9, .05); D.glow(x1, b.y + 1.95, .3, [.8, 2, .2], .7, .1); }
     if (S === 'mend') { const n = 7, wx = b.x - F * .3; for (let i = 0; i < n; i++) { const u = (i / n + v.t * .9) % 1; D.glow(wx + Math.sin(u * 5 + v.t * 3) * .25 * (1 - u), b.y + .7 + (1 - u) * 3.2, .16, [.7, 2, .2], u, -.2); } D.sprite(RING, b.x, b.y + .8, 1.5 - (v.t * 1.4 % 1) * .8, [.5, 1.6, .15], (v.t * 1.4 % 1) * .5, .2, 0, .8); if (Math.random() < .3) v.fx.ember(v.fx.at(b.x + (Math.random() - .5) * .8, b.y + .3, .3), v.fx.dir(b.x, 0, 2.5), [.7, 2, .2], .6, .06); }
     // Dash ghosts and a rag of a scarf. It copied that too.
     if (b.st === 'dash' || b.spin > .1) o.ghosts.push({ x: b.x, y: b.y + .95, t: 0 });
     o.ghosts = o.ghosts.filter(q => { q.t += dt; if (q.t > .22) return false; D.sprite(GLOW, q.x, q.y, .9, [.35, 1.1, .08], .45 * (1 - q.t / .22), -.1); return true; });
-    if (S !== 'watch') tail(D, v, o.tail, b.x - F * .16, b.y + (shY + .1) * BIG, F, b, dt);
+    if (S !== 'watch' && loud > .15) tail(D, v, o.tail, b.x - F * .16, b.y + (shY + .1) * BIG, F, b, dt);
     if (f.phase === 3 && S === 'fight' && Math.random() < .25) v.fx.spark(v.fx.at(hdx, hdy + .1, .4), v.fx.dir(b.x, (Math.random() - .5) * 4, 3), [1, 2.6, .3], .4, .035, 16);
   },
   gone(v, f, o) { v.wrecks.shatter(v, f, o, 1.15); },
@@ -231,6 +245,8 @@ when('ktTear', (v, e, run, fx, cam) => {
 });
 when('ktVent', (v, e, run, fx) => { fx.smoke(e.x, e.y, 5, [.5, .52, .46], 1.6, { vy: 2, w: .35, op: .6, life: .6 }); });
 when('ktSmoke', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .5), 4, G1, .12); fx.ring(fx.at(e.x, e.y, .2), .5, 5, G1, .35); fx.smoke(e.x, e.y, 22, [.2, .24, .17], 5, { w: .9, r: 1, op: .75, life: 1.3 }); cam.shake(.35, near(run, e)); });
+when('ktThrow', (v, e, run, fx, cam) => { const o = q(v, e); if (o) o.fling = 0; fx.smoke(e.x, e.y - 1.6, 6, DUST, 3, { w: .3, op: .55, life: .45 }); cam.shake(.22); });
+when('ktSetDown', (v, e) => { const o = q(v, e); if (o) o.nod = 0; });
 when('ktReel', (v, e, run, fx) => { fx.burst(e.x, e.y + 1.9, 10, G1, 9, { a: 1.57, arc: .3, life: .3 }); fx.smoke(e.x, e.y + .2, 5, DUST, 2, { w: .3, op: .45, life: .5 }); });
 when('ktFlinch', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .5), 1.8, [2.4, 2.4, 1.6], .08); fx.burst(e.x, e.y, 20, G1, 12, { life: .4 }); fx.chunks(e.x, e.y, 4, 7, .14); cam.shake(.25, near(run, e)); });
 when('ktPlate', (v, e, run, fx) => { fx.burst(e.x, e.y, 3, v.foes.hue[e.el], 7, { life: .2 }); });

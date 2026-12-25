@@ -3,6 +3,7 @@ import { GLOW, ORB, STAR, RING } from './draw.js';
 import { HUE } from './fx.js';
 import { guard } from './load.js';
 import { Wrecks } from './foes/bones.js';
+import { edged, tone } from './foes/edge.js';
 
 // Enemy views register here: { make(view, f) -> object, update(view, f, o, dt), gone? }.
 // 'part' is a piece of a boss: the boss draws it, so there's nothing to show here.
@@ -13,11 +14,11 @@ export class FoesView {
   drop(o) { if (o.g) this.scene.remove(o.g); }
   update(run, cam, dt, t) {
     this.run = run; this.cam = cam; this.t = t; this.path = run.path;
-    const seen = new Set();
+    const seen = new Set(), rim = run.level.rim; if (rim) tone(rim);
     for (const f of run.foes) {
       const V = VIEWS[f.k]; if (!V) { this.draw.glow(f.x, f.y + f.h / 2, f.w, HUE.foe, f.flash > 0 ? 2 : .8); continue; }
       if (f.dead) continue;
-      let o = this.live.get(f); if (!o) { o = guard('make ' + f.k, () => V.make(this, f)) || {}; this.live.set(f, o); if (o.g) this.scene.add(o.g); }
+      let o = this.live.get(f); if (!o) { o = guard('make ' + f.k, () => V.make(this, f)) || {}; if (o.g && rim) edged(o.g); this.live.set(f, o); if (o.g) this.scene.add(o.g); }
       seen.add(f); guard('draw ' + f.k, () => V.update(this, f, o, dt));
     }
     for (const [f, o] of this.live) if (!seen.has(f)) { // it comes apart into its own pieces, thrown along the shot that did it

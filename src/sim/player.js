@@ -28,7 +28,7 @@ export function makePlayer(x, y) {
   };
 }
 
-export const eye = p => ({ x: p.x, y: p.y + (p.slide > 0 ? .8 : p.crouch ? .72 : p.st === 'hang' ? 1.05 : 1.2) });
+export const eye = p => p.caught ? { x: p.caught.x, y: p.caught.y - 1 } : ({ x: p.x, y: p.y + (p.slide > 0 ? .8 : p.crouch ? .72 : p.st === 'hang' ? 1.05 : 1.2) });
 
 function set(p, st) { if (p.st !== st) { p.st = st; p.stT = 0; } }
 
@@ -57,6 +57,7 @@ export function stepPlayer(run, i, dt) {
 
   if (p.st === 'down') { p.vx = approach(p.vx, 0, 20 * dt); p.vy = Math.max(p.vy - K.gravity * dt, -K.fall); move(T, p, dt); return; }
   if (p.st === 'recover') return recover(run, p, dt);
+  if (p.caught && hanging(run, p, i, dt)) return;
 
   let ix = Math.abs(i.x) > .3 ? Math.sign(i.x) : 0, iy = Math.abs(i.y) > .4 ? Math.sign(i.y) : 0;
   if (p.hurtT > 0) { p.hurtT -= dt; ix = iy = 0; p.buffer = 0; }
@@ -208,6 +209,14 @@ function stepAir(run, p, i, ix, iy, dt, release) {
   finish(run, p, dt);
 }
 
+// Held upside down by the ankle, at p.caught: { x, y, f }. Whoever holds him sets it, moves it
+// and clears it. He can only aim and fire. Being hurt ends it, and so does the end of f.
+function hanging(run, p, i, dt) {
+  const { x, y, f } = p.caught;
+  if (p.hurtT > 0 || f && (f.dead || f.ghost)) { p.caught = null; if (!(p.hurtT > 0)) p.spin = .3; return false; }
+  set(p, 'air'); p.on = null; p.x = x; p.y = y - 1.7; p.h = 1.7; p.crouch = p.cutable = p.dive = false; p.vx = p.vy = p.push = p.slide = p.flat = p.rush = p.spin = p.buffer = p.soon = p.coyote = 0;
+  aim(run, p, i, Math.abs(i.x) > .3 ? Math.sign(i.x) : 0, Math.abs(i.y) > .4 ? Math.sign(i.y) : 0, dt); finish(run, p, dt); return true;
+}
 const isFloor = (T, o) => !!o && T.floors[o.id] === o;
 
 // Sliding. Downhill it doesn't end, and it gathers speed. Whatever is small and in the way gets both boots.
@@ -254,7 +263,8 @@ function rush(run, p, v, fell = 0) {
 }
 
 // body.js lets go of a wall he's more than 2 cm inside, and he'd walk on into it. Whatever
-// put him there: a hand's breadth or less, and he's back outside.
+// put him there: a hand's breadth or less, and he's back outside. But a step he can walk up
+// (body.js: under half a metre) he's on his way up, not inside.
 function shoved(T, p) {
   for (const q of T.blocksNear(p.x)) {
     if (!q.live || q.mv || q.driven || p.y + (p.on ? .5 : .3) >= q.y1 + q.py || p.y + p.h - .05 <= q.y0 + q.py) continue;
@@ -283,7 +293,7 @@ const LEAN = 15 * Math.PI / 180;
 function lean(run, p, a) {
   const e = eye(p); let best = 0, bs = 1;
   for (const f of run.foes) {
-    if (f.dead || f.ghost || (f.part && !f.weak)) continue;
+    if (f.dead || f.ghost || f.hidden === true || f.shy === true || (f.part && !f.weak)) continue;   // true: a truce, an ambush. Not ours to point out
     const dx = f.x - e.x, dy = f.y + f.h * .5 - e.y, d = Math.hypot(dx, dy); if (d > 15 || d < .8) continue;
     const q = angDiff(a, Math.atan2(dy, dx)), slack = LEAN + Math.min(.12, f.w * .3 / d);
     if (Math.abs(q) > slack) continue;

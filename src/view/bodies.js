@@ -120,7 +120,7 @@ export function take(v, e, run) {
     const l = hypot(N.x, N.y) || 1, s = N.y * dir >= 0 ? 1 : -1; b.cx = N.y / l * s; b.cy = -N.x / l * s;   // along the cut, pointing the way the shot went
   }
   o.g.traverse(m => {
-    if (!m.isMesh) return; for (let q = m; q !== o.g; q = q.parent) if (!q.visible) return;
+    if (!m.isMesh || m.userData.edge) return; for (let q = m; q !== o.g; q = q.parent) if (!q.visible) return;   // the white rim is for the living; it has no normals either, and lit it burns a hole in the picture
     const mat = m.material === LIT ? m.userData.m || LIT : m.material, geo = m.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
     W.multiplyMatrices(I, m.matrixWorld);
     if (way !== 'cut') { add(b, geo, mat, W, m.castShadow, 0); return; }

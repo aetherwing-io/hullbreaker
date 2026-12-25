@@ -1,5 +1,5 @@
 import { shoot, fired } from './index.js';
-import { alive, mid, within, seek, targets, capsuleAt, steer, reach } from './kit.js';
+import { alive, fair, mid, within, seek, targets, capsuleAt, steer, reach, obstacle } from './kit.js';
 import { kick } from './rivet.js';
 import { hypot } from '../../core/math.js';
 
@@ -12,9 +12,9 @@ export const guns = {
     fire(run, g, dt, hold, m) {
       if (!hold || g.t > 0) return;
       g.t = .33;
-      const wide = run.rng.range(.85, 1.15), cap = sighted(run, m), volley = {};
-      // Thrown wide, but not into the wall he's hanging on.
-      for (const side of [1, -1]) shoot(run, m, 'dart', 'S', m.a + side * (reach(run, m.ex, m.ey, m.a + side * wide, 2.6).w ? -.12 : wide), 19, { dmg: 6, life: 1.9, r: .24, aim: m.a, side, cap, volley });
+      const wide = run.rng.range(.85, 1.15), cap = sighted(run, m), volley = {}, straight = !cap && obstacle(run, m, 14) && !seek(run, m.ex, m.ey, m.a, { range: 20, cone: 1.6 });
+      // Thrown wide, but not into the wall he's hanging on, and straight at one that's in the way with nobody about.
+      for (const side of [1, -1]) shoot(run, m, 'dart', 'S', m.a + side * (straight ? .05 : reach(run, m.ex, m.ey, m.a + side * wide, 2.6).w ? -.12 : wide), 19, { dmg: 6, life: 1.9, r: .24, aim: m.a, side, cap, volley });
       kick(run, .4);
       fired(run, 'dart', m);
     },
@@ -45,11 +45,11 @@ function sighted(run, m) {
 // Chase s.foe, choosing a new one when it dies. Capsules in the sights count.
 function chase(run, s, o) {
   if (s.cap) { if (s.cap.gone || s.cap.swap > 0) s.cap = null; else return Math.atan2(s.cap.y - s.y, s.cap.x - s.x); }
-  if (!s.foe || !alive(s.foe)) {
+  if (!s.foe || !fair(run, s.foe)) {
     s.look = (s.look || 0) - 1;
     if (s.look < 0) { s.look = 8; s.foe = seek(run, s.x, s.y, Math.atan2(s.vy, s.vx), o); if (!s.foe) s.cap = capsuleAt(run, s.x, s.y, s.aim, 14, .3); }
   }
-  return s.foe && alive(s.foe) ? Math.atan2(mid(s.foe) - s.y, s.foe.x - s.x) : null;
+  return s.foe && fair(run, s.foe) ? Math.atan2(mid(s.foe) - s.y, s.foe.x - s.x) : null;
 }
 
 export const shots = {
@@ -69,7 +69,7 @@ export const shots = {
       }
       if (!s.lit) {
         s.lit = true; s.hang = false; s.v = 9;
-        if (!s.foe || !alive(s.foe)) s.foe = null;
+        if (!s.foe || !fair(run, s.foe)) s.foe = null;
         if (Math.abs(s.u) < .2 && s.u > 0) run.emit('swarmTurn', { x: s.x, y: s.y });
       }
       s.v = Math.min(36, s.v + 85 * dt);

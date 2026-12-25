@@ -29,7 +29,7 @@ export function rash() {
   f.block(-8, -18, 0, 22, { slick: true })
     .ledge(-1, 11.5, 0, 0, { look: 'plate' }).ledge(14, 20, 2.4).ledge(8, 13, 5.2).ledge(16, 22.5, 7.2, 8, { look: 'rib' })
     .ledge(21, 34, -1, -1, { look: 'plate' }).ledge(25.5, 42, 9, 9, { look: 'plate' })
-    .prop('suit', 30.6, -1).prop('rope', 23.4, 9, { l: 10.5, d: .6 }).prop('paint', 11.2, 9.6, { w: 6, style: 'brush', d: -2.7 })
+    .prop('suit', 30.6, -1).prop('paint', 11.2, 9.6, { w: 6, style: 'brush', d: -2.7 })
     .item(28, 1.2, 'A')
     .wave([15, -2, 26, 12], [['killer', 31, 9.2, { mode: 'skirmish' }]]);                        // it saw which door you'd use
 

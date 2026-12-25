@@ -3,6 +3,7 @@ import { ICON } from './glyphs.js';
 import { save } from './save.js';
 import { $ } from './dom.js';
 import { Ghosts } from './ghosts.js';
+import * as cells from '../sim/cells.js';
 
 // Two thumbs. A tablet is held at its sides, where a thumb reaches 7 or 8 cm in from
 // the edge, around the middle of the height: never the bottom corner. So everything
@@ -185,7 +186,7 @@ export class Touch {
       if (off < cone && s < bs && run.sees(ex, ey, tx, ty)) { bs = s; best = { o, x: tx - ex, y: ty - ey }; }
     };
     for (const f of run.foes) if (!f.dead && !f.ghost && !f.armor && f.shy !== true) look(f, f.x, f.y + (f.h || 1) * .5, f.w || 1, .2);
-    if (!best) for (const c of run.pickups) if (c.cap && !c.heal) look(c, c.x, c.y, 1, .1);
+    if (!best) for (const c of run.pickups) if (c.cap && !c.heal && !cells.settled?.(run, c)) look(c, c.x, c.y, 1, .1);
     this.lock = best?.o || null; return best || d;
   }
   // Fires by itself at whatever is roughly where the thumb points.

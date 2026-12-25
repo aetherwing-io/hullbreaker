@@ -3,6 +3,7 @@ import { save } from './save.js';
 import { el } from './dom.js';
 import { ahead } from '../sim/brain.js';
 import { left } from './offer.js';
+import * as cells from '../sim/cells.js';
 
 // One key and one word, the first time it would help. One hint at a time, up long
 // enough to read and to try, and never while RIG is taking a beating. Gone once
@@ -25,10 +26,10 @@ const LESSONS = {
   dash: { word: 'DASH', done: 'dash', max: 4 },
   // Three he can do without. Each once in a lifetime, where it would help, and never two in the same minute.
   slide: { word: 'SLIDE', done: 'slide', max: 5 },
-  dive: { word: 'DIVE', max: 6 },
+  dive: { word: 'LAND ON IT', max: 6 },
   leap: { word: 'LONG JUMP', max: 6 },
 };
-const EXTRA = new Set(['slide', 'dive', 'leap']), APART = 60, READ = 1.5, TRIES = 2, FIRST = 100, PATIENCE = 60;   // seconds between any two; up this long, it's been read and never comes back; how often one may be cut short; how long the others let SLIDE go first; and how long to wait for somebody to dive on to
+const EXTRA = new Set(['slide', 'dive', 'leap']), APART = 60, READ = 1.5, TRIES = 2, FIRST = 100;   // seconds between any two; up this long, it's been read and never comes back; how often one may be cut short; how long the others let SLIDE go first
 const LOST = 8;   // seconds of standing still, after the Face
 const NOW = new Set(['finger', 'shake', 'rail', 'drop']);   // true this second or not at all
 const ORDER = Object.keys(LESSONS), DONE = Object.fromEntries(ORDER.filter(k => LESSONS[k].done).map(k => [LESSONS[k].done, k]));
@@ -41,7 +42,7 @@ export class Teach {
   again() { this.pokes = this.hurts = this.blows = 0; this.drop(.4); this.snooze = {}; this.up = {}; this.tries = {}; this.wait = 0; this.quiet = 0; if (this.input.touch?.ghosts) this.input.touch.ghosts.t = 0; }
   constructor(root, input) { this.input = input; this.box = el('teach'); root.append(this.box); this.k = null; this.pokes = 0; this.hurts = 0; this.blows = 0; this.tries = {}; this.wait = 0; }
   enter(run) {
-    this.drop(0); this.still = 0; this.need = {}; this.snooze = {}; this.up = {}; this.quiet = 1.2; this.fell = false; this.pinch = null; this.off = !!run.level.noTeach; this.held = this.lean = 0; this.nest = { x: 0, y: 0, t: 0 }; this.covered = false; this.rails = run.T.blocks.filter(b => b.look === 'rail');
+    this.drop(0); this.still = 0; this.need = {}; this.snooze = {}; this.up = {}; this.quiet = 1.2; this.fell = false; this.pinch = null; this.off = !!run.level.noTeach; this.held = this.lean = 0; this.nest = { x: 0, y: 0, t: 0 }; this.spot = { o: null, t: 0, all: 0, back: 0, up: 0, need: null, asked: null }; this.covered = false; this.rails = run.T.blocks.filter(b => b.look === 'rail');
   }
   // Put the hint away. rest: seconds before another may come up.
   drop(rest) { this.k = null; this.age = this.lost = 0; this.step = null; this.rest = rest; this.need = {}; this.box.className = 'teach'; this.input.touch?.point(null); }
@@ -67,6 +68,18 @@ export class Teach {
   // The railing at the end of this floor, on that side of him (0: either), if it's this close.
   railing(p, d, r) { return this.rails.find(b => { const x = b.x0 - p.x; return Math.abs(x) < r && x * d > -.6 && Math.abs(b.y0 - p.y) < 1.5 + Math.abs(x) * .3; }); }
   closed(run, k) { const p = run.p; return FORWARD[k] && this.railing(p, k === 'move' ? 1 : Math.abs(p.vx) > 1 ? Math.sign(p.vx) : p.dir, FORWARD[k]); }
+  // Is this what the way on asks for, right here, and does he keep ending up where he was? One lucky press long
+  // ago proves nothing, so this comes even when it counts as learnt. It only takes a little longer then.
+  nowhere(run, k) {
+    const p = run.p, S = this.spot, was = save.taught[k]; if (this.k === k) return S.need === k && (!p.on || p.on === S.o);
+    // Ducking on a floor he could drop through: he's asking.
+    if (k === 'drop' && this.duck > (was ? 1.2 : .6)) { S.need = S.last = k; return true; }
+    S.need = null; if (!p.on || p.on !== S.o || S.asked === p.on || run.boss || run.duel) return false;
+    if (!(was ? S.all > 9 && S.back > 2 || S.t > 9 : S.all > 3 && S.back > 0 || S.t > 4)) return false;
+    const n = ahead(run, 1)[0]; if (!n || k === 'spin' && Math.abs(n.fx - p.x) > 6) return false;
+    const need = n.kind === 'jump' && (n.y - p.y > 3.6 || n.y - p.y > -1 && Math.max(n.x0 - n.fx, n.fx - n.x1) > 5.5) ? 'spin' : n.y < p.y - 1.2 && thin(run) ? 'drop' : null;
+    if (need === k) S.need = S.last = k; return need === k;
+  }
   // The ghost thumbs are saying it already.
   told(k) { const G = this.input.scheme === 'touch' && this.input.touch?.ghosts; return !!G && (k === 'move' && G.showing('stick') || k === 'fire' && G.showing('fire')); }
   // Which lesson does this moment call for? Each returns true while it applies.
@@ -83,23 +96,25 @@ export class Teach {
       return p.st === 'cling' || p.st === 'rungs';
     }
     if (k === 'jump') { if (!p.on) return this.k === k; const gap = !below(T, { x: p.x + d * 1.6, y: p.y + .6 }, 1.6), wall = T.solid(p.x + d * .9, p.y + .5), up = T.ground(p.x, p.y + 4.6, 0); return (this.still > 2.2 && up && up.y > p.y + 1) || (p.wall && wall) || (gap && run.time > 1); }
+    if ((k === 'spin' || k === 'drop') && this.nowhere(run, k)) return true;
     if (k === 'spin') return save.taught.jump && (p.on ? this.fell || high(T, p) : this.k === k);
     if (k === 'drop') return save.taught.jump && this.nest.t > LINGER && !!p.on && under(run, this.k === k ? 9 : 5);
     if (k === 'fire') return foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < 13 && run.sees(p.x, p.y + 1.2, f.x, f.y + f.h * .5));
-    if (k === 'cell') { const c = this.k === k && run.pickups.includes(this.cap) ? this.cap : run.pickups.find(c => c.cap && !c.heal && Math.hypot(c.x - p.x, c.y - p.y) < 12); this.cap = c; return !!c && !close(this.k === k ? 9 : 17) && Math.hypot(c.x - p.x, c.y - p.y) < 14 && run.sees(p.x, p.y + 1.2, c.x, c.y); }
+    if (k === 'cell') { const c = this.k === k && run.pickups.includes(this.cap) ? this.cap : run.pickups.find(c => c.cap && !c.heal && Math.hypot(c.x - p.x, c.y - p.y) < 12); this.cap = c; return !!c && !cells.settled?.(run, c) && !close(this.k === k ? 9 : 17) && Math.hypot(c.x - p.x, c.y - p.y) < 14 && run.sees(p.x, p.y + 1.2, c.x, c.y); }
     if (EXTRA.has(k)) {
       if (!save.taught.jump || !save.taught.spin || run.duel || run.boss) return false;
       // Up already? Only as long as there's something to do it to, here.
-      if (this.k === k) { const M = this.mark; return !!M && Math.hypot(p.x - M.x, p.y - M.y) < (k === 'slide' ? 40 : 9) && (k === 'dive' ? !M.f || !M.f.dead && M.f.y < p.y + 1 : k === 'leap' || !!p.on); }
+      if (this.k === k) { const M = this.mark; return !!M && Math.hypot(p.x - M.x, p.y - M.y) < (k === 'slide' ? 40 : 9) && (k === 'dive' ? !!M.f && !M.f.dead && M.f.y < p.y + 1 : k === 'leap' || !!p.on); }
       if (k !== 'slide' && !save.taught.slide && this.able < FIRST || k === 'leap' && !save.taught.dive && this.able < FIRST * 2) return false;   // in this order, unless one never gets its chance
       const small = f => !f.dead && !f.ghost && !f.part && !f.duel && !f.armor && f.k !== 'killer' && (f.w || 1) <= 1.5;
-      if (k === 'slide') { // room, a run, and nothing that needs his attention. Somebody small far enough ahead is welcome. After a minute we ask for less
-        const s = Math.sign(p.vx), R = this.able > 60 ? 6 : 10; if (!p.on || Math.abs(p.vx) < 8.5 || run.time < 2.5 || run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < R)) return false;
-        return !foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < R && !(small(f) && (f.x - p.x) * s > 5)) && level(T, p, s, R > 6 ? 8 : 6);
+      if (k === 'slide') { // room, a run, and nothing that needs his attention. Somebody small far enough ahead is welcome
+        const s = Math.sign(p.vx); if (!p.on || Math.abs(p.vx) < 8.5 || run.time < 2.5 || run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 10)) return false;
+        if (foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < 10 && !(small(f) && (f.x - p.x) * s > 6)) || !level(T, p, s, 14)) return false;
+        const n = ahead(run, 1)[0]; return !n || (n.x - p.x) * s > 0;   // whoever tries it goes on sliding and running: never off an edge, never back the way he came
       }
-      if (k === 'dive') { // on to somebody. After a while with nobody handy, any good drop, or any good height
-        this.under = p.on && foes.find(f => small(f) && Math.abs(f.x - p.x) < 6 && drops(T, p, f)); if (this.under) return true;
-        const late = this.able > PATIENCE * 1.5; return this.able > PATIENCE && !close(late ? 5 : 8) && (late || !run.bolts.length) && (p.on ? cliff(T, p) : p.st === 'air' && air(T, p) > 4);
+      if (k === 'dive') { // on to somebody, or it explains nothing. From a floor that holds, with nobody else about
+        if (!firm(p.on) || run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 10)) return false;
+        this.under = foes.find(f => small(f) && Math.abs(f.x - p.x) < 6 && drops(T, p, f)); return !!this.under && !foes.some(f => f !== this.under && !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < 8);
       }
       return this.fall > 0 && !!p.on && wide(T, p);
     }
@@ -118,6 +133,9 @@ export class Teach {
     // How long he's been about the same few metres of floor. On his way up, never long.
     const n = this.nest, up = p.st === 'cling' || p.st === 'rungs' || p.st === 'hang';
     if (up || p.on && (Math.abs(p.x - n.x) > 5 || Math.abs(p.y - n.y) > 1.2)) Object.assign(n, { x: p.x, y: p.y, t: 0 }); else if (p.on) n.t += dt;
+    // The ledge he's on, how long, and how often he left it in vain.
+    this.duck = p.crouch && !(p.slide > 0) && thin(run) ? (this.duck || 0) + dt : p.on ? 0 : this.duck;
+    const S = this.spot; S.all += dt; if (p.on && p.on !== S.o) Object.assign(S, { o: p.on, t: 0, all: 0, back: 0, up: 0, need: null }); else if (p.on) { S.t += dt; if (S.up > 1.8) S.back++; S.up = 0; } else if (S.o) S.up = Math.max(S.up, p.y - S.y || 0); if (p.on) S.y = p.y;
     this.clung = run.foes.some(f => f.st === 'latch' && !f.dead); this.held = this.clung ? this.held + dt : 0;
     this.lean = p.on && p.wallO?.look === 'rail' ? Math.min(LEAN + .5, this.lean + dt) : Math.max(0, this.lean - dt * 2);
     if (!save.taught.move && Math.abs(p.vx) > 6) this.learnt('move');
@@ -125,7 +143,7 @@ export class Teach {
     if (b?.k === 'hand' && b.phase === 'pinch') { this.pinch ??= b.t; if (b.aboard) this.learnt('finger'); } else this.pinch = null;
 
     if (run.flags.still && !run.ending && !this.mute) return this.farewell(run, at);
-    if (this.off || this.mute || hushed(run) || run.hush > 0 || shy(run) && !this.clung) { if (this.k || this.gone) this.drop(1); this.gone = 0; this.box.className = 'teach'; return; }
+    if (this.off || this.mute || hushed(run) || run.hush > 0 || (shy(run) || this.busy) && !this.clung) { if (this.k || this.gone) this.drop(1); this.gone = 0; this.box.className = 'teach'; return; }
     // Out of sight while he's being hit, but it's the same hint that comes back.
     // The one lesson that can't wait for calm: there's a second and a half to act on it.
     if (this.k !== 'shake' && this.wants(run, 'shake')) { this.drop(0); this.k = 'shake'; }
@@ -137,6 +155,8 @@ export class Teach {
       this.lost = this.wants(run, this.k) ? 0 : this.lost + dt;
       if (L.max && this.up[this.k] > L.max) { this.snooze[this.k] = SNOOZE; this.up[this.k] = 0; this.drop(REST); }
       else if (this.age > HOLD && this.lost > .4) this.drop(REST);
+      else if (this.k === 'dive' && (!this.mark?.f || this.mark.f.dead)) this.drop(REST);
+      else if (this.k === 'cell' && cells.settled?.(run, this.cap)) this.drop(.3);   // that close it stays what it is
       else if (this.k === 'cell' && !run.pickups.includes(this.cap)) this.drop(REST);   // nothing left to do it with
       else if (this.k === 'cell' && this.lost > .5) this.drop(.3);     // a fight: not now
       else if (this.age > HOLD && calm) { // something is in the way now, and this isn't it
@@ -144,22 +164,22 @@ export class Teach {
       }
     } else if (this.k) this.drop(0);
     if (!this.k && calm && this.rest <= 0 && !this.gone) for (const k of ORDER) {
-      if (save.taught[k] || this.snooze[k] > 0 || EXTRA.has(k) && (this.wait > 0 || this.tries[k] >= TRIES)) continue;
+      if (save.taught[k] && !((k === 'spin' || k === 'drop') && this.nowhere(run, k)) || this.snooze[k] > 0 || EXTRA.has(k) && (this.wait > 0 || this.tries[k] >= TRIES)) continue;
       this.need[k] = this.wants(run, k) ? (this.need[k] || 0) + dt : 0;
-      if (this.need[k] > (k === 'cell' ? 1 : EXTRA.has(k) ? .1 : .35)) { if (EXTRA.has(k)) { this.wait = APART; this.tries[k] = (this.tries[k] || 0) + 1; this.side = Math.sign(p.vx) || d; this.mark = { x: p.x, y: p.y, f: this.under }; } this.k = k; this.age = this.lost = 0; this.step = null; break; }
+      if (this.need[k] > (k === 'cell' ? 1 : EXTRA.has(k) ? .1 : .35)) { if (EXTRA.has(k)) { this.wait = APART; this.tries[k] = (this.tries[k] || 0) + 1; this.side = Math.sign(p.vx) || d; this.mark = { x: p.x, y: p.y, f: this.under }; } if (this.spot.need === k) { this.spot.asked = p.on; this.snooze[k] = 30; } this.k = k; this.age = this.lost = 0; this.step = null; break; }
     }
 
     if (!this.k) { if (!this.gone) this.box.className = 'teach'; }
     else if (!calm) { this.box.className = 'teach'; this.step = null; this.input.touch?.point(null); }
     else {
-      const step = this.k === 'finger' ? aboard(p, ramp(b)) : this.k === 'rail' ? onward(run, this.railing(p, 1, 3)) : this.k !== 'climb' ? this.k : p.st === 'rungs' || p.on && ladder(run.T, p) ? 'up' : 'wall';
+      const step = this.k === 'finger' ? (p.on || !this.step ? aboard(p, ramp(b)) : this.step) : this.k === 'rail' ? onward(run, this.railing(p, 1, 3)) : this.k !== 'climb' ? this.k : p.st === 'rungs' || p.on && ladder(run.T, p) ? 'up' : 'wall';
       if (step !== this.step) { this.step = step; this.draw(this.k, step); }
     }
-    const q = this.k === 'cell' && this.cap && screen ? screen(this.cap.x, this.cap.y) : at;
-    if (this.k === 'cell' && q !== at) { // the crosshair stays on the capsule, and its size, even if the words can't
-      const s = this.box.style; s.setProperty('--m', Math.abs(screen(this.cap.x, this.cap.y + 1).y - q.y).toFixed(1) + 'px'); s.setProperty('--dy', Math.min(0, q.y - innerHeight * .1).toFixed(1) + 'px');
+    const it = this.k === 'cell' ? this.cap : this.k === 'dive' && this.mark?.f ? { x: this.mark.f.x, y: this.mark.f.y + (this.mark.f.h || 1) * .5 } : null, q = it && screen ? screen(it.x, it.y) : at;
+    if (q !== at) { // the crosshair stays on what it's about, and its size, even if the words can't
+      const s = this.box.style; s.setProperty('--m', Math.abs(screen(it.x, it.y + 1).y - q.y).toFixed(1) + 'px'); s.setProperty('--dy', Math.min(0, q.y - innerHeight * .1).toFixed(1) + 'px');
     }
-    if (this.k) { this.x = q.x; this.y = Math.max(innerHeight * .1, q.y); this.flip = this.k === 'cell' && this.cap ? left(p, this.cap, q, this.flip, Math.max(200, innerWidth * .21)) : q.x > innerWidth * .72; this.box.classList.toggle('left', this.flip); }
+    if (this.k) { this.x = q.x; this.y = Math.max(innerHeight * .1, q.y); this.flip = it ? left(p, it, q, this.flip, Math.max(200, innerWidth * .21)) : q.x > innerWidth * .72; this.box.classList.toggle('left', this.flip); }
     if (this.k || this.gone) this.box.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
   }
 
@@ -195,9 +215,10 @@ export class Teach {
     const row = [...new Set(keys.map(g))].length < keys.length && k !== 'spin' ? [g(keys[0])] : keys.map(g);
     if (k === 'climb' && (touch || this.input.scheme === 'pad')) row.push(way(step === 'up' ? 0 : this.side * 45));
     if (touch || this.input.scheme === 'pad') { if (k === 'slide') row.push(way(this.side * 130)); if (k === 'drop') row.splice(1, 0, way(180)); if (k === 'dive') row.splice(2, 0, way(180)); }
-    const word = touch && k === 'fire' ? 'DRAG TO AIM AND FIRE' : touch && k === 'dive' ? 'FLICK DOWN: DIVE' : LESSONS[k].word;
-    this.box.innerHTML = `<div>${row.join('')}<b>${word}</b></div>${k === 'cell' ? AIM : ''}`;
-    this.box.className = 'teach on' + (k === 'climb' ? ' hold' : '') + (k === 'cell' ? ' cell' : '');
+    const word = touch && k === 'fire' ? 'DRAG TO AIM AND FIRE' : touch && k === 'dive' ? 'FLICK DOWN: LAND ON IT' : LESSONS[k].word;
+    if (k === 'dive') row.splice(1, 0, '<i>THEN</i>');   // first up, then the two together
+    const on = k === 'cell' || k === 'dive'; this.box.innerHTML = `<div>${row.join('')}<b>${word}</b></div>${on ? AIM : ''}`;
+    this.box.className = 'teach on' + (k === 'climb' ? ' hold' : '') + (on ? ' cell' : '');
   }
 }
 
@@ -218,13 +239,12 @@ function onward(run, rail) {
 }
 // Holding up takes a ladder, even from the ground.
 const ladder = (T, p) => { const r = T.rungAt(p.x, p.y + 1) || T.rungAt(p.x, p.y + 1.7); return !!r && r.y1 > p.y + 1.2; };
+// It holds: nothing that crumbles, moves or can be shot away.
+const firm = o => !!o && !o.loose && !o.mv && !(o.hp > 0);
 // Deck in front of him for that many metres, on that side, flat or nearly: room for a slide.
-const level = (T, p, s, far) => { for (let x = 1.5; x <= far; x += 1.5) { const g = T.ground(p.x + x * s, p.y + .5 + x * .25, 0); if (!g || Math.abs(g.y - p.y) > .3 + x * .25 || T.solid(p.x + x * s, p.y + 1)) return false; } return true; };
+const level = (T, p, s, far) => { for (let x = 1.5; x <= far; x += 1.5) { const g = T.ground(p.x + x * s, p.y + .5 + x * .25, 0); if (!g || !firm(g.o) || Math.abs(g.y - p.y) > .3 + x * .25 || T.solid(p.x + x * s, p.y + 1)) return false; } return true; };
 // It stands on a floor below this one, with nothing between it and his heels, and the edge is right here.
 const drops = (T, p, f) => { const h = p.y - f.y; if (h < 2.5 || h > 9) return false; const g = T.ground(f.x, p.y + .3, 0); return !!g && Math.abs(g.y - f.y) < 1.2; };
-// The edge in front of him, with a floor four metres or more below it.
-const cliff = (T, p) => { for (const x of [1.5, 2.5, 3.5]) { if (T.solid(p.x + x * p.dir, p.y + 1)) return false; const g = T.ground(p.x + x * p.dir, p.y + .4, 0); if (g && p.y - g.y > 4 && p.y - g.y < 11) return true; if (g && p.y - g.y > .5) return false; } return false; };
-const air = (T, p) => { const g = T.ground(p.x, p.y, 0); return g && p.y - g.y < 12 ? p.y - g.y : 0; };   // metres of air under him, if there's a floor at all
 // A gap that a jump and a second jump only just make, with somewhere to land behind it.
 function wide(T, p) {
   let gap = 0; for (let x = 1; x <= 15; x += .5) { const g = T.ground(p.x + x * p.dir, p.y + 1.5, 0), ok = g && p.y - g.y < 3; if (!ok) gap += .5; else if (gap) return gap >= 7.5; if (T.solid(p.x + x * p.dir, p.y + 1)) return false; }
@@ -240,6 +260,8 @@ function high(T, p) {
   }
   return far && !T.solid(p.x, p.y + 2.2);
 }
+// He could drop through this one, and there's something to land on.
+const thin = run => { const p = run.p, T = run.T; if (!p.on || !T.floors.includes(p.on)) return false; const g = T.ground(p.x, p.y - .4, 0); return !!g && p.y - g.y > 1.2 && p.y - g.y < 9; };
 // Something worth having sits under the floor RIG is standing on.
 function under(run, near) {
   const p = run.p, T = run.T; if (p.on.finger !== undefined || !T.floors.includes(p.on)) return false;
@@ -256,9 +278,9 @@ function ramp(b) {
 // What to press from here: on it, run for the wrist; under it, jump up through it;
 // anywhere else, go to it. Pressing up does nothing, so it is never asked for.
 function aboard(p, r) {
-  if (p.on?.hand) return p.on.y0 > p.on.y1 ? 'left -58' : 'right 58';
+  if (p.on?.hand) return `left ${Math.round(-90 + Math.atan2(p.on.y0 - p.on.y1, Math.max(.1, p.on.x1 - p.on.x0)) * 57.3)}`;   // the bulb is always that way, uphill or down
   if (p.x > r.tip - .2) return 'left -90';
-  if (p.x < r.top) return 'right 90';
+  if (p.x < r.top) return p.y > r.at(r.top) - 1.5 ? 'left -58' : 'right 90';   // over the back of the Hand already, or still beside it
   return r.at(p.x) - p.y > 3.3 && p.on ? 'jump 0 twice' : 'jump 0';
 }
 // Moments that aren't for lessons: a boss making its entrance, the ear, the ending.

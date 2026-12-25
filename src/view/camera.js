@@ -15,17 +15,18 @@ export function ratchet(t) {
 }
 
 const PEEK = .24;   // how much of the turn you see beforehand
+const CALM = 2.5;
 
 export class Camera {
   constructor(path) {
     this.path = path;
     this.c = new THREE.PerspectiveCamera(FOV, 16 / 9, 1, 900);
-    this.x = 0; this.y = 0; this.floor = 0; this.lead = 1; this.view = 17; this.face = 0; this.turn = null;
+    this.x = 0; this.y = 0; this.floor = 0; this.lead = 1; this.view = 17; this.face = 0; this.turn = null; this.calm = 0; this.calmX = 0;
     this.head = 0; this.peek = 0; this.shakes = []; this.trauma = 0; this.roll = 0; this.kick = 0; this.sway = 0;
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.events = []; this.hold = null; this.cut = 7;
   }
   snap(run) {
-    const p = run.p; this.path = run.path; this.x = p.x; this.y = p.y; this.floor = p.y; this.turn = null;
+    const p = run.p; this.path = run.path; this.x = p.x; this.y = p.y; this.floor = p.y; this.turn = null; this.calm = 0;
     this.face = this.faceAt(p.x); this.head = this.path.faceHeading(this.face); this.peek = 0; this.view = this.want(run); this.update(run, 0, 1);
   }
   faceAt(x) { let i = 0; for (const c of this.path.corners) if (x > c.x) i = c.i + 1; return i; }
@@ -49,14 +50,16 @@ export class Camera {
     const p = run.p, P = this.path;
     // Carried round several corners at once (a boss, a respawn): hurry, or just cut.
     const real = this.faceAt(p.x), late = Math.abs(real - this.face);
-    if (late > 1 && (late > 3 || Math.abs(p.x - this.x) > 45)) { this.turn = null; this.face = real; this.head = P.faceHeading(real); this.x = p.x; this.y = this.floor = p.y; }
+    if (late > 1 && (late > 3 || Math.abs(p.x - this.x) > 45)) { this.turn = null; this.calm = 0; this.face = real; this.head = P.faceHeading(real); this.x = p.x; this.y = this.floor = p.y; }
     // Corners: commit when RIG does, a little early at speed.
     if (!this.turn) {
       const next = P.corners.find(c => c.i === this.face), prev = P.corners.find(c => c.i === this.face - 1);
-      const early = clamp(Math.abs(p.vx) * .16, 0, 1.9);
+      // Just turned at this corner? Then a step or two back, fast or slow, is no reason to
+      // swing the world round again: for CALM seconds it takes a real way back across it.
+      this.calm = Math.max(0, this.calm - dt); const fast = clamp(Math.abs(p.vx) * .16, 0, 1.9), lead = (c, on) => this.calm > 0 && c.x === this.calmX ? -1.4 : on ? fast : -.4;
       let way = 0;
-      if (next && p.x > next.x - (p.vx > 1 ? early : -.4)) way = 1;
-      else if (prev && p.x < prev.x + (p.vx < -1 ? early : -.4) - (p.vx < -1 ? 0 : 0)) way = -1;
+      if (next && p.x > next.x - lead(next, p.vx > 1)) way = 1;
+      else if (prev && p.x < prev.x + lead(prev, p.vx < -1)) way = -1;
       if (way) {
         const from = this.head, to = P.faceHeading(this.face + way);
         this.turn = { t: 0, from, to, way, x: (way > 0 ? next : prev).x }; this.events.push({ type: 'turnWind', x: this.turn.x, y: p.y });
@@ -72,12 +75,12 @@ export class Camera {
       const k = ratchet(q.t); this.head = q.from + angDiff(q.from, q.to) * k;
       const hit = (t, n) => { if (was < t && q.t >= t) { this.events.push({ type: 'turnClank', n, x: q.x, y: p.y }); this.trauma = Math.max(this.trauma, .34 + n * .14); this.roll += q.way * (.011 + n * .006); this.kick = Math.max(this.kick, .5); } };
       hit(T2 - .035, 0); hit(T4 - .035, 1);
-      if (q.t >= T5) { this.face += q.way; this.head = q.to; this.turn = null; this.peek = 0; }
+      if (q.t >= T5) { this.face += q.way; this.head = q.to; this.turn = null; this.peek = 0; this.calm = CALM; this.calmX = q.x; }
     }
 
     const speed = Math.abs(p.vx);
     if (speed > 2 || p.st === 'cling') this.lead = damp(this.lead, p.st === 'cling' ? p.dir * .3 : p.dir, 3, dt);
-    const duo = this.duo(run, aspect), want = duo ? duo.view : this.want(run) + (run.boss?.view || 0);
+    const duo = this.duo(run, aspect), want = duo ? duo.view : (this.want(run) + (run.boss?.view || 0)) * (run.boss && !run.boss.snug ? clamp(1 + .9 * (1.6 - aspect), 1, 1.15) : 1);   // a fight shows a little more on a picture narrower than 16:10
     this.view = damp(this.view, want, duo && !duo.soft ? (run.boss.still ? 5 : want > this.view ? 4 : .9) : 2.2, dt);   // out at once, back in slowly
     this.wide = this.wide > .002 ? this.wide * Math.exp(-dt * (this.wide > .8 ? 1.1 : 2.6)) : 0;
     const H = this.view * (1 + this.wide * 1.5), W = H * aspect;

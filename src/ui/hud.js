@@ -16,6 +16,8 @@ const MARK = {
 const SCAB = [[[4, 3], [26, 1], [24, 17], [8, 20]], [[26, 1], [52, 3], [46, 18], [24, 17]], [[2, 16], [16, 18], [20, 34], [4, 36]], [[16, 18], [40, 16], [38, 33], [20, 34]], [[40, 14], [57, 12], [57, 32], [38, 33]], [[6, 33], [28, 32], [26, 49], [12, 47]], [[28, 32], [56, 30], [48, 48], [26, 49]]];
 const scab = side => `<g class="scab ${side}">${SCAB.map((p, i) => `<path style="--i:${i}" d="M${p.map(([x, y]) => `${side === 'b' ? 124 - x : x + 2} ${y}`).join('L')}z"/>`).join('')}</g>`;
 const HALF = { a: 'M18 2H61V48H18L4 34V16z', b: 'M63 2H106L120 16V34L106 48H63z' };
+// One cell by itself, for sums.
+export const cell = c => `<svg class="cap one" viewBox="-6 -6 74 62"><g class="half a c${c}"><path d="${HALF.a}"/><g class="mark" transform="translate(36 25)">${MARK[c]}</g></g></svg>`;
 export const capsule = () => `<svg class="cap" viewBox="-6 -6 136 62"><g class="half a"><path d="${HALF.a}"/><g class="mark" transform="translate(36 25)"></g></g><g class="half b"><path d="${HALF.b}"/><g class="mark" transform="translate(88 25)"></g></g>${scab('a')}${scab('b')}</svg>`;
 // Fill one in: cells are [older, newer].
 export function dose(svg, cells, bad) {
@@ -40,10 +42,12 @@ export class Hud {
   enter(run) {
     this.hp = run.p.hp; this.key = run.gun.key; this.bad = null; this.d = run.diagnosis; this.shown = run.score; this.chainN = 0; this.bossK = null; this.bossOn = null; this.lag = 1; this.mutating = false;
     this.plates.forEach((p, i) => { p.className = i < this.hp ? 'on' : ''; });
-    dose(this.cap, run.cells, null); this.name.className = 'name'; this.word.className = 'word'; this.boss.className = 'boss'; this.chain.classList.remove('on'); this.root.classList.remove('mutate');
+    dose(this.cap, run.cells, null); this.name.className = 'name'; this.word.className = 'word'; this.bar(); this.chain.classList.remove('on'); this.root.classList.remove('mutate');
     this.dx.textContent = DIAGNOSIS[this.d]; this.score.textContent = run.score ? commas(run.score) : ''; this.root.dataset.d = this.d;
     this.on = {}; this.show('armor', 4); this.show('gun', 4); this.show('tr', 4);
   }
+  // A new try starts with a full bar, and the old one is gone at once: seeing it slide off at 40% gives false hope.
+  bar() { const s = this.boss.style; s.transition = 'none'; this.boss.className = 'boss'; s.setProperty('--hp', 1); s.setProperty('--lag', 1); this.bk = 1; void this.boss.offsetWidth; s.transition = ''; }
   // Everything is hidden unless it has just changed or still matters.
   show(k, t = 2.6) { this.on[k] = Math.max(this.on[k] || 0, t); }
 
@@ -59,32 +63,42 @@ export class Hud {
     else if (e.type === 'kill') this.show('tr', 2.2);
     else if (e.type === 'boss') this.lag = 1;
   }
-  say(t) { this.name.textContent = t; kick(this.name, 'go'); }
+  // One message at a time: what a gun is called can wait for what has happened.
+  say(t) { if (this.told()) return; this.name.textContent = t; kick(this.name, 'go'); }
+  told() { return !!this.stamped || this.busy > 0 || !!this.bad && !this.later; }
   // What happened, and what to do about it.
-  shout(t, cls, act, key) { this.word.children[0].textContent = t; this.do(act, key); this.word.className = 'word ' + cls; kick(this.word, 'go'); }
+  shout(t, cls, act, key) { this.busy = 2.4; this.name.className = 'name'; this.word.children[0].textContent = t; this.do(act, key); this.word.className = 'word ' + cls; kick(this.word, 'go'); }
   do(act, key) { this.act = [act, key]; this.scheme = this.input?.scheme; this.word.children[1].innerHTML = (key ? glyph(this.input, key) : '') + act; }
-  cure(run) { return run.cells.length > 1 ? ['THROW THAT CELL', 'purge'] : ['TAKE ANOTHER CELL']; }
+  cure(run) { return run.cells.length > 1 ? ['THROW IT', 'purge'] : ['TAKE ANOTHER']; }
   // late: RIG picked up a cell it already knew. No 'adapt' event, so no sound of its own.
-  crust(run, el, late) { this.bad = el; this.show('gun', 5); this.shout('ANTIBODIES', 'ab', ...this.cure(run)); dose(this.cap, run.cells, el); this.onCrust?.(run, el, late); }
+  crust(run, el, late) { this.bad = el; this.show('gun', 5); this.later = 4; dose(this.cap, run.cells, el); this.onCrust?.(run, el, late); }
 
   frame(run, dt) {
     const p = run.p;
     if (p.hp !== this.hp) {
       const up = p.hp > this.hp;
       this.plates.forEach((q, i) => { const on = i < p.hp, was = i < this.hp; if (on !== was) { q.className = on ? 'on in' : 'off'; q.style.setProperty('--i', up ? i - this.hp : this.hp - 1 - i); } });
-      this.hp = p.hp; this.show('armor', 3); this.armor.classList.toggle('last', p.hp === 1);
+      this.hp = p.hp; this.hurt = 5; this.show('armor', 3); this.armor.classList.toggle('last', p.hp === 1);
     }
-    if (p.hp < this.plates.length || (run.boss && !run.boss.done) || run.duel) this.show('armor', .5);   // hidden only when full and safe
+    // Life and cells step back only when it's really quiet: nobody awake in the picture or close by, not a shot for
+    // three seconds, no knock or cure for five. And never on the last two plates.
+    this.shot = run.gun.firing ? 3 : Math.max(0, (this.shot || 0) - dt); this.hurt = Math.max(0, (this.hurt || 0) - dt);
+    if ((this.peek = (this.peek || 0) - dt) <= 0) { this.peek = .15; this.near = run.foes.some(f => !f.dead && !f.ghost && !f.asleep && f.shy !== true && (Math.hypot(f.x - p.x, f.y - p.y) < 14 || !!this.sees?.(f.x, f.y + (f.h || 1) * .5))); }
+    const fight = this.near || this.shot > 0 || this.hurt > 0 || p.hp <= 2 || run.bolts.length > 0 || run.boss && !run.boss.done || !!run.duel;
+    if (fight) this.show('gun', .5); if (fight || p.hp < this.plates.length) this.show('armor', .5);
     const key = run.cells.join('') + '|' + run.adapted;
     if (key !== this.key) {
       this.key = key;
       const bad = run.adapted && run.cells.includes(run.adapted) ? run.adapted : null;
-      if (bad && bad !== this.bad) this.crust(run, bad, true); else { this.bad = bad; dose(this.cap, run.cells, bad); if (bad) this.do(...this.cure(run)); }
+      if (bad && bad !== this.bad) this.crust(run, bad, true); else { this.bad = bad; dose(this.cap, run.cells, bad); if (bad && !this.later) this.do(...this.cure(run)); }
       this.show('gun', 2.5);
     }
+    // What to do about a dead cell, once he has a moment to read it. The picture and the sound were there at once.
+    this.busy = Math.max(0, (this.busy || 0) - dt); if (!this.bad) this.later = 0;
+    if (this.later > 0 && (!this.stamped && (this.later -= dt) <= 0 || !this.stamped && p.hurtT <= 0 && !run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 7) && !(run.boss && run.peril(p.x, p.y + .9, .5) > .3))) { this.later = 0; this.shout('', 'ab', ...this.cure(run)); }
     // Healthy again: gone this frame. Only unpinning it would play its entrance.
-    if (!this.bad && this.word.classList.contains('ab')) this.word.className = 'word';
-    this.word.classList.toggle('stay', !!this.bad); if (this.bad && this.scheme !== this.input?.scheme) this.do(...this.act);
+    if (!this.bad && this.word.classList.contains('ab')) { this.word.className = 'word'; this.busy = 0; }
+    this.word.classList.toggle('stay', !!this.bad && !this.later); if (this.bad && !this.later && this.scheme !== this.input?.scheme) this.do(...this.act);
     if (this.bad) this.show('gun', .5);                        // a dead cell stays in view until it's gone
     if (run.mutate > 0) { this.show('gun', .5); this.mut.style.setProperty('--k', clamp(run.mutate / 6, 0, 1)); }
 
@@ -102,7 +116,7 @@ export class Hud {
     // A boss that wants to be looked at: no names and nothing to press beside it.
     // And the titan's words, when they're up here, win over ours: whatever they'd run through steps aside.
     const over = this.said && !run.boss?.quiet; for (const e of [this.word, this.name]) {
-      const q = over && e.getBoundingClientRect(), hush = !!run.boss?.quiet || !!q && q.left < this.said.right && q.right > this.said.left && q.top < this.said.bottom && q.bottom > this.said.top;
+      const q = over && e.getBoundingClientRect(), hush = !!run.boss?.quiet || !!this.stamped || !!q && q.left < this.said.right && q.right > this.said.left && q.top < this.said.bottom && q.bottom > this.said.top;
       if (hush !== e.hushed) { e.hushed = hush; e.style.transition = 'opacity .2s'; hush ? e.style.setProperty('opacity', '0', 'important') : e.style.removeProperty('opacity'); }
     }
     this.bossBar(run, dt);

@@ -228,14 +228,24 @@ export class FaceView {
       else if (last) this.leak(b, e, f, t, hot, D, fx); // no ring: you can see where to shoot, it's looking at you
       else if (e.lid < .5) D.sprite(RING, x, y, 3.2 + .15 * Math.sin(t * 5), AMBER, .26 * hot, .2, 0, .9);
     }
-    // Breath.
+    // Breath. Few, dense puffs: twice as many thin ones look the same and cost the
+    // graphics card nearly twice the area. So many a second, however fast the screen is.
     if (b.st === 'breathIn' || b.st === 'breathOut') {
-      const w = b.breath, out = b.st === 'breathOut', n = out ? 5 : 3;
-      for (let i = 0; i < n; i++) {
-        const a = rnd(-.5, 3.64), r = out ? rnd(1, 5) : rnd(10, 26), x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r, v = out ? rnd(20, 34) * w.k : -rnd(12, 20);
-        fx.puff(fx.at(x, y, rnd(-1.5, 1.5)), fx.dir(x, Math.cos(a) * v, Math.sin(a) * v, rnd(-1, 2)), out ? [.66, .6, .55] : [.5, .56, .58], out ? .95 : .6, out ? 1.5 : .8, 2.2, out ? .26 : .16);
-        const L2 = out ? 3.2 : 2; D.streak(x + Math.cos(a) * L2, y + Math.sin(a) * L2, x, y, .02, .07, [1, .95, .9], .35, rnd(-1, 1));
-        if (out && Math.random() < .6) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, Math.cos(a) * v * 1.4, Math.sin(a) * v * 1.4, 0), FIRE, .8, .07);
+      const w = b.breath, out = b.st === 'breathOut', from = () => { const a = rnd(-.5, 3.64), r = out ? rnd(1, 5) : rnd(10, 26); return { x: w.x + Math.cos(a) * r, y: w.y + Math.sin(a) * r, c: Math.cos(a), s: Math.sin(a), v: out ? rnd(20, 34) * w.k : -rnd(12, 20) }; };
+      for (this.gust = Math.min(12, (this.gust || 0) + (out ? 150 : 90) * dt); this.gust >= 1; this.gust--) {
+        const q = from(); fx.puff(fx.at(q.x, q.y, rnd(-1.5, 1.5)), fx.dir(q.x, q.c * q.v, q.s * q.v, rnd(-1, 2)), out ? [.66, .6, .55] : [.5, .56, .58], out ? .95 : .6, out ? 1.5 : .8, 2.2, out ? .5 : .31);
+      }
+      // It pushes out to 32 metres, twice as far as the steam goes. Out there: thin lines of wind,
+      // most of them in the draught that has hold of RIG, fewer the weaker the push, and none
+      // where something stands in the way.
+      if (out) for (this.draught = Math.min(6, (this.draught || 0) + 130 * w.k * dt); this.draught >= 1; this.draught--) {
+        const dx = p.x - w.x, dy = p.y + 1 - w.y, d = Math.hypot(dx, dy), him = !b.sheltered && d < 32 && Math.random() < .75, a = him ? Math.atan2(dy, dx) + rnd(-.16, .16) : rnd(-.5, 3.64), r = him ? rnd(Math.max(6, d - 13), Math.min(28, d + 3)) : rnd(12, 27);
+        const x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r, k = 1.2 - r / 40; if (Math.random() > k || run.T.ray(w.x, w.y, x, y) || run.path.bendBetween(w.x, x)) continue;
+        fx.spark(fx.at(x, y, rnd(-.6, 1)), fx.dir(x, Math.cos(a) * 80, Math.sin(a) * 80, 0), [.95 * k, .9 * k, .82 * k], .17, .06 * k, 0, 2);
+      }
+      if (dt > 0) for (let i = 0; i < (out ? 5 : 3); i++) {
+        const q = from(), l = out ? 3.2 : 2; D.streak(q.x + q.c * l, q.y + q.s * l, q.x, q.y, .02, .07, [1, .95, .9], .35, rnd(-1, 1));
+        if (out && Math.random() < 36 * dt) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, q.c * q.v * 1.4, q.s * q.v * 1.4, 0), FIRE, .8, .07);
       }
     }
     // Tears.

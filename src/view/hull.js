@@ -78,15 +78,20 @@ export class Hull {
     const wide = f.x1 - f.x0, seed = Math.floor(f.x0 * 7 + f.y0 * 13), r = new Rng(seed + 5), tilt = (seed % 2 ? 1 : -1) * .11 / (wide * .5), mid = (f.x0 + f.x1) / 2, n = Math.max(4, Math.round(wide / .75)), deep = .7, back = -3.1;
     const X = Array.from({ length: n + 1 }, (_, i) => f.x0 + wide * i / n + (i && i < n ? r.range(-.18, .18) : 0));
     for (let i = 0; i < n; i++) {
-      const sag = r.range(-.07, .03), y = x => lerp(f.y0, f.y1, (x - f.x0) / wide) + (x - mid) * tilt + sag, a = X[i] + (i ? .035 : 0), b = X[i + 1] - (i < n - 1 ? .035 : 0), t = r.range(.26, .5), fd = deep - (r.chance(.3) ? r.range(.15, .5) : 0);
-      m.poly('deck', [[a, y(a), fd - .1], [b, y(b), fd - .1], [b, y(b), back], [a, y(a), back]], { shade: [.95, .95, .4, .4], hue: [1, .86, .76] });
-      if (r.chance(.45)) m.poly('trim_long', [[a, y(a) - .06, fd], [b, y(b) - .06, fd], [b, y(b), fd - .1], [a, y(a), fd - .1]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 1.15 });
+      const sag = r.range(-.07, .03), y = x => lerp(f.y0, f.y1, (x - f.x0) / wide) + (x - mid) * tilt + sag, a = X[i] + (i ? .035 : 0), b = X[i + 1] - (i < n - 1 ? .035 : 0), t = r.range(.26, .5), fd = deep - (r.chance(.3) ? r.range(.08, .24) : 0);
+      m.poly('deck_calm', [[a, y(a), fd - .1], [b, y(b), fd - .1], [b, y(b), back], [a, y(a), back]], { shade: [1.3, 1.3, .5, .5], hue: [1, .92, .84] }); r.next();
+      // Torn and crooked, but with the same bright edge as everything else that carries you: scrap without it is background.
+      m.poly('trim_long', [[a, y(a) - .08, fd], [b, y(b) - .08, fd], [b, y(b) + .005, fd - .1], [a, y(a) + .005, fd - .1]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 2.2 });
       m.poly('plate_dark', [[a, y(a) - t, fd - .14], [b, y(b) - t * r.range(.6, 1), fd - .14], [b, y(b), fd - .08], [a, y(a), fd - .08]], { tint: 1.5, hue: [1.25, .9, .7] });
       m.poly('plate_dark', [[a, y(a) - t, back], [b, y(b) - t, back], [b, y(b) - t, fd - .14], [a, y(a) - t, fd - .14]], { shade: [.3, .3, .7, .7] });
     }
     const hx = seed % 2 ? f.x0 + .35 : f.x1 - .35, hy = lerp(f.y0, f.y1, (hx - f.x0) / wide), lx = f.x0 + f.x1 - hx;
     m.tube('bronze', [[hx, hy, .35], [hx + .06, hy + 1.6, -.9], [hx + .02, hy + 3.4, -2.9]], .045, 5, { tint: 1.3 }); this.feet.push({ x: hx + .02, y: hy + 3.4, d: -2.9, up: 1, r: .045, of: f }); m.at(hx, hy, .35); m.box('bronze', -.14, -.05, -.14, .14, .14, .14, .04, { tint: 1.4 });
-    m.at(lx, hy - .5, .3); m.box('dark', -.13, -.05, -.13, .13, .13, .13, .03); m.poly('glow', [[-.1, -.06, .15], [.1, -.06, .15], [.1, .1, .15], [-.1, .1, .15]], { hue: RED.map(c => c * 4) }); m.at();
+    m.at(lx, hy - .5, .3); m.box('dark', -.13, -.05, -.13, .13, .13, .13, .03); m.poly('glow', [[-.1, -.06, .15], [.1, -.06, .15], [.1, .1, .15], [-.1, .1, .15]], { hue: WARM.map(c => c * 6) }); m.at();   // warm, like the work lights on every ledge. Red means keep away
+    this.lights.push([lx, hy - .5, .5]);
+    if (f.lead) { // the first of them: somebody hung a lantern on it
+      m.at(hx, hy + 1.45, -.72); m.box('bronze', -.17, .3, -.17, .17, .38, .17, .03, { tint: 1.4 }); m.box('dark', -.14, -.3, -.14, .14, .3, .06, .03); m.lamp(0, 0, .09, .26, .5, WARM, 9); m.at(); this.lights.push([hx, hy + 1.45, -.4], [mid, hy + .5, .9]);
+    }
   }
 
   walk(m, f) {
@@ -241,6 +246,8 @@ export class Hull {
       const s = this.path.span((o.x0 + o.x1) / 2);
       q.g.position.set(o.px * s.c, o.py, -o.px * s.s);
       if (o.loose) { if (o.fall > 0) q.g.position.y -= 24 * o.fall ** 2; else if (o.wear > 0) q.g.position.y -= .05 + Math.abs(Math.sin(t * 60)) * .05 * (o.wear / o.loose); }
+      if (o.lead && q.g.visible) { const wide = o.x1 - o.x0, hx = Math.floor(o.x0 * 7 + o.y0 * 13) % 2 ? o.x0 + .35 : o.x1 - .35; this.view.draw.glow(hx, o.y0 + 1.45 + q.g.position.y, 1.7, WARM, .34, -.5); this.view.draw.glow(o.x0 + wide / 2, o.y0 + .3 + q.g.position.y, wide * .8, WARM, .1, .6); }
+      if (o.loose < 60 && !(o.wear > 0) && !(o.fall > 0) && run.p.on !== o) q.g.position.y += Math.sin(t * 1.9 + o.x0) * .035;   // it hangs, it doesn't stand
       if (o.flash > 0) { o.flash -= 1 / 60; q.g.position.x += Math.sin(t * 90) * .06; }
     }
     for (const s of this.spinners) s.g.rotateOnAxis(s.axis, s.v * (t - (this.last || t)));

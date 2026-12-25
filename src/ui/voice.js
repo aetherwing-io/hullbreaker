@@ -15,6 +15,9 @@ import { covers, TOO_MUCH, EMPTIER } from './room.js';
 // They play in the same place every time, so they are simply told.
 const HIGH = new Set(['rash_1', 'rash_4']);
 
+// What it says about cells, or RIG's rank, is said in passing. Not while a boss is dying. (sound.js stops the same ones.)
+const ASIDE = /^(adapt|mutate|rise)_/;
+
 const extent = p => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect(); };
 
 export class Voice {
@@ -38,11 +41,12 @@ export class Voice {
     if (run !== this.run || d < 0) d = dt;                      // back at a checkpoint, or a new level
     this.run = run; this.at = run?.time || 0;
     const s = this.sound?.saying;
-    if (s && !s.wait && s !== this.said) { this.said = s; this.show(s.id, s.dur, s); }
+    if (s && !s.wait && s !== this.said) { this.said = s; if (!(this.solemn && ASIDE.test(s.id))) this.show(s.id, s.dur, s); }
     const L = this.line; if (!L) return;
+    if (this.solemn && !L.quick && ASIDE.test(L.id)) { L.quick = true; L.cut = L.t; }
     if (L.clip && L.clip === s) L.t = Math.max(L.t, s.t); else L.t += d;
     // In the ending a line stays a while, and takes its time going.
-    const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : 1.8;
+    const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : L.quick ? .5 : 1.8;
     if (out >= len) return this.clear();
     if (!L.whole) L.el.style.setProperty('--t', L.t.toFixed(3)); if (!L.whole && L.t > L.all) { L.whole = true; L.el.classList.add('whole'); }
     if (out > 0) { L.el.style.setProperty('--len', len + 's'); L.el.style.setProperty('--o', out.toFixed(3)); L.el.classList.add('out'); }

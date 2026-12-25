@@ -35,7 +35,7 @@ export const casket = {
     }
     T.place(f.block, f.x - f.hw + .15, f.y, f.x + f.hw - .15, f.y + f.h - .08);
     // Each shiver takes its share, as long as he's near enough to have seen it.
-    if (S.k > .6 && f.shook !== true) { f.shook = true; if (Math.abs(run.p.x - f.x) < 30 && Math.abs(run.p.y - f.y) < 18) { f.byHand = false; f.hp -= f.max / f.shivers + .01; run.emit('casketCrack', { x: f.x, y: f.y + f.h / 2, f }); if (f.hp <= 0) return run.slay(f, 'R'); } } else if (S.k < .1) f.shook = false;
+    if (S.k > .6 && f.shook !== true) { f.shook = true; if (Math.abs(run.p.x - f.x) < 16 && Math.abs(run.p.y - f.y) < 9) { f.byHand = false; f.hp -= f.max / f.shivers + .01; run.emit('casketCrack', { x: f.x, y: f.y + f.h / 2, f }); if (f.hp <= 0) return run.slay(f, 'R'); } } else if (S.k < .1) f.shook = false;
     q.x = f.x; q.y = f.y + .25; q.dir = Math.sign(run.p.x - f.x) || 1; q.t += dt;
   },
 };

@@ -56,12 +56,12 @@ VIEWS.lodger = {
     return { g, flip, home, body, big, small, A, B, eyes, legs, parts: [home, body, ...legs.map(l => l.g)], out: 1, travel: 0, lx: f.x, sq: { x: 0, v: 0 }, up: { x: 0, v: 0 }, open: 0, tip: 0 };
   },
   update(v, f, o, dt) {
-    const st = f.st, shut = st === 'shut', rear = st === 'rear', stuck = st === 'stuck', lunge = st === 'lunge', flee = st === 'flee', air = !f.on, t = v.t + f.id;
+    const st = f.st, shut = st === 'shut' || st === 'cower', rear = st === 'rear', stuck = st === 'stuck', lunge = st === 'lunge', flee = st === 'flee', air = !f.on, t = v.t + f.id;
     v.place(o.g, f.x, f.y, .1); o.flip.rotation.set(0, 0, 0); swing(o.flip, o, f.dir, dt, 12, .25);
     const s = o.flip.scale.x, d = Math.abs(f.x - o.lx); o.travel += d < 1.5 ? d : 0; o.lx = f.x;
     // In like a drawer slamming; out again a bit at a time.
     o.out = damp(o.out, shut ? 0 : st === 'peek' ? .45 + .2 * Math.sin(t * 9) : 1, shut ? 40 : 7, dt); const out = o.out;
-    if (shut && o.was !== 'shut') o.sq.v = -4; if (o.air && !air) o.sq.v = -3.4; o.air = air; o.was = st;
+    if (shut && !o.shut) o.sq.v = -4; o.shut = shut; if (o.air && !air) o.sq.v = -3.4; o.air = air; o.was = st;
     const sq = spring(o.sq, 0, 380, 18, dt), up = spring(o.up, rear ? 1 : lunge ? .5 : stuck ? -.35 : 0, 210, 17, dt), walk = Math.min(1, d / Math.max(dt, .001) / 2);
     const lift = f.bare ? .2 : .5 + up * .16 + out * .1 + sq * .4 + Math.sin(o.travel * 7) * .03 * walk;
     // The shell rides on its back, open end forward. Shut, it's just a thing that tumbles.

@@ -1729,7 +1729,7 @@
    "gain": 0.6,
    "pitchVar": 0.07,
    "loop": null,
-   "max": 2
+   "max": 4
   },
   "flare": {
    "files": [
@@ -2395,10 +2395,60 @@
     "sfx/boil_up_2.m4a",
     "sfx/boil_up_3.m4a"
    ],
-   "gain": 0.95,
+   "gain": 1.9,
+   "pitchVar": 0.025,
+   "loop": null,
+   "max": 3
+  },
+  "ice_crash": {
+   "files": [
+    "sfx/ice_crash_1.m4a",
+    "sfx/ice_crash_2.m4a"
+   ],
+   "gain": 1.1,
+   "pitchVar": 0.02,
+   "loop": null,
+   "max": 1
+  },
+  "aloft": {
+   "files": [
+    "sfx/aloft.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "cry": {
+   "files": [
+    "sfx/cry.m4a"
+   ],
+   "gain": 1.2,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "ice_tick": {
+   "files": [
+    "sfx/ice_tick_1.m4a",
+    "sfx/ice_tick_2.m4a",
+    "sfx/ice_tick_3.m4a"
+   ],
+   "gain": 1.2,
    "pitchVar": 0.05,
    "loop": null,
    "max": 3
+  },
+  "ice_clink": {
+   "files": [
+    "sfx/ice_clink_1.m4a",
+    "sfx/ice_clink_2.m4a",
+    "sfx/ice_clink_3.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
   }
  },
  "music": {
@@ -2482,7 +2532,7 @@
   },
   "fever_lo": {
    "file": "music/fever_lo.m4a",
-   "gain": 0.6,
+   "gain": 0.55,
    "loop": [
     0.25,
     61.34041
@@ -2590,7 +2640,7 @@
   },
   "title": {
    "file": "music/title.m4a",
-   "gain": 0.6,
+   "gain": 0.85,
    "loop": [
     0.25,
     82.62954
@@ -2659,7 +2709,7 @@
   },
   "chills_lo": {
    "file": "music/chills_lo.m4a",
-   "gain": 0.6,
+   "gain": 0.5,
    "loop": [
     0.25,
     45.55617
@@ -3052,9 +3102,9 @@
   "tenant_2": {
    "file": "voice/tenant_2.m4a",
    "who": "titan",
-   "text": "Let me.",
+   "text": "This may help.",
    "gain": 1.0,
-   "speech": 1.84
+   "speech": 2.49
   },
   "tenant_3": {
    "file": "voice/tenant_3.m4a",

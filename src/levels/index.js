@@ -11,4 +11,4 @@ import { rails } from './kit.js';
 
 const guarded = make => () => rails(make());
 export const LEVELS = { itch: guarded(itch), rash: guarded(rash), nausea: guarded(nausea), fever: guarded(fever), chills: guarded(chills), sepsis: guarded(sepsis), hand: handLevel, tenant: tenantLevel, hands: handsLevel };
-export const ORDER = ['itch', 'rash', 'fever', 'sepsis'];
+export const ORDER = ['itch', 'rash', 'nausea', 'fever', 'chills', 'sepsis'];

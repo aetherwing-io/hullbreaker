@@ -438,11 +438,12 @@
   ]
  },
  "tenant_2": {
-  "text": "Let me.",
-  "dur": 1.84,
+  "text": "This may help.",
+  "dur": 2.49,
   "words": [
    0.0,
-   1.02
+   0.94,
+   1.83
   ]
  },
  "tenant_3": {

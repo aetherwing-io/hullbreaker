@@ -1,5 +1,6 @@
 import { Level } from './kit.js';
 import { tenantArena, ACID } from './arenas/tenant.js';
+import { settle, above } from '../sim/foes/settle.js';
 import { clamp, smooth } from '../core/math.js';
 import { TUNE } from '../sim/player.js';
 
@@ -7,6 +8,7 @@ import { TUNE } from '../sim/player.js';
 // things only this level does. What it swallowed floats, and is your ground. The
 // walls squeeze, and the squeeze takes you with it. And it hiccups: everything
 // loose jumps, you too, and if you jump on the beat you go twice as high.
+// One beat for the whole gut: it heaves every 6.4 s, and on every second heave it swallows.
 export const HIC = { every: 6.4, tell: 1.05, toss: 12.5, leap: 31, early: .17, late: .16 };
 const LAKE = 187.6, PILLAR = 2.6, REACH = 6.5;
 function pillar(L, x, y0, y1) {
@@ -18,7 +20,7 @@ function pillar(L, x, y0, y1) {
 export const slope = ([a, y0, b, y1]) => x => y0 + (y1 - y0) * clamp((x - a) / (b - a), 0, 1);
 
 export function nausea() {
-  const L = new Level('nausea', { title: 'NAUSEA', theme: 'gut', gait: 0, start: { x: 4, y: 0 }, step, tick, push, danger, pools: [], floats: [], rings: [], plugs: [], trams: [], hicT: HIC.every, hics: 0 });
+  const L = new Level('nausea', { title: 'NAUSEA', theme: 'gut', framed: true, rim: [1.15, .98, .66], gait: 0, bore: true, start: { x: 4, y: 0 }, step, tick, push, danger, pools: [], floats: [], rings: [], plugs: [], trams: [], hicT: HIC.every, hics: 0 });
   let f;
   // Heights are local to a face: 0 is where you come in (Y above the shore). acid: how far below that the surface lies.
   const face = (w, turn, Y, acid, o) => {
@@ -29,15 +31,15 @@ export function nausea() {
       ledge(x0, x1, y0, y1 = y0, q = {}) { if (typeof y1 === 'object') { q = y1; y1 = y0; } up.ledge(x0, x1, y0 + Y, y1 + Y, q); return this; },
       block(x0, y0, x1, y1, q) { up.block(x0, y0 + Y, x1, y1 + Y, q); return this; },
       item(x, y, el, q) { up.item(x, y + Y, el, q); return this; }, point(x, y) { up.point(x, y + Y); return this; }, bar(x0, x1, y, q) { up.bar(x0, x1, y + Y, q); return this; }, prop(k, x, y, q) { up.prop(k, x, y + Y, q); return this; },
-      say(b, id, q) { up.say(box(b), id, q); return this; }, wave(b, foes, q) { up.wave(box(b), foes.map(([k, x, y, e]) => [k, x, y + Y, e]), q); return this; },
+      say(b, id, q) { up.say(box(b), id, { ...q, after: Infinity }); return this; }, wave(b, foes, q) { up.wave(box(b), foes.map(([k, x, y, e]) => [k, x, y + Y, e]), q); return this; },
       // Something that floats. base: how far its top stands out of the acid.
       float(x0, x1, base, kind, q = {}) { this.ledge(x0, x1, acid + base, { look: 'none', loose: 99 }); L.floats.push({ n: L.floors.length - 1, i: this.i, kind, base, w: x1 - x0, bob: .16, phase: (x0 * .37 + base) % 1, list: (L.floats.length % 2 ? .13 : -.11) * (1 + (x0 * .7) % .5), ...q }); return this; },
       // A streetcar on its cables: a floor inside and a roof, swinging together.
       tram(x0, x1, y, mv, q = {}) { L.trams.push({ x0: this.X(x0), x1: this.X(x1), y: y + Y, mv, i: this.i, ...q }); return this.ledge(x0 + .5, x1 - .5, y, { look: 'none', mv }).ledge(x0, x1, y + 3.7, { look: 'none', mv }); },
       // The squeeze, upward: a ring of muscle shuts under you and carries you to the top.
-      ring(x0, x1, y0, y1, q = {}) { this.ledge(x0, x1, y0, { look: 'none', loose: 99, ring: true }); L.rings.push({ n: L.floors.length - 1, i: this.i, a: y0 + Y, b: y1 + Y, x0: this.X(x0), x1: this.X(x1), v: 7, warn: 1.3, period: 8.4, phase: 0, spit: 19, ...q }); return this; },
+      ring(x0, x1, y0, y1, q = {}) { this.ledge(x0, x1, y0, { look: 'none', loose: 99, ring: true }); L.rings.push({ n: L.floors.length - 1, i: this.i, a: y0 + Y, b: y1 + Y, x0: this.X(x0), x1: this.X(x1), v: 7, warn: 1.3, period: 2 * HIC.every, phase: 1.3 / (2 * HIC.every), spit: 19, ...q }); return this; },
       // And sideways: a plug that fills the passage from a to b. Get out of its way or go with it.
-      plug(a, b, h, way, q = {}) { const y = slope(way), x0 = this.X(0); L.plugs.push({ i: this.i, a: this.X(a), b: this.X(b), h, floor: x => Y + y(x - x0), w: 2.6, v: 6.2, warn: 1.5, period: 9.6, phase: 0, ...q }); return this; },
+      plug(a, b, h, way, q = {}) { const y = slope(way), x0 = this.X(0); L.plugs.push({ i: this.i, a: this.X(a), b: this.X(b), h, floor: x => Y + y(x - x0), w: 2.6, v: 6.2, warn: 1.5, period: 2 * HIC.every, phase: 1.5 / (2 * HIC.every), ...q }); return this; },
     });
   };
   const W = { look: 'hulk' }, P = { look: 'planks' }, S = { look: 'stone' }, wall = { look: 'wall', slick: true };
@@ -47,14 +49,14 @@ export function nausea() {
   f.block(-8, -18, 0, 26, wall)
     .ledge(-1, 9.4, 0, P).float(11.6, 17.6, 2.3, 'board').float(20.2, 24.8, 2.2, 'car')
     .ledge(27, 33.4, .6, 1.2, W).ledge(23.6, 27.4, 3.9, W).ledge(16.4, 21, 6.2, W)
-    // Open water: three low floats and nothing else.
-    .float(36.2, 40.8, 1.7, 'board').float(43.4, 48, 1.6, 'boat').float(50.6, 55.2, 1.7, 'board')
+    // Open water, and the last bus. It still has its lights on. It goes down at the end you stand on.
+    .float(36, 49.6, 2.05, 'bus', { rock: .6, list: .1 }).float(52, 55.6, 1.7, 'board')
     .ledge(57.6, 62.6, 1.4, W).ledge(53, 57, 4.6, W).ledge(58.4, 62.4, 7.4, W).ledge(61.8, 73, 10, P)
     .item(22.4, 1.6, 'A').item(18.6, 8.2, '?', { heal: 1 }).item(45.7, 1.4, '?').point(31.8, 1.1)
     .say([-1, -1, 10, 6], 'nausea_1');
 
   // Something else is being swallowed. You're out of reach: watch what comes for it.
-  f.wave([-1, -1, 12, 6], [['shoal', 13, 0, { pool: [f.X(9.8), f.X(26.6)] }], ['shoal', 15.4, 0, { pool: [f.X(9.8), f.X(26.6)] }], ['shoal', 18.6, 0, { pool: [f.X(9.8), f.X(26.6)] }], ['lodger', 10.6, 9, { skin: 'can', wait: 0.9 }]])
+  f.wave([-1, -1, 12, 6], [['shoal', 13, 0, { pool: [f.X(9.8), f.X(26.6)] }], ['shoal', 15.4, 0, { pool: [f.X(9.8), f.X(26.6)] }], ['shoal', 18.6, 0, { pool: [f.X(9.8), f.X(26.6)] }], ['lodger', 10.6, 9, { skin: 'can', wait: .7, fall: 1 }]])
     .wave([11, -2, 27, 5], [['lodger', 30.6, 1.1, { skin: 'can' }]])   // the first one, alone, with its back to the acid
     .wave([31, -2, 57, 6], [['shoal', 35, 0, { pool: [f.X(33.8), f.X(57.2)] }], ['shoal', 42, 0, { pool: [f.X(33.8), f.X(57.2)] }], ['shoal', 49.4, 0, { pool: [f.X(33.8), f.X(57.2)] }]])   // open water is theirs alone
     .wave([48, -2, 66, 9], [['lodger', 60.6, 1.6, { skin: 'tub' }], ['lodger', 60.4, 7.6, { skin: 'can', wait: .5 }]]);   // and somebody's waiting on the far shore
@@ -85,9 +87,9 @@ export function nausea() {
     .block(1.4, 5, 3.4, 55, wall).block(26.6, -9, 28.6, 38, wall)
     .ledge(3.4, 26.6, 0, { look: 'flesh' })
     .ring(3.4, 26.6, -4, 35.6)
-    .ledge(3.4, 7.4, 4.6, W).ledge(21.6, 26.6, 3.2, W).ledge(12.4, 17, 7, W)
-    .ledge(3.4, 8, 10.4, W).ledge(21.4, 26.6, 11.2, W).ledge(10.6, 15.4, 14, W)
-    .block(17.4, 16.6, 26.6, 18, { look: 'wreck' }).ledge(3.4, 7.6, 17.6, W)
+    .ledge(3.4, 7.4, 4.6, W).ledge(21.6, 26.6, 3.2, W).ledge(12.4, 21, 7, W)
+    .ledge(3.4, 10.3, 10.4, W).ledge(21.4, 26.6, 11.2, W).ledge(10.6, 17.3, 14, W)   // these reach far enough across to catch whoever misses higher up
+    .block(17.4, 16.6, 26.6, 18, { look: 'wreck' }).ledge(3.4, 9.4, 17.6, W)
     .ledge(10.4, 14.6, 21.4, W).block(3.4, 24, 11.8, 25.4, { look: 'wreck' }).ledge(17.6, 22, 23.4, W)
     .ledge(21.8, 26.6, 27.4, W).ledge(13.8, 18.4, 30.2, W).ledge(5, 9.8, 32.6, W)
     .ledge(14, 18.6, 35.4, W).ledge(21.4, 35, 38, P)
@@ -113,15 +115,16 @@ export function nausea() {
     .ledge(9.6, 14, 33, S).ledge(3.4, 8, 36, S).ledge(9.8, 15, 39, S).ledge(17, 26, 41.4, S)       // the bell hangs over this one
     .ledge(38.4, 43.4, 35, S).ledge(31.6, 36.4, 38, S).ledge(28.6, 33, 44, S)
     .ledge(35.6, 54.7, 47, S)
-    .item(24, 1.8, 'B').item(40.6, 8.8, '?', { heal: 2 }).item(5.6, 20, 'S').item(11, 28.6, '?', { heal: 1 }).item(5.4, 37.8, '?', { heal: 2 })
+    .item(24, 1.8, 'B').item(40.6, 8.8, '?', { heal: 2 }).item(5.6, 20, 'S').item(26, 25.4, '?').item(11, 28.6, '?', { heal: 1 }).item(5.4, 37.8, '?', { heal: 2 })
     .point(22, 23.6).point(41, 47)   // and the landing before the passage
     .say([14, 22, 32, 31], 'nausea_3');
 
   f.wave([-1, -1, 20, 5], [['shoal', 14, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['shoal', 17, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['shoal', 31, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['shoal', 33, 0, { pool: [f.X(11.2), f.X(36.8)] }], ['lodger', 24.6, 0.2, { skin: 'tub' }]])
-    .wave([2, 5, 44, 12], [['hound', 39.6, 7.2], ['hound', 36, 14.8, { wait: .8 }], ['lodger', 22, 12.2, { skin: 'lamp' }]])   // two of the titan's own, a long way from home
-    .wave([2, 14, 44, 22], [['lodger', 18.4, 23.8, { skin: 'tub' }], ['lodger', 25.4, 23.8, { skin: 'lamp' }], ['mast', 34.6, 26.2, { post: 1, wait: .4 }]])
-    .wave([2, 25, 44, 33], [['lodger', 24.6, 32.8, { skin: 'lamp' }], ['lodger', 33.6, 32.2, { skin: 'lamp', wait: .5 }], ['carrier', 40, 33, { wait: .5 }]])
-    .wave([2, 34, 44, 43], [['lodger', 20, 41.6, { skin: 'tub' }], ['lodger', 34, 38.2, { skin: 'lamp' }], ['phage', 30, 48, { wait: .5 }], ['hound', 41, 47.2, { wait: .9 }]]);
+    .wave([2, 5, 44, 12], [['lodger', 22, 12.2, { skin: 'lamp' }]]).wave([2, 14, 44, 22], [['mast', 34.6, 26.2, { post: 1 }]])
+    .wave([2, 25, 44, 33], [['lodger', 24.6, 32.8, { skin: 'lamp' }]]).wave([2, 34, 44, 43], [['lodger', 20, 41.6, { skin: 'tub' }]]);
+  // Those who live here are few and far apart. The rest come in one at a time (see visitors):
+  // two of the titan's own, a long way from home, then a phage.
+  L.guests = [['hound', 38, 5, 14], ['hound', 35, 10, 22], ['phage', 30, 30, 45]].map(([k, x, a, b]) => ({ k, x: f.X(x), a: 83 + a, b: 83 + b }));
 
   // 5. THE PASSAGE. It climbs toward a light. When the light goes out, the squeeze is coming
   // down from there: up into a niche. Each is a step higher than the last, and nearer the way out.
@@ -129,35 +132,35 @@ export function nausea() {
   f = face(42, 90, 130, -3.4, { set: 'passage', h: 9, ramp: way, niches: [[12.6, 16.2], [20, 23.6], [27.4, 31]] });
   for (let k = 0; k < 5; k++) { const a = 8.6 + k * 5.08, b = a + 5.08; f.ledge(a, b, floor(a), floor(b), { look: 'none' }).block(a, -8, a + 2.54, floor(a) - .06, { look: 'none' }).block(a + 2.54, -8, b, floor(a + 2.54) - .06, { look: 'none' }); }
   { let x = 9.6; for (const [a, b] of [...L.faces[4].niches, [34]]) { f.block(x, floor(a) + 3.05, a, 44, { look: 'flesh', slick: true }); x = b; if (b) { const y = floor((a + b) / 2) + 3.15; f.ledge(a, b, y, { look: 'none', loose: 99, fold: true }).block(a, y + 3.5, b, 44, { look: 'flesh', slick: true }); } } }
-  f.plug(33, 9.4, 2.95, way).ledge(35, 38.6, 4.9, W).ledge(38, 48, 6, P)
+  f.plug(33, 9.4, 2.95, way).ledge(33.8, 39, 4.2, W).ledge(38, 48, 6, P)
     .item(14.4, 5.8, '?', { heal: 1 }).item(29.2, 8.3, 'A');
 
   f.wave([3, -1, 16, 9], [['lodger', 18.6, 1.9, { skin: 'can' }], ['lodger', 25.6, 3.1, { skin: 'lamp' }]])   // when the squeeze comes, they come first
-    .wave([17, 0, 30, 10], [['lodger', 29.2, 6.8, { skin: 'lamp' }], ['hound', 40.4, 6.3, { wait: .6 }]]);   // and somebody already lives in the last niche
+    .wave([-11, -1, 30, 10], [['lodger', 29.2, 6.8, { skin: 'can' }]])   // at home before you're round the corner: nobody appears in a niche you're looking at
+    .wave([26.6, 0, 38, 12], [['hound', 40.4, 6.3]]);   // one at the way out, and it stays there until you've nearly made it
 
   // 6. THE RISING. It isn't well. Stay on the raft.
   f = face(34, -90, 136, -5.6, { set: 'rising', h: 51 });
   f.point(4.4, 0)
-    .block(1.6, 6, 3.4, 66, wall).block(30.6, -14, 32.4, 50, wall).block(-1, -26, 3.4, -.5, wall)
+    .block(1.6, 6, 3.4, 66, wall).block(30.6, -14, 32.4, 46.9, wall).block(-1, -26, 3.4, -.5, wall)
     .float(10.6, 23.4, 4.6, 'raft', { bob: .16, heavy: 1 });
   { // Ledges up both sides, too far apart to climb: the raft is the way, they're for whoever wants to come aboard.
     // And three lids of crust across the middle, to shoot through before you're under them.
     for (const [a, b, y] of [[25, 30.6, 8.8], [3.4, 8.6, 11.2], [3.4, 8.2, 16.6], [25.4, 30.6, 21.6], [3.4, 8.4, 27.4], [25.4, 30.6, 31.4], [3.4, 8.4, 38.2]]) f.ledge(a, b, y, W);
     for (const [a, b, y] of [[12.6, 21, 13.4], [9.6, 16.4, 23.2], [16.4, 23.6, 23.2], [11, 17, 33.4], [17, 23, 33.4]]) f.block(a, y, b, y + 1.2, { look: 'crust', hp: 60, lid: true });
   }
-  f.ledge(9.8, 14.4, 41, W).ledge(16.4, 21.6, 44.2, W).ledge(23.4, 40, 47, P)
+  f.ledge(9.8, 14.4, 41, W).ledge(16.4, 21.6, 44.2, W).ledge(23.4, 55.4, 47, P).point(27, 47)   // out, and saved, before the corner; and round it the pier runs on for two seconds
     .item(5.6, 13, '?', { heal: 1 }).item(28, 23.4, 'B').item(5.6, 29.2, '?', { heal: 1 }).item(28, 33.2, 'S')
     .wave([9, -1, 31, 8], [], { do: run => rise(run) });
 
   f.wave([9, -1, 31, 8], [['shoal', 9, 0, { pool: [f.X(3.8), f.X(30)] }], ['shoal', 13, 0, { pool: [f.X(3.8), f.X(30)] }], ['shoal', 21, 0, { pool: [f.X(3.8), f.X(30)] }], ['shoal', 26, 0, { pool: [f.X(3.8), f.X(30)] }], ['lodger', 27.6, 9, { skin: 'can', wait: 0.4 }], ['lodger', 5.8, 11.4, { skin: 'tub', wait: 2 }]])   // the raft passes their ledges, and they jump aboard. Something under you is hungry
     .wave([3, 9, 31, 19], [['lodger', 5.6, 16.8, { skin: 'lamp' }], ['lodger', 27.8, 21.8, { skin: 'lamp', wait: 1.2 }], ['phage', 16, 27, { wait: 1.5 }]])
     .wave([3, 19, 31, 30], [['lodger', 13.6, 24.6, { skin: 'tub' }], ['lodger', 5.8, 27.6, { skin: 'lamp', wait: 1 }], ['lodger', 27.8, 31.6, { skin: 'lamp', wait: 2.4 }]])
-    .wave([3, 30, 31, 45], [['lodger', 5.8, 38.4, { skin: 'tub' }], ['lodger', 18.6, 44.4, { skin: 'lamp', wait: 0.5 }], ['hound', 12, 41.2, { wait: .2 }], ['hound', 28, 47.2, { wait: 1 }]]);
+    .wave([3, 30, 31, 45], [['lodger', 5.8, 38.4, { skin: 'tub' }], ['lodger', 18.6, 44.4, { skin: 'lamp', wait: 0.5 }], ['hound', 28, 47.2, { wait: 1 }]]);
 
   // 7. THE LIGHTHOUSE. Nothing attacks here. Something looks.
   f = face(56, 90, 183, -4, { set: 'vista', h: 6 });
-  f.point(9, 1.2)
-    .ledge(8, 14, 1.2, W).float(16.4, 21.8, 4.4, 'board').ledge(24, 28, 1.6, 2, W).float(30.4, 35, 4.4, 'car').float(37.6, 42.6, 5.2, 'boat')
+  f.ledge(24, 28, 1.6, 2, W).float(30.4, 35, 4.4, 'car').float(37.6, 42.6, 5.2, 'boat')
     .ledge(45, 55.4, 4.6, P)
     .item(11, 3.2, '?').item(26, 3.8, '?').item(50, 6.6, '?', { heal: 3 })
     .say([15, 0, 30, 8], 'nausea_2').point(49, 4.6);
@@ -168,9 +171,9 @@ export function nausea() {
 
   // Every so often the hiccup shakes one loose somewhere above you.
   L.ambient = { every: 6.5, spawn(run) {
-    const p = run.p, i = run.path.face(p.x).i; if (!L.hics || i < 1 || i > 5 || run.foes.filter(f => !f.dead && f.k === 'lodger' && Math.abs(f.y - p.y) < 14).length > 2) return;
+    const p = run.p, i = run.path.face(p.x).i; if (!L.hics || i < 1 || i > 4 || i === 3 && around(run) > 1 || run.foes.filter(f => !f.dead && f.k === 'lodger' && Math.abs(f.y - p.y) < 14).length > 2) return;
     const x = p.x + clamp(p.vx * .5, -4, 4) + run.rng.range(-3, 3), g = run.T.ground(x, p.y + 1.5); if (run.path.bendBetween(p.x, x) || !g || p.y - g.y > 5) return;
-    let y = p.y + 11; for (let h = 2; h < 11; h += 1) if (run.T.solid(x, p.y + h)) { y = p.y + h - 2; break; } if (y - p.y > 5) run.addFoe('lodger', x, y);
+    const y = above(run, x, g.y); if (y !== null) run.addFoe('lodger', x, y);
   } };
 
   // 8. THE LAKE. Somebody lives here. The ground is the Tenant's own: see arenas/tenant.js.
@@ -217,7 +220,7 @@ function bob(run, L, dt) {
     if (q.with) { q.dy = base - q.y; q.y = base; q.tip = L.floats[L.floats.indexOf(q) - q.with].tip; }
     else {
       const e = base - q.y, a = Math.max(-62, Math.min(60, e * (e < 0 ? 60 : 30))) - q.vy * (e < -.4 ? .2 : 3.4); q.vy += a * dt; q.dy = q.vy * dt; q.y += q.dy;
-      const m = (f.x0 + f.x1) / 2, side = on ? clamp((p.x - m) / (q.w / 2), -1, 1) : 0, want = (q.heavy ? .3 : 1) * q.list - side * (q.heavy ? .1 : .26) + .05 * Math.sin((t / 4.7 + q.phase) * 6.283); q.tv = (q.tv || 0) + ((want - q.tip) * 22 - (q.tv || 0) * 4) * dt; q.tip += q.tv * dt;
+      const m = (f.x0 + f.x1) / 2, side = on ? clamp((p.x - m) / (q.w / 2), -1, 1) : 0, want = (q.heavy ? .3 : 1) * q.list - side * (q.rock ?? (q.heavy ? .1 : .26)) + .05 * Math.sin((t / 4.7 + q.phase) * 6.283); q.tv = (q.tv || 0) + ((want - q.tip) * (q.rock ? 9 : 22) - (q.tv || 0) * (q.rock ? 2.6 : 4)) * dt; q.tip += q.tv * dt;
     }
     const h = T.height(f, p.x); f.y0 = q.y - q.tip; f.y1 = q.y + q.tip; const h2 = T.height(f, p.x); f.dy = on ? h2 - h : q.dy;
     // Coming up under his boots it takes him along; it never passes through him.
@@ -280,11 +283,14 @@ function acid(run, L, dt) {
 // you're steering, never straight up over the hole you fell in. Half a second, then you fly yourself.
 function spit(run, L) {
   const p = run.p, a = run.tide; if (!a || p.st !== 'air' || p.y !== a.y || p.vy < 20) return;
-  const G = TUNE.gravity, T = run.T; let best = null, cost = 1e9;
-  for (const f of T.floors) { if (!f.live || f.x1 < p.x - 13 || f.x0 > p.x + 13) continue; const m = Math.min(.8, (f.x1 - f.x0) / 2), x = clamp(p.x, f.x0 + m, f.x1 - m), y = T.height(f, x), dy = y - a.y, dx = x - p.x;
-    if (dy < .15 || dy > 4.7 || T.solid(x, y + .9) || T.solid(p.x + dx * .5, Math.max(y, a.y + 3) + .9)) continue;
-    const c = Math.abs(dx) - (L.lean && dx * L.lean > 0 ? 3 : 0) + (dy > 3.5 ? 1.5 : 0); if (c < cost) { cost = c; best = { x, y }; } }
-  if (!best) { const dy = p.safe.y - a.y; if (Math.abs(p.safe.x - p.x) > 16 || dy > 12) return; best = { x: p.safe.x, y: p.safe.y }; p.vy = Math.max(p.vy, Math.sqrt(2 * G * (dy + 1.2))); }
+  const G = TUNE.gravity, T = run.T, find = () => { let best = null, cost = 1e9;
+    for (const f of T.floors) { if (!f.live || f.ring || f.x1 < p.x - 13 || f.x0 > p.x + 13) continue; const m = Math.min(.8, (f.x1 - f.x0) / 2), x = clamp(p.x, f.x0 + m, f.x1 - m), y = T.height(f, x), dy = y - a.y, dx = x - p.x;
+      if (dy < .15 || dy > 11 || T.solid(x, y + .9) || T.solid(p.x + dx * .5, Math.max(y, a.y + 3) + .9)) continue;
+      const c = Math.abs(dx) + (L.lean && Math.abs(dx) > .5 ? dx * L.lean > 0 ? -3 : 9 : 0) + (dy > 3.5 ? 1.5 : 0) + Math.max(0, dy - 4.7) * 2; if (c < cost) { cost = c; best = { x, y }; } }
+    return best; };
+  // Out of reach of an ordinary throw it throws harder. And if there's nothing at all, back to where he last stood.
+  const best = find() || { x: p.safe.x, y: p.safe.y }, dy = best.y - a.y; if (Math.abs(best.x - p.x) > 16 || dy > 12) return;
+  if (dy > 4.7) p.vy = Math.max(p.vy, Math.sqrt(2 * G * (dy + 1.2)));
   L.spit = { x: best.x, end: run.time + (p.vy + Math.sqrt(Math.max(0, p.vy ** 2 - 2 * G * (best.y - a.y)))) / G, free: run.time + .5 };
 }
 function flung(run, L, input) {
@@ -293,7 +299,7 @@ function flung(run, L, input) {
   p.vx = clamp((s.x - p.x) / Math.max(.05, s.end - run.time), -15, 15);
 }
 // The stomach fills. Quick while you're well above it, never faster than a raft can be ridden.
-function rise(run) { const q = run.level.pools[5]; if (q.up) return; q.up = true; q.to = q.rest + 41.6; q.v = 1.9; run.emit('flood', { y: q.y }); run.shake(run.p.x, run.p.y, .7); }
+function rise(run) { const q = run.level.pools[5]; if (q.up) return; q.up = true; q.to = q.rest + 41.6; q.v = 1.6; run.emit('flood', { y: q.y }); run.shake(run.p.x, run.p.y, .7); }
 
 // The raft goes through a lid whether you've shot it open or not. Be on it, not under it.
 function lids(run, L) {
@@ -304,6 +310,17 @@ function lids(run, L) {
     if (under || raft.y > b.y0 - .1) run.crack(b, 999); }
 }
 
+// How many are after you right now, in the picture or just outside it. Fish don't count, they stay in the acid.
+function around(run) { let n = 0; for (const f of run.foes) if (!f.dead && !f.part && f.k !== 'shoal' && Math.abs(f.x - run.p.x) < 16 && Math.abs(f.y - run.p.y) < 12) n++; return n; }
+// The church has room for a crowd, and that's the trouble with it. Whoever's next waits until
+// there's at most one round you, and a while after the last one. Never two of a kind. Climb past, and they've missed you.
+function visitors(run, L, dt) {
+  const p = run.p, q = L.guests[0]; if ((L.guestT = (L.guestT || 0) - dt) > 0 || !q || run.over || p.y < q.a || run.path.face(p.x).i !== 3) return;
+  if (p.y > q.b) { L.guests.shift(); return; }
+  const y = around(run) < 2 && !run.foes.some(f => !f.dead && f.k === q.k) ? above(run, q.x) : null; L.guestT = y === null ? .3 : 3.5; if (y === null) return;
+  run.addFoe(q.k, q.x, y); L.guests.shift();
+}
+
 function step(run, input, dt) {
   const L = this, p = run.p, T = run.T;
   if (!L.began) { // flags outlive a death; this fight starts over
@@ -311,19 +328,34 @@ function step(run, input, dt) {
     for (const q of L.floats) { q.f = T.floors[q.n]; q.y = q.f.y0; q.vy = q.tip = 0; } L.floats.forEach((q, k) => { if (q.with) q.lift = q.base - L.floats[k - q.with].base; });
     for (const q of L.rings) { q.f = T.floors[q.n]; q.f.live = false; }
   }
-  p.fell = p.vy;
+  // On a second try nobody sits right beside you.
+  if (!run.director.homes && run.checkpoint.i >= 0) for (const w of run.director.waves) if (w.foes) w.foes = w.foes.filter(q => q[0] !== 'lodger' || Math.abs(q[1] - p.x) > 7 || Math.abs(q[2] - p.y) > 3);
+  settle(run); visitors(run, L, dt); p.fell = p.vy;
   // The beat.
-  if (!L.hicHold && !L.out) { const was = L.hicT; L.hicT -= dt; if (was > HIC.tell && L.hicT <= HIC.tell) run.emit('hicTell', { x: p.x, y: p.y }); if (L.hicT <= 0) hic(run); }
+  if (!L.hicHold && !L.out) { const was = L.hicT; L.hicT -= dt; if (was > HIC.tell && L.hicT <= HIC.tell) run.emit('hicTell', { x: p.x, y: p.y }); if (L.hicT <= 0) { const over = L.hicT; hic(run); L.hicT += over; } }
   L.due = run.time + L.hicT; late(p, dt); flung(run, L, input);
   if (p.leapt) { p.leapt = false; run.emit('hicLeap', { x: p.x, y: p.y }); }
   // Nothing is too high once there are heads to bounce on. The way out opens when the Tenant is dead.
   if (run.boss?.k === 'tenant' && run.flags.tenant !== 'dead' && !L.out && p.st !== 'recover' && p.y > L.roof - 6) { p.y = L.roof - 6; p.vy = Math.min(p.vy, 0); }
   acid(run, L, dt); bob(run, L, dt); lids(run, L); rings(run, L); plugs(run, L);
-  if (L.out) { // one enormous hiccup, and it's rid of you
-    L.out += dt; if (L.out > .9) { p.on = null; p.st = 'air'; p.vy = 44; p.vx = clamp(L.map.x0 + 30 - p.x, -6, 6); p.grace = 1; } if (p.y > L.roof - 1) run.won = true; return { x: 0, y: 0 };
+  if (L.out) { // one enormous hiccup, and it's rid of you: out through the roof, head over heels, slower and slower, until you hang in the open air
+    L.out += dt; run.top = Math.max(run.top, p.y + 3);   // being thrown is no climb: it earns nothing, and it doesn't change what you are
+    if (L.out > .9) { const left = L.roof + 28 - p.y; p.on = null; p.st = 'air'; p.grace = 1; p.vy = left > 0 ? Math.min(44, .5 + Math.sqrt(52 * left)) : .5; p.vx = clamp(L.map.x0 + 30 - p.x, -6, 6); if (left > 3 && p.spin <= 0) p.spin = .42; if (left < 5) run.won = true; }
+    return { x: 0, y: 0 };
   }
 }
-function tick(run) {
-  const L = this; spit(run, L);
+// The titan waits until you can listen: feet on something, nobody going for you. It asks
+// for less as it waits, and after three seconds it says it anyway. And once you've heard a line, it's said:
+// dying doesn't make it say it again.
+function speak(run, L, dt) {
+  const p = run.p, heard = run.flags.nausea ||= {};
+  if (L.saying) { L.saying.t += dt; if (run.over) L.saying = null; else if (L.saying.t > 3) { heard[L.saying.id] = true; L.saying = null; } }
+  if (run.over || L.saying) return;
+  const calm = p.on && p.hurtT <= 0 && !run.foes.some(f => !f.dead && f.token && Math.abs(f.x - p.x) < 15 && Math.abs(f.y - p.y) < 10) && !run.bolts.some(b => Math.abs(b.x - p.x) < 8 && Math.abs(b.y - p.y) < 6);
+  for (const q of L.lines) { if (q.said || heard[q.id]) continue; const b = q.box; if (q.wait === undefined) { if (p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue; q.wait = q.still = 0; }
+    q.wait += dt; q.still = calm ? q.still + dt : 0; if (q.still > .25 || q.wait > 1 && calm || q.wait > 2 && p.on || q.wait > 3) { q.said = true; L.saying = { id: q.id, t: 0 }; run.emit('say', { id: q.id }); return; } }
+}
+function tick(run, dt) {
+  const L = this; spit(run, L); speak(run, L, dt);
   if (run.flags.tenant === 'dead' && !L.out && run.p.st !== 'down' && run.p.st !== 'recover') { L.out = 1e-4; run.boss = null; run.emit('hicTell', { x: run.p.x, y: run.p.y, big: true }); }
 }

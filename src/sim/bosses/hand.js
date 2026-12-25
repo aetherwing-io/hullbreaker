@@ -36,7 +36,7 @@ export const hand = {
       name: 'THE HAND', hp: HP, max: HP, K, W, gates: [W * .66, W * .33], tries, hitT: -9, care: {}, open: 0, t: 0, map: m, phase: 'arrive', done: false, view: 6, focus: { x: cx, y: A.y + 7, k: .25 },
       O: [cx + 50, A.y + 14, 24], V: [0, 0, 0], F: [0, -1, -.05], U: [0, 0, 1], G: [0, .97, .25], S: [-1, 0, 0], X: [0, 0, 1],
       to: { O: [cx + 6, A.y + 58, 34], F: [0, -1, -.05], U: [0, 0, 1], G: [0, .97, .25] }, hz: 2.4, turn: 3, roll: 0, curl: .3, spread: 1,
-      dark: 0, strain: 0, tremor: 0, valve: 0, venting: 0, front: null, ry: A.y, aboard: false, rolled: 0, floors: [], n: 0,
+      dark: 0, strain: 0, tremor: 0, buck: 0, thrown: 0, valve: 0, venting: 0, front: null, ry: A.y, aboard: false, rolled: 0, floors: [], n: 0,
     };
     b.f = FINGERS.map((q, i) => ({ ...q, i, T: [cx, A.y + 44, 28], V: [0, 0, 0], C: [0, -1, 0], N: [0, 0, 1], to: null, mode: 'free', hz: 6, k: 0, strain: 0, warn: 0, eta: 0, wound: 0, hp: K, J: null, limp: 0, jolt: 0, tuck: 1, short: 1, took: 0 }));
     // What the gun can touch: a knuckle and a body for each finger, and the valve.
@@ -55,7 +55,7 @@ export const hand = {
     b.t += dt;
     if (!b.done || !b.script.over) { if (b.script.next().done) b.script.over = true; }
     drive(b, dt);
-    contact(run, b, dt);
+    contact(run, b, dt); if (b.thrown && (run.p.on || run.p.st !== 'air')) b.thrown = 0;
     if (b.done && run.p.x > b.map.exit && run.p.st !== 'down' && !run.won) run.won = true;
   },
 
@@ -348,12 +348,13 @@ function* grab(run, b, D) {
 function runway(b) { const I = b.f[0]; I.mode = 'free'; I.short = 1; I.strain = 0; I.hz = 9; I.Ct = null; I.to = b.at(I.fwd + 16.4, .4, I.side + 1.6); I.Ct = norm(add(add([0, 0, 0], b.F, 1), b.S, .22)); I.Nt = norm(add(b.U, b.S, -1.4)); }
 // Every third of the valve it loses its temper and rolls clean over.
 const gate = b => b.rolled < 2 && b.hp <= b.gates[b.rolled];
+const thrown = (b, p) => { b.thrown = b.t; p.spin = .84; };
 function* flip(run, b, home) {
   const p = run.p; b.rolled++;
   run.emit('handRollTell', { x: b.O[0], y: b.O[1], n: b.rolled });
-  yield* hold(1.05 * sharp(b), k => { home(-1.2 * k); b.tremor = k; b.lean = Math.sin(k * 15) * .16 * k; });
+  yield* hold(1.05 * sharp(b), k => { home(-1.2 * k); b.tremor = k; b.lean = Math.sin(k * 15) * .16 * k; b.buck = k; }); b.buck = 0;
   run.emit('handFlip', { x: b.O[0], y: b.O[1] }); b.tremor = 0;
-  if (p.on?.hand) { p.vy = 8; p.vx += 3; p.on = null; p.st = 'air'; p.stT = 0; }
+  if (p.on?.hand) { p.vy = 8; p.vx += 3; p.on = null; p.st = 'air'; p.stT = 0; thrown(b, p); }
   yield* hold(.82, k => { home(0, 6 * Math.sin(k * Math.PI)); b.lean = 0; b.roll = Math.PI * 2 * smooth(0, 1, k); });
   b.roll = 0; run.shake(b.O[0], b.O[1], .4);
 }
@@ -379,11 +380,12 @@ function* ride(run, b, D) {
     if (cut && !gate(b)) break;
     if (gate(b)) { yield* flip(run, b, home); off = 0; }
     else if (moves % 2 === 0) {
-      // Buck: it sinks, then jerks. Off your feet, not off the hand.
+      // Buck: it sinks, then jerks, and nearly always that throws you off: the back comes up
+      // faster than you do. (buck, thrown: notes for the picture. They change nothing here.)
       run.emit('handBuck', { x: p.x, y: p.y });
-      yield* hold(.6 * sharp(b), k => { home(-2.4 * k); b.tremor = k * .7; });
-      b.tremor = 0; b.V[1] += 34; run.shake(p.x, p.y, .45); run.emit('handHeave', { x: p.x, y: p.y });
-      if (p.on?.hand) { p.vy = 21; p.vx = clamp(p.vx + run.rng.sign() * 5, -9, 9); p.on = null; p.st = 'air'; p.stT = 0; p.cutable = false; }
+      yield* hold(.6 * sharp(b), k => { home(-2.4 * k); b.tremor = k * .7; b.buck = k; });
+      b.tremor = b.buck = 0; b.V[1] += 34; run.shake(p.x, p.y, .45); run.emit('handHeave', { x: p.x, y: p.y });
+      if (p.on?.hand) { p.vy = 21; p.vx = clamp(p.vx + run.rng.sign() * 5, -9, 9); p.on = null; p.st = 'air'; p.stT = 0; p.cutable = false; thrown(b, p); }
     } else {
       // Its own thumb comes down on its own back. Later, twice.
       yield* stab(run, b, home, .9 * pace(run) * sharp(b), b.rolled ? .3 : 1.15, gone, over);

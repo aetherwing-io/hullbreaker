@@ -227,6 +227,7 @@ class Scar {
 }
 
 // Anything of the hand between the camera and RIG dissolves in a small window.
+const EDGE = [1.25, 1.15, 1];
 const HOLE = { uRig: { value: new THREE.Vector3() }, uHole: { value: 3.4 } };
 // The hand itself also gets a cold light from behind and above: it is built of the
 // same rust as the wall, so its edges have to say where it ends.
@@ -323,7 +324,7 @@ PROPS.kneeDoor = (H, m, q) => {
 BOSS_VIEWS.hand = {
   make(view, run, b) {
     const H = view.hull, M = H.handModel ||= new Model(view.mats), P = run.path; if (!M.g.parent) H.group.add(M.g);
-    const cut = view.cam.cut, hemi = view.sky.hemi.intensity, junk = [], lastX = [0, 0, 0, 0]; M.scar.forEach(q => { q.reset(); H.group.add(q.g); }); let dark = 0, spin = 0, t = 0, scrape = 0;
+    const cut = view.cam.cut, hemi = view.sky.hemi.intensity, junk = [], lastX = [0, 0, 0, 0]; M.scar.forEach(q => { q.reset(); H.group.add(q.g); }); let dark = 0, spin = 0, t = 0, scrape = 0, out = 0, kicked = 0;
     // Hull space to world, with the corners rounded off for things out in the air.
     const head = (x, d) => { const w = clamp(Math.abs(d) * .55, .01, 11); let th = 0; for (const q of P.bends) th += q.a * smooth(q.x - w, q.x + w, x); return th; };
     const at = (x, y, d, out) => { P.at(x, y, 0, out); const th = head(x, d); out.x += Math.sin(th) * d; out.z += Math.cos(th) * d; return out; };
@@ -347,7 +348,7 @@ BOSS_VIEWS.hand = {
         t += dt; const fx = view.fx, D = view.draw, p = run.p; let lit = 0; view.cam.cut = Math.max(7, view.cam.dist - 7);
         M.g.visible = b.phase !== 'gone' && !!b.f[0].J;
         dark = damp(dark, b.dark, 5, dt); view.sky.key.intensity *= 1 - .62 * dark; view.sky.hemi.intensity = hemi * (1 - .42 * dark);
-        P.at(p.x, p.y + .9, 0, HOLE.uRig.value); HOLE.uHole.value = 3.2;
+        P.at(p.x, p.y + .9, 0, HOLE.uRig.value); HOLE.uHole.value = Math.max(.02, 3.2 * (1 - this.tossed(run, b, dt)));
 
         // Pose.
         const th = head(b.O[0], b.O[2]); at(b.O[0], b.O[1], b.O[2], O); turn(b.F, th, F); turn(b.U, th, U); turn(b.S, th, S); turn(b.G, th, G);
@@ -393,10 +394,27 @@ BOSS_VIEWS.hand = {
           }
         });
 
-        if (b.strip) this.strip2(b, b.strip);
+        this.edges(run, b, D); if (b.strip) this.strip2(b, b.strip);
         this.claws(run, b, dt);
         this.debris(dt);
         this.shield(b);
+      },
+      // Thrown off: RIG goes up over the edge and tumbles down in front of the hand, not through
+      // it. It's only drawn like that: in the game the way down is the one it always was.
+      tossed(run, b, dt) {
+        const p = run.p, to = b.thrown ? 1 : 0; if (to && kicked !== b.thrown) { kicked = b.thrown; const fx = view.fx; fx.ring(fx.at(p.x, p.y, 3), .5, 4.5, EDGE, .28, .8); fx.smoke(p.x, p.y, 12, DUST, 6, { vy: 5, w: .8, op: .6, life: .8, d: 3 }); fx.burst(p.x, p.y + .2, 16, HOT, 15, { a: PI / 2, arc: 1.1, life: .4 }); }
+        out = damp(out, to, to ? 26 : 12, dt); if (out < .01) out = 0; const r = view.rig, C = view.cam.c.position;
+        const k = out ? 1 - 5.2 * out / C.distanceTo(r.g.position) : 1; const hop = out && to ? 2.8 * Math.sin(Math.min(1, (b.t - b.thrown) / .6) * PI) * k : 0;
+        r.g.position.sub(C).multiplyScalar(k).add(C); r.g.position.y += hop; r.g.scale.setScalar(k);
+        for (const m of r.ribbons) { m.position.copy(C).multiplyScalar(1 - k); m.position.y += hop; m.scale.setScalar(k); }
+        return out;
+      },
+      // What carries you has the white edge every ledge in the game has. When it's about to
+      // buck, lamps run along it and gather under your boots.
+      edges(run, b, D) {
+        const p = run.p; if (b.phase !== 'pinch') return;
+        for (const o of b.floors) { if (!o.live) continue; const d = o.finger < 0 ? 2.5 : b.f[o.finger].w * .42 + b.f[o.finger].J[o.seg][2]; D.streak(o.x0, o.y0 + .05, o.x1, o.y1 + .05, .13, .13, EDGE, .9, d, 1); }
+        if (b.buck > .3) { const k = (b.buck - .3) / .7, w = 11 * (1 - k) + 1.5; for (const o of b.floors) if (o.live && o.finger < 0) for (let x = Math.ceil(o.x0 / 1.1) * 1.1; x < o.x1; x += 1.1) { const n = Math.abs(x - p.x); if (n < w) D.glow(x, lerp(o.y0, o.y1, (x - o.x0) / (o.x1 - o.x0)) + .1, .5 + .35 * k, AMBER, (.35 + .65 * k) * (.6 + .4 * Math.sin(t * 34 - n)), 2.9); } }
       },
       // A corner about to be raked: lights run along the deck toward the way out,
       // while the claw throws sparks down the gate behind you.
@@ -449,7 +467,7 @@ BOSS_VIEWS.hand = {
         }
       },
       dispose() {
-        M.g.visible = false; M.scar.forEach(q => q.reset()); view.cam.cut = cut; view.sky.hemi.intensity = hemi; for (const j of junk) view.scene.remove(j.g); junk.length = 0;
+        M.g.visible = false; view.rig.g.scale.setScalar(1); for (const m of view.rig.ribbons) { m.position.set(0, 0, 0); m.scale.setScalar(1); } M.scar.forEach(q => q.reset()); view.cam.cut = cut; view.sky.hemi.intensity = hemi; for (const j of junk) view.scene.remove(j.g); junk.length = 0;
         for (const q of H.handPlates || []) { q.gone = false; q.g.visible = true; }
         if (H.knee) { const K = H.knee; K.g.visible = true; K.g.position.copy(K.p); K.g.rotation.set(0, K.h, 0); K.slab.position.y = K.y; K.banks.forEach(q => q.color.setScalar(0)); }
       },
@@ -502,4 +520,4 @@ when('handCloud', (v, e, run, fx) => {
 });
 
 // Borrowed by the pair in hands.js.
-export { pierce, drum, shield, wheels, sleeve, Piston, Cable, WRIST };
+export { HOLE, pierce, drum, shield, wheels, sleeve, Piston, Cable, WRIST };

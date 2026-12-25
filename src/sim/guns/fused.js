@@ -1,5 +1,5 @@
 import { shoot, spawn, fired, hits } from './index.js';
-import { alive, mid, touches, within, due, nip, ignite, shove, seek, capsuleAt, reach, near, poke, swat, steer, latch, crawl, deck, wayOf } from './kit.js';
+import { alive, fair, mid, touches, within, due, nip, ignite, shove, seek, capsuleAt, reach, near, poke, swat, steer, latch, crawl, deck, wayOf, brittle, obstacle } from './kit.js';
 import { kick, flying } from './rivet.js';
 import { plant, floorUnder } from './burn.js';
 import { clamp, hypot, angDiff } from '../../core/math.js';
@@ -96,12 +96,12 @@ export const guns = {
       // They go for anyone who comes close, and all go when you let go.
       g.go = (g.go || 0) - dt;
       if (mine.length && g.go <= 0) {
-        // Three stay home as a guard, unless something's in RIG's face or he lets go.
-        const free = !g.down || mine.length > 3 || run.foes.some(f => touches(f, m.ex, m.ey, 5.2)), s = free && mine.find(q => q.t > .14 && !run.T.solid(q.x, q.y));
+        // Three stay home as a guard, unless something's in RIG's face, he lets go, or there's only a wall to burn down.
+        const wall = !seek(run, m.ex, m.ey, m.a, { range: 19 }) && obstacle(run, m, 14, 'SB'), free = !g.down || mine.length > 3 || wall || run.foes.some(f => touches(f, m.ex, m.ey, 5.2)), s = free && mine.find(q => q.t > .14 && !run.T.solid(q.x, q.y));
         if (s) {
-          const cap = run.time - (g.capAt ?? -9) > .5 ? capsuleAt(run, m.ex, m.ey, m.a, 14) : null, f = cap ? null : seek(run, m.ex, m.ey, m.a, { range: g.down && mine.length < 7 ? 11 : 19, turn: 4 });
+          const cap = run.time - (g.capAt ?? -9) > .5 ? capsuleAt(run, m.ex, m.ey, m.a, 14) : null, f = cap ? null : seek(run, m.ex, m.ey, m.a, { range: g.down && mine.length < 7 ? 11 : 19, turn: 4 }), w = cap || f ? null : wall;
           if (cap) g.capAt = run.time;
-          if (f || cap || !g.down) { s.ring = false; s.foe = f; s.cap = cap; s.aim = m.a + (f ? 0 : run.rng.range(-.22, .22)); s.t = 0; s.life = 2.2; s.nopoke = !cap; g.go = g.down ? .11 : .05; run.emit('dive', { x: s.x, y: s.y }); }
+          if (f || cap || w || !g.down) { s.ring = false; s.foe = f; s.cap = cap; s.wall = w; s.aim = m.a + (f ? 0 : run.rng.range(-.22, .22)); s.t = 0; s.life = 2.2; s.nopoke = !cap; g.go = g.down && !w ? .11 : .05; run.emit('dive', { x: s.x, y: s.y }); }
         }
       }
       if (!hold || g.t > 0 || mine.length >= 10) return;
@@ -187,10 +187,19 @@ function homing(run, s, ex, ey, dt) {
   s.vx = dx / d * 34; s.vy = dy / d * 34; s.x += s.vx * dt; s.y += s.vy * dt;
   return true;
 }
+// The nearest breakable thing the ball can reach, and where.
+function wallNear(run, s, R) {
+  let best = null, bd = R;
+  for (const o of run.T.blocks) if (brittle(run, o)) {
+    const x = clamp(s.x, o.x0 + o.px, o.x1 + o.px), y = clamp(s.y, o.y0 + o.py, o.y1 + o.py), d = hypot(x - s.x, y - s.y); if (d >= bd) continue;
+    const h = d > .05 && run.T.ray(s.x, s.y, x + (x - s.x) / d * .1, y + (y - s.y) / d * .1); if (!h || h.o === o) { bd = d; best = { x, y, o }; }
+  }
+  return best;
+}
 const needed = (run, s, ex, ey) => !!seek(run, ex, ey, run.p.aim, { range: 6.5 }) && !seek(run, s.x, s.y, run.p.aim, { range: 16, cone: .5 });
 // Anybody, or a capsule RIG is aiming at, that it could still get to.
 function looksAt(run, s) {
-  for (const f of run.foes) if (alive(f) && hypot(f.x - s.x, mid(f) - s.y) < 14 && run.sees(s.x, s.y, f.x, mid(f))) return true;
+  for (const f of run.foes) if (fair(run, f) && hypot(f.x - s.x, mid(f) - s.y) < 14 && run.sees(s.x, s.y, f.x, mid(f))) return true;
   return !!capsuleAt(run, run.p.x, run.p.y + 1.2, run.p.aim, 14, .2);
 }
 
@@ -258,6 +267,8 @@ export const shots = {
       const k = s.slow > 0 ? .1 : 1;
       if (s.o) { if (!crawl(run, s, 13 * k * dt, .26)) { s.o = null; s.crawl = s.free = s.still = false; s.vx = s.tx * 13; s.vy = s.ty * 13; } if (s.x < -.4 || s.x > run.path.length + .4) s.gone = true; }
       else { s.still = true; s.vy -= 26 * k * dt; s.x += s.vx * k * dt; s.y += s.vy * k * dt; }
+      // A wall that can break, it saws into before it runs on.
+      if (s.o && brittle(run, s.o)) { const n = s.bit.get(s.o) || 0; if (n < 6) { s.slow = .07; if (run.frame % 9 === 0) { s.bit.set(s.o, n + 1); run.crack(s.o, 4.5); run.emit('spark', { x: s.cx, y: s.cy, nx: s.nx, ny: s.ny, els: 'RS', saw: true }); } } }
       for (const f of run.foes) {
         if (!touches(f, s.x, s.y, s.r)) continue;
         const n = s.bit.get(f) || 0;
@@ -297,11 +308,13 @@ export const shots = {
       s.arcT -= dt;
       if (s.arcT <= 0) {
         s.arcT += .16; s.arcs.length = 0;
-        const list = run.foes.filter(f => touches(f, s.x, s.y, R) && run.sees(s.x, s.y, f.x, mid(f))).sort((a, b) => hypot(a.x - s.x, mid(a) - s.y) - hypot(b.x - s.x, mid(b) - s.y)).slice(0, 2 + Math.round(3 * c));
+        const list = run.foes.filter(f => fair(run, f) && touches(f, s.x, s.y, R) && run.sees(s.x, s.y, f.x, mid(f))).sort((a, b) => hypot(a.x - s.x, mid(a) - s.y) - hypot(b.x - s.x, mid(b) - s.y)).slice(0, 2 + Math.round(3 * c));
         list.forEach((f, i) => { s.arcs.push({ x: f.x, y: mid(f), f }); nip(run, f, (i ? 4 : 5.4) + (i ? 2.4 : 4.4) * c, 'AS', { x: f.x, y: mid(f), vx: (f.x - s.x) * 3, vy: (mid(f) - s.y) * 3, k: 'wisp' }); });
+        // Nobody left over to bite? Then whatever is in the way and can break.
+        if (list.length < 2) { const w = wallNear(run, s, R); if (w) { s.arcs.push(w); run.crack(w.o, 5.4 + 4.4 * c); s.idle = s.blind = 0; } }
         // It eats shots too.
         for (const b of run.bolts) if (!b.gone && !b.stay && hypot(b.x - s.x, b.y - s.y) < R) { b.gone = true; s.arcs.push({ x: b.x, y: b.y }); run.emit('fizz', { x: b.x, y: b.y, b }); break; }
-        if (list.length) s.idle = s.blind = s.need = 0; else { s.blind = looksAt(run, s) ? 0 : s.blind + .16; s.need = needed(run, s, ex, ey) ? s.need + .16 : 0; }
+        if (list.length) s.idle = s.blind = s.need = 0; else if (s.arcs.some(q => q.o)) s.need = needed(run, s, ex, ey) ? s.need + .16 : 0; else { s.blind = looksAt(run, s) ? 0 : s.blind + .16; s.need = needed(run, s, ex, ey) ? s.need + .16 : 0; }
         if (s.arcs.length) run.emit('zap', { x: s.x, y: s.y, n: s.arcs.length });
       }
       if (!s.home) poke(run, s.x, s.y, s.x, s.y, s.r);
@@ -327,9 +340,16 @@ export const shots = {
         const k = Math.min(1, dt * (6 + s.t * 30)); s.vx = (tx - s.x) * k / dt; s.vy = (ty - s.y) * k / dt; s.free = true;
         return;
       }
+      // At a wall that can burn: straight to the spot in the sights, however narrow the passage.
+      if (s.wall && !brittle(run, s.wall.o, 'SB')) s.wall = null;
+      if (s.wall) {
+        const w = s.wall, dx = w.x - s.x, dy = w.y - s.y, d = hypot(dx, dy), v = Math.min(29, 14 + s.t * 60); s.free = true;
+        if (d < v * dt + .2) { s.x = w.x; s.y = w.y; run.crack(w.o, s.dmg); shots.firefly.wall(run, s, w); return; }
+        steer(s, Math.atan2(dy, dx), 16 + s.t * 120, dt, v); return;
+      }
       s.free = false; s.decks = s.foe || s.cap ? 0 : 1;
       if (s.cap && s.cap.swap > 0) s.cap = null;
-      if (s.foe && !alive(s.foe)) s.foe = seek(run, s.x, s.y, Math.atan2(s.vy, s.vx), { range: 12 });
+      if (s.foe && !fair(run, s.foe)) s.foe = seek(run, s.x, s.y, Math.atan2(s.vy, s.vx), { range: 12 });
       const q = s.cap ? { x: s.cap.x, y: s.cap.y } : s.foe ? { x: s.foe.x, y: mid(s.foe) } : null, v = Math.min(29, 12 + s.t * 42);
       if (q) steer(s, Math.atan2(q.y - s.y, q.x - s.x) + Math.sin(s.t * 14 + s.seed * 6) * .5 * Math.max(0, .5 - s.t), 9 + s.t * 30, dt, v);
       else if (s.t < .28) steer(s, s.aim + .25, 14, dt, v);
@@ -340,7 +360,7 @@ export const shots = {
       if (s.half) { run.emit('pop', { x: h.x, y: h.y, r: .5, els: 'SB', k: 'firefly', half: true }); return; }
       const g = floorUnder(run, h.x, h.y, 3.4); if (g) plant(run, h.x, g.y, g.o, 'SB', 4).creep = true;
       // Half of it goes on to somebody else.
-      let next = null, bd = 7; for (const q of run.foes) if (q !== f && alive(q)) { const d = hypot(q.x - h.x, mid(q) - h.y); if (d < bd && run.sees(h.x, h.y, q.x, mid(q))) { bd = d; next = q; } }
+      let next = null, bd = 7; for (const q of run.foes) if (q !== f && fair(run, q)) { const d = hypot(q.x - h.x, mid(q) - h.y); if (d < bd && run.sees(h.x, h.y, q.x, mid(q))) { bd = d; next = q; } }
       if (next) { const a = Math.atan2(mid(next) - h.y, next.x - h.x) + run.rng.sign() * 1.1; spawn(run, 'firefly', 'SB', h.x, h.y, Math.cos(a) * 15, Math.sin(a) * 15, { life: 1.3, r: .22, dmg: 3.4, half: true, foe: next, aim: a, seed: run.rng.next(), seen: new Set([f]) }); }
       run.emit('pop', { x: h.x, y: h.y, r: .8, els: 'SB', k: 'firefly' });
     },

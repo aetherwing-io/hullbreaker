@@ -213,7 +213,7 @@ export function stamp(view, o, f) {
   if (!o.meshes) { o.meshes = []; g.traverse(m => { if (m.isMesh) o.meshes.push(m); }); }
   g.updateMatrixWorld(true);
   const hot = f && f.flash > 0;
-  for (const m of o.meshes) { let q = m, on = true; while (q !== g) { if (!q.visible) { on = false; break; } q = q.parent; } if (on) H.push(m, hot); }
+  for (const m of o.meshes) { let q = m, on = true; while (q !== g) { if (!q.visible) { on = false; break; } q = q.parent; } if (on) H.push(m, hot && !m.userData.edge); }   // a rim has no normals: lit, it burns a hole in the picture
 }
 // The same for loose things that aren't foes: place a Group and stamp it as many times as you like.
 export function stampAt(view, g) { stamp(view, g.userData.o ||= { g }, null); }

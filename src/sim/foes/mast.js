@@ -2,6 +2,7 @@ import { clamp, damp, hypot } from '../../core/math.js';
 import { to, bolt } from './index.js';
 import { BOLTS } from '../registry.js';
 import { move } from '../body.js';
+import { framed } from './frame.js';
 import { sense, role, turn, done, travel, nerve, stay, predict, ahead, jumpTo, nav, route, cover, mind, know } from '../brain.js';
 
 // Mast: a sac of gas on three legs. It doesn't shoot at you, it shoots at where
@@ -42,7 +43,10 @@ export const mast = {
         f.dir = Math.sign(s.dx) || 1;
         if (!f.post) if (s.d < 5.4 && f.stT > .1 || f.sore > 13 && s.d < 13) { f.goal = retreat(run, f, s); f.sore = 0; if (s.d < 5.4 && n > .2) lob(run, f, f.x + Math.sign(s.dx) * 1.4, f.y, true); to(f, 'flee'); return; }
         const L = shot(run, f, p.x, p.y);
-        if (Math.abs(s.dx) > 17 || s.above > 9 || s.above < -13 || !L) { if (f.stT > .3 && !f.post) { f.goal = perch(run, f); to(f, 'walk'); } return; }
+        if (Math.abs(s.dx) > 17 || s.above > 9 || s.above < -13 || !L || !shown(run, f, s, dt)) {
+          if (f.stT > .3 && !f.post && !(f.rest > f.t)) { const g = perch(run, f); if (run.level.framed && g && hypot(g.x - f.x, g.y - f.y) < 1.2) f.rest = f.t + 1.5; else { f.goal = g; to(f, 'walk'); } }   // nowhere better than here? Then it stays put for a while
+          return;
+        }
         if (f.cool < 0 && turn(run, f)) { f.n = 0; f.held = 0; to(f, 'swell'); run.emit('swell', { x: f.x, y: f.y + 1.2, f }); }
         return;
       }
@@ -87,6 +91,12 @@ function second(run, f) {
   const x = p.x + (m.vx > 1 ? -4 : m.vx < -1 ? 4 : -Math.sign(f.x - p.x) * 4), g = run.T.ground(x, p.y + 1); return { x, y: g ? g.y : p.y };
 }
 // Ledges near enough to reach, at a good range, out of his line of fire if possible.
+// Nobody is hit from outside the picture, where a level asks for that. And when RIG leaps
+// up it takes the picture a moment to follow, so it has to have been in it for a while.
+function shown(run, f, s, dt) {
+  if (!run.level.framed) return true;
+  f.inside = framed(run, f.x, f.y + 1) && s.above > -6.5 ? (f.inside || 0) + dt : 0; return f.inside > .4;
+}
 function perch(run, f, away = 0) {
   const G = nav(run, SQUAT), p = run.p, c = cover(run, f, 14); let best = null, bs = -Infinity;
   if (c && !away && Math.abs(c.x - p.x) > 6) return { x: c.x, y: c.y };

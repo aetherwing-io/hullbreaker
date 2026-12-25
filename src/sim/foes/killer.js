@@ -5,7 +5,7 @@ import { makePlayer, stepPlayer, reel, eye } from '../player.js';
 import { gunKey } from '../guns/index.js';
 import { dropCell } from '../cells.js';
 import { route, RIG, role, mind } from '../brain.js';
-import { shake } from './cold.js';
+import { shake, meant } from './cold.js';
 
 // Killer T. The titan made this one from you: RIG's body, run by RIG's own code
 // (stepPlayer) through the same buttons, holding the two cells you use most.
@@ -53,7 +53,7 @@ export const killer = {
     }
     if (f.st === 'meet' || f.st === 'honor') { meet(run, f, dt); return sync(f, dt); }
     if (f.mode === 'truce') { truce(run, f, dt); return sync(f, dt); }
-    pride(run, f);
+    pride(run, f); if (f.st !== 'hold' && p.caught?.f === f) { p.caught = null; p.spin = .3; }   // both hands full: never leave him hanging
     if (f.st === 'reel') { // and up it again
       b.st = 'hang'; b.vx = 0; b.vy = Math.min(34, -4 + f.stT * 70); b.y += b.vy * dt; f.b.stT += dt;
       if (f.late) run.hush = f.stT < f.late - .8 ? Math.min(run.hush || 0, clamp((19 - Math.abs(run.p.x - f.vent)) / 11, 0, 1)) : (run.hush || 0) * Math.exp(-5 * dt);   // it's gone; the quiet stays a while
@@ -69,6 +69,7 @@ export const killer = {
     else if (f.st === 'stagger') { i.y = -1; if (f.stT > 1.15) rise(run, f); }
     else if (f.st === 'mend') { i.y = -1; mending(run, f, d, dt); }
     else if (f.st === 'ram') i = ram(run, f);
+    else if (f.st === 'hold') i = hold(run, f, dt);
     else if (f.st === 'gloat') { f.look = angTo(f.look, p.x > b.x ? .95 : Math.PI - .95, 9 * dt); if (f.stT > f.boast) { f.boast = 0; f.g = { st: 'ready', t: .35, n: 0 }; to(f, 'fight'); } }
     else {
       if (f.mode === 'skirmish' && f.age > 45 && f.g.st === 'ready') { withdraw(run, f); return sync(f, dt); }
@@ -139,7 +140,9 @@ function flinch(run, f, at) {
 const SEAT = 2.7, HEAR = 9.5, EDGE = 6.6, STILL = 1.5, LETGO = .9, SIT = 9.5, QUIET = 4, OVER = 3;   // LETGO: how long you have to take your finger off
 function truce(run, f, dt) {
   const b = f.b, p = run.p, dx = p.x - b.x, d = hypot(dx, p.y - b.y), S = shake(run), armed = !!run.gun.firing || run.gun.charge > .1, near = Math.abs(p.x - f.vent) < EDGE && Math.abs(p.y - b.y) < 2 && !!p.on, eyes = Math.atan2(p.y + 1 - b.y - .8, dx), i = { x: 0, y: -1 }; let look = b.x > f.vent + .3 ? Math.PI + .5 : b.x < f.vent - .3 ? -.5 : dx > 0 ? -.5 : Math.PI + .5;
+  const at = meant(run, b.x, b.y + .8);
   f.trust = armed ? 0 : d < 9.5 ? f.trust + dt : Math.max(0, f.trust - dt); f.hold = Math.max(0, (f.hold || 0) - dt);
+  if (f.told && f.st !== 'warned' && armed && at) f.anew = true;   // shooting again, not something of yours that was still in the air
   if (S.k > .5 && near && (f.st === 'share')) f.shook = true; f.calmT = S.k < .05 ? (f.calmT || 0) + dt : 0;
   // Keep still beside the fire and you sit down as well, until you do anything at all.
   const busy = !p.on || p.st !== 'ground' || p.crouch || Math.abs(p.vx) > .3 || armed || p.hurtT > 0; f.idle = busy ? 0 : (f.idle || 0) + dt;
@@ -158,7 +161,7 @@ function truce(run, f, dt) {
       if (f.warm > 2.2 && !run.flags.asked) { run.flags.asked = true; run.emit('truceAsk', { x: f.vent, y: b.y }); run.emit('say', { id: 'chills_3' }); }
       if (S.k < .05 && (f.shook && (f.sat > SIT || f.warm > SIT + 5) && S.soon > 2 && f.calmT > 1.1 || f.alone > 5 && f.warm > 1 || f.alone > 14)) to(f, 'rise');   // or you'd rather stand over there. Fine.
       break;
-    case 'warned': i.y = 0; look = eyes; if (armed && f.stT > LETGO) f.again = true; if (armed) f.stT = Math.min(f.stT, LETGO + .3); if (f.stT > 2) { f.hurtSum = 0; f.trust = 0; to(f, 'look'); } break;
+    case 'warned': i.y = 0; look = eyes; if (armed && at && f.stT > LETGO) f.again = true; if (armed) f.stT = Math.min(f.stT, LETGO + .3); if (f.stT > 2) { f.hurtSum = 0; f.trust = 0; to(f, 'look'); } break;
     case 'rise': i.y = 0; look = eyes; if (f.stT > .7) { to(f, 'honor2'); run.emit('ktHonor', { f, x: b.x, y: b.y + 1.6 }); } break;
     case 'honor2': i.y = 0; look = eyes; if (f.stT > 1.15) { run.flags.truce = 'kept'; p.warm = null; f.mode = 'watch'; f.late = QUIET + .95; leave(run, f); run.emit('truceKept', { x: b.x, y: b.y }); } break;
   }
@@ -169,11 +172,12 @@ function truce(run, f, dt) {
   i.aim = dir(f.look); const vx = b.vx, x = b.x; stepPlayer(f.env, i, dt); f.hands = i; if (f.st === 'shift') { b.vx = vx; b.x = x + vx * dt; }   // at its own pace, not at a stop
 }
 function stung(run, f) {
-  f.hp = f.max; if (f.st === 'warned' ? f.again : f.told) {
-    run.flags.truce = 'broken'; run.hush = 0; run.p.warm = null; f.shy = false; f.mode = 'skirmish'; f.hurtSum = 0; f.g = { st: 'ready', t: .6, n: 0 }; to(f, 'fight'); run.emit('truceBroken', { f, x: f.b.x, y: f.b.y + 1 }); return;
+  f.hp = f.max; if (f.st === 'warned' ? f.again : f.told && f.anew) {
+    run.flags.truce = 'broken'; run.hush = 0; run.p.warm = null; f.shy = f.ghost = false; f.mode = 'skirmish'; f.hurtSum = 0; f.g = { st: 'ready', t: .6, n: 0 }; to(f, 'fight'); run.emit('truceBroken', { f, x: f.b.x, y: f.b.y + 1 }); return;
   }
-  // Whatever it was, once is once, and there's no second time: only what you fire after it's up counts, not what was still in the air. It pulls out what's still sticking in it, too.
-  if (f.st !== 'warned') { run.p.warm = null; f.b.vx = 0; f.again = false; f.told = true; to(f, 'warned'); for (const q of mineNails(run, f)) { q.f = null; q.o = null; q.hull = true; q.t = q.life; } run.emit('ktWarned', { f, x: f.b.x, y: f.b.y + 1.2 }); }
+  // Whatever it was, once is once, and there's no second time. But only what you fire after
+  // it's up counts, not what was still in the air or burning. It pulls out what's sticking in it, too.
+  if (f.st !== 'warned' && !f.told) { run.p.warm = null; f.b.vx = 0; f.again = f.anew = false; f.told = true; to(f, 'warned'); for (const q of mineNails(run, f)) { q.f = null; q.o = null; q.hull = true; q.t = q.life; } run.emit('ktWarned', { f, x: f.b.x, y: f.b.y + 1.2 }); }
 }
 
 // The two of you, one look, before anything flies. It turns to face you, and
@@ -262,8 +266,28 @@ function caught(run, f) {
   const p = run.p, b = f.b; if (f.mode === 'truce' || f.mode === 'watch') return false;
   const known = knows(f) && !helpless(f); if (!helpless(f)) f.booted = f.age; if (!known) return false;
   const A = f.box, x = A && p.x > A[2] - 6 ? -1 : A && p.x < A[0] + 6 ? 1 : Math.sign(p.x - b.x) || b.aimDir || 1;
-  p.vx = x * 15; p.vy = 9; p.air = 0; p.airDash = 0; p.hurtT = .16; p.on = null; p.grace = Math.max(p.grace, .3); f.look = x > 0 ? .3 : Math.PI - .3;
+  giveToken(f); f.plan = null; f.beam = null; f.g = { st: 'ready', t: .9, n: 0 }; f.grip = { hp: f.hp, x, soft: run.flags.truce === 'kept' };
+  p.air = 0; p.airDash = 0; p.on = null; p.st = 'air'; p.stT = 0; p.caught = { x: p.x, y: b.y + 1.8, f }; to(f, 'hold');
   run.emit('ktCatch', { f, x: b.x, y: b.y + b.h, dir: x }); return true;
+}
+// By one boot, head down, at arm's length. It has a look at you, and then it has had enough.
+// Shoot it and it lets go sooner. Since the vent it puts you down instead.
+const NOD = .5;
+function hold(run, f, dt) {
+  if (run.p.st === 'down' || run.p.st === 'recover') run.p.caught = null;   // dead, or on his line: not his any more
+  const p = run.p, b = f.b, g = f.grip, x = g.x, T = f.stT, k = Math.min(1, T / .12), c = p.caught; f.look = angTo(f.look, x > 0 ? -.95 : Math.PI + .95, 14 * dt);
+  const free = b.hurtT > 0 || g.hp - f.hp > 14, end = g.soft ? .85 : .5;
+  if (c && !free && T < end) {
+    c.x += (b.x + x * .7 - c.x) * k; c.y = b.y + 1.76 - (g.soft ? .12 * clamp((T - .5) / .3, 0, 1) : 0); p.x = c.x; p.y = c.y - 1.63; p.vx = p.vy = 0; p.grace = Math.max(p.grace, .1); return { x: 0, y: 0, aim: dir(f.look) };
+  }
+  // Put down, it stands there a moment longer and nods (the drawing does that).
+  if (g.done !== undefined && !free) { if (T < g.done + NOD) return { x: 0, y: 0, aim: dir(f.look) }; }
+  else if (c && g.soft && !free) { g.done = T; p.caught = null; p.vx = 0; p.vy = 0; p.dir = -x; p.grace = Math.max(p.grace, .5); f.calm = 1; run.emit('ktSetDown', { f, x: c.x, y: c.y }); return { x: 0, y: 0, aim: dir(f.look) }; }
+  p.caught = null; to(f, 'fight'); f.actT = 9;
+  if (!c) return { x: 0, y: 0, aim: dir(f.look) };
+  if (free) { p.vx = x * 7; p.vy = 7; p.spin = .3; p.grace = Math.max(p.grace, .3); run.emit('ktFree', { f, x: c.x, y: c.y }); }
+  else { p.vx = x * 15; p.vy = 9; p.hurtT = .16; p.grace = Math.max(p.grace, .3); run.emit('ktThrow', { f, x: c.x, y: c.y, dir: x }); }
+  return { x: 0, y: 0, aim: dir(f.look) };
 }
 function under(run, f) {
   const p = run.p, b = f.b, dx = b.x - p.x; if (!p.dive || p.diveT < lerp(.1, .06, nerve(run)) || !knows(f) || helpless(f) || !b.on || b.dashWait > 0 || Math.abs(dx) > 1.6 || p.y < b.y + b.h) return;

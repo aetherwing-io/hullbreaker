@@ -17,7 +17,7 @@ export const TOWER = { foot: 3.1, tall: 10.2 };
 // Health, act by act. An act ends the moment its share is gone. Bare, every hit counts
 // (as fast as the purse lets it) and what's over comes off the next house.
 const P = { ferry: 275, bare: 110, tram: 430, bare2: 70, light: 460 }, HP = P.ferry + P.bare + P.tram + P.bare2 + P.light;
-const HIC = 12.5, TELL = 1.05, WAVE = 13.5, SHOVE = 18;
+const STEP = HP * .0028, HIC = 12.5, TELL = 1.05, WAVE = 13.5, SHOVE = 18;
 
 export const tenant = {
   start(run, o) {
@@ -39,7 +39,7 @@ export const tenant = {
     b.deck = F(); b.roof = F(); b.back = F(); b.ramps = [F(), F()]; b.tops = [F(), F(), F()];
     b.hull = T.addDriven('block', { x0: 0, x1: 1, y0: -999, y1: -998, live: false });
     const part = o2 => run.addFoe('part', b.x, b.Y - 20, { touch: 0, boss: b, ...o2 });
-    b.flesh = part({ w: 3, h: 3, hw: 1.5, weak: true, ghost: true, shape: (...a) => disc(b.soft.x, b.soft.y, b.soft.r, ...a), onHit: (r, f, n) => { b.soft.jolt = 1; harm(r, b, n * (b.soft.k2 || 1)); } });
+    b.flesh = part({ heel: 30, w: 3, h: 3, hw: 1.5, weak: true, ghost: true, shape: (...a) => wound(b, ...a), onHit: (r, f, n) => { b.soft.jolt = 1; harm(r, b, n * (b.soft.k2 || 1)); } });
     b.front = part({ w: 4.4, h: 3, hw: 2.2, ghost: true, shape: (...a) => disc(b.body.x + b.body.dir * .9, b.body.y + b.body.hop + 1.7, 1.7, ...a), guard: (r, f, at) => { if (b.bell.on) { r.emit('tenDing', { x: at.x, y: at.y, v: r.rng.range(.4, 1) }); b.bell.ring = 1; return true; } return false; }, onHit: (r, f, n) => harm(r, b, n * .4) });
     b.armor = part({ w: 20, h: 6, hw: 10, ghost: true, guard: () => true, shape: (...a) => shellHit(b, ...a) });
     if (run.p.on === old) run.p.on = b.deck;
@@ -116,8 +116,11 @@ function* hold(t, fn) { for (let s = 0; s < t; s += DT) { if (fn && fn(s / t, s)
 const also = g => { let over = false; return () => over || (over = !!g.next().done); };
 const down = b => b.hp <= b.floor + .01;
 const fresh = b => b.t - b.hitT > 2;                                     // never two hits without a gap
-const pace = run => .83 - run.diagnosis * .05 + (run.p.hp <= 2 ? .18 : 0);   // slower when you're nearly done for
-const lead = run => run.p.vx * Math.min(.22, .1 + run.diagnosis * .05);
+const pace = run => (run.boss?.shell === 'ferry' ? .77 : .68) - run.diagnosis * .05 + (run.p.hp <= 2 ? .16 : 0);   // slower when you're nearly done for
+// Nothing big lands less than .8 s after its first sign, however hot the run. (fall: what comes after T)
+const fair = (T, fall = 0) => Math.max(T, .81 - fall);
+// It learns to aim where you're going: running straight on no longer does it, the mark is there first.
+const lead = run => run.p.vx * Math.min(.36, (run.boss?.shell === 'ferry' ? .12 : .24) + run.diagnosis * .05);
 const act = (run, b, k, floor) => { b.phase = k; b.since = b.t; b.floor = floor; b.purse = 45; run.emit('tenPhase', { k }); };
 const mark = (b, m) => { m.k = 0; b.marks.push(m); return m; };
 const unmark = (b, m) => { const i = b.marks.indexOf(m); if (i >= 0) b.marks.splice(i, 1); };
@@ -177,7 +180,7 @@ function* look(run, b, n) {
   for (const c of b.claws) { c.mode = 'rest'; c.to = null; } b.marks.length = 0; if (down(b)) return; b.vx = 0;
   if (aboard(b, p)) { bareAt(b, null); yield* settle(run, b, .9, .5); return; }
   // It waits as long as you need to run for it, however far under you are.
-  const T = Math.max(1.05 * pace(run), .48 + way(b, p.x) / 9.6), m = mark(b, { kind: 'drop', x0: b.x - HULL.half, x1: b.x + HULL.half, eta: T + .2 });
+  const T = Math.max(fair(1.05 * pace(run)), .48 + way(b, p.x) / 9.6), m = mark(b, { kind: 'drop', x0: b.x - HULL.half, x1: b.x + HULL.half, eta: T + .2 });
   run.emit('tenSee', { x: p.x, y: b.Y, t: T }); b.glare = 1;
   if (yield* hold(T, k => { m.k = k; m.eta = T * (1 - k) + .2; b.rim = 5 + .5 * smooth(0, .8, k); b.tilt = Math.sin(b.t * 40) * .006 * k; return down(b); })) { b.glare = 0; return; }
   for (const c of b.claws) { c.mode = 'rest'; c.to = null; } b.marks = [m]; bareAt(b, null); let v = 0; const down0 = b.rim;
@@ -192,14 +195,15 @@ function* look(run, b, n) {
 function* shove(run, b) {
   const p = run.p; let dir = Math.sign(p.x - b.x) || 1; const wall = d => d > 0 ? b.X(51.6) : b.X(8.4), len = d => Math.abs(wall(d) - b.x) - HULL.half;
   if (len(dir) < 7) { const x = room(b, b.x - dir * 14); yield* hold(1.3, () => { creep(b, x, 12); b.rim = damp(b.rim, .8, 6, DT); return Math.abs(x - b.x) < .6; }); b.vx = 0; dir = Math.sign(p.x - b.x) || dir; if (len(dir) < 7) dir = -dir; }
-  const x0 = b.x, T = 1.02 * pace(run), m = mark(b, { kind: 'shove', x: b.x + dir * HULL.half, dir, len: len(dir), eta: T });
+  yield* hold(1.4, () => p.st !== 'recover' && p.grace < .7);   // not while you're on the line: a ram that can't hurt teaches you to stand still
+  const x0 = b.x, T = fair(1.02 * pace(run)), m = mark(b, { kind: 'shove', x: b.x + dir * HULL.half, dir, len: len(dir), eta: T });
   run.emit('tenHorn', { x: b.x, y: b.Y, dir }); b.glare = dir;
   yield* hold(T, k => { m.k = k; m.eta = T * (1 - k); b.x = x0 - dir * 1.6 * smooth(0, .8, k); b.rim = lerp(b.rim, 1.25, .04); b.tilt = lerp(b.tilt, -dir * .09, .05); });
   run.emit('tenShove', { x: b.x, y: b.Y, dir }); const rode = aboard(b, p); let v = 0, done = false; const end = wall(dir) - dir * HULL.half;
   while ((end - b.x) * dir > .02) {
     v = Math.min(SHOVE, v + 42 * DT); b.x += dir * Math.min(v * DT, (end - b.x) * dir); b.moving = 1; m.eta = 0; m.x = b.x + dir * HULL.half; m.len = Math.abs(wall(dir) - m.x);
     run.shake(m.x, b.Y, .01); const d = (p.x - m.x) * dir;
-    if (!done && d > -1.6 && d < 1 && p.y < b.Y + 3 && !aboard(b, p) && p.st !== 'recover') { done = true; if (swat(run, b, b.x, b.Y)) { p.vx = dir * 13; p.vy = 25; p.hurtT = .2; } }
+    if (!done && d > -1.6 && d < 1.4 && p.y < b.Y + 3 && !aboard(b, p) && p.st !== 'recover') { done = true; if (swat(run, b, b.x, b.Y)) { p.vx = dir * 13; p.vy = 25; p.hurtT = .2; } }
     if (d < 1.2 && d > -6 && p.y < b.Y + 2.6 && !aboard(b, p) && p.st !== 'recover' && p.st !== 'down') p.x = m.x + dir * 1.2;
     yield;
   }
@@ -212,26 +216,30 @@ function* shove(run, b) {
   yield* hold(3.9, k => { b.tilt = -dir * (.3 + .012 * Math.sin(b.t * 19)); return down(b); });
   bareAt(b, null); if (!down(b)) yield* settle(run, b, .5, .6);
 }
-// A claw from under the rim. o.deck: over the rail instead.
+// Turn a beam so that it ends on (x, y), not on the floor behind it.
+const point = (b, B, x, y) => { B.s = damp(B.s, b.lampX + (x - b.lampX) * (b.lampY - b.Y) / Math.max(.5, b.lampY - y), 22, DT); };
+// A claw from under the rim. o.deck: over the rail instead. o.beam: at night the light
+// lies on the spot from the first moment to the blow. What's in the dark is left alone.
 function* reach(run, b, T, o = {}) {
   const p = run.p, side = o.side || Math.sign(p.x - b.x) || 1, c = b.claws[side > 0 ? 1 : 0], floor = () => o.deck ? deckAt(b, at) : shade(b, at, p.y)?.y ?? o.y ?? b.Y; let at = p.x;
   const lo = o.deck ? b.x - 10 : b.X(7.8), hi = o.deck ? b.x + 10 : b.X(52.2), m = mark(b, { kind: 'spot', x: at, y: b.Y, r: 1.5, eta: T + .12, deck: !!o.deck });
   run.emit('tenReach', { x: at, y: floor(), side }); c.mode = 'aim';
-  yield* hold(T, k => { if (k < .66) at = clamp(p.x + lead(run), lo, hi); m.k = k; m.eta = T * (1 - k) + .12; m.x = at; m.y = floor(); c.grip = 0; c.hz = 10; c.to = [at - side * 1.4 * (1 - k), m.y + 5.4 + 1.6 * smooth(.2, .8, k), .4]; if (o.keep) o.keep(k); return o.stop?.(); });
+  yield* hold(T, k => { if (k < .66) at = clamp(p.x + lead(run), lo, hi); m.k = k; m.eta = T * (1 - k) + .12; m.x = at; m.y = floor(); c.grip = 0; c.hz = 10; c.to = [at - side * 1.4 * (1 - k), m.y + 5.4 + 1.6 * smooth(.2, .8, k), .4]; if (o.keep) o.keep(k); if (o.beam) { o.beam.on = true; o.beam.lock = k; point(b, o.beam, at, m.y); } return o.stop?.(); });
   if (!o.stop?.()) {
     const fx = c.x, fy = c.y; c.mode = 'slam';
     yield* hold(.12, k => { const q = k * k; m.eta = .12 * (1 - k); c.x = lerp(fx, at, q); c.y = lerp(fy, floor() + .4, q); c.z = lerp(c.z, .2, .2); if (o.keep) o.keep(1); });
-    c.x = at; c.y = floor() + .4; c.grip = 1; c.mode = 'stuck'; unmark(b, m); run.emit('tenPinch', { x: at, y: floor(), side }); run.shake(at, floor(), .45);
+    c.x = at; c.y = floor() + .4; c.grip = 1; c.mode = 'stuck'; unmark(b, m); if (o.beam) o.beam.lock = 0; run.emit('tenPinch', { x: at, y: floor(), side }); run.shake(at, floor(), .45);
     if (Math.abs(p.x - at) < 1.75 && Math.abs(p.y - floor()) < 1.9 && p.st !== 'recover') swat(run, b, at, floor());
     const off = at - b.x;
     yield* hold(o.stay ?? .7, () => { if (o.deck) { c.x = b.x + off; c.y = deckAt(b, c.x) + .4; } if (o.keep) o.keep(1); return o.stop?.(); });
   }
-  unmark(b, m); c.mode = 'rest'; c.to = null;
+  unmark(b, m); if (o.beam) o.beam.lock = 0; c.mode = 'rest'; c.to = null;
 }
 // The roof over a head at (x, y), if there is one. It holds whatever comes down: always.
 const shade = (b, x, y) => b.covers.find(c => c.live && x > c.x0 - .3 && x < c.x1 + .3 && y < c.y - .4);
-const dent = (run, b, c, x) => { c.dent = 1; c.hits++; c.v = -5; run.emit('tenStuck', { x, y: c.y }); };
-const worn = (run, b, c) => { if (c.hits > (b.crack ? 0 : 1) && !(c.sink > 0) && !down(b)) { c.sink = 8; run.emit('tenSink', { x: c.c, y: c.y }); } };   // twice, then it's scrap. Later, once
+// It holds one blow. From then on it hangs in splinters, and when the claw lets go, down it goes.
+const dent = (run, b, c, x) => { c.dent = 1; c.hits++; c.at = x; c.v = -5; run.emit('tenStuck', { x, y: c.y }); };
+const worn = (run, b, c) => { if (c.hits && !(c.sink > 0) && !down(b)) { c.sink = 8; run.emit('tenSink', { x: c.c, y: c.y }); } };
 // Whatever sticks in a house goes down with it.
 const shed = (run, b) => { for (const s of run.shots) if (s.f === b.flesh || s.f === b.front || s.f === b.armor) s.life = Math.min(s.life, s.t + .1); };
 const deckAt = (b, x) => { const f = b.roof.live && x > b.roof.x0 && x < b.roof.x1 && b.high ? b.roof : b.deck, k = clamp((x - f.x0) / (f.x1 - f.x0 || 1), 0, 1); return lerp(f.y0, f.y1, k); };
@@ -244,7 +252,7 @@ function* ridden(run, b) {
   yield* settle(run, b, 1.3, .4);
   for (let i = 0; i < (n > 1 ? 1 : 2); i++) {
     if (yield* hold(i ? .5 : .8, gone)) break;
-    const c = b.claws[p.x > b.x ? 1 : 0]; yield* reach(run, b, .95 * pace(run), { deck: true, side: c.side, stay: 1.9, stop: gone, keep: () => { if (c.mode === 'stuck' && !b.soft.kind) bareAt(b, 'hatch'); } });
+    const c = b.claws[p.x > b.x ? 1 : 0]; yield* reach(run, b, fair(.95 * pace(run), .12), { deck: true, side: c.side, stay: 1.9, stop: gone, keep: () => { if (c.mode === 'stuck' && !b.soft.kind) bareAt(b, 'hatch'); } });
     bareAt(b, null); if (gone()) break;
   }
   b.rideAt = b.t + 8; if (!down(b) && aboard(b, p)) yield* heave(run, b, .75);
@@ -261,12 +269,12 @@ function* heave(run, b, T) {
 // Everything loose jumps, and it is the loosest thing in here.
 function* hiccup(run, b) {
   // The first time it says so itself. It wants that thing out as much as you do.
-  const first = !b.told; b.told = true; if (first) { say(run, 'tenant_2'); yield* hold(.75, () => down(b)); } run.emit('hicTell', { x: run.p.x, y: b.Y }); yield* hold(TELL, k => { b.hicK = k; b.shiver = k * .6; if (b.shell === 'ferry') b.rim = damp(b.rim, .35, 6, DT); else if (b.shell === 'light') wander(run, b, .4); });
-  b.hicK = 0; b.shiver = 0; b.hicT = HIC; hic(run, b);
+  const first = !b.told; b.told = true; if (first) { say(run, 'tenant_2'); b.up2 = true; yield* hold(2.1, () => { if (b.shell === 'light') wander(run, b, .4); return down(b); }); b.up2 = false; if (down(b)) return; } run.emit('hicTell', { x: run.p.x, y: b.Y }); yield* hold(TELL, k => { b.hicK = k; b.shiver = k * .6; if (b.shell === 'ferry') b.rim = damp(b.rim, .35, 6, DT); else if (b.shell === 'light') wander(run, b, .4); });
+  b.hicK = 0; b.shiver = 0; b.hicT = HIC; b.waves.length = 0; hic(run, b);
   if (b.shell === 'ferry') {
-    const s = run.p.x > b.x ? 1 : -1; bareAt(b, 'belly', 1.1); let v = 24; b.rim = .4;
-    yield* hold(.62, k => { v -= 62 * DT; b.rim = Math.max(.35, b.rim + v * DT); b.tilt = s * .22 * smooth(0, 1, k); });
-    const r = b.rim; yield* hold(2.3, k => { b.rim = lerp(b.rim, 3.9, .08); b.tilt = s * (.22 + .05 * Math.sin(b.t * 13) * (1 - k)); return down(b); }); void r;
+    bareAt(b, 'belly', 1.1); let v = 24, s = run.p.x > b.x ? .2 : -.2; b.rim = .4; const lean = () => s = damp(s, run.p.x > b.x ? .2 : -.2, 5, DT);   // open toward you, wherever you are
+    yield* hold(.62, k => { v -= 62 * DT; b.rim = Math.max(.35, b.rim + v * DT); b.tilt = lean() * smooth(0, 1, k); });
+    const r = b.rim; yield* hold(2.3, k => { b.rim = lerp(b.rim, 3.9, .08); b.tilt = lean() * (1 + .2 * Math.sin(b.t * 13) * (1 - k)); return down(b); }); void r;
     bareAt(b, null); if (!down(b)) yield* settle(run, b, .35, .7);
   } else if (b.shell === 'tram') {
     const q = b.tail; q.limp = 1; bareAt(b, q.n > 1 ? 'elbow' : 'root', 1.1); q.hz = 6; q.to = [b.x + q.side * 13, b.Y + 1.5]; q.mode = 'stuck';
@@ -281,7 +289,9 @@ function hic(run, b) {
     if (p.on && !p.crouch && p.st === 'ground') { p.vy = 12.5; p.on = null; p.st = 'air'; p.stT = 0; p.cutable = false; p.air = 1; p.airDash = 1; }
     run.emit('hic', { x: p.x, y: p.y, power: 1 }); run.shake(p.x, p.y, .55);
   }
-  for (const q of b.slabs) q.v += 9; for (const c of b.covers) c.v = 8; if (!b.bell.on) b.bell.v = 8;
+  for (const q of b.slabs) q.v += 9; for (const c of b.covers) c.v = 8; const B = b.bell; if (B.on) return;
+  // The bell is loose too: every hiccup throws it an island further in, till it lies in the middle.
+  const to = B.rolled === undefined ? undefined : [19.6, 28.2, 32.6].find(x => b.X(x) > B.x + 1); if (to && !(B.hopT > 0)) { B.x0 = B.x; B.x1 = b.X(to); B.hopT = .85; } else B.v = 8;
 }
 
 // ---- out of doors -----------------------------------------------------------
@@ -356,17 +366,29 @@ function* tram(run, b) {
     if (t.n === 2 && b.hp <= b.half) { yield* uncouple(run, b); continue; }
     if (run.p.on === b.back && b.onT > .8) { yield* heave(run, b, .6); continue; }
     if (b.hicT < 0) { yield* hiccup(run, b); continue; }
-    if (t.n === 2 && n % 3 === 2) yield* drag(run, b); else yield* sting(run, b);
+    if (t.n === 2 && n % 2 === 1) yield* drag(run, b); else yield* sting(run, b);
     n++;
   }
 }
 // How far from its middle the lamp can stab, and how far off it likes to stand.
 const span = b => b.tail.n > 1 ? 12.6 : 7.4;
-// Ding. Ding. Ding. The headlamp settles on you, and the car comes down on it.
+// Ding. Ding. Ding. The headlamp settles on you, and the car comes down on it. Down to
+// its last car it stabs twice before it sticks; a roof always stops it at once.
 function* sting(run, b, twice) {
-  const p = run.p, t = b.tail, T = (twice ? .8 : 1.06) * pace(run); let x = p.x, y = b.Y, n = 0, C = null; t.mode = 'aim'; t.hz = 5.5;
+  const p = run.p, t = b.tail; t.mode = 'aim'; t.hz = 5.5;
   if (twice) yield* hold(.1); else yield* hold(1.9, (k, s) => { near(run, b, 2.2); return s > .3 && Math.abs(p.x - b.x) < span(b) - .4; });   // out of reach? It comes after you
-  const m = mark(b, { kind: 'spot', x, y, r: 1.7, eta: T + .15 });
+  let hit = yield* stab(run, b, fair((twice ? .8 : 1.06) * pace(run), .15));
+  if (!hit.C && !twice && !down(b) && (t.n === 1 || p.hp > 2 && run.rng.chance(.4))) { t.mode = 'aim'; t.hz = 9; run.emit('tenFree', { x: hit.x, y: hit.y }); hit = yield* stab(run, b, fair(.8 * pace(run), .15)); }
+  const { x, y, C } = hit; yield* hold(.2); bareAt(b, t.n > 1 ? 'elbow' : 'root', 1);
+  const again = !twice && !C && run.rng.chance(t.n === 1 ? .5 : p.hp > 2 ? .45 : 0);
+  yield* hold(again ? 1.4 : C ? 3 : 2.5, () => down(b) || t.n > 1 && b.hp <= b.half);
+  bareAt(b, null); if (b.ramps.includes(p.on)) { p.on = null; p.st = 'air'; p.stT = 0; p.vy = 14; }
+  t.mode = 'rest'; t.to = null; t.aim = null; run.emit('tenFree', { x, y }); if (C) worn(run, b, C);
+  if (again && !down(b) && (t.n === 1 || b.hp > b.half)) yield* sting(run, b, true);
+  else if (!down(b) && !(t.n > 1 && b.hp <= b.half)) { const face = b.x + t.side * 4.6; if (Math.abs(p.x - face) < 5 && p.y < b.Y + 3.4 && !shade(b, p.x, p.y)) yield* reach(run, b, .9 * pace(run), { side: Math.sign(p.x - face) || 1, stay: .35, stop: () => down(b) }); else yield* hold(.2); }
+}
+function* stab(run, b, T) {
+  const p = run.p, t = b.tail; let x = p.x, y = b.Y, n = 0, C = null; const m = mark(b, { kind: 'spot', x, y, r: 1.7, eta: T + .15 });
   yield* hold(T, k => {
     if (n < 3 && k > [0, .36, .64][n]) { n++; run.emit('tenDing2', { x: t.tip[0], y: t.tip[1], n }); }
     if (k < .68) { x = dry(b, clamp(p.x + lead(run), b.x - span(b), b.x + span(b))); t.side = x > b.x ? 1 : -1; near(run, b, k < .5 ? 1 : .3); C = shade(b, x, p.y); y = C ? C.y : ledge(run, b, p); } else if (!t.lock) { t.lock = true; b.vx = 0; run.emit('tenLock', { x, y }); }
@@ -377,14 +399,7 @@ function* sting(run, b, twice) {
   t.tip[0] = x; t.tip[1] = ty; t.mode = 'stuck'; unmark(b, m); run.emit('tenSting', { x, y }); run.shake(x, y, .8); run.stop = .03;
   for (const s of b.slabs) if (x > s.f.x0 - .5 && x < s.f.x1 + .5) s.v -= 6;
   if (Math.abs(p.x - x) < 1.95 && Math.abs(p.y - y) < 2.2 && p.st !== 'recover') swat(run, b, x, y);
-  if (C) dent(run, b, C, x);
-  yield* hold(.2); bareAt(b, t.n > 1 ? 'elbow' : 'root', 1);
-  const face = b.x + t.side * 4.6; let paw = null; const again = !twice && !C && run.rng.chance(t.n === 1 ? .7 : p.hp > 2 ? .45 : 0);
-  yield* hold(again ? 1.4 : C ? 3 : 2.5, (k, s) => { if (!paw && !again && s > .3 && Math.abs(p.x - face) < 4.5 && p.y < b.Y + 3.4 && !shade(b, p.x, p.y)) paw = also(reach(run, b, .8 * pace(run), { side: Math.sign(p.x - face) || 1, stay: .4, stop: () => down(b) })); paw?.(); return down(b) || t.n > 1 && b.hp <= b.half; });
-  for (const c of b.claws) { c.mode = 'rest'; c.to = null; } b.marks.length = 0;
-  bareAt(b, null); if (b.ramps.includes(p.on)) { p.on = null; p.st = 'air'; p.stT = 0; p.vy = 14; }
-  t.mode = 'rest'; t.to = null; t.aim = null; run.emit('tenFree', { x, y }); if (C) worn(run, b, C);
-  if (again && !down(b) && (t.n === 1 || b.hp > b.half)) yield* sting(run, b, true); else if (!down(b)) yield* hold(.2);
+  if (C) dent(run, b, C, x); return { x, y, C };
 }
 const footing = (run, b, p) => { const g = run.T.ground(p.x, p.y + .4); return g ? Math.max(b.Y, g.y) : b.Y; };
 const ledge = (run, b, p) => { const g = run.T.ground(p.x, p.y + .4); return g && !g.o.ten && g.y > b.Y + .5 ? g.y : b.Y; };
@@ -393,7 +408,8 @@ function near(run, b, k = 1) { const d = run.p.x - b.x, R = span(b) * .84, s = M
 const dry = (b, x) => isle(b, x).x;
 // The last car laid on the road at the wall, and hauled in, with everything in front of it.
 function* drag(run, b) {
-  const p = run.p, t = b.tail, s = t.side = p.x > b.x ? 1 : -1, x0 = clamp(b.x + s * 16.5, b.X(9), b.X(51)), x1 = b.x + s * 5, T = 1.15 * pace(run), D = .95; b.vx = 0;
+  const p = run.p, t = b.tail; yield* hold(1.2, () => { near(run, b, 2.2); return Math.abs(p.x - b.x) < 11.6; }); b.vx = 0;   // as far as the car reaches, and no corner behind it
+  const s = t.side = p.x > b.x ? 1 : -1, x0 = clamp(b.x + s * 13.2, b.X(7.8), b.X(52.6)), x1 = b.x + s * 5, T = fair(1.15 * pace(run)), D = .95; b.vx = 0;
   if (Math.abs(x0 - x1) < 6) { yield* sting(run, b); return; }
   const m = mark(b, { kind: 'drag', x: x0, x1, dir: -s, eta: T, time: D }); run.emit('tenDing2', { x: t.tip[0], y: t.tip[1], n: 1 }); t.mode = 'aim'; t.hz = 6; t.aim = null;
   yield* hold(T, k => { m.k = k; m.eta = T * (1 - k); t.to = [x0, b.Y + 1.1 + 5 * (1 - smooth(.1, .6, k))]; if (k > .5 && !m.rung) { m.rung = true; run.emit('tenDing2', { x: t.tip[0], y: t.tip[1], n: 2 }); } });
@@ -460,33 +476,33 @@ function* light(run, b) {
 }
 // The light goes looking. What it finds, it has.
 function* search(run, b) {
-  const p = run.p; b.daze = false; bareAt(b, null); let found = null, paw = null, close = 0; for (const B of b.beams) { B.on = true; B.lock = 0; B.seen = 0; B.way = null; }
+  const p = run.p; b.daze = false; bareAt(b, null); let found = null, paw = null, close = 0, lit = null, blind = .4; for (const B of b.beams) { B.on = true; B.lock = 0; B.seen = 0; B.way = null; }
   yield* hold(2.3, (k, s) => {
     wander(run, b); const V = b.crack ? 10.5 : 9.2;
-    // Right under the lamp it can't see you. It can feel you.
-    close = Math.abs(p.x - b.x) < 6 ? close + DT : Math.max(0, close - DT); if (!paw && close > 1.1) paw = also(reach(run, b, .85 * pace(run), { y: footing(run, b, p), stay: .45, stop: () => down(b) })); paw?.();
+    // Stay close and it turns one light down at its own feet, and a claw follows it.
+    close = Math.abs(p.x - b.x) < 6 && !shade(b, p.x, p.y) ? close + DT : Math.max(0, close - DT); if (!paw && close > 1.1 && s < 1.5) { lit = b.beams.reduce((A, B) => Math.abs(B.s - p.x) < Math.abs(A.s - p.x) ? B : A); paw = also(reach(run, b, .85 * pace(run), { y: footing(run, b, p), stay: .45, beam: lit, stop: () => down(b) })); } if (lit && paw()) { lit.way = null; lit = null; blind = s + .5; }
     b.beams.forEach((B, i) => {
+      if (B === lit) return;
       if (B.way === null || Math.abs(B.s - B.way) < .4) { const near = clamp(p.x + run.rng.range(-1, 1) * lerp(11, 5, k), b.X(8), b.X(52)); B.way = i ? clamp(b.X(60) - near, b.X(8), b.X(52)) : near; }
       B.v = damp(B.v, clamp((B.way - B.s) * 3, -V, V), 5, DT); B.s += B.v * DT;
-      const see = s > .4 && p.st !== 'recover' && inBeam(b, B, p.x, p.y + .9) && !hidden(b, p.x, p.y + .9); B.seen = clamp(B.seen + (see ? DT / .3 : -DT * 2), 0, 1); if (B.seen >= 1) found = B;
+      const see = !lit && s > blind && p.st !== 'recover' && inBeam(b, B, p.x, p.y + .9) && !hidden(b, p.x, p.y + .9); B.seen = clamp(B.seen + (see ? DT / .3 : -DT * 2), 0, 1); if (B.seen >= 1) found = B;
     });
-    return found || down(b) || b.hicT < 0 && s > 1 || b.beams.length < 2 && b.hp <= b.half;
+    return found || down(b) || !lit && b.hicT < 0 && s > 1 || b.beams.length < 2 && b.hp <= b.half;
   });
-  for (const c of b.claws) { c.mode = 'rest'; c.to = null; } b.marks.length = 0;
+  if (lit) lit.lock = 0; for (const c of b.claws) { c.mode = 'rest'; c.to = null; } b.marks.length = 0;
   return found;
 }
 // Found: the horn, the light goes orange and stays on you, and a claw comes down
 // it. In the shade it hits the shade. No idea where you are? It tries a wreck.
 function* blow(run, b, B) {
-  const p = run.p, guess = !B; if (b.hicT < 0 && guess || b.beams.length < 2 && b.hp <= b.half) return;
+  const p = run.p, guess = !B; let both = false; if (b.hicT < 0 && guess || b.beams.length < 2 && b.hp <= b.half) return;
   let c = null; if (guess) { B = b.beams[0]; c = hidden(b, p.x, p.y + .9) || b.covers.filter(c => c.live).sort((a, q) => Math.abs(a.c - p.x) - Math.abs(q.c - p.x))[0]; if (!c) return; }
-  const T = (guess ? 1.15 : 1) * pace(run); let x = p.x, y = b.Y; run.emit('tenFog', { x: b.lampX, y: b.lampY, guess });
+  const T = fair((guess ? 1.15 : 1) * pace(run), .14); let x = p.x, y = b.Y; run.emit('tenFog', { x: b.lampX, y: b.lampY, guess });
   const m = mark(b, { kind: 'spot', x, y, r: 1.8, eta: T + .14, light: true }), arm = b.claws[x > b.x ? 1 : 0]; arm.mode = 'aim'; b.vx = 0;
   yield* hold(T, k => {
     B.lock = k; const h = hidden(b, p.x, p.y + .9);
     if (k < .72) { if (h) c = h; else if (!guess) { const g = run.T.ground(p.x, p.y + .4); c = g && b.tops.includes(g.o) ? b.covers.find(q => q.top === g.o) : null; } const want = c ? clamp(p.x, c.x0 + 1.2, c.x1 - 1.2) : clamp(p.x + lead(run), b.X(8), b.X(52)); x += clamp(want - x, -10.5 * DT, 10.5 * DT); if (c && x < c.x0 || c && x > c.x1) x = want; y = c ? c.y : footing(run, b, p); }
-    // Aim the light through the spot, not at the floor behind it.
-    const u = (b.lampY - b.Y) / Math.max(.5, b.lampY - y); B.s = damp(B.s, b.lampX + (x - b.lampX) * u, 14, DT);
+    point(b, B, x, y);
     m.x = x; m.y = y; m.k = k; m.eta = T * (1 - k) + .14; arm.grip = 0; arm.hz = 8; arm.to = [lerp(b.x, x, .8), Math.max(y + 7, b.Y + 9), c ? -3.2 : .3]; b.leanTo = .16 * Math.sign(x - b.x);
     for (const q of b.beams) if (q !== B) { q.on = k < .15; } return down(b);
   });
@@ -494,16 +510,18 @@ function* blow(run, b, B) {
     const fx = arm.x, fy = arm.y; arm.mode = 'slam'; yield* hold(.14, k => { const u = k * k; arm.x = lerp(fx, x, u); arm.y = lerp(fy, y + .4, u); m.eta = .14 * (1 - k); });
     arm.x = x; arm.y = y + .4; arm.grip = 1; arm.mode = 'stuck'; unmark(b, m); B.lock = 0; run.emit('tenClaw', { x, y, wreck: !!c }); run.shake(x, y, .85);
     if (Math.abs(p.x - x) < 1.95 && Math.abs(p.y - y) < 2.1 && p.st !== 'recover') swat(run, b, x, y);
+    // Cracked, it's furious: where the first one finds only road the other follows. Then it's stuck with both.
+    if (!c && b.crack && p.hp > 1 && !shade(b, p.x, p.y)) { both = true; yield* reach(run, b, fair(.8 * pace(run), .12), { side: -arm.side, y: footing(run, b, p), stay: 0, beam: B, stop: () => down(b) }); }
     b.daze = true;
     if (c) { // stuck in the roof over your head. The whole tower comes down to have a look.
       dent(run, b, c, x); b.leanTo = Math.sign(c.c - b.x || p.x - b.x || 1) * 1.24; b.leanHz = 5; if (c.i === 1) b.leanTo = (p.x > b.x ? 1 : -1) * 1.24; bareAt(b, 'lamp', 1.3);
-      let paw = null; const other = arm.side;   // one hand is stuck. It has another.
-      yield* hold(3.3, (k, s) => { B.s = damp(B.s, clamp(p.x, c.x0, c.x1), 2, DT); if (!paw && s > (b.crack ? .5 : 1) && !shade(b, p.x, p.y)) paw = also(reach(run, b, .95 * pace(run), { side: -other, y: footing(run, b, p), stay: .5, stop: () => down(b) })); paw?.(); return down(b); });
-      const q = b.claws[other > 0 ? 0 : 1]; q.mode = 'rest'; q.to = null; b.marks.length = 0;
+      yield* hold(3.3, () => { B.s = damp(B.s, clamp(p.x, c.x0, c.x1), 2, DT); return down(b); });   // what you've earned is yours: nothing strikes while the lamp is down
       worn(run, b, c);
     } else { b.leanTo = .85 * Math.sign(x - b.x); bareAt(b, 'lamp', 1); yield* hold(2.2, () => down(b)); }
   }
-  unmark(b, m); B.lock = 0; b.daze = false; b.leanTo = 0; b.leanHz = 4; bareAt(b, null); arm.mode = 'rest'; arm.to = null; if (!down(b)) { run.emit('tenFree', { x, y }); yield* hold(.35, () => { wander(run, b); }); }
+  unmark(b, m); B.lock = 0; b.daze = false; b.leanTo = 0; b.leanHz = 4; bareAt(b, null); arm.mode = 'rest'; arm.to = null; if (down(b)) return; run.emit('tenFree', { x, y }); yield* hold(.35, () => { wander(run, b); });
+  // One hand was stuck. Up again, it remembers the other.
+  if (!both && !shade(b, p.x, p.y) && Math.abs(p.x - b.x) < 17 && (b.crack || run.rng.chance(.6))) yield* reach(run, b, fair(.95 * pace(run), .12), { side: -arm.side, y: footing(run, b, p), stay: .35, beam: B, stop: () => down(b) });
 }
 function* crack(run, b) {
   b.crack = 1; run.emit('tenCrack', { x: b.lampX, y: b.lampY }); run.shake(b.lampX, b.lampY, .8); run.stop = .08; b.daze = true; b.leanTo = -.35; b.vx = 0;
@@ -520,10 +538,10 @@ function* die(run, b) {
   yield* hold(1.3, (k, s) => { b.broke.t = .3 + s; b.dark = 1 - .55 * smooth(.3, 1, k); q.z = lerp(-5, -.8, smooth(0, .5, k)); q.cower = .4; });
   // It looks at you. It hasn't got anything on.
   b.focus = { x: q.x, y: b.Y + 3, k: .6, ky: .6 }; q.dir = p.x > q.x ? 1 : -1; run.emit('tenSqueak', { x: q.x, y: q.y + 2, k: 3 }); yield* hold(1.05, (k, s) => { b.broke.t = 1.6 + s; q.cower = .4 + .6 * k; q.dir = p.x > q.x ? 1 : -1; });
-  // There is one thing left.
-  B.x = isle(b, q.x - q.dir * 5, 2.1).x; B.rot = 0; run.emit('tenScurry', { x: q.x, y: q.y, hurt: true }); q.cower = 1; b.moving = .5; const x = q.x, d = q.dir;
-  yield* hold(1.35, k => { q.x = lerp(x, B.x + d * .6, smooth(0, 1, k)); b.focus.x = q.x; q.dir = d; q.hop = Math.abs(Math.sin(k * 16)) * .12; }); b.moving = 0; q.hop = 0;
-  run.emit('tenHide', { x: q.x, y: q.y }); q.look = 0; b.view = clamp(Math.abs(p.x - q.x) * .3 - 4, -2.5, 6); yield* hold(.8, k => { q.under = smooth(0, 1, k); B.y = b.Y + 3.4 * Math.sin(smooth(0, 1, k) * Math.PI) * (1 - .1 * k); B.x = lerp(B.x, q.x, .06); }); B.y = b.Y; q.under = 1; b.hid = true;
+  // There is one thing left, wherever it rolled.
+  run.emit('tenScurry', { x: q.x, y: q.y, hurt: true }); q.cower = .7; b.focus.k = .85; if (B.hopT > 0) { B.hopT = 0; B.x = B.x1; B.rot = -.5; } const d = Math.sign(B.x - q.x) || 1; B.y = b.Y;
+  yield* flee(run, b, B.x - d * .5, 12.5, () => { b.focus.x = q.x; b.view = clamp(3 + (Math.abs(q.x - p.x) - 14) * .42, 3, 13); }); b.moving = 0; q.hop = 0; q.cower = 1; q.dir = p.x > q.x ? 1 : -1;
+  run.emit('tenHide', { x: q.x, y: q.y }); q.look = 0; b.view = clamp(Math.abs(p.x - q.x) * .3 - 4, -2.5, 6); yield* hold(.8, k => { q.under = smooth(0, 1, k); B.rot = damp(B.rot, 0, 5, DT); B.y = b.Y + 3.4 * Math.sin(smooth(0, 1, k) * Math.PI) * (1 - .1 * k); B.x = lerp(B.x, q.x, .06); }); B.y = b.Y; q.under = 1; b.hid = true;
   yield* hold(1.35, k => { q.blink = k > .4 && k < .46 || k > .7 && k < .75; });
   // Then the gut does it. Not you.
   run.emit('tenSwallow', { x: B.x, y: b.Y }); run.emit('squeeze', { x: B.x, y: b.Y - 3, boss: true }); const lake = run.level.lake, a = run.tide?.max ?? b.m.acid; q.blink = false;
@@ -567,9 +585,10 @@ function pose(run, b, dt) {
   // What it left behind.
   for (const c of b.covers) {
     c.t += dt; if (c.sink > 0) { c.sink -= dt; if (c.sink <= 0) { c.hits = 0; c.dent = 0; c.v = 6; } }
-    const want = b.phase === 'die' ? -17 : c.sink > 0 ? -6 : c.t < .9 ? 0 : .06 * Math.sin(b.t * 1.5 + c.i * 2) + (p.on === c.top ? -.14 : 0); c.v += ((want - c.off) * 40 - c.v * 6) * dt; if (c.sink > 0) c.v = Math.max(c.v, b.phase === 'die' ? -9 : -5); c.off += c.v * dt; c.dent = damp(c.dent, 0, .5, dt);
+    const want = b.phase === 'die' ? -17 : c.sink > 0 ? -6 : c.t < .9 ? 0 : .06 * Math.sin(b.t * 1.5 + c.i * 2) + (p.on === c.top ? -.14 : 0) - (c.hits ? .32 : 0); c.v += ((want - c.off) * 40 - c.v * 6) * dt; if (c.sink > 0) c.v = Math.max(c.v, b.phase === 'die' ? -9 : -5); c.off += c.v * dt; c.dent = damp(c.dent, 0, .5, dt);
     c.y = Y + 3.05 + c.off; c.live = c.t > .9 && c.off > -1.2; lay(run, c.top, c.live, [c.x0, c.y], [c.x1, c.y]);
   }
+  { const B = b.bell; if (B.hopT > 0 && b.phase !== 'die') { B.hopT -= dt; const u = 1 - Math.max(0, B.hopT) / .85; B.x = lerp(B.x0, B.x1, u); B.y = Y + 4.6 * Math.sin(u * Math.PI); B.rot = -.5 - 6.283 * u; if (B.hopT <= 0) { B.y = Y; B.rot = -.5; B.ring = 1; run.emit('tenClonk', { x: B.x, y: Y }); } } }
   // Lighthouse.
   b.lean = damp(b.lean, b.leanTo, b.leanHz, dt); b.lampX = b.x + Math.sin(b.lean) * TOWER.tall; b.lampY = Y + TOWER.foot - 5 * (1 - (b.shell === 'light' ? Math.max(b.up, b.back0 || 0) : 1)) + Math.cos(b.lean) * TOWER.tall;
   for (const B of b.beams) B.a = Math.atan2(Y - b.lampY, B.s - b.lampX);
@@ -581,11 +600,13 @@ function pose(run, b, dt) {
   // The soft part.
   s.jolt = Math.max(0, s.jolt - dt * 4); s.k = damp(s.k, s.kind ? 1 : 0, 9, dt); const J = b.tail.J; let at = null;
   if (s.kind === 'belly') { at = rot(b, 0, -1.3); s.r = 1.6; } else if (s.kind === 'tail') { at = rot(b, s.dir * 8.2, -1); s.r = 1.7; } else if (s.kind === 'hatch') { at = rot(b, 0, HULL.roof + .75); s.r = 1.35; }
-  else if (s.kind === 'elbow') { at = [lerp(J[2][0], J[1][0], .52), lerp(J[2][1], J[1][1], .52)]; s.r = 1.55; } else if (s.kind === 'root') { at = [lerp(J[0][0], J[1][0], .4), lerp(J[0][1], J[1][1], .4)]; s.r = 1.5; } else if (s.kind === 'lamp') { at = [b.lampX, b.lampY]; s.r = 1.55; }
+  else if (s.kind === 'elbow') { at = bulge(J[2], J[1], .4); s.r = 1.55; } else if (s.kind === 'root') { at = bulge(J[0], J[1], .3); s.r = 1.55; } else if (s.kind === 'lamp') { at = [b.lampX, b.lampY]; s.r = 1.55; }
   else if (s.kind === 'rump') { const c = Math.cos(q.roll); at = [q.x - q.dir * 2.8, q.y + q.hop + (c < 0 ? 1.35 : 1.9)]; s.r = 1.6; }
   if (at) { s.x = at[0]; s.y = at[1]; } const e = b.flesh; e.x = s.x; e.y = s.y - 1.5; e.ghost = !s.kind;
   b.front.x = q.x + q.dir * .9; b.front.y = q.y + q.hop + .2; b.front.ghost = !(b.phase === 'bare' && !q.gone && q.z > -4 && !b.shell); b.armor.ghost = !b.shell || b.phase === 'die' || b.phase === 'dark'; b.armor.x = b.x; b.armor.y = b.shell === 'ferry' ? Y + b.rim : cy;
 }
+// A point on the roof of a car, k of the way along.
+const bulge = (A, B, k) => { let x = B[0] - A[0], y = B[1] - A[1]; const l = hypot(x, y) || 1, s = x >= 0 ? 1 : -1, n = CAR.tall * .5 * s; return [A[0] + x * k - y / l * n, A[1] + y * k + x / l * n]; };
 function gate(g, to, v, dt) { const o = g.py; g.py += clamp(to - g.py, -v * dt, v * dt); g.dy = g.py - o; }
 // Two bones of streetcar. The elbow is always up.
 function train2(run, b, cy, dt) {
@@ -614,9 +635,15 @@ function contact(run, b, dt) {
   // A hull that isn't level isn't a wall. Out the short way, or up onto it.
   if (b.shell === 'ferry' && Math.abs(b.tilt) >= .06 && !aboard(b, p)) { const c = Math.cos(b.tilt), s = Math.sin(b.tilt), dx = p.x - b.x, dy = p.y + .85 - (Y + b.rim + HULL.piv), lx = dx * c + dy * s, ly = -dx * s + dy * c + HULL.piv; if (Math.abs(lx) < 11.4 && ly > .2 && ly < 3.4) { if (ly > 2.2 && p.vy <= 0) { p.y = deckAt(b, p.x) + .02; p.vy = 0; } else if (p.y < Y + 3) p.x += Math.sign(lx) * 15 * dt; } }
   if (b.shell === 'ferry' && b.hull.live && b.rim < (b.rimWas ?? 9) - 1e-4) squash(run, b); b.rimWas = b.rim;
-  // Bare, it only bowls you over.
-  if (!b.shell && !q.gone && q.z > -3 && q.roll < .5 && Math.abs(p.x - q.x) < 2 && p.y < q.y + q.hop + 2.4 && p.y + 1.7 > q.y + q.hop && b.phase === 'bare') { const s = Math.sign(p.x - q.x) || 1; p.vx = s * Math.max(6, Math.abs(p.vx) * .6); if (p.on) { p.vy = 8; p.on = null; p.st = 'air'; p.stT = 0; } }
-  if (b.focus && b.phase !== 'die' && b.phase !== 'wake') { b.focus.x = lerp(b.shell ? b.x : q.x, p.x, .5); b.focus.y = Y + (b.shell === 'light' ? 6.4 : b.shell === 'tram' ? 6 : 4.8); b.focus.k = .5; b.focus.ky = b.shell ? .75 : .45; if (!b.shell && b.phase === 'bare') b.view = clamp(4 + (Math.abs(q.x - p.x) - 14) * .42, 4, 13); }
+  // Bare, it doesn't hurt, but it's as wide as it looks: it shoulders you aside, and never into the acid.
+  if (!b.shell && !q.gone && q.z > -3 && q.roll < .5 && b.phase === 'bare' && p.y < q.y + q.hop + 2.6 && p.y + 1.7 > q.y + q.hop) {
+    const c = q.x + q.dir * .5, W = 2.7; if (Math.abs(p.x - c) < W) {
+      let s = Math.sign(p.x - c) || q.dir; if (Math.abs(isle(b, c + s * (W + 1.2), .4).x - c - s * (W + 1.2)) > .1) s = -s;
+      if (p.on && !(b.bumpT > b.t)) { b.bumpT = b.t + .45; p.vy = b.moving ? 11 : 8; p.on = null; p.st = 'air'; p.stT = 0; p.cutable = false; run.emit('tenBump', { x: p.x, y: p.y + .8, dir: s }); }
+      p.vx = s * Math.max(9, Math.abs(p.vx) * .6); p.x += s * 5 * dt;
+    }
+  }
+  if (b.focus && b.phase !== 'die' && b.phase !== 'wake') { const far = b.soft.kind === 'tail'; b.focus.x = lerp(far ? b.soft.x : b.shell ? b.x : q.x, p.x, .5); if (b.shell === 'ferry') b.view = far ? 10 : 8; b.focus.y = Y + (b.shell === 'light' ? 6.4 : b.shell === 'tram' ? 6 : 4.8); b.focus.k = far ? .8 : .5; b.focus.ky = b.shell ? .75 : .45; if (!b.shell && b.phase === 'bare') b.view = clamp(4 + (Math.abs(q.x - p.x) - 14) * .42, 4, 13); }
   // The acid throws you up. Toward the nearest dry place: one mistake, one plate.
   if (p.vy > 23 && p.y < Y - 1.2 && p.st === 'air') { b.toss = isle(b, p.x, 1.4).x; b.tossT = .9; }
   if (b.tossT > 0) { b.tossT -= dt; const d = b.toss - p.x; if (p.on || p.st !== 'air' || Math.abs(d) < .3) b.tossT = 0; else p.vx = clamp(d * 4, -10, 10); }
@@ -637,7 +664,14 @@ function swat(run, b, x, y) {
   const p = run.p; if (!run.hurt(1, x, y, 'tenant') || p.st === 'down') return false; b.hitT = b.t;
   if (b.X(52) - p.x < 7) { p.vx = -14; p.vy = 14; } else if (p.x - b.X(8) < 7) { p.vx = 14; p.vy = 14; } return true;
 }
-function harm(run, b, n) { if (run.over || b.phase === 'die' || b.phase === 'wake' || b.phase === 'dark') return; const late = 1 + clamp((b.t - b.since - 18) / 18, 0, 2); if (run.p.hp <= 2) n *= 1.15; n *= late; if (b.phase === 'bare') { n = Math.min(n, b.purse); b.purse -= n; } b.hp = Math.max(b.floor, b.hp - n); if (b.phase === 'light' && b.hp <= .01) b.hp = 0; }
+function harm(run, b, n) {
+  if (run.over || b.phase === 'die' || b.phase === 'wake' || b.phase === 'dark') return;
+  const late = 1 + clamp((b.t - b.since - 18) / 18, 0, 2); if (run.p.hp <= 2) n *= 1.15; n *= late;
+  if (b.phase === 'bare') { n = Math.min(n, b.purse); b.purse -= n; }
+  // The bar flashes for a step you can see, not for a trickle. So small hits are saved up into steps.
+  b.due = (b.due || 0) + n; if (b.due < STEP && b.hp - b.due > b.floor) return;
+  b.hp = Math.max(b.floor, b.hp - b.due); b.due = 0; if (b.phase === 'light' && b.hp <= .01) b.hp = 0;
+}
 // Down to your last plates? Once an act, something useful floats up.
 function tend(run, b) {
   const p = run.p; if (b.hp < (b.hpWas ?? 1e9)) { b.hpWas = b.hp; b.dry = b.t; }
@@ -647,14 +681,20 @@ function tend(run, b) {
 }
 const steps = (x0, y0, x1, y1) => Math.max(1, Math.ceil(hypot(x1 - x0, y1 - y0) / .7));
 function disc(cx, cy, R, x0, y0, x1, y1, r) { const n = steps(x0, y0, x1, y1); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (hypot(x - cx, y - cy) < R + r) return { x, y }; } return null; }
-// Its house, as far as bullets are concerned: a tilted box, a car, two more.
+// The ring. What rolls along the road or burns on it gets the belly hanging over it too.
+function wound(b, x0, y0, x1, y1, r) {
+  const s = b.soft, low = s.kind === 'belly' && x0 === x1 && y0 === y1 && y0 < s.y; return disc(s.x, low ? Math.max(b.Y + .5, Math.min(s.y, y0)) : s.y, s.r, x0, y0, x1, y1, r);
+}
+// Its house, as far as bullets are concerned: a tilted box, a car, two more. With its nose
+// in the wall there's a way through between the legs: whatever is on course for the ring takes it.
 function shellHit(b, x0, y0, x1, y1, r) {
   const n = steps(x0, y0, x1, y1), J = b.tail.J, s = b.soft;
+  if (s.kind === 'tail' || s.kind === 'belly') { const vx = x1 - x0, vy = y1 - y0, l = hypot(vx, vy), dx = s.x - x0, dy = s.y - y0; if (l > 1e-4) { const on = (dx * vx + dy * vy) / l, off = Math.abs(dx * vy - dy * vx) / l; if (on > 0 && off < Math.max(s.r + .5, on * (s.kind === 'tail' ? 2.4 : .3))) return null; } }
   for (let i = 0; i <= n; i++) {
     const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (s.kind && hypot(x - s.x, y - s.y) < s.r + .5) continue;
     if (b.shell === 'ferry') { const c = Math.cos(b.tilt), q = Math.sin(b.tilt), dx = x - b.x, dy = y - (b.Y + b.rim + HULL.piv), lx = dx * c + dy * q, ly = -dx * q + dy * c + HULL.piv; if (ly > -r && (Math.abs(lx) < HULL.half && ly < HULL.deck - .3 || s.kind !== 'hatch' && Math.abs(lx) < HULL.cab - .5 && ly < HULL.roof - .3)) return { x, y }; }
-    else if (b.shell === 'tram' && !s.kind) { if (Math.abs(x - b.x) < 4.2 && y > b.carY && y < b.carY + CAR.tall) return { x, y }; for (let k = 0; k < b.tail.n; k++) if (seg(x, y, J[k], J[k + 1]) < CAR.tall * .42) return { x, y }; }
-    else if (b.shell === 'light') { const A = [b.x, b.Y + TOWER.foot], B = [lerp(A[0], b.lampX, .82), lerp(A[1], b.lampY, .82)]; if (seg(x, y, A, B) < 1.5 || !s.kind && hypot(x - b.lampX, y - b.lampY) < 1.5) return { x, y }; }
+    else if (b.shell === 'tram') { if (hypot(x - b.x - b.tail.turn * 4.6, y - b.carY - .6) < 1.3) return { x, y }; if (s.kind) continue; if (Math.abs(x - b.x) < 4.2 && y > b.carY && y < b.carY + CAR.tall) return { x, y }; for (let k = 0; k < b.tail.n; k++) if (seg(x, y, J[k], J[k + 1]) < CAR.tall * .42) return { x, y }; }
+    else if (b.shell === 'light') { const A = [b.x, b.Y + TOWER.foot], B = [lerp(A[0], b.lampX, .82), lerp(A[1], b.lampY, .82)]; if (hypot(x - b.x, y - b.Y - 2.2) < 2.1 || seg(x, y, A, B) < 1.5 || !s.kind && hypot(x - b.lampX, y - b.lampY) < 1.5) return { x, y }; }
   }
   return null;
 }

@@ -2,9 +2,11 @@ import { clamp, hypot, angDiff, angTo, lerp } from '../../core/math.js';
 import { to, bolt, BOLTS } from './index.js';
 import { giveToken } from '../director.js';
 import { ahead, role, turn } from '../brain.js';
+import { framed } from './frame.js';
 
 // Phage: a sniper on six legs. It draws a line at where you'll be, freezes, and
 // fires a needle. Point your gun at it and it leaves. Shot mid-hop, it's helpless.
+// opts.frozen: its feet have frozen to the floor it's on. It can't leave until that goes.
 // f.x, f.y + .75 is the hip plate. f.rot is where the head points; the needle is opposite.
 export const phage = {
   hp: 26, w: 1.5, h: 1.5, points: 180, heat: .07, touch: 0,
@@ -13,6 +15,9 @@ export const phage = {
     f.jolt = false; f.rot = Math.PI / 2; f.nx = 0; f.ny = 1; f.watched = 0; f.sore = 0; f.stand = .8; f.wait = run.rng.range(.3, .8); f.spin = 0;
     f.shape = (x0, y0, x1, y1, r) => capsule(f.x, f.y + .75, f.x + Math.cos(f.rot) * 1.3, f.y + .75 + Math.sin(f.rot) * 1.3, x0, y0, x1, y1, r + .55);   // as wide as the head looks: a shot that touches it counts
     f.onHit = struck;
+    if (o.frozen) { // it may be placed while its floe is still growing back
+      const T = run.T, g = T.floors.find(q => q.x0 + q.px <= f.x && q.x1 + q.px >= f.x && Math.abs(T.height(q, f.x) - f.y) < 1); if (g) { f.stuck = g; f.perch = { x: f.x, y: T.height(g, f.x), nx: 0, ny: 1, o: g }; f.rested = f.blind = 0; to(f, 'perch'); return; }
+    }
     const q = pick(run, f, true);
     if (q) hop(run, f, q); else fall(run, f, 0, 0);
   },
@@ -24,9 +29,11 @@ export const phage = {
     if (f.st === 'flop') { if (f.on) f.x += f.on.dx, f.y += f.on.dy; f.rot = angTo(f.rot, Math.cos(f.rot) > 0 ? .12 : Math.PI - .12, 9 * dt); if (f.stT > 1.5 || !f.on?.live) leave(run, f); return; }
 
     // On a perch. If it breaks or swings away, so do we.
+    // (Frozen, and nobody near enough to see: then it's still sitting there when somebody is.)
+    if (f.stuck && !f.met) { if (Math.abs(p.x - f.x) < 15 && Math.abs(p.y - f.y + 3) < 9.5) f.met = true; if (!f.met) return; }
     if (!q.o.live) { fall(run, f, 0, 0); return; }
     q.x += q.o.dx; q.y += q.o.dy;
-    const cx = f.x, cy = f.y + .75, near = hypot(p.x - cx, p.y + 1 - cy), sees = near < 18 && run.sees(cx, cy, p.x, p.y + 1);
+    const cx = f.x, cy = f.y + .75, near = hypot(p.x - cx, p.y + 1 - cy), sees = near < 18 && framed(run, cx, cy) && run.sees(cx, cy, p.x, p.y + 1);   // out of the picture is out of sight, for both of you
     role(run, f); // it holds your eye while something else comes round the side
     const aiming = f.st === 'aim' || f.st === 'lock' || f.st === 'cool';
     f.stand += ((aiming ? 1.25 : f.st === 'coil' ? .42 : .8) - f.stand) * Math.min(1, dt * (f.st === 'coil' ? 22 : 9));
@@ -81,6 +88,7 @@ function struck(run, f, hurt, at) {
   else if (f.st === 'tumble' || f.st === 'flop') f.hp -= hurt * .7;
 }
 function leave(run, f) {
+  if (f.stuck) { if (f.stuck.live && f.perch) return false; f.stuck = null; }
   const q = pick(run, f); giveToken(f); f.on = null;
   if (!q) return false;
   f.next = q; f.watched = 0; if (f.perch && f.st !== 'flop') to(f, 'coil'); else hop(run, f, q);

@@ -43,9 +43,9 @@ export function outline(g, r, gr, b, k = 1) {
         { vec4 back = projectionMatrix * (mvPosition - vec4(0., 0., .5, 0.)); vec2 n = (normalMatrix * out3).xy; n /= max(length(n), 1e-4);
           gl_Position.xy += n * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.) * uWide * gl_Position.w; gl_Position.z = back.z / back.w * gl_Position.w; }`);
   };
-  const all = [], edges = []; g.traverse(o => { if (o.isMesh && o.geometry.attributes.normal) all.push(o); });
+  const all = [], edges = []; g.traverse(o => { if (o.isMesh && o.geometry.attributes.normal && !o.userData.bare) all.push(o); });   // bare: see-through, an edge behind it would fill it in
   for (const o of all) { const e = new THREE.Mesh(puffed(o.geometry), mat); e.castShadow = e.receiveShadow = false; e.userData.edge = true; o.add(e); edges.push(e); }
-  return () => { for (const e of edges) e.material = mat; };   // call after a hit flash, which paints everything
+  const again = () => { for (const e of edges) e.material = mat; }; again.color = mat.color; return again;   // call after a hit flash, which paints everything; .color is the edge's own
 }
 // Corners that share a place share a direction too, or the edge would split there.
 function puffed(geo) {

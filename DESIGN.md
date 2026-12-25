@@ -30,6 +30,12 @@ scratches, floods, breathes and learns, and every hazard is its body reacting.
 
 Hold Down + Jump drops through a ledge. Push into a wall to cling and climb.
 
+Five moves come out of the same buttons, so there's nothing new to press: slide (down while
+running), long jump (dash, then jump; or out of a slide), wall run (jump into a wall and keep
+pushing), dive (down + dash in the air: heels first, bounces off enemies, gives the second jump
+and the dash back), and catching an edge. None of them is ever needed to get up; they make the
+climb quicker and prettier.
+
 ## The gun: two cells, fourteen guns, zero menus
 
 RIG's gun holds **two cells**. The gun *is* whatever they fuse into. Grab a new
@@ -72,7 +78,12 @@ player makes the game explode. A new player gets room to learn.
 | **Platelet** | Welder | Never attacks. Seals the route ahead, mends a bulwark's shield as fast as you chip it. Kill it first. |
 | **Iris** | Turret | Set into the hull. Opens to fire; only hurt while open. |
 | **Carrier** | Prize | Runs away from you, uphill, with a cell. |
-| **Killer T** | Nemesis | Your size, your moves, your gun. Turns up in every zone, better each time. |
+| **Killer T** | Nemesis | Your size, your moves, your gun. Turns up in every zone, better each time. In CHILLS he offers a truce. |
+| **Lodger** | Squatter (NAUSEA) | Came with the food. Lives in a can, a lamp, a bathtub; shots shut it in, and then you can shove it off the edge. |
+| **Shoal** | Gap (NAUSEA) | Black fish in the acid. Goes for whatever falls in, and jumps over the float you're on. |
+| **Kite** | Wind (CHILLS) | Can't fly against the gust, so it strikes with it, along a line it draws first. Duck, or ride it. |
+| **White cell** | Ambush (CHILLS) | Buried in snow. You see its breath; when the breathing stops, it leaps. |
+| **Casket** | Choice (CHILLS) | One of the old crew in a block of ice. Shoot it out dazed, or let the shiver free it whole. |
 
 **Fewer bodies, more character.** Mites and Y-wings are the crowd, at most about 40% of
 kills on any level; everything else is a small fight that asks one question. A rule is taught
@@ -88,7 +99,9 @@ director, everyone knows the platform graph and your predicted landing.
 |---|---|---|---|
 | **ITCH** | The leg. Rain, dusk. Six-sided limb, the other leg walking past. | Run, climb, turns, footfalls | **The Hand**. It scratches. |
 | **RASH** | Inside the knee. Pistons, gears, crawlways, coolant rising. | Passages, machinery, flood | **Macrophage**. Climbs after you, eating the shaft. |
+| **NAUSEA** | The gut. A drowned seaside town in sulphur light, and a lighthouse. | Things that float; the hiccup, a rhythm to leap on; the squeeze. | **The Tenant**. A hermit crab in what the titan swallowed. The titan wants it gone too. |
 | **FEVER** | Ribs and lungs, above the clouds. | Breath: wind in, wind out. Long leaps. | **Wyrm**. Threads through the ribs; ride it. |
+| **CHILLS** | Shoulder and arms in the frost, northern lights over the clouds. | The shiver: it takes the ice you stand on and drops the ice you need. | **Both hands**. Each hits whatever you stand on, including the other. |
 | **SEPSIS** | Throat to skull. Heat, everything at once. | All of it | **Killer T**, then **the Face**. |
 
 ## What things mean
@@ -114,6 +127,12 @@ dies the screen is clear; only the voices stay.
 The only voice in the game is the titan's. It has never been climbed. It goes from
 not noticing, to itching, to curious, to afraid. It is never a villain and never
 quips; it is very large, very old, and mildly surprised.
+
+Two levels turn it from a place into somebody. In NAUSEA it has a lodger it can't get rid of
+("I have asked it to leave."): it knows what it's like to ask and not be heard. You help, it
+thanks you, and then it's your turn. In CHILLS it's cold, and you're the only warm thing on it.
+What looks like the Hand again, twice, is an embrace that doesn't know its own strength.
+At the vent, "Are you cold?" is the first kind thing it ever asks.
 
 Everyone assumes RIG is there to kill it. All the way up there are old suits,
 banners, paint and ladders with the same word on them: **STOP**. RIG isn't

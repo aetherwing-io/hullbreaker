@@ -23,7 +23,7 @@ function kit() {
 VIEWS.casket = {
   make(v, f) {
     kit(); const g = new THREE.Group(), box = new THREE.Group(), a = new THREE.Mesh(geo, ice), b = new THREE.Mesh(geo, rim), q = f.inner, V = VIEWS[q.k], o = V.make(v, q) || {};
-    a.renderOrder = 6; b.renderOrder = 5; box.add(b, a); box.scale.set(f.w / 2, f.h / 2, .95); b.scale.setScalar(1.05); g.add(box); if (o.g) g.add(o.g);
+    a.renderOrder = 6; b.renderOrder = 5; a.userData.bare = b.userData.bare = true; box.add(b, a); box.scale.set(f.w / 2, f.h / 2, .95); b.scale.setScalar(1.05); g.add(box); if (o.g) g.add(o.g);
     // Where it will crack: a few jagged lines from the middle out, the same for good.
     const cracks = Array.from({ length: 6 }, (_, i) => { const A = i * 1.05 + f.id, L = [[0, 0]]; for (let k = 1; k < 5; k++) L.push([Math.cos(A + Math.sin(k * 3 + i) * .35) * k * .24, Math.sin(A + Math.sin(k * 3 + i) * .35) * k * .24]); return L; });
     return { g, box, V, o, cracks, jig: 0 };

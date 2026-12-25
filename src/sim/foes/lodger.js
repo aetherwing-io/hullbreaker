@@ -96,17 +96,25 @@ function knock(run, f, at, els, dmg) {
 }
 function crack(run, f, v) { f.bare = true; f.guard = null; f.hp = Math.min(f.hp, 3); f.vx = -v * .25; f.vy = 5; f.on = null; f.w = .7; f.h = .6; f.hw = .3; run.emit('crackShell', { x: f.x, y: f.y + .5, f, vx: v, skin: f.skin }); run.shake(f.x, f.y, .2); to(f, 'bare'); }
 // The one on the bank, before the Tenant. It's only looking at the ferry. Then the ferry
-// looks back. Nothing touches it and it touches nobody. Not on a second try: once is a joke.
+// looks back. Nothing hurts it and it hurts nobody. Not on a second try: once is a joke.
 function gawk(run, f, dt) {
-  const b = run.boss?.k === 'tenant' ? run.boss : null; f.touch = 0;
-  if (f.st === 'shy') {
-    f.vx = 0; drop(run.T, f, dt);
-    if (b && !f.look) { f.look = true; f.vy = 7; f.on = null; f.y += .02; run.emit('gasp', { x: f.x, y: f.y + 1, f }); }
-    if (b && (b.phase !== 'wake' || b.rim > -3.5)) { f.dir = -1; to(f, 'flee'); run.emit('flee', { x: f.x, y: f.y + 1, f }); }
-    return;
+  const b = run.boss?.k === 'tenant' ? run.boss : null, p = run.p, up = hiccup(run, f), d = hypot(p.x - f.x, p.y - f.y); f.touch = 0;
+  if (up) { f.vy = up * .7; f.on = null; f.y += .02; }
+  if (f.st === 'flee') {
+    f.vx = damp(f.vx, -10, 5, dt); if (f.on && Math.abs(f.vx) > 3) { f.vy = 4.5; f.on = null; f.y += .02; } drop(run.T, f, dt);
+    if (f.stT > 2 || f.y < acidAt(run, f.x)) f.dead = f.lost = true; return;
   }
-  f.vx = damp(f.vx, -10, 5, dt); if (f.on && Math.abs(f.vx) > 3) { f.vy = 4.5; f.on = null; f.y += .02; } drop(run.T, f, dt);
-  if (f.stT > 2 || f.y < acidAt(run, f.x)) f.dead = f.lost = true;
+  f.vx = 0; drop(run.T, f, dt);
+  if (b && (b.phase !== 'wake' || b.rim > -3.5)) { f.dir = -1; to(f, 'flee'); run.emit('flee', { x: f.x, y: f.y + 1, f }); return; }
+  // Too close, or shot at: into the barrel, and there it sits and shakes till you've gone.
+  const scare = d < 3.4 || sense(run, f).shot || run.shots.some(q => Math.abs(q.x - f.x) < 1.6 && Math.abs(q.y - f.y - .7) < 1.4);
+  if (f.st === 'cower') {
+    if (scare) f.calm = 0; f.calm = (f.calm || 0) + dt; f.roll = Math.sin(f.t * 47) * .05 + Math.sin(f.t * 31) * .04;
+    if (f.calm > 1.1 || b && !f.look) { f.roll = 0; to(f, 'shy'); } else return;
+  } else if (scare && !b) { f.calm = 0; to(f, 'cower'); run.emit('shut', { x: f.x, y: f.y + .5, f }); return; }
+  if (b && !f.look) { f.look = true; f.dir = 1; f.vy = 7; f.on = null; f.y += .02; run.emit('gasp', { x: f.x, y: f.y + 1, f }); }
+  // Otherwise it can't stop looking at the ferry, or over its shoulder, and it can't keep its feet still.
+  if (!b) { const u = f.t % 5.2, me = u > 3.6 && u < 4.7; f.dir = me ? -1 : 1; f.vx = u > 1.2 && u < 1.6 ? 1.3 : u > 2.6 && u < 3 ? -1.3 : 0; if (f.vx) stay(run.T, f, dt); }
 }
 // It floats, for as long as it takes something to notice.
 function sink(run, f, acid, dt) {

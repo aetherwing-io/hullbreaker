@@ -236,6 +236,7 @@ V.fire = (D, fx, s, t) => {
   if (random() < .06 * veil.at(s.x, s.y)) fx.ember(fx.at(s.x + R(-.5, .5), s.y + .3, R(-.2, .5)), fx.dir(s.x, R(-1, 1), R(2, 5)), GOLD, 1, .06);
 };
 
+const VAST = 4.6;   // metres: bigger than anything that isn't part of a boss
 V.nail = (D, fx, s, t) => {
   const a = s.stuck ? s.a : atan2(s.vy, s.vx), fade = s.stuck && s.life - s.t < .8 ? (floor(s.t * 14) % 2 ? .3 : 1) : 1;
   if (!s.stuck) { put(D, M.nail, s.x, s.y, .1, a, 1.8, 2.6); D.streak(s.x - cos(a) * 1.7, s.y - sin(a) * 1.7, s.x + cos(a) * .3, s.y + sin(a) * .3, .02, .24, RIV, .9, .05, 1); return; }
@@ -246,8 +247,10 @@ V.nail = (D, fx, s, t) => {
   if (s.f && !s.f.dead) {
     // In somebody: current runs behind them, so they stand out black and spiked
     // against it. Now and then a thread crosses in front.
-    const f = s.f, y = f.y + f.h * .5, q = hash(roll(t, 14) + s.dx * 9 + s.dy * 5); if (q < .3) jag(D, hx, hy, f.x - s.dx * .8, y - s.dy * .8, roll(t, 20) + s.x, { w: q < .06 ? .02 : .04, amp: .5, step: .22, d: q < .06 ? .6 : -.7 });
-    D.glow(f.x, y, max(f.w, f.h) * 1.1, ARC, .1 + .05 * sin(t * 40 + s.dx * 20), -.8);
+    // In something the size of a streetcar it stays round the nail: fifteen glows as wide
+    // as that would be fog.
+    const f = s.f, vast = max(f.w, f.h) > VAST, y = f.y + f.h * .5, q = hash(roll(t, 14) + s.dx * 9 + s.dy * 5), a1 = hash(roll(t, 14) + s.dy * 7) * 6.28; if (q < .3) jag(D, hx, hy, vast ? s.x + cos(a1) * 1.5 : f.x - s.dx * .8, vast ? s.y + sin(a1) * 1.5 : y - s.dy * .8, roll(t, 20) + s.x, { w: q < .06 ? .02 : .04, amp: .5, step: .22, d: q < .06 ? .6 : -.7 });
+    D.glow(vast ? s.x : f.x, vast ? s.y : y, vast ? 1.7 : max(f.w, f.h) * 1.1, ARC, .1 + .05 * sin(t * 40 + s.dx * 20), -.8);
   }
 };
 V.saw = (D, fx, s, t) => {
@@ -428,9 +431,9 @@ when('hit', (v, e, run, fx) => {
     // Three land together: the first speaks for them, and it lights from behind.
     const g = e.f, c0 = atan2(e.vy, e.vx), s0 = random() * 99; punch(fx, e.x, e.y, c0, false);
     if (nailed.f !== g || abs(run.frame - nailed.at) > 12) {
-      nailed.f = g; nailed.at = run.frame; const x = g.x, y = g.y + g.h * .5, r = max(g.w, g.h);
+      nailed.f = g; nailed.at = run.frame; const vast = max(g.w, g.h) > VAST, x = vast ? e.x : g.x, y = vast ? e.y : g.y + g.h * .5, r = vast ? 2.6 : max(g.w, g.h), w = vast ? 2.6 : g.w, h = vast ? 2.6 : g.h;
       fx.flash(fx.at(x, y, -.8), r * 1.1 + .5, ARC, .09); fx.ring(fx.at(x, y, -.6), .3, r * .8 + .5, ARC, .24); fx.light(fx.at(x, y, -1.3), ARC, 60, 9, .12);
-      linger(.16, (D, u, t) => { for (let i = 0; i < 2; i++) { const a = i * 2.1 + s0; jag(D, e.x, e.y, g.x + cos(a) * g.w * .6, g.y + g.h * .5 + sin(a) * g.h * .6, s0 + roll(t) + i * 7, { w: .04 * (1 - u) + .015, amp: .5, step: .25, a: 1 - u * .5, d: .65 }); } });
+      linger(.16, (D, u, t) => { for (let i = 0; i < 2; i++) { const a = i * 2.1 + s0; jag(D, e.x, e.y, x + cos(a) * w * .6, y + sin(a) * h * .6, s0 + roll(t) + i * 7, { w: .04 * (1 - u) + .015, amp: .5, step: .25, a: 1 - u * .5, d: .65 }); } });
     }
   }
   const f = e.f, n = e.els, w = min(2.2, f.w) * .6, h = min(2.2, f.h) * .6;

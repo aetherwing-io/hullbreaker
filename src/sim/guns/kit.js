@@ -6,6 +6,14 @@ import { hits, spawn } from './index.js';
 // crawling along surfaces.
 export const alive = f => !f.dead && !f.ghost;
 export const mid = f => f.y + f.h * .5;
+// May a shot that picks its own target pick this one? Never somebody hidden: you'd be told
+// where they are. Somebody shy (a truce, a closed block; `true`, a platelet keeps something
+// else there) only while RIG is pointing at them himself.
+export function fair(run, f) {
+  if (!alive(f) || f.hidden === true) return false; if (f.shy !== true) return true;
+  const p = run.p, dx = f.x - p.x, dy = mid(f) - p.y - 1.2;
+  return Math.abs(angDiff(p.aim, Math.atan2(dy, dx))) < .12 + Math.min(.4, Math.max(f.w, f.h) * .5 / (hypot(dx, dy) || 1));
+}
 export const touches = (f, x, y, r) => alive(f) && hits(f, x, y, x, y, r);
 export const within = (run, x, y, r) => run.foes.filter(f => touches(f, x, y, r) && !run.path.bendBetween(x, f.x));
 export const light = f => !f.part && !f.keep && !f.heavy && f.w * f.h < 2.2;
@@ -54,7 +62,7 @@ export function seek(run, x, y, a, o = {}) {
   const range = o.range ?? 22, cone = o.cone ?? 9, turn = o.turn ?? 5;
   let best = null, bs = Infinity;
   for (const f of run.foes) {
-    if (!alive(f) || f.k === 'pickup') continue;
+    if (!fair(run, f) || f.k === 'pickup') continue;
     const fy = mid(f), d = hypot(f.x - x, fy - y);
     if (d > range) continue;
     const off = Math.abs(angDiff(a, Math.atan2(fy - y, f.x - x)));
@@ -67,7 +75,7 @@ export function seek(run, x, y, a, o = {}) {
 // Everything a volley could go for, nearest to the aim first.
 export function targets(run, x, y, a, range, n) {
   const list = [];
-  for (const f of run.foes) if (alive(f)) {
+  for (const f of run.foes) if (fair(run, f)) {
     const fy = mid(f), d = hypot(f.x - x, fy - y);
     if (d < range && run.sees(x, y, f.x, fy)) list.push({ f, s: d + Math.abs(angDiff(a, Math.atan2(fy - y, f.x - x))) * 6 + lure(f) });
   }
@@ -92,6 +100,14 @@ export function reach(run, x, y, a, len) {
   if (h) { w = h; bend = null; x1 = h.x; y1 = h.y; l = hypot(x1 - x, y1 - y); }
   return { x: x1, y: y1, d: l, w, bend };
 }
+// Something in the sights that can be broken: where the aim meets it, or null. Seekers,
+// saws and the wisp have to be told, or they'd circle a wall for ever.
+// Only where a level says { bore: true }: ITCH, RASH, FEVER and SEPSIS are tuned to guns
+// that leave walls to him, and got harder when these didn't.
+// Things with { melts: true } give way to fire alone, however much hp they have; whoever
+// built them counts what the fire takes.
+export const brittle = (run, o, els = '') => !!o && o.live && o.hp > 0 && (o.hp < 1e6 ? !!run.level.bore : !!o.melts && els.includes('B'));
+export function obstacle(run, m, len, els) { const w = reach(run, m.ex, m.ey, m.a, len).w; return w && brittle(run, w.o, els) ? w : null; }
 export const near = (px, py, x0, y0, x1, y1) => {
   const dx = x1 - x0, dy = y1 - y0, k = clamp(((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1), 0, 1);
   return { x: x0 + dx * k, y: y0 + dy * k, k, d: hypot(px - x0 - dx * k, py - y0 - dy * k) };

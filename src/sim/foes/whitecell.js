@@ -22,7 +22,8 @@ export const whitecell = {
     f.hidden = false; f.vx = 0; done(f); f.long = 1.1; to(f, 'bare'); run.emit('whiteFound', { x: f.x, y: f.y + .5, f });
   },
   step(run, f, dt) {
-    const T = run.T, p = run.p, s = sense(run, f), n = nerve(run); f.touch = f.st === 'leap' ? 1 : 0; f.shy = f.st === 'lie';
+    const T = run.T, p = run.p, s = sense(run, f), n = nerve(run);
+    f.touch = f.st === 'leap' ? 1 : 0; f.shy = f.st === 'lie';
     if (f.y < run.kill - 8) { f.dead = f.lost = true; return; }
     if (f.stun > 0) { if (f.st === 'lie' || f.st === 'hush') { f.hidden = false; done(f); f.long = .8; to(f, 'bare'); } f.vx = damp(f.vx, 0, 10, dt); fall(T, f, dt); return; }
     switch (f.st) {

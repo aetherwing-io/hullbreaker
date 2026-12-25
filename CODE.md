@@ -126,7 +126,7 @@ Start the server with `const { port, srv } = await own();` from `tools/own.mjs`,
 picked yourself: two tools on one port quietly show each other's copy of the game.
 
 ## Before you say it's done
-Run `node tools/check.mjs` (about ten seconds): syntax of every module, the sim on all four levels, and the real page starting the title and every level. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
+Run `node tools/check.mjs` (about half a minute): syntax of every module, the sim on every level, that RIG walks up every step, and the real page starting the title and every level. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
 
 ## Yardsticks (24 December, evening)
 Same seed, same game, so a change that moves these numbers really moved them. Compare

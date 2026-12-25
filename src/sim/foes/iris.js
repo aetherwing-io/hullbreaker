@@ -1,13 +1,14 @@
 import { clamp, hypot, angDiff, angTo } from '../../core/math.js';
 import { to, bolt, BOLTS } from './index.js';
 import { askToken, giveToken } from '../director.js';
+import { framed } from './frame.js';
 
 // Iris: a turret socketed into the hull. Shut, it's armor. It has to open to
 // attack, and that's when it can be hurt. Neighbours take turns.
 //   mode 'fan'   three orbs at where you're going (default)
 //   mode 'beam'  rehearses a sweep with a thin line, then does exactly that
 //   mode 'orb'   a slow ball that follows you until you shoot it
-const TELL = { fan: .55, beam: 1.05, orb: .7 }, HOT = { fan: 1.3, beam: 1.5, orb: 1 };
+const TELL = { fan: .55, beam: 1.05, orb: .7 }, HOT = { fan: 1.3, beam: 1.5, orb: 1 }, SHOWN = .7;
 export const iris = {
   onDie(run, f) { (run.sockets ||= []).push({ x: f.x, y: f.y }); },   // an empty socket a platelet can refit
   hp: 34, w: 1.5, h: 1.5, points: 250, heat: .08, touch: 0, adapts: true,
@@ -19,10 +20,12 @@ export const iris = {
   step(run, f, dt) {
     const p = run.p, D = run.diagnosis, cx = f.x, cy = f.y + .75;
     f.near = Math.abs(p.x - cx) < 16 && Math.abs(p.y - cy) < 12 && p.st !== 'down' && run.sees(cx, cy, p.x, p.y + 1);
+    // In the picture isn't enough: you'll have stood there a moment with it in front of you.
+    const shown = framed(run, cx, cy); f.shown = !run.level.framed ? 9 : !shown ? 0 : (f.shown || 0) + (p.on ? dt : 0);
     const want = f.st === 'open' || f.st === 'fire';
     f.open += ((want ? 1 : 0) - f.open) * Math.min(1, dt * 12);
     if (f.st === 'shut') {
-      if (f.near && f.stT > .9 + f.wait && turn(run, f) && askToken(run, f)) {
+      if (f.near && f.stT > .9 + f.wait && f.shown > SHOWN && turn(run, f) && askToken(run, f)) {
         to(f, 'open'); f.last = run.time; f.aim = lead(run, f, .4); f.n = 0;
         if (f.mode === 'beam') { // cut off the way it's going, then drag back through it
           const way = Math.sign(angDiff(f.aim, lead(run, f, .9))) || run.rng.sign(), half = .62 + D * .05;

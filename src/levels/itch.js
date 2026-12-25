@@ -42,7 +42,7 @@ export function itch() {
     .ledge(33.2, 37.8, 37.2, 38.2, { look: 'plate' }).ledge(26, 32, 38.8).ledge(17.5, 23.5, 40.8)
     .ledge(8, 15, 42.6, 43.4, { look: 'rib' }).ledge(1.5, 6.5, 39).ledge(3, 8, 46.4).ledge(11, 17, 48).block(19, 45.4, 22.4, 53).ledge(18.6, 27, 53, 53, { look: 'plate' })
     .ledge(28.5, 33.5, 49.8).ledge(34, 41, 53, 54, { look: 'plate' })
-    .prop('paint', 21.6, 43.7, { text: 'UP', style: 'brush', w: 3.4, rot: .07, color: '#f2e6c8' }).prop('cloth', 13, 38.6, { w: 6, d: -2.4, torn: true }).prop('paint', 30, 44.2, { w: 8, style: 'stencil', rot: .04 }).prop('rope', 20.6, 45, { l: 9, d: 1.35 })
+    .prop('paint', 21.6, 43.7, { text: 'UP', style: 'brush', w: 3.4, rot: .07, color: '#f2e6c8' }).prop('cloth', 13, 38.6, { w: 6, d: -2.4, torn: true }).prop('paint', 30, 44.2, { w: 8, style: 'stencil', rot: .04 })
     .item(4, 41, 'B').item(14, 50.2, '?')
     .wave([8, 29, 24, 42], [['hound', 29, 36]])
     .wave([24, 37.6, 34, 43], [['mite', 26.6, 43], ['mite', 31.4, 43], ['mite', 22.5, 42, { wait: .2 }], ['mite', 36, 41, { wait: .2 }]])   // a swarm: over the ledge and under it
@@ -99,11 +99,11 @@ export function itch() {
   f = L.face(48, 60);
   const loose = { loose: .55 };
   f.ledge(-1, 8, b, b, { look: 'plate' }).point(4, b)
-    .ledge(10, 14, b + 1.4, b + 1.4, loose).ledge(16.5, 20, b + 3.4, b + 3.4, loose).ledge(22.5, 26, b + 2, b + 2, loose).ledge(28.5, 32.5, b + 4.4, b + 4.4, loose)
+    .ledge(10, 14, b + 1.4, b + 1.4, { ...loose, lead: 1 }).ledge(16.5, 20, b + 3.4, b + 3.4, loose).ledge(22.5, 26, b + 2, b + 2, loose).ledge(28.5, 32.5, b + 4.4, b + 4.4, loose)
     .ledge(17, 21, b + 8, b + 8, loose).ledge(23.4, 27, b + 10.4, b + 10.4, loose).ledge(11, 14.6, b + 6.2, b + 6.2, loose)
     .ledge(35, 40, b + 6.6).ledge(29.4, 33.4, b + 12.4, b + 12.4, loose).ledge(36, 40, b + 14.6, b + 14.6, loose).block(42, b + 4, 45, b + 19).ledge(41.6, 49, b + 19, b + 19, { look: 'plate' })
     .ledge(6, 40, b - 9, b - 9, { look: 'plate' }).ledge(8.4, 11, b - 5).ledge(2, 5.6, b - 3.2)   // missed it: climb back
-    .prop('paint', 25, b + 15, { w: 12, style: 'stencil', rot: -.08 }).prop('rope', 38, b + 14, { l: 7 }).prop('suit', 37, b + 6.6)
+    .prop('paint', 25, b + 15, { w: 12, style: 'stencil', rot: -.08 }).prop('paint', 31, b - 5, { text: '<UP', style: 'brush', w: 6, rot: .03, color: '#f2e6c8', lit: 1 }).prop('rope', 38, b + 14, { l: 7 }).prop('suit', 37, b + 6.6)
     .item(24.6, b + 13, '?').item(24, b - 6.6, '?', { heal: 1 })
     .wave([8, b, 26, b + 10], [['mast', 37.4, b + 6.7, { post: 1 }], ['ywing', 26, b + 14]])
     

@@ -37,7 +37,9 @@ export function glyph(input, a) {
 // An arrow for which way to push a stick.
 export const turn = deg => `<svg class="way" viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M12 2l9 10h-5.500v10h-7V12H3z"/></svg>`;
 
-const PLUS = '<i>+</i>', THEN = '<i class="then">THEN</i>';
+// Our lettering has a plus the size of a crumb.
+export const SIGN = { plus: '<svg class="sg" viewBox="0 0 12 12"><path d="M4.800 1h2.400v3.800H11v2.400H7.200V11H4.800V7.200H1V4.800h3.800z"/></svg>', is: '<svg class="sg" viewBox="0 0 12 12"><path d="M1.500 2.800h9v2.400h-9zM1.500 6.800h9v2.400h-9z"/></svg>' };
+const PLUS = `<i>${SIGN.plus}</i>`, THEN = '<i class="then">THEN</i>';
 const ways = input => { const s = input.scheme, touch = s === 'touch', to = { up: 0, right: 90, down: 180 }; return a => (touch || s === 'pad' ? (touch ? THUMBSTICK : stick) + turn(to[a]) : glyph(input, a)); };
 // What's new since he last climbed: name, what to press, three words, and RIG doing it.
 export function news(input) {
@@ -62,7 +64,7 @@ export const press = input => ({ touch: 'TAP', mouse: 'CLICK' })[input.scheme] |
 
 // One line of controls for the title.
 export function line(input) {
-  const w = { touch: [['move', 'MOVE'], ['fire', 'DRAG TO AIM'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']], mouse: [['move', 'MOVE'], ['aim', 'AIM'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']] }[input.scheme] || [['move', 'MOVE'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']];
+  const w = { touch: [['move', 'MOVE'], ['fire', 'DRAG TO AIM'], ['jump', 'JUMP'], ['dash', 'DASH']], mouse: [['move', 'MOVE'], ['aim', 'AIM'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH']] }[input.scheme] || [['move', 'MOVE'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH']];
   return w.map(([a, t]) => { const g = a === 'move' && input.scheme === 'touch' ? THUMBSTICK : glyph(input, a); return `<span>${g}${t}</span>`; }).join('');
 }
 

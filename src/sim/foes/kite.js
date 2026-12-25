@@ -27,7 +27,9 @@ export const kite = {
     const p = run.p, W = breeze(run), D = W.dir, on = p.on === f.back, cy = f.y + f.h / 2, blow = Math.abs(W.v); let vx = 0, vy = 0, k = 4, rot = 0;
     f.sick = Math.max(0, f.sick - dt * .7); f.face = -D;
     if (f.stun > 0) { f.vx = damp(f.vx, 0, 2, dt); f.vy = damp(f.vy, -6, 3, dt); f.rot += Math.sin(f.t * 21) * dt * 2; if (f.stun < .1) { f.line = null; to(f, 'spent'); } return drift(run, f, dt); }
-    if (on && f.st !== 'carry' && f.st !== 'buck') { done(f); f.line = null; f.load = 0; to(f, 'carry'); run.emit('kiteBoard', { x: f.x, y: cy, f }); }
+    // A stumble isn't getting off: only after a moment away does it forget you, and forgive you.
+    const away = f.away ?? 9; f.away = on ? 0 : away + dt;
+    if (on && f.st !== 'carry' && f.st !== 'buck') { done(f); f.line = null; to(f, 'carry'); if (away > 1.2) { f.load = 0; run.emit('kiteBoard', { x: f.x, y: cy, f }); } }
 
     follow(run.T, f.line);
     switch (f.st) {
@@ -74,7 +76,7 @@ export const kite = {
       case 'carry': {
         // In the calm it hardly notices you. One gust is what it'll put up with.
         f.load += dt * (blow > .25 ? 1 : .06); vx = D * (blow > .05 ? 1 + 9 * blow : 0); vy = blow > .25 ? 1.2 + blow * 1.8 : clamp((floorUnder(run, f) + .9 - f.y) * 2, -1.5, 1.5); k = 2.6; rot = -D * .06 + Math.sin(f.t * 5) * .03;
-        if (!on && f.stT > .15) { done(f); to(f, 'spent'); } else if (f.load > PATIENCE) { to(f, 'buck'); run.emit('kiteBuck', { x: f.x, y: cy, f }); }
+        if (f.away > .3) { done(f); to(f, 'spent'); } else if (f.load > PATIENCE) { to(f, 'buck'); run.emit('kiteBuck', { x: f.x, y: cy, f }); }
         const w = run.T.ray(f.x, cy, f.x + D * (SPAN + .3), cy); if (w && w.nx) { crash(run, f, w, D); return; }
         break;
       }
@@ -114,5 +116,8 @@ function drift(run, f, dt) {
   const p = run.p, b = f.back, s = Math.sin(f.rot) * SPAN * .8, up = f.y + f.h, was = b.live;
   b.live = !f.dead && (f.st !== 'buck' || f.stT < .55) && !(f.stun > 0) && Math.abs(p.x - f.x) < SPAN + 2.5 && (p.on === b || p.y > up - .45 && p.y < up + 7);
   if (!was) { b.x0 = f.x - SPAN; b.x1 = f.x + SPAN; b.y0 = up - s; b.y1 = up + s; b.dx = b.dy = 0; } run.T.place(b, f.x - SPAN, up - s, f.x + SPAN, up + s); if (!b.live && p.on === b) p.on = null;
+  // The gust pushes at him too, but he's standing on what it carries: where he stands he
+  // stays, unless he walks, and never right on the edge. (He gets b.dx with his next step.)
+  if (p.on === b) { const at = p.x - (f.x - b.dx); if (f.rel === undefined || Math.abs(p.vx) > .4) f.rel = at; else { f.rel += clamp(clamp(f.rel, .6 - SPAN, SPAN - .6) - f.rel, -1.5 * dt, 1.5 * dt); p.x = f.x - b.dx + f.rel; } } else f.rel = undefined;
   if (f.y < run.kill - 12) f.dead = f.lost = true;
 }

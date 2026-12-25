@@ -39,6 +39,7 @@ export class Ui {
     // Turned upright, or squeezed into a narrow window: nothing goes on without you.
     const upright = matchMedia('(max-aspect-ratio:17/20) and (pointer:coarse)'), turn = () => { $('#turn b').textContent = /^land/.test(screen.orientation?.type || '') ? 'MAKE THIS WINDOW WIDER' : 'TURN IT SIDEWAYS'; if (upright.matches) game.pause(true); }; upright.addEventListener?.('change', turn); addEventListener('resize', turn); setTimeout(turn);
     this.cards.onGone = () => { this.hud.root.classList.add('live'); for (const k of ['armor', 'gun', 'tr']) this.hud.show(k, 3.4); };
+    this.hud.sees = (x, y) => { const r = this.game.run, q = r && this.screen(r, x, y); return !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < innerHeight; };
     this.hud.onDry = run => this.dry(run);
     this.hud.onCrust = (run, bad, late) => { if (late) sound.ui?.('crust'); this.crust(run, bad); };
     // Browsers only let sound start inside a real gesture.
@@ -62,7 +63,7 @@ export class Ui {
   title(run) {
     this.set('title'); this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
     Object.assign(run.director, { waves: [], lines: [], items: [] }); run.level.ambient = null;   // RIG, rain and the leg, nothing else
-    this.attract.start(run); this.pick = Math.min(save.far, this.game.order.length - 1); if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
+    this.attract.start(run); this.pick = Math.min(save.far, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
     this.body.classList.remove('credits'); if (save.done) { this.past(); run.titan.walk = false; }
     this.titleRows(0); $('#title').classList.remove('go'); kick($('#title'), 'in');
   }
@@ -72,8 +73,8 @@ export class Ui {
   titleRows(i) {
     const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
     const turn = far ? by => { const n = save.far + 1; this.pick = (this.pick + by + n) % n; sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
-    const levels = { note: `<u>‹</u><span>${name(id)}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
-    const fresh = save.news < 3 ? [{ label: 'NEW MOVES', go: () => this.newMoves() }] : [];
+    const levels = { note: `<u>‹</u><span>${name(id)}${save.fresh(id) ? '<i style="padding:.25em .45em .15em;line-height:1;background:var(--orange);color:var(--ink);opacity:1;text-shadow:none">NEW</i>' : ''}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
+    const fresh = (save.news & 3) < 3 ? [{ label: 'NEW MOVES', go: () => this.newMoves() }] : [];
     this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, ...fresh, { label: 'OPTIONS', go: () => this.options(true) }] : [
       ...(C ? [{ label: 'CONTINUE', note: `<span>${name(C.level)}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }, ...fresh] : []),
       ...(far ? [{ label: C ? 'START AT' : 'CONTINUE', ...levels }, ...(C ? [] : fresh)] : []),
@@ -110,7 +111,7 @@ export class Ui {
     if (fresh || this.tally?.id !== L.id) this.tally = back?.tally ? { ...back.tally } : { id: L.id, time: 0, hits: 0, chain: 0, kills: 0, deaths: 0, base: run.score };
     if (fresh) this.carry = back?.carry || { cells: [...run.cells], score: run.score, flags: structuredClone(run.flags || {}) };
     this.hud.root.classList.toggle('live', !(fresh && card)); this.hud.enter(run); this.teach.enter(run); this.near.querySelectorAll('.cap.loose,.empty').forEach(e => e.remove());
-    save.reach(this.game.order.indexOf(L.id)); this.point = run.checkpoint;
+    save.begun(L.id); save.reach(this.game.order.indexOf(L.id)); this.point = run.checkpoint;
     if (this.advance || !fresh) this.keep(run); this.advance = false;
     if (fresh) this.voice.clear();
     if (fresh && card) this.cards.level(L.title, PLACE[L.id] || '', () => { const c = this.game.view.cam; if (!calm()) c.trauma = Math.min(1, c.trauma + .55); });
@@ -123,6 +124,7 @@ export class Ui {
     if (e.type === 'checkpoint') this.stamp(run, e);
     if (e.type === 'endTitle') this.credits(run);
     if (e.type === 'down') { const t = this.tally; t.deaths++; this.add(run); this.dead = .0001; }
+    if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
     this.hud.event(e, run); this.teach.event(e, run);
   }
   // Write the climb down: here, with these guns, and this much behind you.
@@ -152,7 +154,7 @@ export class Ui {
   // Nothing to throw: the same capsule, over his head, rattling its empty half.
   dry(run) {
     this.near.querySelector('.cap.empty')?.remove();
-    const at = this.game.view.shoulder(run), box = el('cap empty', capsule() + '<b>ONLY ONE CELL</b>'), c = box.firstChild, k = (this.hud.cap.getBoundingClientRect().width || 90) * 1.7;
+    const at = this.game.view.shoulder(run), box = el('cap empty', capsule() + '<b>YOUR LAST CELL</b>'), c = box.firstChild, k = (this.hud.cap.getBoundingClientRect().width || 90) * 1.7;
     c.setAttribute('class', 'cap dry'); c.style.width = k + 'px'; box.style.transform = `translate(${at.x}px,${at.y - k * .62}px)`; dose(c, run.cells, this.hud.bad); this.near.append(box);
     this.rattle = 1.1;
   }
@@ -170,7 +172,7 @@ export class Ui {
   // the titan and RIG, to the end of the game: no numbers, no names, and one key if he's lost.
   stage(run) {
     const on = !!run && (this.state === 'play' || this.state === 'paused'), last = on && dying(run, this.buried);
-    if (last !== this.last) { this.last = this.hud.hold = this.teach.mute = last; this.body.classList.toggle('dying', last); if (!last) this.hud.show('tr', 4); }
+    if (last !== this.last) { this.last = this.hud.hold = this.teach.mute = this.voice.solemn = last; this.body.classList.toggle('dying', last); if (!last) this.hud.show('tr', 4); }
     this.body.classList.toggle('farewell', on && (!!run.flags.still || last && run.boss.k === 'face'));
     return last;
   }
@@ -181,9 +183,11 @@ export class Ui {
     this.body.classList.toggle('ending', !!run?.ending); this.voice.frame(run, dt); this.cards.frame(dt);
     if (!run || this.state !== 'play') return;
     const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain;
-    const L = this.voice.line; this.hud.said = L?.el.classList.contains('high') ? L.box : null;
+    const L = this.voice.line; this.hud.stamped = !!this.flag; this.hud.said = L?.el.classList.contains('high') ? L.box : null;
     this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
-    const at = (x, y) => this.screen(run, x, y); this.teach.frame(run, dt, view.shoulder(run), at); this.offer.frame(run, last || hushed(run), at);
+    // One hint and one message at a time. An order in the corner, or a picture beside RIG, and the hints wait.
+    const at = (x, y) => this.screen(run, x, y), H = this.hud, thumbs = input.scheme === 'touch' && !!this.touch.ghosts?.on, pic = !!this.loose?.isConnected || this.rattle > 0; this.teach.busy = H.told() || !!H.later || pic || !!this.flag;
+    this.teach.frame(run, dt, view.shoulder(run), at); this.offer.frame(run, last || hushed(run) || this.teach.busy || thumbs || !!this.teach.k && this.teach.k !== 'cell', at);
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
     this.offer.box.classList.toggle('under', !!said && !!this.offer.c && meet(said, this.offer.area(u)));
@@ -193,7 +197,7 @@ export class Ui {
       f.el.style.transform = `translate(${q.x.toFixed(1)}px,${(y + f.off).toFixed(1)}px)`; if ((f.t -= dt) <= 0) { f.el.remove(); this.flag = null; }
     }
     if (this.rattle > 0 && (this.rattle -= dt) <= 0) this.near.querySelector('.cap.empty')?.remove();
-    if (this.dead) { const was = this.dead; this.dead += dt; if (was < .56 && this.dead >= .56) this.cards.black(true, true); }
+    if (this.dead) { const was = this.dead; this.dead += dt; if (was < .72 && this.dead >= .72) this.cards.black(true, true); }
   }
   // Every key on screen follows whatever was touched last.
   dress() {

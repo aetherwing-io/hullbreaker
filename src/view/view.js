@@ -9,6 +9,7 @@ import { Fx, HUE } from './fx.js';
 import { RigView, sheet } from './rig.js';
 import { FoesView, VIEWS } from './foes.js';
 import { preheat, HOT } from './foes/parts.js';
+import { meet } from './foes/meet.js';
 import './foes/all.js';
 import './themes/all.js';
 import './guns.js';
@@ -58,7 +59,7 @@ export class View {
   enter(run, fresh) {
     this.ending?.dispose?.(); this.ending = null;
     if (this.level !== run.level.id || fresh || !this.hull) {
-      if (this.hull) { this.hull.leave?.(); this.scene.remove(this.hull.group); this.hull.group.traverse(o => o.geometry?.dispose()); }
+      if (this.hull) { this.hull.leave?.(); this.scene.remove(this.hull.group); this.hull.group.traverse(o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isCanvasTexture) v.dispose(); }); }   // the lettering too: it was painted for this level only, 23 MB a round
       // Anything a level or a boss put in the scene goes with it. Shared pools of
       // instances (casings, saws, small enemies) and `userData.keep` stay.
       this.residents ||= new Set(this.scene.children);
@@ -82,17 +83,20 @@ export class View {
     this.m0 ||= new THREE.Matrix4().makeScale(1e-4, 1e-4, 1e-4); fx.chunk.setMatrixAt(0, this.m0); fx.chunk.count = 1; fx.chunk.instanceMatrix.needsUpdate = true;
     const hot = this.warmHot ||= new THREE.Mesh(new THREE.PlaneGeometry(1e-4, 1e-4), new THREE.MeshBasicMaterial({ color: '#000' })); hot.position.copy(this.cam.look); this.scene.add(hot);
     this.hull.update(run.time, run, 0, this.cam); this.sky.update(run, this.cam, 0); this.rig.update(run, this.cam, 0); D.flush();
-    // One of every enemy too, far too small to see.
-    guard('preheat', () => preheat(this.foes, VIEWS)); const cast = [];
-    for (const k of ['phage', 'ywing', 'carrier', 'iris', 'killer']) guard('preheat ' + k, () => { const o = VIEWS[k]?.make(this.foes, { id: 0, k, x: p.x, y: p.y, w: 1, h: 1, dir: 1, el: 'R', cells: ['R'], key: 'R' }); if (o?.g) { o.g.scale.setScalar(1e-4); o.g.position.copy(this.cam.look); this.scene.add(o.g); cast.push(o.g); } });
+    this.post.final.uniforms.fade.value = 0; this.post.render(this.scene, this.cam.c);   // once as it is, so three knows the lights. Its very first shadows are built as if there were none
+    // Everyone who could come, and what they look like when they're hit. Nobody is to see this: the picture stays black.
+    guard('preheat', () => preheat(this.foes, VIEWS)); const part = guard('meet', () => meet(this.foes, run.level, this.cam, this.t, () => this.hull.update(run.time, run, 0, this.cam))); D.flush(); const cast = [];
+    // And what RIG keeps for his first shot: his own light on him, the casings.
+    guard('wake', () => drawShots(run, D, fx, this.t)); const asleep = []; this.rig.g.traverse(o => { if (o.isMesh && !o.visible) { asleep.push(o); o.visible = true; } }); const pools = this.scene.children.filter(o => o.isInstancedMesh && !o.count); for (const o of pools) o.count = 1;
     const hit = new THREE.Mesh(this.warmHot.geometry, HOT); hit.position.copy(this.cam.look); hit.castShadow = true; this.scene.add(hit); cast.push(hit);
     // And this level's bosses, on a throwaway copy of the game: a boss must not drop frames as it enters.
     const acts = []; for (const [k, o] of BOSSES_OF[run.level.id] || []) guard('preheat ' + k, () => { const r2 = new Run(LEVELS[run.level.id](), { seed: 1 }); r2.startBoss(k, { ...r2.level.waves?.find(w => w.boss === k), ...o }); const v = BOSS_VIEWS[k]?.make(this, r2, r2.boss); if (v) { acts.push(v); v.update?.(r2, r2.boss, 1 / 60); } });
     const all = []; this.scene.traverse(o => { if (o.frustumCulled && o.isMesh) { all.push(o); o.frustumCulled = false; } });   // the whole level, once
     this.post.render(this.scene, this.cam.c);
+    for (const o of asleep) o.visible = false; for (const o of pools) o.count = 0;
     for (const o of all) o.frustumCulled = true; for (const v of acts) guard('put away a boss', () => v.dispose?.());
     for (const q of r.info.programs) if (!q.kept) { q.kept = true; q.usedTimes++; }   // three drops a shader with its last material; these stay
-    for (const g of cast) this.scene.remove(g); this.scene.remove(hot); fx.chunk.count = 0;
+    for (const g of cast) this.scene.remove(g); this.scene.remove(hot); part?.(); fx.clear(); fx.chunk.count = 0;
   }
   shoulder(run) { const p = run.path.at(run.p.x, run.p.y + 1.2, 0, tmp).project(this.cam.c); return { x: (p.x * .5 + .5) * this.w, y: (-p.y * .5 + .5) * this.h }; }
 

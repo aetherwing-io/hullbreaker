@@ -1,6 +1,6 @@
 # HULLBREAKER
 
-One marine. One living machine, walking. Four levels, straight up.
+One marine. One living machine, walking. Six levels, straight up.
 It thinks you're an infection.
 
 ![HULLBREAKER](art/ui/share.jpg)
@@ -20,7 +20,12 @@ On your own machine: `npm start`, then open http://127.0.0.1:8820/. There is not
 | Purge | E | V | Y or left bumper |
 
 Purge throws a cell as a bomb that clears the space around you. Hold down and jump to drop
-through a ledge. Touch works too. Esc pauses.
+through a ledge. Touch works too. Esc pauses, and CONTROLS in there lists every move.
+
+Five more moves come out of the same few buttons. **Slide:** down while you run. **Long jump:**
+dash, then jump, or jump out of a slide. **Wall run:** jump into a wall and keep pushing.
+**Dive, heels first:** down and dash in the air; land on an enemy and you bounce, with your
+second jump and your dash back. **Catch an edge:** just hold on.
 
 ## Five things worth knowing
 

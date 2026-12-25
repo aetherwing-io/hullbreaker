@@ -1,4 +1,4 @@
-import { clamp } from '../../core/math.js';
+import { clamp, hypot, angDiff } from '../../core/math.js';
 
 // The weather as the cold ones feel it. A level that has weather keeps it in
 // run.gust and run.shiver; anywhere else it blows and shakes on a clock of its own,
@@ -7,6 +7,9 @@ import { clamp } from '../../core/math.js';
 //   shake(run)  -> { k: 0..1 now, soon: s until the next }
 // One beat for all of it, ten seconds long and the shiver's own (sim/chill.js): it
 // shivers, it's calm, it blows, it's calm, it's about to shiver.
+// Is RIG pointing at (x, y), something about r across? (The guns that look for
+// targets themselves ask the same: guns/kit.js, fair().)
+export const meant = (run, x, y, r = 1) => { const p = run.p, dx = x - p.x, dy = y - p.y - 1.2; return Math.abs(angDiff(p.aim, Math.atan2(dy, dx))) < .14 + Math.atan2(r, hypot(dx, dy)); };
 const BEAT = 10, FROM = 4, BLOW = 2.4, SHAKE = 1.5;
 const bell = u => Math.min(1, Math.min(u, 1 - u) * 5);
 const beat = run => (run.chill ? ((run.chill.t % BEAT) + BEAT) % BEAT : run.time % BEAT);
