@@ -97,8 +97,8 @@ export class Hud {
     this.busy = Math.max(0, (this.busy || 0) - dt); if (!this.bad) this.later = 0;
     if (this.later > 0 && (!this.stamped && (this.later -= dt) <= 0 || !this.stamped && p.hurtT <= 0 && !run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 7) && !(run.boss && run.peril(p.x, p.y + .9, .5) > .3))) { this.later = 0; this.shout('', 'ab', ...this.cure(run)); }
     // Healthy again: gone this frame. Only unpinning it would play its entrance.
-    if (!this.bad && this.word.classList.contains('ab')) { this.word.className = 'word'; this.busy = 0; }
-    this.word.classList.toggle('stay', !!this.bad && !this.later); if (this.bad && !this.later && this.scheme !== this.input?.scheme) this.do(...this.act);
+    if ((!this.bad || run.beaten) && this.word.classList.contains('ab')) { this.word.className = 'word'; this.busy = 0; }
+    this.word.classList.toggle('stay', !!this.bad && !this.later && !run.beaten); if (this.bad && !this.later && !run.beaten && this.scheme !== this.input?.scheme) this.do(...this.act);
     if (this.bad) this.show('gun', .5);                        // a dead cell stays in view until it's gone
     if (run.mutate > 0) { this.show('gun', .5); this.mut.style.setProperty('--k', clamp(run.mutate / 6, 0, 1)); }
 

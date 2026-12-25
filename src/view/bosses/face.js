@@ -6,9 +6,9 @@ import { BOSS_VIEWS } from './all.js';
 import { when } from '../events.js';
 import { tex, surface } from '../materials.js';
 import { Mesher } from '../mesher.js';
-import { GLOW, RING, STAR, BEAM } from '../draw.js';
+import { GLOW, RING, STAR, ORB, BEAM } from '../draw.js';
 import { mesher } from '../foes/parts.js';
-import { lerp, clamp, damp, smooth } from '../../core/math.js';
+import { lerp, clamp, damp, smooth, angDiff } from '../../core/math.js';
 import { HEAD, AT } from '../../levels/sepsis.js';
 import { DUCTS, FINGERS } from '../../sim/bosses/face.js';
 import * as HAND from './hand.js';
@@ -30,7 +30,7 @@ export class FaceView {
     this.gates = L.blocks.filter(b => b.gate).map(b => { const m = H.batch(); brow(H, m, b.x0, b.x1, b.y0, b.y1); const g = H.add(m); group.add(g); return { g, id: b.gate, k: 0, t: 9 }; });
     this.ways = [0, 1].map(i => this.signs(i));
     this.teeth = this.jaw(); this.hand = this.makeHand(); this.breath = 0;
-    this.ducts();
+    this.ducts(); this.water = Array.from({ length: 10 }, () => { const w = water(); group.add(w); return w; }); this.dry = 0;
     H.live.push((run, t, dt, cam) => { if (group.visible) this.update(run, t, dt, cam); });
   }
   add(m, parent, o) { const g = m.build(this.H.mats, o); (parent || this.group).add(g); return g; }
@@ -210,16 +210,16 @@ export class FaceView {
     this.falls = this.falls.filter(q => q.g.visible);
     this.scars = this.scars.filter(s => (s.t += dt) < 3.4); for (const s of this.scars) { const a = (1 - s.t / 3.4) ** 2; D.beam(s.x0, s.y0, s.x1, s.y1, .13, [2.4 * a + .3, .7 * a, .12 * a], .8 * a, -1.6); }
     this.pose(run, F, b, t, dt, D, fx);
-    if (!b) return;
+    if (!b) { if (this.dry < 4 || this.wet?.length) { this.dry++; this.wet = null; for (const w of this.water) w.visible = this.dry < 4; } return; }   // drawn once behind the level card, empty, so the first tear doesn't have to build its shader
     // The stare.
     const m = b.beam, e = b.eyes[b.stage - 1], last = b.stage === 3;
     if (m && b.st === 'gazeWarn') {
       const k = Math.min(1, b.stT / .95), c = Math.cos(m.a), s = Math.sin(m.a), x = e.x + e.gx * 4.9, y = e.y + e.gy * 4.9;
-      D.beam(x, y, x + c * 34 * k, y + s * 34 * k, .035 + .05 * k, FIRE, .25 + .4 * k * (.6 + .4 * Math.sin(t * 40)), 0); D.glow(x, y, 1 + 1.4 * k, [2, .7, .15], .25 + .4 * k, -.6);
+      D.beam(x, y, x + c * 34 * k, y + s * 34 * k, .06 + .07 * k, FIRE, .3 + .5 * k * (.6 + .4 * Math.sin(t * 40)), 0, 1); D.glow(x, y, 1 + 1.4 * k, [2, .7, .15], .25 + .4 * k, -.6);
       for (let i = 0; i < 2; i++) { const a = rnd(0, 6.28), r = rnd(5, 9) * (1 - k * .4); D.streak(x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5, .02, .06, FIRE, .7 * k, -.4); }
     } else if (m && b.st === 'gaze') {
       const w = .9 + .12 * Math.sin(t * 70);
-      D.beam(m.x, m.y, m.hx, m.hy, 1.5 * w, [1.5, .4, .06], .5, 0); D.beam(m.x, m.y, m.hx, m.hy, .62 * w, FIRE, 1, .1); D.beam(m.x, m.y, m.hx, m.hy, .2, [4, 3.4, 2.4], 1, .2);
+      D.beam(m.x, m.y, m.hx, m.hy, 1.6 * w, [1.5, .36, .04], .5, 0, 1); D.beam(m.x, m.y, m.hx, m.hy, .7 * w, [2.2, .6, .06], 1, .1, 1); D.beam(m.x, m.y, m.hx, m.hy, .16, [2.4, 1.3, .3], .8, .2, 1);
       D.glow(m.x, m.y, 5.5, [2.2, .8, .2], .8, -.4); D.sprite(STAR, m.hx, m.hy, 2.6 + .5 * Math.sin(t * 90), [3, 1.4, .4], .9, .5, t * 9);
       fx.burst(m.hx, m.hy, 3, FIRE, 15, { a: m.a + Math.PI, arc: 1.2, life: .3 }); if (Math.random() < .5) fx.smoke(m.hx, m.hy, 1, [.12, .1, .1], 2, { w: .5, op: .5, vy: 2 });
       fx.light(fx.at(m.hx, m.hy, 1), FIRE, 60, 15, .06);
@@ -228,7 +228,12 @@ export class FaceView {
     for (const f of b.parts) {
       if (f.dead || f.ghost) continue;
       const x = f.x, y = f.y + f.r, hot = f.flash > 0 ? 2.2 : 1, pulse = .75 + .25 * Math.sin(t * 6 + f.id);
-      if (f.clamp !== undefined) { D.glow(x, y, 1.9, AMBER, .5 * pulse * hot, .4); D.sprite(RING, x, y, 1.7 + .12 * Math.sin(t * 6), AMBER, .5 * hot, .5, 0, .8); }
+      if (f.clamp !== undefined) {
+        // A shot into the eye while they still hold it: they light up, they're first. And one that stands in the line of its stare shakes.
+        const ask = clamp((e.stung || 0) * 2, 0, 1), dx = x - (e.x + e.gx * 4.9), dy = y - (e.y + e.gy * 4.9), doom = m && Math.abs(angDiff(m.a0, Math.atan2(dy, dx))) < m.arc + .1 && (b.st === 'gazeWarn' || b.st === 'gaze') ? 1 : 0, j = doom * .14, X = x + rnd(-j, j), Y = y + rnd(-j, j);
+        D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom, doom ? FIRE : AMBER, (.5 + .5 * ask) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .12 * Math.sin(t * 6) + 1.1 * ask * Math.abs(Math.sin(t * 14)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
+        if (f.sear > 0) { fx.burst(x, y, 4, FIRE, 16, { life: .4 }); fx.smoke(x, y, 1, [.1, .08, .07], 2, { w: .6, op: .6, vy: 3 }); }
+      }
       else if (last) this.leak(b, e, f, t, hot, D, fx); // no ring: you can see where to shoot, it's looking at you
       else if (e.lid < .5) D.sprite(RING, x, y, 3.2 + .15 * Math.sin(t * 5), AMBER, .26 * hot, .2, 0, .9);
     }
@@ -237,7 +242,7 @@ export class FaceView {
     if (b.st === 'breathIn' || b.st === 'breathOut') {
       const w = b.breath, out = b.st === 'breathOut', from = () => { const a = rnd(-.5, 3.64), r = out ? rnd(1, 5) : rnd(10, 26); return { x: w.x + Math.cos(a) * r, y: w.y + Math.sin(a) * r, c: Math.cos(a), s: Math.sin(a), v: out ? rnd(20, 34) * w.k : -rnd(12, 20) }; };
       for (this.gust = Math.min(12, (this.gust || 0) + (out ? 150 : 90) * dt); this.gust >= 1; this.gust--) {
-        const q = from(); fx.puff(fx.at(q.x, q.y, rnd(-1.5, 1.5)), fx.dir(q.x, q.c * q.v, q.s * q.v, rnd(-1, 2)), out ? [.66, .6, .55] : [.5, .56, .58], out ? .95 : .6, out ? 1.5 : .8, 2.2, out ? .5 : .31);
+        const q = from(); fx.puff(fx.at(q.x, q.y, rnd(-1.5, 1.5)), fx.dir(q.x, q.c * q.v, q.s * q.v, rnd(-1, 2)), out ? [.72, .56, .44] : [.56, .5, .45], out ? .95 : .6, out ? 1.5 : .8, 2.2, out ? .5 : .31);
       }
       // It pushes out to 32 metres, twice as far as the steam goes. Out there: thin lines of wind,
       // most of them in the draught that has hold of RIG, fewer the weaker the push, and none
@@ -245,21 +250,32 @@ export class FaceView {
       if (out) for (this.draught = Math.min(6, (this.draught || 0) + 130 * w.k * dt); this.draught >= 1; this.draught--) {
         const dx = p.x - w.x, dy = p.y + 1 - w.y, d = Math.hypot(dx, dy), him = !b.sheltered && d < 32 && Math.random() < .75, a = him ? Math.atan2(dy, dx) + rnd(-.16, .16) : rnd(-.5, 3.64), r = him ? rnd(Math.max(6, d - 13), Math.min(28, d + 3)) : rnd(12, 27);
         const x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r, k = 1.2 - r / 40; if (Math.random() > k || run.T.ray(w.x, w.y, x, y) || run.path.bendBetween(w.x, x)) continue;
-        fx.spark(fx.at(x, y, rnd(-.6, 1)), fx.dir(x, Math.cos(a) * 80, Math.sin(a) * 80, 0), [.95 * k, .9 * k, .82 * k], .17, .06 * k, 0, 2);
+        fx.spark(fx.at(x, y, rnd(-.6, 1)), fx.dir(x, Math.cos(a) * 80, Math.sin(a) * 80, 0), [1.7 * k, .7 * k, .2 * k], .17, .06 * k, 0, 2);
       }
       if (dt > 0) for (let i = 0; i < (out ? 5 : 3); i++) {
-        const q = from(), l = out ? 3.2 : 2; D.streak(q.x + q.c * l, q.y + q.s * l, q.x, q.y, .02, .07, [1, .95, .9], .35, rnd(-1, 1));
+        const q = from(), l = out ? 3.2 : 2; D.streak(q.x + q.c * l, q.y + q.s * l, q.x, q.y, .02, .07, [1.7, .7, .18], .35, rnd(-1, 1), 1);
         if (out && Math.random() < 36 * dt) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, q.c * q.v * 1.4, q.s * q.v * 1.4, 0), FIRE, .8, .07);
       }
     }
-    // Tears.
+    this.weep(run, b, t, dt, D, fx);
+  }
+  // Its tears are water. One swells at the duct and runs ahead down the wall, thin; where it's going to land the deck glows orange;
+  // then all of it comes down, breaks on every ledge in its way, and leaves the wall wet.
+  weep(run, b, t, dt, D, fx) {
+    let n = 0; const W = this.water, pour = (x, top, low, w, k, d = .35) => { const o = W[n++]; if (!o || top - low < .1) return; o.visible = true; this.H.path.at(x, (top + low) / 2, d, o.position); o.rotation.y = this.H.path.heading(x); o.scale.set(w, top - low, 1); o.material.uniforms.k.value = k; o.material.uniforms.size.value.set(w, top - low); o.material.uniforms.at.value = x; };
+    const decks = (x, y0, y1) => run.T.floors.filter(f => f.live && f.x0 < x + .8 && f.x1 > x - .8 && f.y0 <= y1 && f.y0 >= y0 - .3), WET = this.wet ||= [];
     for (const q of b.tears) {
-      if (q.t < 0) { const k = clamp(1 + q.t, 0, 1); D.glow(q.x, q.y1, .6 + .9 * k, TEAR, .3 + .6 * k, .3); D.beam(q.x, q.y1, q.x, q.y0, .03, TEAR, .16 + .2 * k * (.6 + .4 * Math.sin(t * 30)), 0); const y = q.y1 - ((t * 3 + q.x) % 1) * 5 * k; D.streak(q.x, y + .5, q.x, y, .02, .16, TEAR, k, .2); continue; }
-      const h = q.head, u = q.tail; if (u <= h) continue;
-      D.beam(q.x, u, q.x, h, 1.05, [.32, .62, .68], .55, .1); D.beam(q.x, u, q.x, h, .5, [.7, 1.4, 1.5], .75, .3);
-      for (let i = 0; i < 6; i++) { const x = q.x + (i - 2.5) * .3, o = ((t * 5 + i * .37) % 1) * 5; for (let y = u - o; y > h; y -= 5) D.streak(x, y, x, Math.max(h, y - 2.4), .02, .12, [1.6, 2.4, 2.5], .5, .4); }
-      if (h <= q.y0 + .2 || true) { fx.burst(q.x, Math.max(h, q.y0) + .1, 3, TEAR, 9, { a: Math.PI / 2, arc: 1.2, life: .35, g: 30 }); if (Math.random() < .5) fx.smoke(q.x, Math.max(h, q.y0) + .4, 1, [.6, .75, .78], 2.4, { w: .8, op: .3, vy: 1 }); }
+      if (q.t < 0) {
+        const k = clamp(1 + q.t, 0, 1), run2 = smooth(.15, 1, k); D.sprite(ORB, q.x, q.y1 - .3 * k, .35 + .75 * k, TEAR, .4 + .5 * k, .5); D.glow(q.x, q.y1, .6 + .9 * k, TEAR, .2 + .4 * k, .3); pour(q.x, q.y1, lerp(q.y1, q.y0, run2), .3 + .16 * k, .9);
+        for (const f of decks(q.x, q.y0, q.y1)) { const a = k * (.6 + .4 * Math.sin(t * 30)), x0 = Math.max(f.x0, q.x - 1.1), x1 = Math.min(f.x1, q.x + 1.1); D.beam(x0, f.y0 + .06, x1, f.y0 + .06, .16, FIRE, a, 1.2, 1); }
+        continue;
+      }
+      const h = q.head, u = q.tail; if (!q.ran) { q.ran = true; WET.push({ x: q.x, y0: q.y0, y1: q.y1, t: 0, q }); } if (u <= h) continue;
+      pour(q.x, u, h, 2.3, 1); D.glow(q.x, Math.max(h, q.y0) + .6, 2.6, TEAR, .16, .8);
+      for (const f of decks(q.x, Math.max(h, q.y0), u)) { fx.burst(q.x + rnd(-.9, .9), f.y0 + .12, 2, TEAR, 10, { a: Math.PI / 2, arc: 1.5, life: .42, g: 34 }); if (Math.random() < 14 * dt) fx.smoke(q.x + rnd(-1, 1), f.y0 + .4, 1, [.55, .74, .78], 2.2, { w: .7, op: .28, vy: 1 }); }
     }
+    for (const q of WET) { if (q.q.t < q.q.on) continue; q.t += dt; const k = 1 - q.t / 3; if (k > 0) { pour(q.x, q.y1, q.y0, .2 + .3 * k, .75 * k, .1); if (Math.random() < 5 * dt * k) fx.burst(q.x, q.y0 + .1, 2, TEAR, 4, { a: Math.PI / 2, arc: 1, life: .25, g: 30 }); } }
+    this.wet = WET.filter(q => q.t < 3); for (; n < W.length; n++) W[n].visible = false;
   }
   // What runs down from under the lid.
   leak(b, e, f, t, hot, D, fx) {
@@ -307,16 +323,21 @@ export class FaceView {
     const s = this.H.path.at(clamp(x, 1, run.path.length - 1), y, d, g.position), hd = this.H.path.heading(x);
     H.rz = b?.stage === 3 ? damp(H.rz || 0, side ? h.dir * Math.PI / 2 : 0, 13, dt) : side ? h.dir * Math.PI / 2 : 0; g.rotation.set(0, hd, H.rz, 'YXZ'); g.position.y += side ? 0 : back * 24;
     H.inner ||= g.children.slice(); void s;
-    H.f.concat(H.thumb).forEach((f, i) => { const c = curl + .05 * Math.sin(t * 9 + i) * (1 - open); if (H.own) { if (f.out) { const gap = Math.max(h.part || 0, open), s = gap * (f.inner ? .17 : .2), z = gap * (f.inner ? 1.5 : 1.7) - cov * (1 - gap) * (f.inner ? .25 : .7); f.a.rotation.y = f.y0 - f.out * s; f.a.position.z = f.z0 + f.out * z; } f.a.rotation.z = c * .5 - open * .12; f.b.rotation.z = -c * 1.1 + open * .05; f.c.rotation.z = -c * 1.0 + open * .1; return; } f.a.rotation.x = -c * .55 + open * .1; f.b.rotation.x = c * 1.3 - open * .05; f.c.rotation.x = c * 1.2 - open * .12; });
+    H.f.concat(H.thumb).forEach((f, i) => { const c = curl + .05 * Math.sin(t * 9 + i) * (1 - open); if (H.own) { if (f.out) { const gap = Math.max(h.part || 0, open);
+      if (over && !open) { // it peeks through one gap at a time: the fingers left of it go left, the others right
+        const all = H.f, lo = H.zlo ??= Math.min(...all.map(q => q.z0)), hi = H.zhi ??= Math.max(...all.map(q => q.z0)), step = (hi - lo) / 3, away = clamp((f.z0 - ((lo + hi) / 2 - (h.slotx || 0) * step)) / (step * .5), -1, 1);
+        f.a.rotation.y = f.y0 - away * gap * .13; f.a.position.z = f.z0 + away * gap * 1.25 - f.out * cov * (1 - gap) * (f.inner ? .25 : .7);
+        f.a.rotation.z = c * .5; f.b.rotation.z = -c * 1.1; f.c.rotation.z = -c * 1.0; return; }
+      const s = gap * (f.inner ? .17 : .2), z = gap * (f.inner ? 1.5 : 1.7) - cov * (1 - gap) * (f.inner ? .25 : .7); f.a.rotation.y = f.y0 - f.out * s; f.a.position.z = f.z0 + f.out * z; } f.a.rotation.z = c * .5 - open * .12; f.b.rotation.z = -c * 1.1 + open * .05; f.c.rotation.z = -c * 1.0 + open * .1; return; } f.a.rotation.x = -c * .55 + open * .1; f.b.rotation.x = c * 1.3 - open * .05; f.c.rotation.x = c * 1.2 - open * .12; });
     if (h.st === 'press' && !h.fell) for (const f of h.ls) { // which ledges are going, and how soon
       const k = clamp(h.t / 1.8, 0, 1), a = (.25 + .6 * k) * (.7 + .3 * Math.sin(t * (8 + 14 * k)));
-      D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, 1, .3], a * .3, .8); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .06, [2.6, 1, .3], a, .9);
+      D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, .74, .07], a * .3, .8, 1); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .09, [2.6, .74, .07], a, .9, 1);
       if (Math.random() < .5) fx.smoke(rnd(f.x0, f.x1), f.y0 - .5, 1, [.5, .46, .42], 1.2, { w: .35, op: .4, life: .7, vy: -2 });
     }
     if (h.st === 'warn') { // where the claws will go
-      const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * 34)), c = [2.6, .8, .2];
-      if (side) { D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .9, c, a * .16, .1); D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .05, c, a, .3); }
-      else for (const q of FINGERS) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .7, c, a * .16, .1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .045, c, a, .3); }
+      const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * 34)), c = [2.6, .74, .07];
+      if (side) { D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .9, c, a * .3, .1, 1); D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .09, c, a * 1.3, .3, 1); }
+      else for (const q of FINGERS) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .7, c, a * .3, .1, 1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .09, c, a * 1.3, .3, 1); }
     }
     if (h.st === 'rake') for (const q of side ? [0] : FINGERS) { const X = h.px + (side ? 0 : q); fx.burst(X, h.py, 3, FIRE, 14, { a: side ? (h.dir > 0 ? Math.PI : 0) : Math.PI / 2, arc: .7, life: .4 }); D.sprite(STAR, X, h.py, 1.6, FIRE, .8, .5, t * 7); }
   }
@@ -334,9 +355,22 @@ function hang(m, x, d, w, dep, h, tint = 1) {
   m.at(x, 0, d); m.grid('enamel', prof.map(([k, t]) => Array.from({ length: N + 1 }, (_, j) => { const a = j / N * 6.2832, c = Math.cos(a), q = Math.sin(a), X = Math.sign(c) * Math.abs(c) ** .62, Z = Math.sign(q) * Math.abs(q) ** .62; return [X * w * .5 * k, -h * t, Z * dep * .5 * k]; })), { wrap: true, hue: PALE, shade: i => lerp(.45, 1.12, prof[i][1]) * tint, uv: (i, j) => [j / N * 2 + x * .37, .03 + prof[i][1] * .94] });
 }
 
+// Falling water, seen against the light: dark in the middle, bright where it's thin, with the evening sky running over it.
+function water() {
+  return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: U.time, k: { value: 0 }, at: { value: 0 }, size: { value: new THREE.Vector2(1, 1) } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform float t, k, at; uniform vec2 size;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+    float body(vec2 p){ return n(vec2(p.x * 2.1 + at, p.y * .32 + t * 7.)) * .6 + n(vec2(p.x * 5.3 - at, p.y * .5 + t * 11.)) * .4; }
+    void main(){ float x = v.x * 2. - 1.; vec2 p = vec2(v.x * size.x, v.y * size.y); float b = body(p), e = .012 + size.x * .03, dx = body(p + vec2(e, 0.)) - b, w = .8 + .2 * n(vec2(at, p.y * .7 + t * 9.)) , a = 1. - smoothstep(w - .22, w, abs(x));
+      float thin = smoothstep(.35, .95, abs(x) / w), glint = smoothstep(.10, .26, dx) , cord = smoothstep(.62, .8, b);
+      vec3 c = mix(vec3(.03, .17, .22), vec3(.16, .52, .6), thin * .7 + cord * .45); c += vec3(1.5, 1.15, .8) * glint + vec3(.5, 1.1, 1.2) * smoothstep(.1, .24, -dx) * .8 + vec3(.6, .85, .9) * pow(thin, 3.) * .5;
+      float foam = smoothstep(1.6, 0., p.y) * smoothstep(.45, .7, b); c = mix(c, vec3(.75, .95, 1.), foam * .8);
+      gl_FragColor = vec4(c, a * k * (.72 + .28 * max(max(thin, glint), foam))); }` }));
+}
 const DUSK = [1.5, 1.15, .7], WALL = 8, LAMP = [3, 1.75, .6], SUN = [1.7, 1.12, .5], P0 = {}, P1 = {};
 const near = (run, x, y) => Math.hypot(x - run.p.x, y - run.p.y);
 when('platePop', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 3.4, [2.6, 1.3, .4], { chunks: 22 }); fx.ring(fx.at(e.x, e.y, 1), 1, 8, [2.6, 1.3, .4], .45); cam.shake(.55, near(run, e.x, e.y)); cam.kick = 1; run.stop = Math.max(run.stop, .06); });
+when('eyeSting', (v, e, run, fx, cam) => { fx.burst(e.x, e.y, 14, TEAR, 10, { life: .5, g: 24 }); fx.ring(fx.at(e.x, e.y, .6), .4, 2.6, TEAR, .22); cam.shake(.14); });
+when('lampOwn', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, 1), 5, FIRE, .16); fx.burst(e.x, e.y, 46, FIRE, 20, { life: .8, g: 20 }); fx.light(fx.at(e.x, e.y, 3), FIRE, 400, 40, .5); cam.shake(.4); run.stop = Math.max(run.stop, .1); });
 when('eyeHurt', (v, e, run, fx, cam) => { for (let i = 0; i < 10; i++) fx.puff(fx.at(e.x + rnd(-3, 3), e.y + rnd(-3, 2), .4), fx.dir(e.x, rnd(-3, 3), rnd(-4, 1), rnd(1, 4)), [.55, .75, .8], 1, 1, 1.6, .3); fx.burst(e.x, e.y, 26, TEAR, 11, { life: .7, g: 20 }); cam.shake(.5); });
 when('eyeShut', (v, e, run, fx, cam) => { cam.shake(.7); cam.kick = 1; run.stop = Math.max(run.stop, .12); for (let i = 0; i < 26; i++) fx.burst(e.x + rnd(-8, 8), e.y - rnd(2, 9), 2, TEAR, 6, { life: 1, g: 24 }); });
 when('browLift', (v, e, run, fx, cam) => { cam.shake(.7, near(run, e.x, e.y) * .6); cam.kick = 1; fx.flash(fx.at(e.x, e.y - 1, 1.2), 3, [2.4, 1.8, 1], .12); fx.chunks(e.x, e.y - 3, 18, 8, .34); for (let i = 0; i < 26; i++) fx.smoke(e.x + rnd(-3.6, 3.6), e.y - rnd(0, 3.4), 1, [.6, .54, .46], 2.4, { w: .9, op: .5, life: 1.6, vy: -2.4 }); });

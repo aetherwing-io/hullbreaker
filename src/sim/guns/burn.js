@@ -3,7 +3,8 @@ import { touches, due, nip, ignite, shove, latch, crawl, poke, swat } from './ki
 import { flying } from './rivet.js';
 import { hypot } from '../../core/math.js';
 
-// B   Torch: a short hot cone. Whatever it licks stays lit.
+// B   Torch: a hot tongue that grows while you hold it, from six metres to nine. Whatever it
+//     licks stays lit. It curls round edges, and pointed down it burns through a deck.
 // BB  Furnace: a river of fire. It rolls along decks, climbs walls, shoves small
 //     things back and leaves the ground burning.
 export const guns = {
@@ -11,10 +12,11 @@ export const guns = {
     name: 'Torch', els: 'B',
     fire(run, g, dt, hold, m) {
       if (hold && !g.was) fired(run, 'torch', m);
-      g.was = hold; g.charge = Math.max(0, Math.min(1, g.charge + (hold ? dt / .12 : -dt / .1)));
+      g.was = hold; g.charge = Math.max(0, Math.min(1, g.charge + (hold ? dt / .12 : -dt / .1))); g.long = Math.max(0, Math.min(1, (g.long || 0) + (hold ? dt / .9 : -dt / .5)));
       if (!hold || g.t > 0) return;
       g.t = Math.max(g.t, -dt) + .042;
-      puff(run, m, m.a + run.rng.range(-.14, .14), 16.5 + run.rng.range(-2, 2), { els: 'B', r0: .2, r1: .72, drag: 3.4, life: .6, tick: .1, dmg: 3.5, burn: [2.6, 8] });
+      const l = g.long;
+      puff(run, m, m.a + run.rng.range(-.14, .14) * (1 - .3 * l), 18 + 7.5 * l + run.rng.range(-2, 2), { els: 'B', r0: .2, r1: .72 + .08 * l, drag: 3.4 - .6 * l, life: .6 + .12 * l, tick: .1, dmg: 3.1, burn: [2.6, 8] });
       run.p.recoil = Math.max(run.p.recoil, .25);
     },
   },
@@ -64,7 +66,7 @@ export const shots = {
       s.r = s.r0 + (s.r1 - s.r0) * Math.pow(u, .6);
       if (s.o) {
         s.v *= k;
-        if (!crawl(run, s, s.v * dt, s.r * .45, false)) { s.o = null; s.crawl = s.free = s.still = false; s.vx = s.tx * s.v; s.vy = s.ty * s.v + 2; }
+        if (!crawl(run, s, s.v * dt, s.r * .45, !s.big)) { s.o = null; s.crawl = s.free = s.still = false; s.vx = s.tx * s.v; s.vy = s.ty * s.v + 2; }
       } else { const w = s.ride * (1 - u * .5); s.vx *= k; s.vy = w + (s.vy - w) * k + (s.big ? 7 : 5) * u * dt; }
       if (s.t > s.life * .85) return;
       for (const f of run.foes) {
@@ -81,6 +83,8 @@ export const shots = {
     wall(run, s, w) {
       if (!w.o) { s.gone = true; return; }
       const v = hypot(s.vx, s.vy), along = s.vx * w.ny - s.vy * w.nx;
+      // Steeply down on a deck the torch goes through it, or whoever is below him would be out of reach.
+      if (w.deck && !s.big && Math.abs(along) < v * .8) { s.decks = 0; if (run.frame % 3 === 0) run.emit('scorch', { x: w.x, y: w.y, nx: w.nx, ny: w.ny }); return; }
       const up = w.nx < 0 ? 1 : -1, way = Math.abs(along) > v * .3 ? Math.sign(along) : Math.abs(w.ny) > .5 ? run.rng.sign() : run.rng.chance(.85) ? up : -up;
       latch(s, w, way); s.v = Math.max(Math.abs(along), v * .62);
       if (s.big && w.ny > .5 && s.t > .12) plant(run, w.x, w.y, w.o, 'BB');

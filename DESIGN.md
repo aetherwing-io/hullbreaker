@@ -38,9 +38,10 @@ climb quicker and prettier.
 
 ## The gun: two cells, fourteen guns, zero menus
 
-RIG's gun holds **two cells**. The gun *is* whatever they fuse into. Grab a new
-cell and the older one drops out. Shoot a floating capsule to change its element
-before you take it. **Purge** throws the older cell (or the one the titan has antibodies for) as a room-clearing bomb and
+RIG's gun holds **two cells**. The gun *is* whatever they fuse into. With a free slot,
+a new cell is taken at a touch. With both full he has to stay in its ring a moment, or press down in
+it, and the older one drops out: no gun is ever swapped away in passing. Armor he has no room for
+waits for him. Shoot a floating capsule to change its element before you take it. **Purge** throws the older cell (or the one the titan has antibodies for) as a room-clearing bomb and
 leaves you with a single until you find another.
 
 | | RIVET (orange) | ARC (cyan) | SEEK (violet) | BURN (gold-red) |
@@ -118,6 +119,9 @@ The same sign always means the same thing, on every level.
 | A broken edge, one cable, a red lamp | It will fall |
 | A railing at a corner | Nothing within reach that way |
 | A dark disc with a sign | Take it: nut, bolt, arrow, flame, or a plus for armor |
+| Three sparks circling it | A shot changes it |
+| The sparks stand still, joined by a broken ring | This one, now: from 3 m off, or half a second before RIG touches it, no shot changes it |
+| The ring fills, an arrow over it | RIG's gun is full. Stay in the ring (.3 s) or press down in it and they change places. Running, jumping, dashing or climbing through takes nothing |
 | A mark that fills on the floor | Something lands there when it's full |
 | Orange glow | About to strike |
 | A door with light in it, a lit cage on a cable | The way out |
@@ -160,7 +164,8 @@ dumps, no radio chatter, no cute names. If a line explains something the player
 just saw, delete it.
 The titan is a very big thing with a very small worry: the horror is played straight, and what's
 funny is only the situation. The first time you hear the line you know. The second time, on the next
-try or the next climb, he says something else, and if he has nothing to add, he says nothing. Seven to
+try or the next climb, he says something else, and if he has nothing to add, he says nothing. No line
+ever comes twice in one level. The best ones are sincere questions ("Did I get it?"). Seven to
 ten lines a level, never over a hint or a boss's warning. The scenes that carry the story (the Hand's
 "Hold still.", both hands, the Face, the ear, the end) always keep their words.
 

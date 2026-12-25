@@ -14,7 +14,7 @@ import { clamp, damp, hypot, lerp, smooth } from '../../core/math.js';
 //   rise  climb  inhale  stagger  hush  lunge  inside  heave  choke  last  fall
 //
 // Eyes, elbows, the throat and the hanging canisters are ordinary 'part' foes.
-const HP = 3600, REACH = 11.2, FLOOR2 = .6;
+const HP = 3780, REACH = 11.2, FLOOR2 = .6;
 const EYES = [[-10.6, 2.6], [-6.6, 4], [-2.4, 2.4], [2.6, 2.7], [6.9, 4.1], [10.8, 2.5]];
 
 BOLTS.scrap = {

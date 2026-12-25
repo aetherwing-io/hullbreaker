@@ -78,7 +78,7 @@ export class View {
   // first explosion and the first enemy don't stop the game to build a shader.
   warm(run) {
     const p = run.p, D = this.draw, fx = this.fx, r = this.r;
-    this.mats.hold(r, run.level.id);
+    this.mats.hold(r, run.level.id, run.dawn);
     for (let i = 0; i < 9; i++) D.sprite(i, p.x, p.y, .001, [0, 0, 0], .01); D.streak(p.x, p.y, p.x + .001, p.y, .001, .001, [0, 0, 0], .01); D.beam(p.x, p.y, p.x + .001, p.y, .001, [0, 0, 0], .01);
     this.m0 ||= new THREE.Matrix4().makeScale(1e-4, 1e-4, 1e-4); fx.chunk.setMatrixAt(0, this.m0); fx.chunk.count = 1; fx.chunk.instanceMatrix.needsUpdate = true;
     const hot = this.warmHot ||= new THREE.Mesh(new THREE.PlaneGeometry(1e-4, 1e-4), new THREE.MeshBasicMaterial({ color: '#000' })); hot.position.copy(this.cam.look); this.scene.add(hot);
@@ -110,7 +110,7 @@ export class View {
   frame(run, dt, mode, skip) {
     if (!run) return;
     this.t += dt; U.time.value = this.t;
-    if (run.ending) { this.ending ||= new Ending(this, run); if (this.ending.frame(run, dt, skip)) return; }
+    if (run.ending || run.dawn) { this.ending ||= new Ending(this, run); if (this.ending.frame(run, dt, skip)) return; } else if (this.ending) { this.ending.dispose(); this.ending = null; }   // dawn: the morning after, behind the title
     const u = this.post.final.uniforms;
     this.cam.update(run, dt, this.aspect); this.sky.update(run, this.cam, dt); this.hull.update(run.time, run, dt, this.cam);
     U.fever.value = damp(U.fever.value, Math.max(0, (run.heat - 1.6) / 2.4) * .55, 1, dt);
@@ -126,7 +126,7 @@ export class View {
 }
 const tmp = new THREE.Vector3();
 // Off the graphics card with it. The lettering too: it was painted for one level only, 23 MB a round.
-const away = o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isCanvasTexture) v.dispose(); };
+const away = o => { o.geometry?.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isCanvasTexture) v.dispose(); };
 const DUST = [.3, .26, .22], STEAM = [.5, .62, .66];
 
 const ON = {

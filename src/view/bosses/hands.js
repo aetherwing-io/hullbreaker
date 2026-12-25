@@ -9,6 +9,7 @@ import { HOLE, COLD, spur, palm, forearm, phalanx, pierce, drum, shield, wheels,
 import { clamp, lerp, damp, smooth, Rng } from '../../core/math.js';
 import { GLOW, RING, STAR } from '../draw.js';
 import { Mouth } from '../mouth.js';
+import { weld } from '../weld.js';
 
 // BOTH HANDS, drawn. One set of armor, hung twice: the second hand is the first in a
 // mirror. Rime grows on whatever faces the sky and flies off when they hit each other.
@@ -43,7 +44,8 @@ const BEAM = { vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position =
 class Pair {
   constructor(mats) {
     const M = frosted(mats), r = new Rng(77), G = this.g = new THREE.Group(), glow = () => pierce(hook(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })), false);
-    const made = m => { const g = m.build(M); g.traverse(o => { if (o.isMesh) o.castShadow = o.material === M.get('plate') || o.material === M.get('plate_dark'); }); return g; };   // rigid parts, so what's out of the picture is skipped
+    const slack = { plate_dark: rimed(mats.get('plate_dark')), bronze: rimed(mats.get('bronze')) }, N = { get: k => slack[k] || M.get(k) };   // for what isn't welded: one material on both kinds costs a change of program in every picture
+    const made = (m, by = M) => { const g = m.build(by); g.traverse(o => { if (o.isMesh) o.castShadow = o.material === M.get('plate') || o.material === M.get('plate_dark'); }); return g; };   // rigid parts, so what's out of the picture is skipped
     const P = made(palm(r, false)), A = made(forearm(r)), seg = FINGERS.map((q, i) => [0, 1, 2].map(s => made(phalanx(i, s, r))));
     const kn = FINGERS.map(q => {
       const w = q.w / 2 * .96, k = mesher(1.2), c = mesher(1.2), g = mesher(1), pat = mesher(1.2);
@@ -53,18 +55,22 @@ class Pair {
       for (const s of [1, -1]) { g.at(0, 0, s * w * 1.2, 0, 1, s > 0 ? 0 : PI); g.lathe('glow', [[w * .8, .02], [w * .72, .05]], 28, { hue: [1, 1, 1] }); }
       // Where you broke it the last time: straps of raw plate, bolted across the joint.
       for (const a of [PI * .22, PI * .45, PI * .68]) { const C = Math.cos(a) * w * 1.56, Q = Math.sin(a) * w * 1.56; pat.at(C, Q, 0, a - PI / 2, 1, 0, -PI / 2); pat.plate('bronze', [[-.42, -w * 1.02], [.42, -w * 1.02], [.5, 0], [.42, w * 1.02], [-.42, w * 1.02], [-.5, 0]], -.05, .16, .06, { tint: .62 }); for (const z of [-.74, .74]) pat.bolt(0, w * z, .16, .15); }
-      return { k: made(k), c: made(c), g: made(g), p: made(pat) };
+      return { k: made(k), c: made(c), g: made(g), p: made(pat, N) };
     });
+    // Palm and arm of each hand by themselves (one hand is the other's mirror image), everything stiff besides them in one lot.
+    const both = new THREE.Group(), own = [new THREE.Group(), new THREE.Group()]; G.add(both, ...own);
     this.h = [0, 1].map(n => {
-      const use = g => { const c = g.clone(); c.matrixAutoUpdate = false; G.add(c); return c; };
+      const use = (g, on = both) => { const c = g.clone(); c.matrixAutoUpdate = false; on.add(c); return c; };
       return {
-        palm: use(P), arm: use(A), t: 0,
-        f: FINGERS.map((q, i) => { const mat = glow(), o = { seg: seg[i].map(use), k: use(kn[i].k), cap: use(kn[i].c), glow: use(kn[i].g), pat: n === 0 && i < 4 ? use(kn[i].p) : null, mat, lift: 0 }; o.glow.traverse(m => { if (m.isMesh) m.material = mat; }); o.p = new Piston(M, .27 * q.w / 3, 2.3); G.add(o.p.g); return o; }),
-        wp: [[1.5, 2.2, -3.4], [1.5, 2.2, 3.4], [1, -1.7, -3], [1, -1.7, 3]].map(a => { const p = new Piston(M, .42, 3.4); G.add(p.g); return { p, a }; }),
-        wc: [0, 1, 2, 3].map(i => { const c = new Cable(M.get(i % 2 ? 'plate_dark' : 'bronze'), i % 2 ? .22 : .17), z = (i / 3 - .5) * 8; G.add(c.g); return { c, a: [-.4, i % 2 ? 1.3 : -1.2, z], b: [WRIST + .4, i % 2 ? 2 : -2, -z * 1.05], sag: .4 + (i % 3) * .4 }; }),
+        palm: use(P, own[n]), arm: use(A, own[n]), t: 0,
+        f: FINGERS.map((q, i) => { const mat = glow(), o = { seg: seg[i].map(g => use(g)), k: use(kn[i].k), cap: use(kn[i].c), glow: use(kn[i].g, G), pat: n === 0 && i < 4 ? use(kn[i].p, G) : null, mat, lift: 0 }; o.glow.traverse(m => { if (m.isMesh) m.material = mat; }); o.p = new Piston(M, .27 * q.w / 3, 2.3); both.add(o.p.g); return o; }),
+        wp: [[1.5, 2.2, -3.4], [1.5, 2.2, 3.4], [1, -1.7, -3], [1, -1.7, 3]].map(a => { const p = new Piston(M, .42, 3.4); both.add(p.g); return { p, a }; }),
+        wc: [0, 1, 2, 3].map(i => { const c = new Cable(N.get(i % 2 ? 'plate_dark' : 'bronze'), i % 2 ? .22 : .17), z = (i / 3 - .5) * 8; G.add(c.g); return { c, a: [-.4, i % 2 ? 1.3 : -1.2, z], b: [WRIST + .4, i % 2 ? 2 : -2, -z * 1.05], sag: .4 + (i % 3) * .4 }; }),
         sh: FINGERS.map(() => { const s = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, ...MARK })); s.renderOrder = 4; s.visible = false; G.add(s); return s; }),
       };
     });
+    this.skin = own.map((g, n) => weld(g, [this.h[n].palm, this.h[n].arm]));   // 490 calls otherwise, shadows and all
+    weld(both, this.h.flatMap(h => [...h.f.flatMap(o => [...o.seg, o.k, o.cap, o.p.a, o.p.b]), ...h.wp.flatMap(w => [w.p.a, w.p.b])]));
     this.beams = [0, 1].map(() => {
       const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3).setUsage(THREE.DynamicDrawUsage)); bg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2)); bg.setIndex([0, 2, 1, 1, 2, 3]);
       const m = new THREE.Mesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, set: { value: 0 }, t: { value: 0 }, since: { value: 0 } }, ...BEAM })); m.frustumCulled = false; m.renderOrder = 3; m.visible = false; G.add(m); return m;
@@ -104,7 +110,7 @@ BOSS_VIEWS.hands = {
       },
       one(run, b, h, m, dt, fx, D) {
         const th = head(h.O[0], h.O[2]); at(h.O[0], h.O[1], h.O[2], O); turn(h.F, th, F); turn(h.U, th, U); turn(h.S, th, S); turn(h.G, th, G);
-        frame(m.palm, O, F, U, S);
+        frame(m.palm, O, F, U, S); for (const s of M.skin[h.i]) s.scale.z = h.mirror || 1;   // moves nothing: it only says which side of a mirrored hand is its outside
         Y.copy(U).addScaledVector(G, -U.dot(G)).normalize(); Z.crossVectors(G, Y).multiplyScalar(h.mirror); frame(m.arm, O, G, Y, Z);
         const rel = (v, out) => { turn([v[0] - h.O[0], v[1] - h.O[1], v[2] - h.O[2]], th, out); return out.add(O); };
         for (const w of m.wp) w.p.set(loc(m.palm, ...w.a, a), loc(m.arm, 7.4, w.a[1] * 1.55, -w.a[2] * 1.1, c));
@@ -206,5 +212,5 @@ when('handsShut', (v, e, run, fx, cam) => { for (const s of [-1, 1]) fx.smoke(e.
 when('handsBroken', (v, e, run, fx, cam) => { const B = v.boss; if (B?.pair) for (const h of B.b.h) for (const f of h.f) { const P = f.J[1]; fx.boom(P[0], P[1], 2.6, [.9, 1.4, 2], { chunks: 8 }); } fx.flash(fx.at(e.x, e.y, 3), 8, [.6, .8, 1], .12); cam.kick = 1; });
 when('handsBrush', (v, e, run, fx) => { const n = 5 + (e.x1 - e.x0 | 0); for (let i = 0; i < n * 2; i++) fx.puff(fx.at(R(e.x0, e.x1), e.y + R(-.4, .5), R(-1.5, 2)), fx.dir(e.x0, R(-2, 2), R(-7, 1), R(0, 3)), SNOW, R(.5, 1), R(.4, .9), 2, .5); });
 when('handsRob', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, 2), .4, 4.5, HOT, .3, .9); fx.burst(e.x, e.y, 24, HOT, 15, { a: e.dir > 0 ? .4 : PI - .4, arc: 1.2, life: .45, d: 1 }); fx.smoke(e.x, e.y, 8, SNOW, 4, { vx: e.dir * 10, w: .6, op: .5, life: .7 }); cam.kick = Math.max(cam.kick, .5); });
-when('handsCup', (v, e, run, fx) => { fx.smoke(e.x, e.y + .3, 14, SNOW, 3, { w: .8, op: .5, life: 1.3 }); });
+when('handsCup', (v, e, run, fx) => { for (const i of [-1, 1]) fx.smoke(e.x + i * 7, e.y + .6, 6, SNOW, 3, { w: .7, op: .35, life: 1 }); });   // off the rims, never around him
 when('handsDrop', (v, e, run, fx) => { for (let i = 0; i < 24; i++) fx.puff(fx.at(e.x + R(-5, 5), e.y + R(-2, 1), R(0, 4)), fx.dir(e.x, R(-3, 3), R(-9, -2), R(-1, 2)), SNOW, 1, R(.3, .8), 2, .5); });

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORDER, LEVELS } from '../src/levels/index.js';
-import { serve, launch, visit, speed, until, press, within, KEY } from './fast.mjs';
+import { serve, launch, visit, speed, until, press, within, KEY, FINALE } from './fast.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), av = process.argv.slice(2), QUICK = av.includes('--quick'), only = av.includes('--only') ? av[av.indexOf('--only') + 1].split(',') : null;
 const LAST = ORDER.length - 1, same = (a, b) => JSON.stringify(a) === JSON.stringify(b), sleep = ms => new Promise(ok => setTimeout(ok, ms));
 
@@ -54,28 +54,34 @@ let kept, visits = 0; globalThis.localStorage = { getItem: () => (kept ? JSON.st
 let turn = Promise.resolve(); const alone = f => (turn = turn.then(f, f));   // there's only one storage, and everybody wants to write in it
 const open = async s => { kept = s; return (await import(`../src/ui/save.js?${++visits}`)).save; };
 const saved = c => alone(async () => { const s = await open(null), i = ORDER.indexOf(c.level); for (let k = 0; k < i; k++) { s.score(ORDER[k], { time: 150, score: 1000, grade: 1 }); if (s.after) s.after(ORDER[k]); else s.reach(k + 1); } s.told(15); s.hold({ ...c, tally: { id: c.level, time: 0, hits: 0, chain: 0, kills: 0, deaths: 0, base: c.score }, carry: { cells: c.cells, score: c.score, flags: c.flags } }); return kept; });
-const quickSave = l => ({ level: l, from: (p => ({ x: p.x, y: p.y, i: LEVELS[l]().points.length - 1 }))(LEVELS[l]().points.at(-1)), cells: ['R', 'B'], score: 12345, flags: { used: { R: 1, A: 0, S: 0, B: 1 }, two: true }, seed: 11, heat: 1.2 });
+const before = l => room(1, async () => { const r = await node(['tools/full.mjs', '--level', l, '--seed', '8', '--human', 'average', '--saves']), c = /^SAVE (.*)$/m.exec(r.out); must(r.ok && c, `${l}, Node: ${r.out.trim().split('\n').filter(q => !q.startsWith('SAVE')).at(-1)}`); return JSON.parse(c[1]); });   // --quick: each level by itself
+// Good enough to look at a place for a few seconds, not to win from: what he did on the way there isn't in it.
+const spot = l => { const P = LEVELS[l]().points; return { from: { ...P.at(-1), i: P.length - 1 }, cells: ['R', 'B'] }; };
 // The results, then CLIMB ON with the real key: is the next level really the next, and does RIG walk in with what he had?
 async function climbOn(p, i) {
-  const a = await p.evaluate(() => FAST.state()), next = ORDER[i + 1], s = JSON.parse(await p.evaluate(k => localStorage.getItem(k), KEY));
+  const next = ORDER[i + 1], a = await p.evaluate(l => FAST.state(l), next), s = JSON.parse(await p.evaluate(k => localStorage.getItem(k), KEY));
   must(s?.climb?.level === next && s.climb.cells.join('') === a.cells && s.climb.score === a.score, `after ${a.level} the save says ${s?.climb?.level} with ${s?.climb?.cells} and ${s?.climb?.score}, RIG has ${a.cells} and ${a.score}`);
   await sleep(950); await press(p); must(await p.evaluate(() => FAST.leave()), `${a.level}: CLIMB ON does nothing`); const b = await p.evaluate(() => FAST.state());
-  must(b.level === next, `${a.level} leads to ${b.level}, not to ${next}`); for (const k of ['cells', 'score', 'flags']) must(a[k] === b[k], `${a.level} to ${next}: ${k} ${a[k]} became ${b[k]}`); must(Math.abs(b.heat - a.heat * .6) < .01, `${a.level} to ${next}: heat ${a.heat} became ${b.heat}`);
+  must(b.level === next, `${a.level} leads to ${b.level}, not to ${next}`); for (const k of ['cells', 'score']) must(a[k] === b[k], `${a.level} to ${next}: ${k} ${a[k]} became ${b[k]}`); const [was, is] = [a.kept, b.flags].map(q => JSON.parse(q)), other = [...new Set([...Object.keys(was), ...Object.keys(is)])].filter(k => !same(was[k], is[k])); must(!other.length, `${a.level} to ${next}: the titan's memory changes: ${other.map(k => `${k} ${JSON.stringify(was[k])} became ${JSON.stringify(is[k])}`).join(', ').slice(0, 300)}`); must(Math.abs(b.heat - a.heat * .6) < .01, `${a.level} to ${next}: heat ${a.heat} became ${b.heat}`);
 }
 const enter = async (p, level) => { await speed(p, p.speed); await press(p); must(await p.evaluate(() => FAST.leave()), 'the title: nothing happens on Enter'); const b = await p.evaluate(() => FAST.state()); must(b.level === level, `the title leads to ${b.level}, not to ${level}`); return b; };
 // One page for each level. It comes from a save, as a player does: plays the last act of the level before, climbs on
 // and plays this one to its end. The first starts at the title without a save, the last goes on through the ending to
 // the title. With --quick only the last acts, each with a few seconds of what comes after.
 const game = e => each(ORDER, async (l, i) => {
-  const act = QUICK ? i : i - 1, c = act < 0 ? null : QUICK ? quickSave(l) : await had[act]; must(act < 0 || c, `${ORDER[act]}: no save to start from, the whole game in Node didn't get that far`);
+  const act = QUICK ? i : i - 1, c = act < 0 ? null : QUICK ? await before(l) : await had[act]; must(act < 0 || c, `${ORDER[act]}: no save to start from, the whole game in Node didn't get that far`);
   const save = c && await saved(c); return guest(e, { save }, async p => {
     let sec = 0, died = 0; const go = async (what, o) => { const r = await until(p, what, o); sec += r.time; died += r.deaths; must(r.sound === 'running', `${r.level}: the sound is ${r.sound || 'not there'}`); };
+    // The ear goes over into SHOCK by itself: no results, no key, and what he has goes with him.
+    const over = async () => { await go('play'); const b = await p.evaluate(() => FAST.state()), s = JSON.parse(await p.evaluate(k => localStorage.getItem(k), KEY)); must(b.level === 'shock' && s.climb?.level === 'shock' && s.climb.cells.join('') === b.cells && s.climb.score === b.score && !s.done, `after the shot he's in ${b.level} with ${b.cells} and ${b.score}, the save says ${s.climb?.level} with ${s.climb?.cells} and ${s.climb?.score}`); };
     const win = async () => { await go('won'); await p.evaluate(() => FAST.mark()); await go('done'); }, end = async () => { await go('title'); const s = JSON.parse(await p.evaluate(k => localStorage.getItem(k), KEY)); must(s.done && !s.climb, 'the end of the game is not in the save'); };
     const b = await enter(p, c ? c.level : l); if (c) must(b.cells === c.cells.join('') && b.score === c.score && b.point === c.from.i, `CONTINUE in ${b.level}: ${b.cells}, ${b.score}, checkpoint ${b.point} instead of ${c.cells.join('')}, ${c.score}, ${c.from.i}`);
-    if (act >= 0 && act < LAST) { await win(); await climbOn(p, act); if (QUICK) await go('time', { game: 8 }); }
-    if (!QUICK && i < LAST) { await win(); if (!i) await climbOn(p, 0); } if (i === LAST) await end();
+    if (act >= 0 && act < LAST) { if (FINALE && ORDER[act] === 'sepsis') await over(); else { await win(); await climbOn(p, act); } if (QUICK) await go('time', { game: 8 }); }
+    if (!QUICK && i < LAST) { if (FINALE && l === 'sepsis') await over(); else { await win(); if (!i) await climbOn(p, 0); } } if (i === LAST) await end();
     const { split, lost, ...pic } = await p.evaluate(() => ({ split: FAST.split, lost: FAST.lost, worst: FAST.pic.worst, stuck: FAST.pic.stuck })); must(!lost, lost); must(!split, `the picture or the sound changes the game: ${split} RIG is somewhere else than without them`); must(pic.worst < 8, `${l}: ${pic.worst.toFixed(0)} s of black`); must(pic.stuck < 4, `${l}: the picture stands still for ${pic.stuck.toFixed(0)} s`);
-    const slips = await p.evaluate(() => [...(HB.sound.slips || [])]); must(!slips.length, `sound: ${slips.join(' | ')}`); return [sec, died, pic.worst];
+    // A sound that isn't there is only silence to a player. The sound keeps its own list of those; where it happened is in what the page said.
+    const slips = await p.evaluate(() => [...(HB.sound.slips || [])]); must(!slips.length, `sound: ${[...p.bad].filter(q => q.startsWith('sound:')).slice(0, 4).join(' | ') || slips.join(' | ')}`);
+    return [sec, died, pic.worst];
   });
 }).then(r => `${QUICK ? 'the last acts of ' : ''}${ORDER.length} levels, ${Math.round(r.reduce((a, b) => a + b[0], 0))} s of play, ${r.reduce((a, b) => a + b[1], 0)} deaths, black at most ${Math.max(...r.map(q => q[2])).toFixed(1)} s`);
 
@@ -136,7 +142,7 @@ const leak = async () => {
   return guest('chrome', { query: '?god&level=' + ORDER[0], w: 480, h: 270 }, async p => {
     const cdp = await p.context().newCDPSession(p), W = []; await cdp.send('Performance.enable'); await speed(p, { every: 30 });
     for (const round of [1, 2, 3]) {
-      for (const l of round === 3 ? [...ORDER].reverse() : ORDER) { await begin(p, l); const m = await p.evaluate(mood); must(m === alone[l], `${l} is not itself after another level: ${m} instead of ${alone[l]}`); const s = quickSave(l); await begin(p, l, { from: s.from, cells: s.cells }); await until(p, 'time', { game: 5 }); await p.evaluate(l => { HB.start(l, true); HB.run.god = true; }, l); await until(p, 'time', { game: 1 }); }
+      for (const l of round === 3 ? [...ORDER].reverse() : ORDER) { await begin(p, l); const m = await p.evaluate(mood); must(m === alone[l], `${l} is not itself after another level: ${m} instead of ${alone[l]}`); await begin(p, l, spot(l)); await until(p, 'time', { game: 5 }); await p.evaluate(l => { HB.start(l, true); HB.run.god = true; }, l); await until(p, 'time', { game: 1 }); }
       await begin(p, ORDER[0]); await sleep(300); await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(q => [q.name, q.value]));
       W.push({ ...await p.evaluate(() => { const i = HB.view.r.info; return { shapes: i.memory.geometries, pictures: i.memory.textures, shaders: i.programs.length }; }), nodes: m.Nodes, listeners: m.JSEventListeners, MB: +(m.JSHeapUsedSize / 1048576).toFixed(1) });
     }

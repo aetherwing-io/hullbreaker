@@ -17,12 +17,15 @@ import { whitecell } from './whitecell.js';
 import { casket } from './casket.js';
 import { lodger } from './lodger.js';
 import { shoal } from './shoal.js';
+import { scrap } from './scrap.js';
+import { rod } from './rod.js';
+import { rider } from './rider.js';
 import { washing } from './flee.js';
 
 // onLost(run, f): it left without dying (too far off, fell). Take your floors and blocks along.
 // An enemy kind is { hp, w, h, points, heat, touch, init?(run,f,o), step(run,f,dt), ... }.
 // f.x is its centre, f.y its feet. Kinds register here by name.
-Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer, lodger, shoal, kite, whitecell, casket, washing });
+Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer, lodger, shoal, kite, whitecell, casket, washing, scrap, rod, rider });
 
 export function addFoe(run, k, x, y, o = {}) {
   const K = FOES[k];

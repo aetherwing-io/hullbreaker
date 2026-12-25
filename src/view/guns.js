@@ -63,6 +63,14 @@ function onward(D, x, y, a, w, c, alpha, len = 26) {
   D.worldStreak(p, v1, w, w * .5, c, alpha, BEAM);
 }
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+// Out there nothing is bent any more: d metres on along the line it left by, k to the side of it.
+const OUT = { x: 0, y: 0, z: 0, ux: 0, uy: 0, uz: 0, nx: 0, nz: 0, from(D, x, y, a) { const P = D.path, q = P.span(x + (cos(a) > 0 ? -.03 : .03)), p = P.at(x, y, 0, v0); this.x = p.x; this.y = p.y; this.z = p.z; this.ux = cos(a) * q.c; this.uy = sin(a); this.uz = -cos(a) * q.s; this.nx = -sin(a) * q.c; this.ny = cos(a); this.nz = sin(a) * q.s; return this; },
+  line(D, d0, k0, d1, k1, w0, w1, c, a, pure) { const o = this; D.add.push(o.x + o.ux * d0 + o.nx * k0, o.y + o.uy * d0 + o.ny * k0, o.z + o.uz * d0 + o.nz * k0, o.x + o.ux * d1 + o.nx * k1, o.y + o.uy * d1 + o.ny * k1, o.z + o.uz * d1 + o.nz * k1, c[0], c[1], c[2], a, w0, w1, BEAM, pure); } };
+// Lightning goes on as lightning, and gives out.
+function crackle(D, x, y, a, w, c, hot, alpha, len, seed) {
+  const O = OUT.from(D, x, y, a), n = max(4, Math.round(len / .8)); let k0 = 0;
+  for (let i = 1; i <= n; i++) { const u = i / n, e = 1 - u, k1 = (hash(seed + i * 3.7) - .5) * 1.1 * min(1, u * 5), d0 = len * (i - 1) / n, d1 = len * u; O.line(D, d0, k0, d1, k1, w * 3, w * 3 * e, c, alpha * e * .35, 1); O.line(D, d0, k0, d1, k1, w * 1.4, w * 1.4 * e, c, alpha * e, 1); O.line(D, d0, k0, d1, k1, w * .5, w * .5 * e, hot, alpha * e, 0); k0 = k1; }
+}
 
 // ---- Metal: saws, nails and missiles are instanced meshes lit like everything else.
 const METAL = ['saw', 'nail', 'missile', 'brass'], M = {}, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), qz = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), sc = new THREE.Vector3();
@@ -178,7 +186,7 @@ V.mark = () => {};
 V.bolt = (D, fx, s, t) => {
   const u = s.t / s.life, a = (1 - u) ** .7, P = s.pts, sd = roll(t, 30) + s.pts[0].x;
   for (let i = 1; i < P.length; i++) jag(D, P[i - 1].x, P[i - 1].y, P[i].x, P[i].y, sd + i * 31, { w: (i > 1 ? .05 : .085) * (1.25 - u), amp: .42 + u * .3, a, forks: i > 1 ? 0 : .22 });
-  if (s.bend) onward(D, P[P.length - 1].x, P[P.length - 1].y, s.a, .05, ARC, a, 12);
+  if (s.bend) crackle(D, P[P.length - 1].x, P[P.length - 1].y, s.a, .08 * (1.25 - u), ARC, ARC_HOT, a, 9, sd);
 };
 V.lance = (D, fx, s, t) => {
   const u = s.t / s.life, c = s.c, k = max(0, 1 - u) ** 1.5, w = (.09 + .62 * c) * k * (u < .12 ? 1.35 : 1), sd = roll(t, 34), dx = s.ex - s.x, dy = s.ey - s.y, L = hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
@@ -223,6 +231,8 @@ V.flame = (D, fx, s, t) => {
   const u = s.t / s.life, big = s.big, r = s.r * (big ? 1.12 : 1), v = s.o ? s.v : hypot(s.vx, s.vy), tx = s.o ? s.tx : s.vx / (v || 1), ty = s.o ? s.ty : s.vy / (v || 1);
   const uu = (u * (big ? .84 : .94)) ** (big ? 1.05 : 1.15);
   if (!big && u < .16) D.streak(s.x - tx * .5, s.y - ty * .5, s.x + tx * .2, s.y + ty * .2, .05, .12, [.5, 1.1, 3], .8, .1);
+  // The torch at full length is quick: a hot core joins one puff to the next, so it stays one flame.
+  if (!big && !s.o && u < .5) { const l = min(1.25, s.t * v), k = 1 - u * 2; D.streak(s.x - tx * l, s.y - ty * l, s.x + tx * .25, s.y + ty * .25, r * .55, r * .8, heat(.12 + u * .7), .75 * k, .02, 1); D.beam(s.x - tx * l, s.y - ty * l, s.x, s.y, r * 1.5, [.9, .3, .03], .3 * k, -.1, 1); }
   // A tongue reaching along the flow, then the ragged body of the flame.
   if (u < .6) D.streak(s.x - tx * r * 1.5, s.y - ty * r * 1.5, s.x + tx * r * .9, s.y + ty * r * .9, r * .3, r * .75, heat(uu * .6 + .48), .22 * (1 - u), -.05);
   lick(D, s.x, s.y, r, uu, s.seed, big ? .95 : .85, (s.seed - .5) * r * .8);
@@ -313,7 +323,7 @@ V.clap = (D, fx, s, t, H = OURS) => {
       if (u < .7) for (let j = 0; j < 3 + b.n; j++) { const q = hash(sd + i * 5 + j * 3.3) * 6.28, l = r * (.8 + hash(hum + j) * .9); jag(D, b.x + cos(q) * r * .35, b.y + sin(q) * r * .35, b.x + cos(q) * l, b.y + sin(q) * l, hum + j * 9, { w: .035, amp: .6, c: j % 2 ? H.thread : H.body, step: .26, a: k, d: .3 }); }
     }
   }
-  const z = P[P.length - 1]; if (s.bend) onward(D, z.x, z.y, s.a, w * 2, H.body, k, 14);
+  const z = P[P.length - 1]; if (s.bend) crackle(D, z.x, z.y, s.a, w, H.body, H.core, k, 9, sd + 7);
   if (floor(t * 60) % 2 === 0 && u < .55) { const q = P[1 + floor(hash(hum) * (P.length - 1))]; fx.light(fx.at(q.x, q.y, 1.6), H.light, 14 + 22 * c, 18, .09); }
 };
 // Who is marked: a ring that snaps shut on them, a spark going round it for every mark,
@@ -335,7 +345,7 @@ V.sunlance = (D, fx, s, t) => {
   const P = s.pts, n = P.length - 1; if (n < 1) return;
   const f = s.fade, c = s.c, w = s.w * f * (1 + sin(t * 70) * .05), sd = roll(t, 28);
   for (let i = 1; i <= n; i++) {
-    const a = P[i - 1], b = P[i], e = n > 14 && !s.end && !s.bend ? min(1, (n - i + 1.2) / 4) : 1, q = min(1, .3 + i * .16), k = (1 + .3 * sin(t * 40 - i * 1.3) * c) * q;
+    const a = P[i - 1], b = P[i], e = n > 14 && !s.end && !s.bend ? min(1, (n - i + .35) / 5) : 1, q = min(1, .3 + i * .16) * (.3 + .7 * e), k = (1 + .3 * sin(t * 40 - i * 1.3) * c) * q;   // it thins out at the end: nothing cuts it off
     // Thin at the barrel; the halo comes in downrange and stays behind everybody.
     if (i > 2) D.beam(a.x, a.y, b.x, b.y, w * 2.7 * k, [.7, .1, .01], .45 * f * e * min(1, (i - 2) / 3), -.7, 1); D.beam(a.x, a.y, b.x, b.y, w * 1.5 * k, [1.7, .6, .04], .85 * f * e, i < 4 ? -.1 : .05, 1); D.beam(a.x, a.y, b.x, b.y, w * .55 * q, [2.4, 1.8, .9], f * e, .1);
   }
@@ -351,7 +361,13 @@ V.sunlance = (D, fx, s, t) => {
   D.sprite(STAR, P[0].x, P[0].y, .5 + .35 * c, GOLD, f * .8, -.3, t * 11);
   const z = P[n];
   if (s.end) { D.sprite(STAR, z.x, z.y, 1 + 1.2 * c + R(0, .4), HOT, f, .4, R(0, 6)); D.glow(z.x, z.y, 1.1 + c, GOLD, .6 * f, .3); for (let i = 0; i < 2; i++) fx.spark(fx.at(z.x, z.y, .3), fx.dir(z.x, s.end.nx * R(3, 12) + R(-6, 6), s.end.ny * R(3, 12) + R(-3, 8), R(0, 5)), HOT, .4, .05); }
-  if (s.bend) onward(D, z.x, z.y, atan2(z.y - P[n - 1].y, z.x - P[n - 1].x), w * 1.7, GOLD, .8 * f, 16);
+  if (s.bend) {
+    // Round a corner it's the same plasma, threads and all, for as far as it reaches.
+    let gone = 0; for (let i = 1; i <= n; i++) gone += hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y);
+    const O = OUT.from(D, z.x, z.y, atan2(z.y - P[n - 1].y, z.x - P[n - 1].x)), L = max(6, 8 + 9 * c - gone), m = max(8, Math.round(L)), g0 = min(1, .3 + n * .16);
+    for (let i = 1; i <= m; i++) { const d0 = L * (i - 1) / m, d1 = L * i / m, e = min(1, (m - i + .35) / (m * .7)), q = g0 * (.3 + .7 * e), k = (1 + .3 * sin(t * 40 - (n + i) * 1.3) * c) * q; O.line(D, d0, 0, d1, 0, w * 2.7 * k, w * 2.7 * k, [.7, .1, .01], .45 * f * e, 1); O.line(D, d0, 0, d1, 0, w * 1.5 * k, w * 1.5 * k, [1.7, .6, .04], .85 * f * e, 1); O.line(D, d0, 0, d1, 0, w * .55 * q, w * .55 * q, [2.4, 1.8, .9], f * e, 0); }
+    for (const g of [1, -1]) { let k0 = 0, d0 = 0; for (let i = 1; i <= m * 4; i++) { const d1 = L * i / m / 4, e = min(1, (m * 4 - i) / (m * 2.8)), k1 = (sin((n + i / 4) * 1.5 - t * 34) * g * 1.3 + (hash(sd + i * 5 + g) - .5) * .9) * (w + .06) * (.4 + .6 * e); O.line(D, d0, k0, d1, k1, .05 + .04 * c, .05 + .04 * c, ARC, .95 * f * e, 1); k0 = k1; d0 = d1; } }
+  }
   if (floor(t * 60) % 3 === 0) { const q = P[floor(n * .5)]; fx.light(fx.at(q.x, q.y + .4, 1.2), [3, 1.6, .5], 20 + 24 * c, 14, .09); }
 };
 V.firefly = (D, fx, s, t) => {

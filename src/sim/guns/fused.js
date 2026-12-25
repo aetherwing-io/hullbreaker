@@ -231,7 +231,7 @@ function choose(run, m, M) {
 }
 // A mark goes with whoever wears it, and lasts while RIG can see them, or could a moment ago.
 function stands(run, m, q, dt) {
-  if (q.f) { if (!alive(q.f) || !feels(run, q.f)) return false; q.x = q.f.x; q.y = mid(q.f); } else if (q.c) { if (q.c.gone || q.c.swap > 0) return false; q.x = q.c.x; q.y = q.c.y; } else if (!q.w.o.live) return false;
+  if (q.f) { if (!alive(q.f) || !feels(run, q.f)) return false; q.x = q.f.x; q.y = mid(q.f); } else if (q.c) { if (q.c.gone || q.c.wait > 0) return false; q.x = q.c.x; q.y = q.c.y; } else if (!q.w.o.live) return false;
   q.lost = q.w || run.sees(m.ex, m.ey, q.x, q.y) ? 0 : q.lost + dt; return q.lost < .35;
 }
 // One bolt, from the gun to the nearest, from there to the next.
@@ -400,7 +400,7 @@ export const shots = {
         steer(s, Math.atan2(dy, dx), 16 + s.t * 120, dt, v); return;
       }
       s.free = false; s.decks = s.foe || s.cap ? 0 : 1;
-      if (s.cap && s.cap.swap > 0) s.cap = null;
+      if (s.cap && s.cap.wait > 0) s.cap = null;
       if (s.foe && !fair(run, s.foe)) s.foe = seek(run, s.x, s.y, Math.atan2(s.vy, s.vx), { range: 12 });
       const q = s.cap ? { x: s.cap.x, y: s.cap.y } : s.foe ? { x: s.foe.x, y: mid(s.foe) } : null, v = Math.min(29, 12 + s.t * 42);
       if (q) steer(s, Math.atan2(q.y - s.y, q.x - s.x) + Math.sin(s.t * 14 + s.seed * 6) * .5 * Math.max(0, .5 - s.t), 9 + s.t * 30, dt, v);

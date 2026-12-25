@@ -291,7 +291,8 @@ function moor(H, own) {
   r.setRenderTarget(was); r.setClearColor(color, alpha); r.shadowMap.autoUpdate = shade; room.remove(H.group); for (const o of hid) o.visible = true; mat.dispose();
   // Depth of the scenery behind (x, y), or null for open air.
   const look = (x, y) => { const m = maps[path.face(x).i], i = Math.floor((x - m.x0) * PX), j = Math.floor((y - lo) * PX), k = (j * m.w + i) * 4; if (i < 0 || j < 0 || i >= m.w || j >= m.h || m.px[k] === 255) return null; return -NEAR - (m.px[k] + m.px[k + 1] / 255) / 255 * DEEP; };
-  const near = (x, y) => { let best = null; for (const a of [0, -.25, .25]) for (const b of [0, -.25, .25]) { const d = look(x + a, y + b); if (d !== null && (best === null || d > best)) best = d; } return best; };
+  const near = (x, y) => { let best = null; for (const a of [0, -.25, .25]) for (const b of [0, -.25, .25]) { const d = look(x + a, y + b); if (d !== null && (best === null || d > best)) best = d; } return best !== null && H.glows?.some(g => best < g.d && ((x - g.x) / g.rx) ** 2 + ((y - g.y) / g.ry) ** 2 < .85) ? null : best; };   // what's behind a wall of light can't be seen to hold anything
+  const firm = (x, y, w) => { let n = 0; for (const a of [0, -.25, .25]) for (const b of [0, -.25, .25]) { const d = look(x + a, y + b); if (d !== null && Math.abs(d - w) < .8) n++; } return n > 3; };   // a wall to bolt a plate to, not the edge of some pipe
   const height = (f, x) => lerp(f.y0, f.y1, (x - f.x0) / (f.x1 - f.x0 || 1)), first = new Map(); for (const q of feet) { const l = first.get(q.of) || first.set(q.of, []).get(q.of); l.push(q); }
   const lots = [], lot = x => lots[path.face(x).i] ||= H.batch(); let n = 0; const posts = new Map(), late = new Map();
   // Two posts carry a ledge. The brackets between them would end in the air, so a beam runs along under them.
@@ -303,7 +304,7 @@ function moor(H, own) {
   for (const l of first.values()) l.forEach((q, i) => {
     const { x, y, d } = q, k = q.r || .1, wall = near(x, y), to = q.of.gate ? late.get(q.of.id) || late.set(q.of.id, H.batch()).get(q.of.id) : lot(x);   // what holds a ledge that isn't there yet comes with the ledge
     if (T.solid(x, y) || (wall !== null && wall > d - .4)) return;
-    if (wall !== null && wall > d - 5.5) { // the wall is there, only further back
+    if (wall !== null && wall > d - 5.5 && firm(x, y, wall)) { // the wall is there, only further back
       to.tube('plate_dark', [[x, y, d], [x, y, wall - .25]], k, 6, { tint: 1.3, cap: false }); to.at(x, y, wall); to.box('bronze', -k * 2.6, -k * 2.6, -.3, k * 2.6, k * 2.6, .1, .04, { tint: 1.1 }); to.at(); n++; return;
     }
     if (q.wall || !q.up && i && i < l.length - 1) return;   // two posts carry a ledge

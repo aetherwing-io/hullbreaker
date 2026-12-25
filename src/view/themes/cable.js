@@ -14,7 +14,7 @@ import { drawStrikes } from '../foes/rod.js';
 // The path runs round it at 26 metres. The cable itself is thinner than that: strands, steel
 // rings on spokes, and on both sides of it the storm.
 MOODS.cable = { sky: 'sky_tower', near: '#0d2f3b', far: '#2f7683', glow: '#a8602f', key: '#ffcf9c', keyP: 3, hemi: ['#6fb6c2', '#4a3426'], hemiP: 2.1, rim: '#6fd4e0', rain: 0, wet: .7, fog: [24, 205, .9], expo: 1.34, inside: true };
-const AMBER = [1, .52, .14], STEEL = [.78, .95, 1.05];
+const AMBER = [1, .52, .14], WINDOW = [.8, .44, .15], STEEL = [.78, .95, 1.05];
 const V3 = THREE.Vector3, AXIS = -26.38, R = 17, TURN = 24, N = 20;   // the pattern of the cable repeats every TURN metres: so do its rings
 
 // The numbers: as tall as a house, white, and most of the paint is gone. They're on the wires themselves,
@@ -56,7 +56,7 @@ function shafts(H, col, count) {
   const m = free(), r = new Rng(23);
   for (const a of SHAFT) { m.at(Math.sin(a) * 17, 0, Math.cos(a) * 17, 0, 1, a); m.box('plate_dark', -1.9, 0, -4, 1.9, TURN, .7, .14, { tint: 1.25 }); for (const s of [-1, 1]) { m.box('bronze', s * 1.9 - .22, 0, -2, s * 1.9 + .22, TURN, .95, .06, { tint: .8 }); }
     for (let y = 1; y < TURN; y += 4) { m.box('plate_dark', -2.2, y - .22, -1, 2.2, y + .22, 1.02, .06, { tint: 1.6 }); for (const s of [-1, 1]) m.bolt(s * 1.5, y, 1.02, .13); }
-    for (let k = 0; k < 6; k++) { const y = 1.7 + k * 4, on = r.chance(.8); for (let i = 0; i < 4; i++) if (on) m.lamp(0, y + i * .72, .74, 1.05, .5, AMBER, r.range(.9, 1.9)); m.box('bronze', -.75, y - .45, .6, .75, y - .33, .86, .03); }
+    for (let k = 0; k < 6; k++) { const y = 1.7 + k * 4, on = r.chance(.8); for (let i = 0; i < 4; i++) if (on) m.lamp(0, y + i * .72, .74, .95, .42, WINDOW, r.range(.4, .95)); m.box('bronze', -.75, y - .45, .6, .75, y - .33, .86, .03); }
     m.tube('plate_dark', [[2.7, 0, .1], [2.7, TURN, .1]], .28, 7, { hue: [1.3, 1.2, 1.1] }); m.tube('bronze', [[-2.6, 0, .1], [-2.6, TURN, .1]], .16, 6); }
   m.at(0, 0, 0); again(H, col, m, count, 0);
 }
@@ -71,13 +71,14 @@ function rings(H, col, count) {
 // ---- the storm -----------------------------------------------------------------
 // Everything out there is a painting, and only light moves in it: a flash has a place, and what
 // lies round that place is lit from the inside. speed: how fast it all goes up past us.
+const UN = { value: new THREE.Matrix3() }, TURNED = { value: new THREE.Matrix3() };   // back out of the turn the world is in, and into it
 const LIT = { value: new THREE.Vector4(0, 0, 0, 1) };   // where the flash is: azimuth, height, strength
 function storm(H) {
   const sky = H.view.sky, g = new THREE.Group(), r = new Rng(17), SH = { value: 0 }, HIGH = { value: 0 }; H.group.add(g);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky.map('sky_tower') }, t2: { value: sky.map('sky_dawn') }, lit: LIT, down: SH, high: HIGH, flash: U.flash },
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky.map('sky_tower') }, t2: { value: sky.map('sky_dawn') }, lit: LIT, un: UN, down: SH, high: HIGH, flash: U.flash },
     vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-    fragmentShader: `varying vec3 w; uniform sampler2D t, t2; uniform vec4 lit; uniform float down, high, flash;
-      void main(){ vec3 r = w - cameraPosition; float e = r.y / max(length(r.xz), .001), a = atan(r.x, -r.z); vec2 q = vec2(a / 3.14159 + .18, clamp(.47 + e * .66 - down, .004, .996));
+    fragmentShader: `varying vec3 w; uniform mat3 un; uniform sampler2D t, t2; uniform vec4 lit; uniform float down, high, flash;
+      void main(){ vec3 r = un * (w - cameraPosition); float e = r.y / max(length(r.xz), .001), a = atan(r.x, -r.z); vec2 q = vec2(a / 3.14159 + .18, clamp(.47 + e * .66 - down, .004, .996));
         vec3 c = texture2D(t, q, -1.).rgb; float top = smoothstep(.42, .85, e); if (top > 0.) { vec2 z = r.xz / r.y * .3; c = mix(c, texture2D(t, vec2(.62, .56) + mat2(.8, -.6, .6, .8) * z).rgb * mix(.9, .55, smoothstep(1., 5., e)), top); } c = c * c * .55 + c * .62; float da = abs(mod(a - lit.x + 3.14159, 6.28318) - 3.14159), d = length(vec2(da, (e - lit.y) * 1.3));
         c += (c * 2.6 + vec3(.05, .09, .1)) * lit.z * exp(-d * d * 7.); c *= 1. + flash * .25; if (high > 0.) c = mix(c, texture2D(t2, vec2(a / 3.14159 + .1, clamp(.44 + e * .62, .004, .996)), -1.).rgb * 1.1, smoothstep(0., 1., high * 1.5 - .5 + (e + .3) * .6)); gl_FragColor = vec4(c * 1.25, 1.); }` }));
   dome.renderOrder = -10; dome.frustumCulled = false; g.add(dome);
@@ -86,19 +87,19 @@ function storm(H) {
       float da = abs(mod(az - lit.x + 3.14159, 6.28318) - 3.14159), k = lit.z * exp(-da * da * 9.) * smoothstep(.62, .05, length((v - vec2(.45, .5)) * vec2(1., .9))); c.rgb += mix(vec3(.22, .5, .55), vec3(.75, .95, 1.), l * 1.6) * k * (.25 + 1.5 * l);
       gl_FragColor = vec4(c.rgb, c.a * op); }`;
   const cards = [], put = (R, w, o) => {
-    const k = r.pick(['cloud_2', 'cloud_4', 'cloud_2', 'cloud_1']), asp = { cloud_1: .3, cloud_2: .42, cloud_4: .3 }[k], m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * asp), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { t: { value: sky.map(k) }, op: { value: o.op }, haze: { value: o.haze }, tint: { value: new THREE.Color(o.tint) }, lit: LIT, ...airUniforms() }, vertexShader: 'varying vec2 v; varying vec3 vWorld; varying float az; void main(){ v = uv; vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vec3 r = w.xyz - cameraPosition; az = atan(r.x, -r.z); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: FRAG }));
+    const k = r.pick(['cloud_2', 'cloud_4', 'cloud_2', 'cloud_1']), asp = { cloud_1: .3, cloud_2: .42, cloud_4: .3 }[k], m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * asp), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { t: { value: sky.map(k) }, op: { value: o.op }, haze: { value: o.haze }, tint: { value: new THREE.Color(o.tint) }, lit: LIT, un: UN, ...airUniforms() }, vertexShader: 'uniform mat3 un; varying vec2 v; varying vec3 vWorld; varying float az; void main(){ v = uv; vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vec3 r = un * (w.xyz - cameraPosition); az = atan(r.x, -r.z); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: FRAG }));
     m.renderOrder = -9 + (400 - R) / 500; g.add(m); if (r.chance(.5)) m.scale.x = -1; cards.push({ m, R, a: r.range(0, 6.283), y: r.range(-1, 1), span: R * .42 + 30, drift: r.range(.4, 1.6) * r.sign(), op: o.op, near: !!o.near });
   };
   for (let i = 0; i < 12; i++) put(r.range(240, 340), r.range(170, 260), { op: .95, haze: .34, tint: '#5f97a0' });
   for (let i = 0; i < 11; i++) put(r.range(120, 190), r.range(100, 160), { op: .92, haze: .14, tint: '#3c6d78' });
   for (let i = 0; i < 7; i++) put(r.range(84, 100), r.range(60, 90), { op: .8, haze: 0, tint: '#234750' });
-  for (let i = 0; i < 6; i++) put(r.range(30, 40), r.range(38, 60), { op: .2, haze: .1, tint: '#7fb4ba', near: true });   // torn off, and right in front of us. Only while everything falls
+  for (let i = 0; i < 10; i++) put(r.range(24, 40), r.range(34, 60), { op: .27, haze: .1, tint: '#7fb4ba', near: true });   // torn off, and right in front of us. Only while everything falls
   let deep = 0;
   H.live.push((run, t, dt, cam) => {
-    sky.dome.visible = false; const p = cam.c.position, v = H.speed; g.position.set(-H.group.position.x, -H.group.position.y, -H.group.position.z); dome.position.set(p.x, cam.y, p.z);
+    sky.dome.visible = false; const p = cam.c.position, v = H.speed; g.position.copy(H.off).negate(); dome.position.set(p.x, cam.y, p.z);
     const up = clamp((-H.off.y - 110) / 230, 0, 1); if (up !== H.high) { H.high = HIGH.value = up; const m = MOODS.cable, D = MOODS.dawn; sky.key.color.set(m.key).lerp(ONE.set(D.key), up); sky.hemi.color.set(m.hemi[0]).lerp(ONE.set('#cfd8c8'), up); sky.hemi.groundColor.set(m.hemi[1]).lerp(ONE.set('#8a6a48'), up); sky.fill.color.set('#8cc8d0').lerp(ONE.set('#ffe0b0'), up); U.rim.value.set(m.rim).lerp(ONE.set(D.rim), up); } SH.value = clamp((cam.y - 70) * -.0011 + H.off.y * .00008, -.2, .3);
     for (const c of cards) { c.a += c.drift * dt / c.R; c.y += v * dt / c.span; if (c.y > 1) { c.y -= 2; if (v > 5) c.a = Math.random() * 6.283; } else if (c.y < -1) c.y += 2;
-      const e = c.m; e.visible = !c.near || Math.abs(v) > 8; if (!e.visible) continue; e.position.set(cam.look.x + Math.cos(c.a) * c.R, cam.y + c.y * c.span, cam.look.z + Math.sin(c.a) * c.R); e.rotation.y = Math.atan2(p.x - e.position.x, p.z - e.position.z); e.material.uniforms.op.value = c.op * smooth(1, .72, Math.abs(c.y)) * (c.near ? clamp((Math.abs(v) - 8) / 20, 0, 1) : 1) * (1 - .8 * HIGH.value); e.visible = e.material.uniforms.op.value > .01; }
+      const e = c.m; e.visible = !c.near || Math.abs(v) > 8; if (!e.visible) continue; e.position.set(cam.look.x + Math.cos(c.a) * c.R, cam.y + c.y * c.span, cam.look.z + Math.sin(c.a) * c.R); e.rotation.y = Math.atan2(p.x - e.position.x, p.z - e.position.z); const far = Math.hypot(p.x - e.position.x, p.z - e.position.z); /* thinner and gone before it's right at the lens: a few of those fill the whole screen, one behind the other */ e.material.uniforms.op.value = c.op * smooth(c.near ? 6 : 14, c.near ? 20 : 42, far) * smooth(1, .72, Math.abs(c.y)) * (c.near ? clamp((Math.abs(v) - 8) / 20, 0, 1) : 1) * (1 - .8 * HIGH.value); e.visible = e.material.uniforms.op.value > .01; }
   });
   // Lightning: every few seconds, somewhere behind it all.
   const bolt = { n: 0, t: 9, P: Array.from({ length: 40 }, () => [new V3(), new V3(), 0]), wait: 3 };
@@ -110,22 +111,22 @@ function storm(H) {
   };
   H.live.push((run, t, dt, cam) => {
     bolt.t += dt; bolt.wait -= dt; if (bolt.wait < 0 && !H.high) { bolt.wait = 5 + Math.random() * 7; strike(cam); }
-    const s = bolt.t, k = s < .07 ? 1 : s < .13 ? .25 : s < .2 ? .9 : Math.max(0, .8 - (s - .2) * 1.4); LIT.value.z = k; if (s < .3) for (let i = 0; i < bolt.n; i++) { const q = bolt.P[i]; H.view.draw.worldStreak(q[0], q[1], q[2] * .9, q[2] * .8, BOLT, k, 7); }
+    const s = bolt.t, k = s < .07 ? 1 : s < .13 ? .25 : s < .2 ? .9 : Math.max(0, .8 - (s - .2) * 1.4); LIT.value.z = k; if (s < .3) for (let i = 0; i < bolt.n; i++) { const q = bolt.P[i]; H.view.draw.worldStreak(H.turnAt(ta.copy(q[0])), H.turnAt(tb.copy(q[1])), q[2] * .9, q[2] * .8, BOLT, k, 7); }
   });
 }
-const BOLT = [2.2, 3, 3.4], ONE = new THREE.Color();
+const ta = new V3(), tb = new V3(), BOLT = [2.2, 3, 3.4], ONE = new THREE.Color();
 
 // Rain. off: how far it has come down past us, rel: how fast. When we fall faster than it does, it goes up; and once it stands still.
 function rain(H) {
-  const n = 1500, r = new Rng(4), pos = new Float32Array(n * 6), k = new Float32Array(n * 4), u = { off: { value: 0 }, rel: { value: -26 }, at: { value: new V3() }, lit: U.flash };
+  const n = 2300, r = new Rng(4), pos = new Float32Array(n * 6), k = new Float32Array(n * 4), u = { off: { value: 0 }, rel: { value: -26 }, at: { value: new V3() }, turn: TURNED, lit: U.flash };
   for (let i = 0; i < n; i++) { const x = r.range(-1, 1), y = r.next(), z = r.range(-1, 1), v = r.range(.85, 1.2); pos.set([x, y, z, x, y, z], i * 6); k.set([v, 0, v, 1], i * 4); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.BufferAttribute(k, 2));
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u,
-    vertexShader: `attribute vec2 k; uniform float off, rel; uniform vec3 at; varying float a; void main(){ vec3 b = vec3(48., 38., 24.); vec3 p = position; p.y = fract(p.y + off * k.x / b.y); p = vec3(p.x * b.x, (p.y - .5) * b.y, p.z * b.z - 4.);
-      float l = rel * .048, s = max(abs(l), .16) * (l < 0. ? -1. : 1.), slant = .17 * clamp(-rel / 26., -.3, 1.); p.x += -p.y * slant; if (k.y > .5) { p.y -= s; p.x += s * slant; } a = k.y * mix(2.6, 1., smoothstep(.0, .8, abs(l))); gl_Position = projectionMatrix * viewMatrix * vec4(at + p, 1.); }`,
+    vertexShader: `attribute vec2 k; uniform float off, rel; uniform vec3 at; uniform mat3 turn; varying float a; void main(){ vec3 b = vec3(48., 60., 24.); vec3 p = position; p.y = fract(p.y + off * k.x / b.y); p = vec3(p.x * b.x, (p.y - .5) * b.y, p.z * b.z - 4.);
+      float l = rel * .048, s = max(abs(l), .16) * (l < 0. ? -1. : 1.), slant = .17 * clamp(-rel / 26., -.3, 1.); p.x += -p.y * slant; if (k.y > .5) { p.y -= s; p.x += s * slant; } a = k.y * mix(2.6, 1., smoothstep(.0, .8, abs(l))); gl_Position = projectionMatrix * viewMatrix * vec4(at + turn * p, 1.); }`,
     fragmentShader: 'varying float a; uniform float lit; void main(){ gl_FragColor = vec4(vec3(.5, .74, .8) * (1. + lit * 3.), a * .16); }' }));
   m.frustumCulled = false; H.group.add(m);
-  H.live.push((run, t, dt, cam) => { const to = H.speed - 26 * (1 - (run.level.fall?.loop || 0)) ; u.rel.value = damp(u.rel.value, to, 6, dt); u.off.value = (u.off.value + u.rel.value * dt) % 3800; u.at.value.copy(cam.look); m.visible = !(H.high > .3); });
+  H.live.push((run, t, dt, cam) => { const to = H.speed - 26 * (1 - (run.level.fall?.loop || 0)) ; u.rel.value = damp(u.rel.value, to, 6, dt); u.off.value = (u.off.value + u.rel.value * dt) % 6000; u.at.value.copy(cam.look); m.visible = !(H.high > .3); });
 }
 
 // ---- what people built on it -------------------------------------------------------
@@ -168,10 +169,10 @@ function cabin(H) {
   c.box('bronze', -.07, T - .34, -.3, .07, T, -.16, .02); g.add(c.build(H.mats));
   const l = free(1); l.lathe('bronze', [[.24, -.42], [.27, -.32], [.18, -.28]], 10, { axis: 'y', tint: 1.3 }); l.lathe('bronze', [[.19, .16], [.28, .2], [.12, .36], [.04, .4]], 10, { axis: 'y', tint: 1.3 }); for (let i = 0; i < 4; i++) { const a = i * 1.571 + .5; l.tube('bronze', [[Math.cos(a) * .22, -.3, Math.sin(a) * .22], [Math.cos(a) * .22, .18, Math.sin(a) * .22]], .02, 4); } const lamp = new THREE.Group(); lamp.add(l.build(H.mats));
   const w = free(1); w.lathe('glow', [[.14, -.28], [.18, -.06], [.14, .16]], 10, { axis: 'y', hue: AMBER.map(q => q * 3.4) }); const lit = w.build(H.mats, { cast: false }); lamp.add(lit); lamp.position.set(0, T - .72, -.23); g.add(lamp); g.traverse(o => { o.frustumCulled = false; }); H.view.scene.add(g); H.loose.push(g);
-  const S = { sw: 0, v: 0, on: 0 };
+  const S = { sw: 0, v: 0, on: 0, dip: 0 }; H.dip = () => { S.dip = .5; };
   return (run, t, dt) => { const F = run.level.fall, k = F?.cab, D = H.view.draw, off = H.off; let x = HOME.x, y = HOME.y, rz = 0;
     if (k) { x = k.x; y = k.y; const to = F.stage === 'up' ? 0 : F.st === 'bite' ? -.02 : -.07 + .05 * Math.sin(t * 1.4); S.v += ((to - S.sw) * 30 - S.v * 4) * dt; S.sw += S.v * dt; rz = S.sw; S.on = Math.min(1, S.on + dt * 5); } else { S.on = S.sw = S.v = 0; }
-    H.path.at(x, y, 0, g.position); if (!k) g.position.add(off); g.rotation.set(0, H.path.heading(x), rz, 'YXZ'); g.visible = Math.abs(g.position.y - H.view.cam.y) < 60; lamp.rotation.z = k ? -rz * 3 + .1 * Math.sin(t * 2.3) : 0; lit.visible = S.on > .1 && !(S.on < 1 && Math.sin(t * 90) > 0);
+    H.path.at(x, y, 0, g.position); g.rotation.set(0, H.path.heading(x), rz, 'YXZ'); if (!k) { g.position.add(off); if (H.turned) { H.turnAt(g.position); g.quaternion.premultiply(H.q); } } g.visible = Math.abs(g.position.y - H.view.cam.y) < 60; lamp.rotation.z = k ? -rz * 3 + .1 * Math.sin(t * 2.3) : 0; S.dip = Math.max(0, S.dip - dt); lit.visible = S.on > .1 && !((S.on < 1 || S.dip > 0) && Math.sin(t * 90) > .2);
     if (S.on && g.visible) { D.glow(x, y + 3, 3.4, [1.6, .82, .28], .34 * S.on, -.4); D.glow(x, y + 1.4, 4.2, [1.4, .66, .2], .12 * S.on, -1.8); } };
 }
 const HOME = { x: 1.5, y: 0 };
@@ -229,36 +230,70 @@ when('hookOff', (v, e, run, fx, cam) => { if (!mine(run)) return; const y = e.y 
 when('swing', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const h of e.s?.hooks || []) fx.smoke(h.x, h.y - .8, 4, [.3, .34, .34], 2, { w: .4, op: .35, life: .6 }); });
 when('thrown', (v, e, run, fx, cam) => { if (!mine(run)) return; const q = run.level.ramp.P[0].f; fx.boom(q.x0, q.y0 - 1, 5, [3, 1.1, .3]); fx.burst(q.x0, q.y0 - 1, 90, SPARK, 26, { a: 2.6, arc: 1.2, life: 1.1 }); fx.light(fx.at(e.x, e.y + 3, 2), [1, .5, .2], 160, 40, .5); v.hull.strike?.(cam, 1.6); });
 when('torn', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const q of run.level.fall?.P || []) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - run.p.x) < 26) fan(fx, (q.f.x0 + q.f.x1) / 2, q.f.y0 - 3, 20, 1.57, 18); });
-when('slam', (v, e, run, fx) => { if (!mine(run)) return; for (const s of [-1, 1]) fx.smoke(e.x + s * .4, e.y, 5, [.34, .36, .36], 2, { vx: s * 5, w: .4, op: .45, life: .5 }); });
+when('armSlam', (v, e, run, fx) => { if (!mine(run)) return; for (const s of [-1, 1]) fx.smoke(e.x + s * .4, e.y, 5, [.34, .36, .36], 2, { vx: s * 5, w: .4, op: .45, life: .5 }); });
 when('tipDown', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const s of [-1, 1]) { fx.smoke(e.x + s * 1.4, e.y + .1, 9, [.36, .33, .3], 3, { vx: s * 7, w: .6, op: .5, life: .8 }); fan(fx, e.x + s * 1.2, e.y + .2, 22, s > 0 ? .5 : 2.6, 16); } fx.ring(fx.at(e.x, e.y + .2, 1), .5, 5, [2.4, 1.2, .4], .3, .7); fx.chunks(e.x, e.y + .6, 8, 9, .22); });
 when('ripple', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y, 8, [.36, .33, .3], 3, { w: .5, op: .5, life: .7 }); cam.shake(.25); });
 when('flung', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y, 9, [.36, .36, .36], 4, { w: .4, op: .5, life: .6 }); fx.burst(e.x, e.y, 26, SPARK, 15, { a: Math.PI / 2, arc: 1, life: .5 }); });
 when('hookBoot', (v, e, run, fx) => { if (!mine(run) || e.done) return; fan(fx, e.x, e.y + 1.8, 16, -1.57); });
 when('ding', (v, e, run, fx) => { if (!mine(run)) return; fx.light(fx.at(e.x, e.y + 3, .6), [1, .62, .26], 120, 26, .8); fan(fx, e.x + 2, e.y + 5, 40, 1.57, 16); });
+when('handSign', (v, e, run, fx) => { if (!mine(run)) return; v.hull.dip?.(); fx.smoke(e.x, e.y - .2, 2, [.4, .37, .32], 1, { w: .2, op: .3, life: .6 }); });      // a finger moves, and the lamp notices
 when('liftGo', (v, e, run, fx) => { if (!mine(run)) return; for (const s of [-1, 1]) { fx.smoke(e.x + s * 1.6, e.y - .2, 10, [.3, .34, .36], 2, { vy: -8, w: .7, op: .5, life: .8 }); fan(fx, e.x + s * 2, e.y + 3.6, 40, -1.57, 24); } });
+
+// So much light in one picture: lightning, the storm, his own shots. So here he always stands clear of all of it, and the line round him is brighter.
+function stand(H, k) { const R = H.view.rig; if (!R || (R.lineK || 1) === k) return; for (const q of [R.lo, R.hi, R.rifle]) if (q?.edgeMat) q.edgeMat.color.multiplyScalar(k / (R.lineK || 1)); R.lineK = k; }
+
+// Free. Before the lift goes there's time to look down after it: the picture opens, and he stands at the top of it.
+const DOWN = { view: 31, y: 0, k: .75 };
+function see(H, F) { const c = H.view.cam, on = F && F.stage === 'up' && !F.cab.gone; if (on) { DOWN.y = F.cab.y - 9; c.hold = DOWN; } else if (c.hold === DOWN) c.hold = null; }
+
+// ---- the world goes round ------------------------------------------------------------
+// Nothing in the arm turns, he has to run on it. Everything else does, slowly at first, and once right round if it has
+// the time. Then the three clicks: a third of the way back each, clack, clack, clack, and it's upright when the hooks bite.
+const ROUND = Math.PI * 2, WHIRL = { throw: [.32, .75], ding: [.32, .75], one: [.95, ROUND], two: [.3, .62], loop: [0, .62], spring: [1.25, ROUND], three: [1.25, ROUND] };
+function whirl(W, F, dt, steady) {
+  if (F.stage === 'up' || F.st === 'bite') { W.a = damp(Math.abs(W.a - Math.round(W.a / ROUND) * ROUND) < .002 ? 0 : W.a - Math.round(W.a / ROUND) * ROUND, 0, 14, dt); W.w = 0; return; }
+  if (F.st === 'tell') { const to = Math.round(W.from / ROUND) * ROUND, u = clamp(W.t / FALL.tell, 0, .999) * 3, n = Math.floor(u); W.a = lerp(W.from, to, (n + smooth(0, .7, u - n)) / 3); W.w = 0; return; }
+  const [v, most] = WHIRL[F.stage] || WHIRL.one, end = steady ? .1 : most, left = clamp((end - Math.abs(W.a)) / .7, 0, 1); W.w = damp(W.w, F.t < .9 ? 0 : W.way * v * left, F.stage === 'loop' ? 2.5 : 1.3, dt); W.a += W.w * dt;
+}
+const axis = new V3(), back = new THREE.Matrix4(), M4 = new THREE.Matrix4();
+function turnWorld(H, cam, a) {
+  if (H.turned = Math.abs(a) > 1e-4) { axis.copy(cam.c.position).sub(cam.look).normalize(); H.q.setFromAxisAngle(axis, a); H.spin.makeTranslation(cam.look.x, cam.look.y, cam.look.z).multiply(M4.makeRotationFromQuaternion(H.q)).multiply(back.makeTranslation(-cam.look.x, -cam.look.y, -cam.look.z)); } else { H.q.identity(); H.spin.identity(); }
+  TURNED.value.setFromMatrix4(H.spin); UN.value.copy(TURNED.value).transpose();
+}
+// Fast enough, and a lamp is a line. What an open shutter would see of the windows and of the lamps on the rings.
+const p0 = new V3(), p1 = new V3(), GOLD = [1.5, .8, .28];
+function rush(H, C, cam) {
+  const v = Math.abs(H.speed), k = clamp((v - 14) / 60, 0, 1); if (!k) return; const D = H.view.draw, off = H.off, y0 = cam.y - off.y, len = Math.min(14, v * .05), span = H.turned ? 75 : 40;
+  const line = (a, r, y, w, l, c) => { const x = C.x + Math.sin(a) * r + off.x, z = C.z + Math.cos(a) * r + off.z; D.worldStreak(H.turnAt(p0.set(x, y + off.y - l / 2, z)), H.turnAt(p1.set(x, y + off.y + l / 2, z)), w, w, GOLD, c); };
+  for (const a of SHAFT) { if (Math.cos(a) < -.3) continue; for (let y = Math.floor((y0 - span) / 4) * 4 + 3; y < y0 + span; y += 4) line(a, 17.9, y, .34, 2.4 + len, .2 * k); }
+  for (let y = Math.floor((y0 - span) / TURN) * TURN + 9; y < y0 + span; y += TURN) for (let i = 0; i < 8; i++) { const a = i / 8 * ROUND; if (Math.cos(a) > -.1) line(a, 22.7, y, .3, 1.4 + len * 1.3, .6 * k); }
+}
 
 const TOPMARK = 150, FAR = new THREE.Color(MOODS.cable.far), NEAR = new THREE.Color(MOODS.cable.near), HAZE = new THREE.Color('#453f33'), DEEP = new THREE.Color('#123c49'), SUN = new THREE.Color('#d9a867');
 THEMES.cable = H => {
   const { path } = H, C = path.at(15, 0, AXIS, new V3()), off = H.off = new V3(), col = new THREE.Group(); H.group.add(col);
   H.speed = 0; H.loose = []; strands(H, col, 15); shafts(H, col, 13); rings(H, col, 15); rails(H); const real = H.group.children.filter(g => g !== col), lift = cabin(H), star = disc(H, C), table = tea(H);
   if (!H.run.time && H.run.checkpoint?.i === -1 && !new URLSearchParams(location.search).has('at')) lookUp(H, C); const fill = H.view.sky.fill; fill.intensity = .55; fill.color.set('#8cc8d0');
-  const arms = new Arms(H, off); H.leave = () => { for (const g of [arms.f.g, ...H.loose]) g.traverse(o => o.geometry?.dispose()); H.number.dispose(); };   // these stand in the scene itself, so nobody else clears them away
-  const W = { x: 0, y: 0, z: 0, by: 0, st: '', F: null };
+  const arms = new Arms(H, off); H.leave = () => { stand(H, 1); see(H, null); for (const g of [arms.f.g, ...H.loose]) g.traverse(o => o.geometry?.dispose()); H.number.dispose(); };   // these stand in the scene itself, so nobody else clears them away
+  const W = { x: 0, y: 0, z: 0, by: 0, st: '', F: null, a: 0, w: 0, from: 0, way: 1, t: 0 };
+  // The turn: about the line you look along, through the middle of the picture. spin does it to a matrix, turnAt to a point.
+  H.spin = new THREE.Matrix4(); H.q = new THREE.Quaternion(); H.turned = false; H.turnAt = v => (H.turned ? v.applyMatrix4(H.spin) : v); const steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The world and the arm. While it falls the arm stands still, and everything else goes up: the
   // cable, what's built on it, the clouds. It also comes along sideways, or he'd have run past it in no time.
   H.live.push((run, t, dt, cam) => {
     const F = run.level.fall, was = off.y;
-    if (F) { const at = path.at(cam.x, 0, 0, tmp), tight = F.st === 'bite', ax = at.x + 9 - C.x, az = F.stage === 'up' ? -12 : tight ? 2.2 : -30; if (W.F !== F) { W.F = F; W.x = W.y = W.by = W.z = 0; }
-      if (F.st !== W.st) { W.st = F.st; if (F.st === 'tell') { const left = F.s + F.v * FALL.tell + F.v / 16 + W.y + 9 - (cam.y - 4); W.by = W.y - (left - Math.round(left / TURN) * TURN); } } W.y = damp(W.y, W.by, 3.4, dt); /* a ring comes by just when the hooks want one */
-      W.x = damp(W.x, ax, lerp(.3, 1, smooth(0, 3, F.t)), dt); W.z = damp(W.z, az, tight ? 3 : .8, dt); off.set(W.x, F.s + W.y, W.z); }
-    else { off.set(0, 0, 0); W.F = null; }
+    if (F) { const at = path.at(cam.x, 0, 0, tmp), tight = F.st === 'bite', ax = at.x + 9 - C.x, az = F.stage === 'up' ? -12 : tight ? 2.2 : -30; if (W.F !== F) { W.F = F; W.x = W.y = W.by = W.z = W.a = W.w = W.t = 0; W.way = 1; W.st = ''; }
+      if (F.st !== W.st) { W.st = F.st; W.t = 0; W.from = W.a; if (F.st === 'loose') W.way = -W.way; if (F.st === 'tell') { const left = F.s + F.v * FALL.tell + F.v / 16 + W.y + 9 - (cam.y - 4); W.by = W.y - (left - Math.round(left / TURN) * TURN); } } W.y = damp(W.y, W.by, 3.4, dt); /* a ring comes by just when the hooks want one */
+      W.x = damp(W.x, ax, lerp(.3, 1, smooth(0, 3, F.t)), dt); W.z = damp(W.z, az, tight ? 3 : .8, dt); off.set(W.x, F.s + W.y, W.z); W.t += dt; whirl(W, F, dt, steady); }
+    else { off.set(0, 0, 0); W.F = null; W.a = 0; }
+    turnWorld(H, cam, W.a);
     H.speed = dt > 0 && F ? clamp((off.y - was) / dt, -450, 120) : 0;
-    H.group.position.copy(off); H.front.position.copy(off); col.position.set(C.x, Math.floor((cam.y - off.y + 130 * (H.up || 0)) / TURN) * TURN, C.z);
+    H.group.position.copy(off); if (H.turned) H.turnAt(H.group.position); H.group.quaternion.copy(H.q); H.front.position.copy(H.group.position); H.front.quaternion.copy(H.q); col.position.set(C.x, Math.floor((cam.y - off.y + 130 * (H.up || 0)) / TURN) * TURN, C.z);
     // Number k from the top hangs 140 + 250 k metres down (sim/bosses/grip.js), and is a 9, an 8, a 7 ...
     const k = clamp(Math.round((F ? F.s - FALL.from : -1e3) / FALL.every), 0, 8); MARK.value.set(.2, F ? TOPMARK - FALL.from - k * FALL.every - col.position.y : 1e6, 9 - k);
     const show = off.y < 240; if (show !== H.shown) { H.shown = show; for (const g of real) g.visible = show; }     // what he climbed is out of sight by now
     U.fogDepth.value.y = 205 + 330 * (H.up || 0); U.fogFar.value.copy(FAR).lerp(DEEP, H.up || 0).lerp(SUN, H.high || 0); U.fogNear.value.copy(NEAR).lerp(HAZE, H.high || 0);
-    arms.update(run, t, dt, cam); lift(run, t, dt); star(run, H.up || 0); drawStrikes(H.view, dt); table(run, t, dt);
+    arms.update(run, t, dt, cam); lift(run, t, dt); star(run, H.up || 0); drawStrikes(H.view, dt); table(run, t, dt); if (F) rush(H, C, cam); stand(H, 1.7); see(H, F); H.view.rig.clearT = Math.max(H.view.rig.clearT || 0, .2);
   });
   storm(H); rain(H);   // after the world has moved, or they'd lag a frame behind it
 };

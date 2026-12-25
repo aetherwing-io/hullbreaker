@@ -1,8 +1,8 @@
 import { ORDER } from '../levels/index.js';
+import { KEY } from '../core/finale.js';
 
 // What we remember between visits. Storage may be full, blocked or absent
 // (private windows); then everything still works and is forgotten on close.
-const KEY = 'hullbreaker.titan.1';
 // How far we got is kept by name, so new levels may come in between. FIRST: version 1.0 counted.
 const FIRST = ['itch', 'rash', 'fever', 'sepsis'];
 // Levels that joined later, each with its own bit of news. Whoever was already past them is told until he starts one.
@@ -33,13 +33,13 @@ function load() {
   const d = blank();
   try {
     let s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s === 'object') { s = moved(s); Object.assign(d.past, s.past); d.far = place(s.at || FIRST[s.far | 0]); d.here = Math.min(d.far, s.here ? place(s.here) : d.far); if (d.done = !!s.done) d.far = d.here = ORDER.length - 1; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.heard, s.heard); Object.assign(d.set, s.set); d.climb = sane(s.climb); d.news = s.news ?? (d.far || d.climb || Object.keys(d.taught).length ? 0 : 3); d.news |= LATER[d.climb?.level] || 0; }
+    if (s && typeof s === 'object') { s = moved(s); Object.assign(d.past, s.past); d.far = place(s.at || FIRST[s.far | 0]); d.here = Math.min(d.far, s.here ? place(s.here) : d.far); if (d.done = !!s.done) d.far = d.here = ORDER.length - 1; if (num(s.last?.g) && Array.isArray(s.last.seen)) d.last = { g: s.last.g, seen: s.last.seen.filter(l => typeof l === 'string') }; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.heard, s.heard); Object.assign(d.set, s.set); d.climb = sane(s.climb); d.news = s.news ?? (d.far || d.climb || Object.keys(d.taught).length ? 0 : 3); d.news |= LATER[d.climb?.level] || 0; }
   } catch {}
   return d;
 }
 export const save = {
   ...load(),
-  put() { try { localStorage.setItem(KEY, JSON.stringify({ v: MOVED ? V : undefined, at: ORDER[this.far], here: ORDER[this.here], done: this.done, past: this.past, best: this.best, taught: this.taught, heard: this.heard, climb: this.climb, set: this.set, news: this.news })); } catch {} },
+  put() { try { localStorage.setItem(KEY, JSON.stringify({ v: MOVED ? V : undefined, at: ORDER[this.far], here: ORDER[this.here], done: this.done, past: this.past, best: this.best, taught: this.taught, heard: this.heard, last: this.last, climb: this.climb, set: this.set, news: this.news })); } catch {} },
   hold(climb) { try { this.climb = climb && JSON.parse(JSON.stringify(climb)); } catch { this.climb = null; } this.put(); },
   // Every level he may start at.
   open() { return ORDER.filter((id, i) => i <= this.far || this.best[id]); },
@@ -57,12 +57,13 @@ export const save = {
   begun(id) { if (LATER[id]) this.told(LATER[id]); },
   taughtOne(k) { if (!this.taught[k]) { this.taught[k] = 1; this.put(); } },
   // Keeps the best of each figure separately. Returns which ones were beaten.
-  score(id, r) {
+  // last: what he was told, so that nobody reads the same line twice in one climb.
+  score(id, r, last) {
     const b = (this.best[id] ||= {}), up = {};
     if (!(b.time <= r.time)) { up.time = b.time !== undefined; b.time = r.time; }
     if (!(b.score >= r.score)) { up.score = b.score !== undefined; b.score = r.score; }
     if (!(b.grade >= r.grade)) { up.grade = b.grade !== undefined; b.grade = r.grade; }
-    this.put();
+    if (last) this.last = last; this.put();
     return up;
   },
 };

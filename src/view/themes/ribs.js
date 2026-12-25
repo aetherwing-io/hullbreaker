@@ -364,7 +364,10 @@ function heavens(H) {
 // the elbow. Never more than a pale shape: nobody has to look at it.
 const FORE = 86;
 function arm(H) {
-  const r = new Rng(41), M = () => { const m = free(1.1); m.at(0, 0, 0); return m; }, done = m => m.build(H.mats, { cast: false });
+  // Its haze is the sky's, whatever you're standing in: the lung reddens everything near you, not a thing a hundred metres off.
+  const air = Object.fromEntries(['Near', 'Far', 'Glow'].map(k => ['uFog' + k, { value: U['fog' + k].value.clone() }])), own = {}; air.uRim = { value: U.rim.value.clone() };
+  const cool = { get: k => own[k] ||= (() => { const was = H.mats.get(k), m = was.clone(); m.customProgramCacheKey = was.customProgramCacheKey; m.onBeforeCompile = (q, o) => { was.onBeforeCompile(q, o); for (const u in air) if (q.uniforms[u]) q.uniforms[u] = air[u]; }; return m; })() };
+  const r = new Rng(41), M = () => { const m = free(1.1); m.at(0, 0, 0); return m; }, done = m => m.build(cool, { cast: false });
   // Armor along a limb: plates that overlap like scales, each bent round it. x: where, y0 to y1: from top to bottom.
   const scales = (m, k, x, y0, y1, w0, w1, n, d) => { for (let q = 0; q < n; q++) { const u = (q + .5) / n, h = (y0 - y1) / n * 1.16, w = lerp(w0, w1, u); m.at(x(u), lerp(y0, y1, u), d + (1 - u)); m.plate(k, [[-w * .3, -h * .5], [w * .34, -h * .5], [w * .5, -h * .34], [w * .5, h * .4], [w * .3, h * .5], [-w * .5, h * .5], [-w * .5, -h * .3]], -2, 1.4, .6, { lift: (a, b) => (.5 - b / h) * 1.6 - (a / w) ** 2 * w * .5, strips: 5, side: 'plate_dark', tint: r.range(.85, 1.1), du: r.next() }); } m.at(0, 0, 0); };
   const lamps = (m, n, x, y0, y1, d) => { for (let q = 0; q < n; q++) if (r.chance(.7)) m.lamp(x + (q % 2) * 1.6, lerp(y0, y1, (q >> 1) / (n >> 1)), d, .7, .9, WARM, r.range(3, 6)); };
@@ -393,15 +396,15 @@ function arm(H) {
     }
     m.tube('plate_dark', [[-3, -8, 3], [-11, -12, 4], [-15, -20, 5]], u => 2.6 - u * .5, 7); m.tube('bone', [[-14.4, -18, 5], [-18, -28, 5], [-18.4, -40, 5], [-14.6, -53, 5]], u => lerp(3, .12, u ** 1.4), 7); return done(m);
   };
-  const g = new THREE.Group(), U = upper(), F = new THREE.Group(), K = hand(); F.add(fore(), K); K.position.y = -FORE; K.scale.setScalar(1.22); g.add(U, F); H.group.add(g); let off = null;
+  const g = new THREE.Group(), top = upper(), F = new THREE.Group(), K = hand(); F.add(fore(), K); K.position.y = -FORE; K.scale.setScalar(1.22); g.add(top, F); H.group.add(g); let off = null;
   H.live.push((run, t, dt, cam) => {
     // Always on the right, beyond the body, and turned to you. Further off than it can be drawn: it passes
     // more slowly than you climb, with the elbow at your eyes at 145 metres. Whatever part of it is level with you keeps its place in the picture.
     const h = cam.head, sn = Math.sin(h), cs = Math.cos(h), f = H.path.faces[clamp(cam.face, 0, H.path.faces.length - 1)], up = (130 - cam.y) * .4 + 6, side = up > 0 ? Math.min(up, 74) * .5 : Math.min(-up, 41) * .3;
     const to = 88 * Math.min(1, cam.c.aspect / 1.7) + side - clamp(cam.x - (f.x0 + f.x1) / 2, -26, 26) * .25; off = off === null || dt > .2 ? to : damp(off, to, 1.1, dt);
-    const s = u => Math.sin(t * .24 - u), sw = .02 * s(0), a = (off + 125 * sw) * (run.level.hand || 1); g.visible = BREATH.value.z < .9;
+    const s = u => Math.sin(t * .24 - u), sw = .02 * s(0), a = (off + 125 * sw) * (run.level.hand || 1); g.visible = BREATH.value.z < .9; if (BREATH.value.z < .01) { for (const k of ['Near', 'Far', 'Glow']) air['uFog' + k].value.copy(U['fog' + k].value); air.uRim.value.copy(U.rim.value); }
     g.position.set(cam.look.x + cs * a - sn * 158, cam.y + up, cam.look.z - sn * a - cs * 158); g.rotation.y = h;
-    U.rotation.z = sw; F.rotation.z = -.48 + .035 * s(.9); K.rotation.z = .42 + .06 * s(1.8);
+    top.rotation.z = sw; F.rotation.z = -.48 + .035 * s(.9); K.rotation.z = .42 + .06 * s(1.8);
   });
 }
 
@@ -564,6 +567,19 @@ const tint = (c, a, b, k) => c.copy(cA.set(a)).lerp(cB.set(b), k);
 // --- Props --------------------------------------------------------------------------
 // The way on, painted by somebody who found it: an arrow that doubles back and up,
 // on a plate, and the lamps they strung along the bone behind them to the rungs.
+// A string of lamps, from where you stand up to where you can't see yet. While the breath blows
+// past it the light runs up it, and that's the moment to go.
+PROPS.ribLine = (H, m, q) => {
+  const [X, Y] = q.to, n = q.n || 6, d = q.d ?? -1.9, k = free(3), N = 28, at = u => [lerp(q.x, X, u) + 1.5 * Math.sin(Math.PI * u), lerp(q.y, Y, u)], L = Array.from({ length: n }, (_, i) => at((i + .6) / n));
+  k.tube('plate_dark', Array.from({ length: N + 1 }, (_, i) => { const p = bend(H.path, ...at(i / N), d); return [p.x, p.y, p.z]; }), .05, 5, { tint: 1.3 });
+  for (const [x, y] of L) { const p = bend(H.path, x, y, d); k.at(p.x, p.y, p.z, 0, 1, H.path.heading(x)); k.box('bronze', -.2, .16, -.16, .2, .28, .16, .03, { tint: 1.5 }); k.box('bronze', -.16, -.34, -.12, .16, -.27, .12, .02, { tint: 1.5 }); k.lamp(0, -.06, .1, .28, .38, WARM, 5); k.at(); }
+  for (const [x, y] of [[q.x, q.y], [X, Y]]) { const p = bend(H.path, x, y, d); k.at(p.x, p.y, p.z); k.lathe('bronze', [[.2, -.14], [.2, .14]], 9, { axis: 'x' }); k.at(); }
+  H.add(k);
+  H.live.push((run, t) => {
+    if (Math.abs(run.p.x - q.x) > 40 || Math.abs(run.p.y - (q.y + Y) / 2) > 34) return; const D = H.view.draw, w = clamp(run.titan.wind * 1.6, 0, 1), u = t * 1.5 % 1.35;
+    L.forEach(([x, y], i) => { const go = w * Math.exp(-((((i + .5) / n - u) / .13) ** 2)); D.glow(x, y - .06, 1.1 + 1.5 * go, WARM, .2 + .12 * w + .75 * go, d + .3); });
+  });
+};
 PROPS.ribWay = (H, m, q) => {
   const c = document.createElement('canvas'); c.width = 768; c.height = 512; const g = c.getContext('2d'), r = new Rng(31); g.strokeStyle = '#f2e6c8'; g.lineCap = g.lineJoin = 'round';
   const brush = (pts, w) => { for (let k = 0; k < 20; k++) { g.lineWidth = 8; g.globalAlpha = r.range(.45, 1); g.beginPath(); pts.forEach(([x, y], i) => { const X = x + (k - 10) * w / 25 + r.range(-2, 2), Y = y + (k - 10) * w / 25 + r.range(-3, 3); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); } };

@@ -194,7 +194,7 @@ export class Teach {
   area(u, i = this.berth.i) { const it = this.k === 'cell' || this.k === 'dive', w = this.w || 18 * u, d = (it ? 4.6 : 2.6) * u, l = this.k === 'last' ? this.flip : this.side !== !!(i & 1), y = this.y + (it ? 1.7 : -4.8) * u - (i & 2 ? UP * u : 0); return { left: l ? this.x - d - w : this.x + d, right: l ? this.x - d : this.x + d + w, top: y - .3 * u, bottom: y + 3 * u }; }
   // After the Face there's nothing left to teach. Only if he stands there for long: the one key that goes on, and no word.
   farewell(run, at) {
-    const p = run.p, lost = run.flags.atEar ? 3.5 : LOST, step = this.still > lost && p.on && !this.covered ? needed(run) : null;   // at the ear he has been asked something: only one button answers
+    const p = run.p, lost = run.flags.atEar ? 7 : LOST, step = this.still > lost && p.on && !this.covered ? needed(run) : null;   // at the ear he has been asked something: only one button answers
     if (this.k && this.k !== 'last') this.drop(0);
     if (this.still > lost && p.on) { this.k = 'last'; this.x = at.x; this.y = Math.max(innerHeight * .1, at.y); this.flip = at.x > innerWidth * .72; this.box.classList.toggle('left', this.flip); this.box.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`; }
     else if (this.k) return this.drop(0);

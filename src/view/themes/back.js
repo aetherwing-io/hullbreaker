@@ -4,8 +4,10 @@ import { MOODS } from '../sky.js';
 import { Mesher, WARM, RED } from '../mesher.js';
 import { when } from '../events.js';
 import { sweep } from './ribs.js';
+import { skyline } from './spires.js';
 import { Rng, lerp, clamp, smooth, damp } from '../../core/math.js';
-import { LEG, line } from '../../levels/shock.js';
+import { prepare } from '../ending.js';
+import { LEG, SLAB, line, track } from '../../levels/shock.js';
 
 // SHOCK. His back, seen by somebody running down it while it falls. The road is the ridge,
 // plate after plate, and each plate hangs on its own bolts with the flank below it: that's
@@ -31,7 +33,7 @@ function pose(q, dx, dy, dd, rz, rx) {
   q.g.quaternion.setFromAxisAngle(AX.set(q.s, 0, q.c), rz); if (rx) q.g.quaternion.premultiply(Q.setFromAxisAngle(AX.set(q.c, 0, -q.s), rx));
 }
 // t seconds after it let go: first it tips, then it goes.
-function away(q, t) { const k = q.r; q.g.visible = t < 2.6; if (!q.g.visible) return; const u = Math.max(0, t - .12), s = u * u; pose(q, -1.2 * t, -.5 * t - 13 * s, (k > .5 ? 2 : -2.6) * u, (.3 + .35 * k) * Math.min(t, .5) + k * s * .5, k * .7 * u); }
+function away(q, t, ox = 0, oy = 0, oz = 0) { const k = q.r; q.g.visible = t < 2.6; if (!q.g.visible) return; const u = Math.max(0, t - .12), s = u * u; pose(q, ox - 1.2 * t, oy - .5 * t - 13 * s, (k > .5 ? 2 : -2.6) * u, oz + (.3 + .35 * k) * Math.min(t, .5) + k * s * .5, k * .7 * u); }
 
 // ---- the road ------------------------------------------------------------------
 // One scale of a hide. rx leans it back.
@@ -46,7 +48,7 @@ function deck(H, m, f, o = {}) {
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i], b = xs[i + 1], ya = y(a), yb = y(b);
     m.poly('deck_calm', [[a, ya, deep - .1], [b, yb, deep - .1], [b, yb, back], [a, ya, back]], { shade: [1.35, 1.35, .55, .55], hue: o.hue });
-    m.poly('trim_long', [[a, ya - .09, deep], [b, yb - .09, deep], [b, yb + .005, deep - .12], [a, ya + .005, deep - .12]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 2.6 });
+    m.poly('trim_long', [[a, ya - .09, deep], [b, yb - .09, deep], [b, yb + .005, deep - .12], [a, ya + .005, deep - .12]], { uv: [[a / 12, .93], [b / 12, .93], [b / 12, 1], [a / 12, 1]], tint: 1.3 });
     m.poly(k, [[a, ya - th, deep - .3], [b, yb - th, deep - .3], [b, yb - .09, deep], [a, ya - .09, deep]], { tint: o.tint ?? 1.05, du });
     m.poly('plate_dark', [[a, ya - th, back], [b, yb - th, back], [b, yb - th, deep - .3], [a, ya - th, deep - .3]], { shade: [.3, .3, .8, .8] });
   }
@@ -106,9 +108,32 @@ function sickle(H, m, f) {
   const arc = K => { const C = new THREE.CatmullRomCurve3(K.map(k => new V3(k[0], k[1], k[2]))), N = 16; return Array.from({ length: N + 1 }, (_, i) => { const u = i / N, v = C.getPointAt(u), j = u * (K.length - 1), a = K[Math.floor(j)], b = K[Math.min(K.length - 1, Math.floor(j) + 1)], e = j % 1; return at(v.x, v.y, v.z, lerp(a[3], b[3], e), lerp(a[4], b[4], e), 1); }); };
   const X = f.x0, Y = f.y0, Z = f.x1, W = f.y1;
   sweep(c, 'bone', arc([[X - 4.2, Y - 27, .4, .08, .1], [X - 7.2, Y - 20, .6, .55, .7], [X - 8.2, Y - 12, .2, 1, 1.3], [X - 6.4, Y - 5, -.5, 1.35, 1.6], [X - 2.4, Y - 1.5, -1, 1.55, 1.7], [X + 1.4, Y - 1, -1.1, 1.6, 1.4]]), { tint: .5, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
-  sweep(c, 'bone', arc([[Z - 1.4, W - 1, -1.2, 1.6, 1.4], [Z + 2.2, W - 1.5, -2.6, 1.5, 1.5], [Z + 5.4, W - 1.6, -6.4, 1.5, 1.6], [Z + 7.4, W - .6, -11.5, 1.7, 1.9]]), { tint: .42, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
+  if (f.stub) { for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, q = .5 + .5 * Math.sin(i * 2.4); m.at(Z - .3, W - 1 + Math.sin(a) * .45, -1.2 + Math.cos(a) * .5, -.2); m.poly('bone', [[0, -.3, -.2], [.5 + q * .9, 0, 0], [0, .3, .2]], { tint: 1.2 }); } m.at(); } else sweep(c, 'bone', arc([[Z - 1.4, W - 1, -1.2, 1.6, 1.4], [Z + 2.2, W - 1.5, -2.6, 1.5, 1.5], [Z + 5.4, W - 1.6, -6.4, 1.5, 1.6], [Z + 7.4, W - .6, -11.5, 1.7, 1.9]]), { tint: .42, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
   for (const [x, h] of [[X + .25, y(X) - .1], [Z - .25, y(Z) - .1]]) { m.at(x, h, 0); m.box('bronze', -.26, -1.95, -3.2, .26, .02, 1.04, .1, { tint: 1.3 }); m.bolt(0, -.55, 1.04, .12); m.bolt(0, -1.35, 1.04, .12); m.at(); }
   return c;
+}
+
+// The slope the plate goes down: the same tiles, without an edge anywhere, because nobody stands here.
+function slope(H, r) {
+  const L = H.level, S = L.slab, out = [], n = Math.ceil((S.rim - S.x0) / 6), w = (S.rim - S.x0) / n;
+  for (let i = 0; i < n; i++) { const mid = S.x0 + w * (i + .5), v = track(S, mid) - .8, sl = Math.atan2(track(S, mid + 3) - track(S, mid - 3), 6), m = H.batch(); DRESS.shell(H, m, null, r, () => v, mid, sl, w); scale(m, r, mid, v + .1, -2.2, w * 1.1, 8.2, sl, -1.571, i % 3 ? 'shell' : 'plate', .62); if (i === n - 1) torn(H, m, S.rim, track(S, S.rim) - .6, 1, r, 11); out.push(piece(H, m, mid, v, -2)); }
+  return out;
+}
+// Two pieces of one plate: the back one goes on the way.
+function sled(H, r) {
+  const S = H.level.slab, top = x => S.y0 + S.m * (x - S.x0), cut = S.x0 + SLAB.w - SLAB.short, sl = Math.atan(S.m), part = (a, b, back) => { const f = { x0: a, x1: b, y0: top(a), y1: top(b), look: 'plate' }, m = H.batch(), mid = (a + b) / 2; deck(H, m, f, { k: 'enamel', th: .95, back: -4.6, tint: 1.25 });
+    scale(m, r, mid, top(mid) - .5, .1, (b - a) * 1.02, 2.6, sl, -.95, 'enamel', 1.3); for (let x = a + .8; x < b - .4; x += 1.5) { m.at(x, top(x) - .4, .74, sl); m.bolt(0, 0, 0, .1); } m.at(); const e = back ? a : b, s = back ? -1 : 1;
+    for (let i = 0; i < 6; i++) { const d = r.range(-4.2, .6), l = r.range(.5, 1.5); const p = [[-s * .4, -.62, d], [s * l, -.5 + r.range(-.2, .1), d + .3], [-s * .4, -.12, d]]; m.at(e, top(e), 0, sl); m.poly('plate_dark', s > 0 ? p : p.reverse(), { tint: 1.3 }); } if (back) for (let i = 0; i < 3; i++) m.tube('bronze', [[0, -.3, -3.4 + i * 1.8], [-1.6, -.5, -3.2 + i * 1.8], [-3.2 - i * .5, -.2, -3.3 + i * 1.8]], .07, 5, { tint: 1.3 }); m.at(); return Object.assign(piece(H, m, mid, top(mid), -1.5), { half: (b - a) / 2 }); };
+  return [part(S.x0, cut, true), part(cut, S.x0 + SLAB.w, false)];
+}
+// A torn fin, straight up out of the shell; a mast that has come down across the way. Both light up when they're next.
+function hurdles(H, r) {
+  return H.level.slab.marks.map(q => { const m = H.batch(), S = H.level.slab;
+    if (q.k === 'fin') { // a tile that has sprung up, its torn edge towards you
+      const sl = Math.atan2(track(S, q.x + 3) - track(S, q.x - 3), 6); for (const [d, w, h, back] of [[-.35, 1.5, 0, 0], [-1.9, 1.5, .55, .25], [-3.5, 1.6, .2, -.2], [-5.2, 1.7, .9, .4]]) { m.at(q.x + back, q.y + h, d, sl * .6); m.plate(d > -1 ? 'shell' : 'plate', [[-.2, -.7], [.12, -1.3], [.5, -2.6], [3.6, -2.9], [4.1, -2.1], [2.5, -.95], [.95, -.2], [.1, 0], [-.12, -.06]], 0, w, .12, { tint: d > -1 ? 1.5 : 1.1, side: 'plate_dark', du: r.next(), dv: r.next() }); }
+      for (let i = 0; i < 4; i++) { m.at(q.x + .1, q.y - .5 - i * .35, r.range(-3, 1)); m.poly('plate_dark', [[-.45 - r.next() * .4, .1, 0], [.1, -.2, 0], [.1, .22, 0]], { tint: 1.5 }); } m.at(); }
+    else { m.at(q.x, q.y + 10.6, -.4, Math.PI); steeple(m, 13.6, r, { w: 1.05, dim: true }); m.at(q.x, q.y, 0); m.lathe('plate_dark', [[.05, -.02], [.34, .5], [.62, 2.4], [.8, 4.2]], 7, { axis: 'y', tint: 1.7 }); for (const x of [-1.5, 1.5]) m.tube('bronze', [[x, 11.4, -.6], [x * 1.3, 18, -1.6], [x * 2.4, 30, -5]], .15, 6, { tint: 1.4 }); m.at(); }
+    return Object.assign(piece(H, m, q.x, q.y, 0), { k: q.k }); });
 }
 
 // ---- what stands on it -----------------------------------------------------------
@@ -168,29 +193,36 @@ function heavens(H) {
       vec3 land(vec2 p, float d){
         float n1 = ns(p * .0036), n2 = ns(p * .013 + 7.), n3 = ns(p * .05), by = exp(-d / 420.); vec2 c = vec2(cos(city), sin(city)), q = vec2(dot(p, vec2(c.y, -c.x)), dot(p, c));
         vec2 u = q + (vec2(ns(p * .011 + 2.), ns(p * .011 + 9.)) - .5) * 70., v = vec2(u.x * .0125, u.y * .019 + .5 * step(.5, fract(u.x * .00625))), f = floor(v); float k = h1(f), fine = ns(p * .35) * .6 + ns(p * 1.3) * .4;
-        vec3 G = mix(vec3(.115, .094, .040), vec3(.36, .245, .105), k * .55 + n3 * .45); G *= mix(1., .72 + .56 * fine, by); G *= 1. - .14 * by * step(.5, fract(u.y * .16 + k)) * step(.55, k);
+        vec3 G = mix(vec3(.070, .092, .036), vec3(.255, .262, .098), k * .55 + n3 * .45); G *= mix(1., .72 + .56 * fine, by); G *= 1. - .14 * by * step(.5, fract(u.y * .16 + k)) * step(.55, k);
         vec2 e = abs(fract(v) - .5); G *= 1. - .3 * smoothstep(.482, .496, max(e.x, e.y)) * (.4 + .6 * n3);   // hedges
-        float wood = smoothstep(.54, .6, n1 * .55 + n2 * .45); G = mix(G, vec3(.036, .038, .024) * (.7 + .8 * ns(p * .16)), wood);
+        float wood = smoothstep(.54, .6, n1 * .55 + n2 * .45); G = mix(G, vec3(.026, .040, .022) * (.7 + .8 * ns(p * .16)), wood);
         float rv = abs(q.y * .0034 + sin(q.x * .0026) * .9 + sin(q.x * .0091) * .22 - .5); G = mix(G, vec3(1.5, .86, .38) * (.75 + .25 * ns(p * vec2(.4, .08) + time * .2)), smoothstep(.062, .05, rv)); G *= 1. - .5 * smoothstep(.1, .064, rv) * smoothstep(.05, .06, rv);
         float rd = abs(q.y - 60. - 90. * sin(q.x * .004)); G = mix(G, vec3(.62, .43, .22), smoothstep(5., 2.5, rd) * by); vec2 lp = vec2(q.x * .03, 0.); float wide = max(.9, d * .0045), lamp = step(.45, h1(floor(lp))) * smoothstep(wide, wide * .3, length(vec2((fract(lp.x) - .5) * 33., rd - 8.)));
         vec2 t = q * .021, tg = floor(t); lamp += step(.955, h1(tg + 5.)) * (1. - wood) * smoothstep(wide, wide * .3, length(fract(t) - .5) * 47.6); G += vec3(2.4, 1.25, .42) * lamp * (.35 + .65 * by);
+        float low = smoothstep(420., 110., alt) * exp(-d / 330.); G *= mix(1., .62 + .5 * ns(p * 1.9) + .3 * ns(p * .62), low);
+        for (int i = 0; i < 2; i++) { float z = i > 0 ? 17. : 10.; vec2 c0 = floor(p / z), o0 = (vec2(h1(c0), h1(c0 + 3.7)) - .5) * z * .5, t0 = p - (c0 + .5) * z - o0; float has = step(mix(.80, .25, wood), h1(c0 + 11.)), R = z * (.13 + .1 * h1(c0 + 7.)), d1 = length(t0); G *= 1. - .55 * has * low * smoothstep(R * 1.25, R * .8, length(t0 + vec2(c.x, c.y) * R * 1.1)); vec3 K = mix(vec3(.030, .050, .020), vec3(.30, .29, .085), smoothstep(-R, R, dot(t0, c)) * (.6 + .4 * ns(p * 2.6))); G = mix(G, K, has * low * smoothstep(R, R * .86, d1)); }
         vec2 s = vec2(q.x / 170., q.y); float side = step(.5, fract(s.x * .5)) * 2. - 1.; vec2 o = vec2((fract(s.x) - .5) * 170., q.y + 150. - side * 62.); float h = length(o * vec2(1., 1.25)); G *= 1. - .78 * smoothstep(31., 25., h); G += vec3(.42, .24, .09) * smoothstep(6., 0., abs(h - 31.)) * smoothstep(-20., 24., o.x);
         return G; }
       void main(){ vec3 r = normalize(w - cameraPosition); float c = cos(f.x), s = sin(f.x); r = r * c + cross(F, r) * s + F * dot(F, r) * (1. - c);   // the world leans, not you
         float e = r.y / length(r.xz), az = atan(r.x, -r.z), an = az / 6.2832; vec2 q = vec2(an * 2. + .3, clamp(.402 + (e > 0. ? e * 1.15 : e * .8), .004, .996));
-        vec3 A = texture2D(a, q, -1.).rgb, B = texture2D(b, q, -1.).rgb; B = mix(B, vec3(dot(B, vec3(.4, .5, .1))) * vec3(1.5, 1.02, .62), .72) * 1.1;
+        vec3 A = texture2D(a, q, -1.).rgb, B = texture2D(b, q, -1.).rgb; B = mix(B, vec3(dot(B, vec3(.4, .5, .1))) * mix(vec3(1.62, 1.08, .62), vec3(.50, .92, 1.0), smoothstep(.05, .27, e)), .78) * 1.12;   // gold where it meets the land, and still blue above
         vec3 C = mix(A, B, f.z); float haze = exp(-abs(e) * 9.); C = mix(C, far * 1.02, haze * mix(.25, .8, f.z));
         if (f.z > 0.) { float to = mod(az - city + 3.14159, 6.28318) - 3.14159, sun = length(vec2(to - .07, (e - .035) * 1.1)), under = smoothstep(.35, .9, f.z);
           C += (vec3(1.5, .78, .26) * exp(-sun * 5.5) * .75 + vec3(3., 1.9, .8) * smoothstep(.062, .054, sun)) * under * step(0., e);
-          float col = floor(az * 150.), low = floor(az * 47.), sky1 = exp(-to * to * 60.) * (.3 + .35 * h1(vec2(col, 2.)) + .35 * h1(vec2(low, 9.)) + 1.1 * step(.95, h1(vec2(col, 5.)))) * .019; if (e > 0. && e < sky1) { vec2 wn = vec2(az * 750., e * 1100.); C = mix(C, vec3(.20, .115, .06) + vec3(1.2, .62, .2) * step(.93, h1(floor(wn))) * step(.35, fract(wn.x)) * step(.35, fract(wn.y)), under * .9); }   // the last city. He was walking there
-          if (e < 0.) { float d = alt / max(.003, -r.y); vec3 G = land(cameraPosition.xz + r.xz * d, d); G = mix(G, far * .92, 1. - exp(-d / 2300.)); C = mix(C, G, under); } }
+          // The last city. Round, a wall, one tower, and smoke from its chimneys. It gets bigger the lower you are.
+          float big = mix(1.2, .55, smoothstep(60., 700., alt)), X = to / big, Y = (e + .012 * big) / big, wall = step(abs(X), .150) * step(Y, (.017 + .0035 * step(.5, fract(X * 90.))) * smoothstep(.158, .085, abs(X)) * (.72 + .28 * step(.4, h1(vec2(floor(X * 62.), 4.))))), roof = 0.; for (int i = 0; i < 9; i++) { float j = float(i), c0 = (j - 4.) * .031, h0 = .024 + .016 * h1(vec2(j, 3.)) * (1. - abs(j - 4.) * .12); h0 *= 1. - .62 * abs(j - 4.) / 4.; roof = max(roof, step(abs(X - c0) * 1.15 + max(0., Y - h0 * .6) * .9, .0165) * step(Y, h0)); }
+          float tower = step(abs(X - .006), .0085) * step(Y, .058) + step(abs(X - .006), .0125) * step(abs(Y - .056), .004) + step(abs(X - .006) + (Y - .058) * .62, .0115) * step(.058, Y); float town = clamp(wall + roof + tower, 0., 1.) * step(-.004, Y);
+          for (int i = 0; i < 3; i++) { float j = float(i), q0 = -.085 + j * .078, up = Y - .034; if (up > 0.) { float wv = q0 + up * .42 + .006 * sin(up * 70. - time * .7 + j * 2.), sm = smoothstep(.003 + up * .13, 0., abs(X - wv)) * exp(-up * 17.); C = mix(C, vec3(1.05, .72, .46), sm * .55 * under); } }
+          vec2 wn = vec2(X * 620., Y * 760.); vec3 T = mix(vec3(.105, .062, .036), vec3(.20, .112, .055), smoothstep(-.15, .15, X) * .7 + .3 * step(.017, Y)); T += vec3(1.25, .62, .18) * step(.90, h1(floor(wn))) * step(.3, fract(wn.x)) * step(.4, fract(wn.y)) * step(Y, .05);
+          float mask = town * under * .96;
+          if (e < 0.) { float d = alt / max(.003, -r.y); vec3 G = land(cameraPosition.xz + r.xz * d, d); G = mix(G, far * .92, 1. - exp(-d / 2300.)); C = mix(C, G, under); } C = mix(C, T, mask); }
         C = mix(C, mix(vec3(.86, .80, .70), vec3(.72, .54, .36), f.z), f.w); gl_FragColor = vec4(C, 1.); }` }));
   dome.renderOrder = -10; dome.frustumCulled = false; g.add(dome);
   const r = new Rng(41), cards = [], TALL = 230, take = (k, w, h, o) => { const c = sky.card(k, w, h, 0, 0, 0, o); sky.group.remove(c.g); sky.cards.pop(); g.add(c.g); return c; };
   for (let i = 0; i < 46; i++) { const far = i / 46, D = lerp(300, 40, far ** .8), w = lerp(190, 48, far) * r.range(.8, 1.3), n = 1 + i % 4, asp = [.274, .333, .142, .247][n - 1], c = take('cloud_' + n, w, w * asp * 1.25, { op: lerp(.8, .5, far), haze: .12, tint: '#fff3dc' }); c.g.renderOrder = -9 + far; cards.push(Object.assign(c, { D, a: r.range(-1.2, 1.2), y0: r.range(0, TALL), v: r.range(.4, 1.6), far })); }
   H.live.push((run, t, dt, cam) => {
     sky.dome.visible = false; for (const c of sky.cards) c.g.visible = false; const p = cam.c.position, f = FALL.value; dome.position.copy(p);
-    u.F.value.set(-Math.sin(cam.head), 0, -Math.cos(cam.head)); const off = run.level.off || 0; u.alt.value = Math.max(40, 940 - f.y) * lerp(1, .3, smooth(0, LEG.dust, off) ** 1.5);
+    u.F.value.set(-Math.sin(cam.head), 0, -Math.cos(cam.head)); const off = run.level.off || 0; u.alt.value = Math.max(46, 940 - f.y * 1.24) * lerp(1, .45, smooth(0, LEG.off, off) ** 1.5);
     const tilt = (g, a, D, y) => { g.position.set(p.x - Math.sin(a) * D, p.y + y + Math.sin(f.x) * Math.sin(a - cam.head) * -D * .8, p.z - Math.cos(a) * D); g.quaternion.copy(cam.c.quaternion); g.rotateZ(f.x); };
     for (const c of cards) { // they stand in the air, and we go down past them
       const y = ((c.y0 + f.y * (.55 + .45 * c.far)) % TALL + TALL) % TALL - TALL / 2; c.a -= c.v * dt * .8 / c.D; const h = cam.head + c.a + (cam.x * -.3 / c.D) % 2.4, a = ((h - cam.head + 1.2) % 2.4 + 2.4) % 2.4 - 1.2 + cam.head;
@@ -206,7 +238,7 @@ THEMES.back = H => {
   L.floors.forEach((f, n) => {
     if (!f.road) return; const m = H.batch(), k = partAt(L, (f.x0 + f.x1) / 2), mid = (f.x0 + f.x1) / 2, wide = f.x1 - f.x0, sl = Math.atan2(f.y1 - f.y0, wide), ms = [m];
     if (f.look === 'rib') ms.push(sickle(H, m, f)); else {
-      const y = deck(H, m, f, k === 'crown' ? { k: 'enamel' } : k === 'spine' ? { k: 'trim_long', tint: 1.2 } : {});
+      const y = deck(H, m, f, k === 'crown' ? { k: 'enamel' } : k === 'spine' ? { k: 'painted', tint: .9 } : {});
       if (!H.nearBend(mid, 1)) { if (k !== 'shell' && k !== 'tail') { m.at(mid, y(mid) - .5, 0, sl); m.box('plate_dark', -wide / 2 + .1, -1.5, -4.6, wide / 2 - .1, -.3, .3, .1, { tint: 1.2 }); m.at(); } (DRESS[k] || DRESS.neck)(H, m, f, r, y, mid, sl, wide); if (r.chance(.5)) { m.at(mid + r.range(-1, 1), y(mid) - .5, .73, sl); m.lamp(0, 0, .02, .5, .1, WARM, 5); m.at(); } }
       if (f.first && f.x0 > 0) { torn(H, m, f.x0, f.y0, -1, r, k === 'tail' ? 3 : 12); ends.push([f.x0, f.y0]); } if (f.last) { torn(H, m, f.x1, f.y1, 1, r, k === 'tail' ? 3 : 12); ends.push([f.x1, f.y1]); }
     }
@@ -215,52 +247,80 @@ THEMES.back = H => {
     if (n % 3 === 1 && f.look !== 'rib' && !H.nearBend(mid, 2)) lamps.push(lantern(H, q, mid, lerp(f.y0, f.y1, .5)));
   });
   // The backbone the ribs grow from, and the steeples on it.
-  const rb = L.parts.find(p => p.name === 'ribs'); for (let x = rb.x0 + 14; x < rb.x1 - 20; x += 9) { const y = line(L, x) - 1.4, m = H.batch(), sl = -.12; m.at(x, y, -13, sl); m.box('plate_dark', -4.7, -1.6, -5, 4.7, 1, .4, .2, { tint: 1.15 }); m.box('bronze', -4.7, 1, -5, 4.7, 1.24, .7, .06, { tint: 1 }); for (const h of [1.7, 2.1]) m.tube('bronze', [[-4.7, h, .6], [4.7, h, .6]], .04, 5); for (let i = 0; i < 6; i++) if (r.chance(.7)) m.lamp(-3.6 + i * 1.4, -.2, .43, .5, .34, WARM, 3); m.at(); ridge.push(piece(H, m, x, y, -13, { cast: false })); }
-  const thick = { crown: [6, 7, 16], neck: [7, 9, 20], spine: [4.4, 12, 30], ribs: [9, 9, 19], shell: [17, 8, 15], tail: [1e3, 4, 9] }, solid = x => L.floors.some(f => f.road && x > f.x0 + 1 && x < f.x1 - 1);
-  for (let x = -9; x < L.tip.x - 4;) { const k = partAt(L, x), [step, a, b] = thick[k]; if (k !== 'tail' && !H.nearBend(x, 2) && (k === 'ribs' ? x > rb.x0 + 14 && x < rb.x1 - 22 : solid(x))) { const m = H.batch(), h = r.range(a, b) * (r.chance(.25) ? 1.25 : 1), d = k === 'ribs' ? -15 : k === 'shell' ? r.range(-22, -17) : r.range(-16, -10.5), y = line(L, x) + (k === 'shell' ? 5 : k === 'ribs' ? -.3 : .6); m.at(x, y, d, r.range(-.04, .04)); steeple(m, h, r); m.at(); ridge.push(piece(H, m, x, y, d, { cast: false })); } x += step * r.range(.6, 1.5); }
+  const rb = L.parts.find(p => p.name === 'ribs'); for (let x = rb.x0 + 14; x < rb.x1 - 20; x += 9) { const y = line(L, x) - 1.4, m = H.batch(), sl = Math.atan2(line(L, x + 6) - line(L, x - 6), 12); m.at(x, y, -13, sl); m.box('plate_dark', -4.7, -1.6, -5, 4.7, 1, .4, .2, { tint: 1.15 }); m.box('bronze', -4.7, 1, -5, 4.7, 1.24, .7, .06, { tint: 1 }); for (const h of [1.7, 2.1]) m.tube('bronze', [[-4.7, h, .6], [4.7, h, .6]], .04, 5); for (let i = 0; i < 6; i++) if (r.chance(.7)) m.lamp(-3.6 + i * 1.4, -.2, .43, .5, .34, WARM, 3); m.at(); ridge.push(piece(H, m, x, y, -13, { cast: false })); }
+  const thick = { crown: [6, 7, 16], neck: [7, 9, 20], spine: [4.4, 12, 30], ribs: [9, 9, 19], shell: [17, 8, 15], tail: [1e3, 4, 9] }, solid = x => L.floors.some(f => f.road && x > f.x0 + 1 && x < f.x1 - 1), way = x => x > L.slab.x0 + 8 && x < L.slab.rim - 8;
+  const spire = skyline(steeple); for (let x = -9; x < L.tip.x - 4;) { const k = partAt(L, x), [step, a, b] = thick[k]; if (k !== 'tail' && !H.nearBend(x, 2) && (k === 'ribs' ? x > rb.x0 + 14 && x < rb.x1 - 22 : solid(x) || way(x) && !L.slab.marks.some(q => Math.abs(q.x - x) < 7))) { const m = H.batch(), h = r.range(a, b) * (r.chance(.25) ? 1.25 : 1), d = k === 'ribs' ? -15 : k === 'shell' ? r.range(-22, -17) : r.range(-16, -10.5), y = line(L, x) + (k === 'shell' ? 4.4 : k === 'ribs' ? -.3 : .6); m.at(x, y, d, r.range(-.04, .04)); spire(m, h, r, k); m.at(); ridge.push(piece(H, m, x, y, d, { cast: false })); } x += step * r.range(.6, 1.5); }
   // Others have been up here, with harpoons. The ropes are still on them.
   const s0 = L.parts.find(p => p.name === 'spine'); for (const u of [.2, .47, .53, .8]) { const x = lerp(s0.x0, s0.x1, u); if (!solid(x) || H.nearBend(x, 3)) continue; const y = line(L, x), m = H.batch(), a = r.range(.5, .9); m.at(x, y - .1, -4.1, a); m.tube('bronze', [[0, -.4, 0], [0, 5.4, 0]], .09, 6, { tint: 1.4 }); m.tube('plate_dark', [[0, 5.1, 0], [0, 6.1, 0]], u2 => lerp(.24, .1, u2), 6); m.lathe('bronze', [[.2, .25], [.3, .5], [.12, .8]], 8, { axis: 'y' }); m.at(); const X = x - Math.sin(a) * 5.4, Y = y + Math.cos(a) * 5.4; m.tube('bronze', Array.from({ length: 10 }, (_, i) => { const k = i / 9; return [X - 1.2 * k - 1.4 * Math.sin(k * 3), Y - 5.2 * k + .7 * Math.sin(k * 5), -4.1 + .5 * k]; }), .045, 5, { tint: 1.2 }); ridge.push(piece(H, m, x, y, -4.1)); }
   L.spires.forEach((s, i) => { const m = H.batch(); m.at(s.x, s.y, 0); mast(m, s.l, r); m.at(); sp.push(Object.assign(piece(H, m, s.x, s.y, 0), { i })); });
   // The lungs lie under the ribs.
-  const lungs = []; for (let x = rb.x0 + 16, i = 0; x < rb.x1 - 18; x += 15.5, i++) lungs.push(lung(H, x, line(L, x) - 13, -17, 10.4, 9, 7.5, i * 7 + 3));
+  const lungs = H.lungs = []; for (let x = rb.x0 + 16, i = 0; x < rb.x1 - 18; x += 15.5, i++) lungs.push(lung(H, x, line(L, x) - 13, -17, 10.4, 9, 7.5, i * 7 + 3));
+  const slopes = slope(H, r), plates = sled(H, r), bars = hurdles(H, r);
   // The eye below the ear. It's still looking.
   const eye = eyeOf(H, 13, -6.6), roller = wheel(H), leg = { g: pillar(H), t: 9, x: 0, y: 0 }, loose = floaters(H); H.ridge = ridge; H.leg = leg; H.loose = loose; H.roller = roller;
-  { const m = H.batch(), { x, y } = L.tip; m.at(x, y - 2.6, -2.1); m.tube('bone_plain', [[-2, 0, 0], [2, -.7, 0], [7, -3.4, 0], [11, -8.6, 0]], u => lerp(2.2, .06, u ** .9), 12); m.at(); roads.push(Object.assign(piece(H, m, x + .5, y - 2.6, -2.1), { n: L.floors.findLastIndex(f => f.road) })); }
+  { const m = H.batch(), { x, y } = L.tip; m.at(x, y - 2.6, -2.1); m.tube('bone_plain', [[-2, 0, 0], [2, -.7, 0], [7, -3.4, 0], [11, -8.6, 0]], u => lerp(2.2, .06, u ** .9), 12); m.at(); roads.push(Object.assign(piece(H, m, x + .5, y - 2.6, -2.1), { n: L.floors.findLastIndex(f => f.road), thorn: true })); }
 
-  let roll = 0, down = 0, veil = 0, view = 21, fly = 0, dust = 0, white = 0, seen = null, awake = false;
+  let roll = 0, down = 0, view = 21, fly = 0, dust = 0, white = 0, riding = 0, seen = null, awake = false;
   H.live.unshift((run, t, dt, cam) => {
     const S = run.level, p = run.p, s = S.due != null ? run.time - S.due : -9, falling = s >= 0 && s < LEG.fall, legs = (S.falls || 0) - (falling ? 1 : 0) + (falling ? smooth(0, 1, s / LEG.fall) : 0), k = clamp(legs / LEG.legs, 0, 1);
-    if (seen !== run) { seen = run; for (const q of ridge) q.gone = false; leg.t = 9; loose.n = 0; roller.on = false; down = legs * DEEP + run.time * 1.2; roll = .03 + .36 * k ** 1.25; for (const q of lungs) { q.on = p.x > q.x + 4 ? 0 : 1; q.t = 0; } }   // a fresh try, and they stand again
+    if (seen !== run) { seen = run; for (const q of ridge) q.gone = false; leg.t = 9; loose.n = 0; roller.on = false; for (const q of slopes) q.t = 0; down = legs * DEEP + run.time * 1.2; roll = .03 + .36 * k ** 1.25; for (const q of lungs) { q.on = p.x > q.x + 4 ? 0 : 1; q.t = 0; } }   // a fresh try, and they stand again
     down = damp(down, legs * DEEP + run.time * 1.2, 14, dt || 1); roll = damp(roll, .03 + .36 * k ** 1.25, 2.4, dt || 1);
     { // The fifth leg drops us through the cloud: a second and a half of white, and beyond it another sky.
-      const u = S.falls === 5 ? run.time - (S.fell ?? -9) : S.falls > 5 ? 9 : -1; white = smooth(0, .55, u) * (1 - smooth(1.3, 2.7, u)); dust = smooth(.7, 1.6, u); veil = S.off ? smooth(LEG.dust * .5, LEG.dust * .98, S.off) : 0; }
-    FALL.value.set(roll, down, dust, Math.max(white * .92, veil));
+      const u = S.falls === 5 ? run.time - (S.fell ?? -9) : S.falls > 5 ? 9 : -1; white = smooth(0, .55, u) * (1 - smooth(1.3, 2.7, u)); dust = smooth(.7, 1.6, u); }
+    FALL.value.set(roll, down, dust, white * .92);
     // The picture: ahead of him and down the slope, wider while everything hangs in the air. At the end it's only him.
-    const end = S.off ? smooth(0, .5, S.off) : 0; fly = damp(fly, falling ? 1 : 0, falling ? 5 : 2.4, dt || 1); view = lerp(21 + 4.5 * fly + 1.5 * k, 10.5, end); const lead = clamp(p.vx * .36, -4, 5) * (1 - end), at = clamp(p.x + lead, 0, S.length), y = lerp(p.y, line(S, at), .55 * (1 - end));
-    cam.hold = { view, x: at, y: y + 1.2, k: lerp(.8, 1, end) }; cam.sway = -.05 * k - .035 * fly;
+    const end = S.off ? smooth(0, .4, S.off) : 0, warn = s > -LEG.tell && s < 0 ? Math.sin(Math.PI * clamp(1 + s / LEG.tell, 0, 1)) : 0, Z = S.slab, go = Z?.st === 'go'; fly = damp(fly, falling || p.st === 'air' && p.vx > 13 ? 1 : 0, falling ? 5 : 2.4, dt || 1); riding = damp(riding, go ? 1 : 0, go ? 2.2 : 3, dt || 1);
+    // Just before a leg goes he looks back, a little: there it comes. In the air he looks where he'll come down.
+    const lead = clamp(p.vx * .55, -4, 7) + 3 * fly - 6.5 * warn, foot = clamp(p.x + lead, 0, S.length), next = clamp(p.x + 13, 0, S.length); let x = lerp(foot, p.x, end), y = lerp(p.y, lerp(line(S, foot), line(S, next), .5 + .3 * fly), .6 * (1 - end)); view = lerp(21.5 + 5 * fly + 1.2 * k, 10.5, end);
+    if (riding > .01 && Z) { const X = go ? Z.x : p.x, u = riding * (1 - end); x = lerp(x, X + 7.5 + .28 * (Z.v || 0), u); y = lerp(y, track(Z, X + 9) + 3.2, u); view = lerp(view, 26, u); }
+    cam.hold = { view, x: x + 2.4 * end, y: y + 1.2 - 2.9 * end, k: lerp(.88, 1, end) };   // the last picture: him, against the sun
+    cam.sway = -.05 * k - .035 * fly;
     const M = H.view.sky.m, K = H.view.sky; if (M !== MOODS.back) return;
     mix(U.fogNear.value, '#22414d', '#2c1f18', dust); mix(U.fogFar.value, '#d3a876', '#a8703f', dust); mix(U.fogGlow.value, '#ffca80', '#e08a44', dust); mix(U.rim.value, '#ffe0a8', '#ffb273', dust); mix(K.key.color, '#ffdfa8', '#ffb46e', dust); mix(K.hemi.color, '#9cc0cc', '#b08a68', dust); mix(K.hemi.groundColor, '#4c3524', '#3c2414', dust);
     { const w = WHITE, c = U.fogFar.value; w[0] = lerp(.86, .72, dust); w[1] = lerp(.8, .54, dust); w[2] = lerp(.7, .36, dust); c.r = lerp(c.r, w[0], white); c.g = lerp(c.g, w[1], white); c.b = lerp(c.b, w[2], white); } DUST[0] = lerp(.56, .62, dust); DUST[1] = lerp(.57, .41, dust); DUST[2] = lerp(.54, .24, dust);
     U.fogDepth.value.set(cam.dist + lerp(2, 3.4, white), lerp(lerp(190, 150, dust), 30, white), lerp(.86, .97, Math.max(white, dust * .7)), 0);
   });
+  function ride(run, S, t, dt, fx, cam, D) {
+    const Z = S.slab, F = Z.F; if (!F) return; const front = S.wake ?? -99, y0 = Z.y0, m0 = Z.m0 ??= -.34, seat = (q, x) => { const u = (x - F.x0) / (F.x1 - F.x0 || 1), y = F.y0 + (F.y1 - F.y0) * u; return [x - q.x, y - q.y, Math.atan2(F.y1 - F.y0, F.x1 - F.x0) - Math.atan(m0)]; };
+    for (const q of slopes) { if (Math.abs(q.x - cam.x) > 62) { q.g.visible = q.x > cam.x && !(q.t > 0); continue; } if (q.x - front > 1.5) { q.g.visible = true; q.t = 0; const k = clamp(1 - (q.x - front - 1.5) / 6, 0, 1) ** 2; pose(q, 0, Math.sin(t * 73 + q.x) * .1 * k, 0, 0); } else { q.t = Math.min(4, (q.t || 0) + dt); away(q, q.t); } }
+    const [back, fore] = plates, whole = Z.st !== 'gone' && !Z.marks[2].split, held = Z.st !== 'gone', p = run.p; for (const q of plates) q.g.visible = held && Math.abs(q.x - cam.x) < 400;
+    if (held) { const shiver = Z.st === 'rest' ? Math.sin(t * 50) * .03 * smooth(14, 3, Z.x0 - p.x) : 0; { const [a, b, c] = seat(fore, F.x1 - fore.half); pose(fore, a, b + shiver, 0, c); } if (whole) { const [a, b, c] = seat(back, F.x0 + back.half); back.last = [a, b, c]; back.t = 0; pose(back, a, b + shiver, 0, c); } }
+    if (!whole && back.last && back.t < 2.6) { back.t += dt; back.g.visible = true; away(back, back.t, back.last[0] + (Z.v || 0) * .35 * back.t, back.last[1], back.last[2]); }
+    for (let i = 0; i < bars.length; i++) { const q = bars[i], M = Z.marks[i], near = q.x - front > 1; q.g.visible = Math.abs(q.x - cam.x) < 64 && (near || (q.t || 0) < 2.4); if (near) { q.t = 0; pose(q, 0, 0, 0, 0); if (M.done === 1 || M.done === 2) { const b = .55 + .45 * Math.sin(t * 17); if (q.k === 'fin') { D.streak(q.x - .16, q.y - 1.1, q.x - .1, q.y - .02, .17, .14, [2.3, .62, .05], b, 1.25); D.streak(q.x - .1, q.y - .02, q.x + .95, q.y - .34, .16, .06, [2.3, .62, .05], b, 1.25); D.glow(q.x + .1, q.y - .5, 3.4, [2.4, .62, .07], .3 * b, 1); } else { D.glow(q.x, q.y, 3.2, [2.6, .9, .16], .55 * b, .9); D.streak(q.x - 1.3, q.y - .02, q.x + 1.3, q.y - .02, .09, .09, [3, 1.2, .25], .9 * b, 1.1); } } } else { q.t += dt; away(q, q.t); } }
+    if (Z.st !== 'go' || !dt) return;
+    // Steel on steel, all the way down.
+    if (Z.v > 14) for (let i = 0; i < Z.v / 12; i++) { const d = R(-7, 3); fx.spark(fx.at(cam.x + R(-6, 30), cam.y + R(-9, 12), d), AX.set(-Z.v * R(.9, 1.5), Z.v * R(.2, .45), 0), [.62, .56, .46], R(.18, .34), .028, 0, 0); }   // the wind of it
+    const n = Z.up > .1 || Z.over ? 0 : Z.v / 7; for (let i = 0; i < n; i++) { const u = Math.random(), x = lerp(F.x0, F.x1, u), y = lerp(F.y0, F.y1, u) - .75; fx.spark(fx.at(x, y, R(.4, 1.2)), AX.set(-R(4, 16), R(1, 9), R(0, 3)), [2.8, 1.35, .45], R(.25, .6), .05, 22); } if (n && Math.random() < .7) fx.smoke(F.x0 - .5, F.y0 - .8, 1, DUST, 1.6, { vx: 4, vy: 3, w: 1, grow: 2.2, op: .4, life: .9, d: R(-3, .5) });
+  }
+  // His last breath, between the ribs.
+  function breath(run, S, t, dt, fx, cam) {
+    const B = S.breath; if (!dt || B?.at == null || B.done) return; const wait = B.at - run.time; if (wait > 0) { for (let i = 0; i < 4; i++) { const h = B.holes[Math.random() * 4 | 0]; fx.spark(fx.at(R(h[0] - 3, h[1] + 3), h[2] + R(0, 10), R(-7, 2)), AX.set(0, -R(12, 26), 0), [1.6, .9, .4], .4, .035, 0, 0); } return; }
+    for (const h of B.holes) { if (h[3] || Math.abs((h[0] + h[1]) / 2 - cam.x) > 30 || h[1] < (S.wake ?? -99)) continue; for (let i = 0; i < 2 + 5 * (B.more || 0); i++) fx.spark(fx.at(R(h[0], h[1]), h[2] - R(2, 15) + 8 * (B.more || 0), R(-6, 2.4)), AX.set(R(-1, 1) + 14 * (B.more || 0), R(20, 38) * (1 + (B.more || 0) * .5), 0), Math.random() < .6 ? [2.6, 1.1, .3] : [1.3, 1.1, .8], R(.3, .6), .05, 0, .6); if (Math.random() < .3) fx.smoke(R(h[0], h[1]), h[2] - R(4, 12), 1, [.75, .5, .3], .6, { vy: R(12, 22), w: 1.1, grow: 1.8, op: .2, life: .8, d: R(-6, -1) }); if (Math.random() < .25) fx.ember(fx.at(R(h[0], h[1]), h[2] - R(2, 10), R(-4, 2)), AX.set(R(-1, 1), R(8, 16), 0), [2.6, 1, .25], 1.2, .1); }
+  }
   H.live.push((run, t, dt, cam) => {
     const S = run.level, T = run.T, front = S.wake ?? -99, p = run.p, s = S.due != null ? run.time - S.due : -9, tell = s > -LEG.tell && s < 0 ? 1 + s / LEG.tell : 0, falling = s >= 0 && s < LEG.fall, fx = H.view.fx, D = H.view.draw;
     for (const q of roads) { const f = T.floors[q.n]; if (Math.abs(q.x - cam.x) > 62) { q.g.visible = f.live; continue; }
       if (!f.live && f.off === undefined) { q.g.visible = false; continue; } if (!f.live) { away(q, run.time - f.off); continue; }
-      q.g.visible = true; const near = clamp(1 - (f.x0 - front) / 5, 0, 1), k = Math.max(near * near, f.wear ? .35 + f.wear : 0, tell * .16); pose(q, Math.sin(t * 61 + q.x) * .05 * k, Math.sin(t * 73 + q.x * 2) * .11 * k - .22 * near * near - (f.wear || 0) * .3, 0, (Math.sin(t * 47 + q.x) * .012 - .03 * near) * k); }
+      q.g.visible = true; const near = clamp(1 - (f.x0 - front) / 5, 0, 1), k = Math.max(near * near, f.wear ? .35 + f.wear : 0, tell * .16); pose(q, Math.sin(t * 61 + q.x) * .05 * k, Math.sin(t * 73 + q.x * 2) * .11 * k - .22 * near * near - (f.wear || 0) * .3, 0, (Math.sin(t * 47 + q.x) * .012 - .03 * near) * k);
+      if (f.whip && f.b0 !== undefined) { const y = q.thorn ? f.y1 - f.b1 : (f.y0 + f.y1 - f.b0 - f.b1) / 2, w = f.x1 - f.x0; pose(q, 0, y, 0, Math.atan2(f.y1 - f.y0, w) - Math.atan2(f.b1 - f.b0, w)); } }
+    for (const f of T.floors) { if (!f.live || !(f.road || f.bridge || f.slab) || f.x1 < cam.x - 34 || f.x0 > cam.x + 40) continue; const next = S.leg && s > -LEG.tell && s < LEG.fall && Math.abs(f.x0 - S.leg.to) < 1.5, w = f.slab ? .075 : .055, a = f.slab ? .9 : .62;
+      D.streak(f.x0 + .1, f.y0 - .03, f.x1 - .1, f.y1 - .03, w, w, [1.5, 1.6, 1.75], a, 1.02); if (next) { const u = Math.min(9, f.x1 - f.x0), q = (f.y1 - f.y0) / (f.x1 - f.x0); D.streak(f.x0 + .1, f.y0, f.x0 + u, f.y0 + q * u, .16, .02, [2.4, 2.6, 2.9], .8 + .2 * Math.sin(t * 14), 1.04); D.glow(f.x0 + 1, f.y0, 5, [.8, .95, 1.1], .4, .8); } }
+    ride(run, S, t, dt, fx, cam, D);
     for (const q of ridge) { if (Math.abs(q.x - cam.x) > 74) { q.g.visible = q.x > cam.x; continue; } const d = q.gone ? -1 : q.x - front - 2 - q.r * 5; if (d > 0) { q.g.visible = true; q.t = 0; pose(q, 0, 0, 0, Math.sin(t * 1.7 + q.x) * .008 + Math.sin(t * 40 + q.x) * .006 * tell); } else { q.t = Math.min(4, (q.t || 0) + dt); const a = q.r * .5 + .3, u = q.t; q.g.visible = u < 3; pose(q, -u * 2, -3 * u * u - 5 * Math.max(0, u - .8) ** 2, 0, (q.r > .5 ? a : -a) * u * u * .8, -.12 * u * u); } }
     for (const q of sp) { const m = S.spires[q.i], a = (m.a ?? Math.PI / 2) - Math.PI / 2; if (m.st === 'off') { const u = run.time - m.off; q.g.visible = u < 2.6; pose(q, -2 * u, -15 * u * u, 0, a - .4 * u); } else { q.g.visible = true; pose(q, 0, 0, 0, a + (m.st === 'up' ? Math.sin(t * 1.3 + q.x) * .012 : 0)); } }
     for (const q of lamps) if (Math.abs(q.x - cam.x) < 34 && q.of.g.visible) q.swing(t, dt, tell, falling, D);
-    for (const q of lungs) { if (q.on && p.x > q.x - 7) q.on = 0; q.t = q.on ? 0 : q.t + dt; const u = q.t; q.lit.value = q.on ? .9 + .1 * Math.sin(t * 2 + q.x) : u > 2.2 ? 0 : (1 - u / 2.2) * (Math.sin(u * 31 + q.x) > -.2 - u ? 1 : .25); const near = Math.abs(q.x - cam.x) < 40; q.g.visible = near; if (near && q.lit.value > .02) D.glow(q.x, q.y + 2, 15, [1, .36, .1], .2 * q.lit.value, q.d + 8); }
-    eye(run, t, D); stump(run, leg, dt, fx, cam); roller.step(run, dt, falling, fx, cam); loose.step(dt, run.time - (S.fell ?? -9), cam);
-    if (dt) awake = true; else if (!awake) for (const q of [...lungs, ...roads, ...ridge, ...sp, leg, H.roller]) q.g.visible = true;   // the first picture is black: everything is in it once, so nothing has to be built on the way
+    for (const q of lungs) { if (q.on && p.x > q.x - 7) q.on = 0; q.t = q.on ? 0 : q.t + dt; const u = q.t; const B = S.breath, blaze = B?.at != null && !B.done ? run.time < B.at ? .9 * smooth(1.2, 0, B.at - run.time) : .9 : 0; q.lit.value = q.on ? .9 + blaze + .1 * Math.sin(t * 2 + q.x) : u > 2.2 ? 0 : (1 - u / 2.2) * (Math.sin(u * 31 + q.x) > -.2 - u ? 1 : .25); const near = Math.abs(q.x - cam.x) < 40; q.g.visible = near; if (near && q.lit.value > .02) D.glow(q.x, q.y + 2, 15, [1, .36, .1], .2 * q.lit.value, q.d + 8); q.push = Math.max(0, (q.push || 0) - dt * 1.4); const w = q.push ? Math.sin(q.push * 19) * q.push * .16 : 0; q.g.scale.set(1 + w * .5, 1 - w, 1 + w * .5); }
+    breath(run, S, t, dt, fx, cam); eye(run, t, D); stump(run, leg, dt, fx, cam); roller.step(run, dt, falling, fx, cam); loose.step(dt, run.time - (S.fell ?? -9), cam);
+    if (dt) awake = true; else if (!awake) { for (const q of [...lungs, ...roads, ...ridge, ...sp, ...slopes, ...plates, ...bars, leg, H.roller]) q.g.visible = true; prepare(H.view, run); }   // the first picture is black: everything is in it once, so nothing has to be built on the way
     if (!dt) return;
-    if (S.off > .35) for (let i = 0; i < 2 + 3 * veil; i++) { const a = R(-1, 1); fx.puff(fx.at(p.x + 9 + a * 13, p.y - 8 + R(-3, 5) + 6 * veil, R(-6, 1 + 4 * veil)), AX.set(R(-9, -2), R(3, 9), 0), [.78, .55, .33], 1.1, R(1.6, 3.4), 1.6, .16 + .5 * veil); }   // it comes up to meet him
     if (falling) for (let i = 0; i < 3; i++) fx.spark(fx.at(cam.x + R(-28, 28), cam.y + R(-20, 6), R(-9, 3.4)), AX.set(0, R(55, 85), 0), dust > .5 ? [1.1, .8, .45] : [.9, 1, 1], .3, .035, 0, 0);   // the air goes by
     if (S.wake == null) return;
     // Where it's coming apart.
     if (Math.abs(front - cam.x) < 34) { const y = line(S, front); for (let i = 0; i < 2; i++) fx.smoke(front + R(-3, 1.5), y + R(-9, 3), 1, DUST, 2.4, { vx: 3, vy: 3, w: R(.7, 1.6), grow: 2, op: .34, life: 1.2, d: R(-5, .2) }); if (Math.random() < .35) fx.burst(front + R(-1, 1), y + R(-3, .4), 5, [2.6, 1.3, .5], 9, { life: .5 }); if (Math.random() < .05) { const x = front + R(-3, 0), v = y - R(1, 8), c = [3, 1.05, .16]; fx.flash(fx.at(x, v, .4), R(1.4, 2.6), c, .1, false); fx.light(fx.at(x, v, 1), c, 70, 14, .3); fx.burst(x, v, 16, c, 14, { life: .5 }); fx.smoke(x, v, 6, [.16, .13, .12], 3, { w: 1, op: .55, life: 1, r: 1 }); fx.chunks(x, v, 5, 9, .3); } }
-    if (tell > 0 && S.leg) { const x = lerp(S.leg.edge + 34, p.x + 3, tell ** .8), y = line(S, x); if (x < cam.x + 34) { fx.burst(x, y + .1, 3, [3, 1.5, .5], 10, { a: 1.57, arc: .9, life: .35 }); fx.smoke(x, y + .1, 1, DUST, 1.4, { vy: 3, w: .5, op: .5, life: .7, d: -1.4 }); } }
+    if (tell > 0 && S.leg) { const x = lerp(S.leg.edge + 34, p.x + 3, tell ** .8), y = line(S, x); if (x < cam.x + 34 && x < S.leg.edge && S.road.some(f => f.live && x > f.x0 && x < f.x1)) { fx.burst(x, y + .1, 5, [3, 1.3, .35], 11, { a: 1.57, arc: .9, life: .35 }); D.glow(x, y + .1, 3.4, [3, 1.1, .2], .8, 1); fx.smoke(x, y - .5, 1, [.3, .22, .17], 1, { vy: 4, w: .3, op: .5, life: .5, d: -1.4 }); } }
+    // Away from it: the air gets thin and fast. And when it has you by the heels, it's all over the left of the picture.
+    if (S.ahead && p.vx > 9 && S.slab.st !== 'go') for (let i = 0; i < 2; i++) fx.spark(fx.at(p.x - R(0, 5), p.y + R(-.1, 2.1), R(-1.2, 1.2)), AX.set(-R(10, 20), R(0, 1.5), 0), [2, 1.5, .7], R(.2, .4), .035, 0, 0);
+    { const g = p.x - front; if (g < 7 && S.slab.st !== 'go') for (let i = 0; i < 3; i++) { fx.ember(fx.at(p.x - R(1, 9), p.y + R(-2, 6), R(-2, 2)), AX.set(R(4, 13), R(2, 8), 0), [2.8, 1.1, .25], R(.4, .8), .1); if (i) fx.smoke(front + R(-2, 2 + (7 - g) * .5), p.y + R(-3, 5), 1, [.24, .2, .18], 2.2, { vx: 9, vy: 2, w: 1, grow: 1.8, op: .5, life: .7, d: R(-3, .6) }); } }
     for (const [x, y] of ends) if (Math.abs(x - cam.x) < 24 && x > front + 1 && Math.random() < .03) fx.burst(x, y - R(1, 6), 6, [2.6, 1.3, .5], 6, { life: .5, d: .4 });
   });
 };
@@ -293,9 +353,9 @@ function stump(run, q, dt, fx, cam) {
 // The wheel one of his legs turned on. It has come off, and it's going your way, faster than you.
 function wheel(H) {
   const m = free(.8), RAD = 5.6, g = new THREE.Group(); m.hub('plate', RAD, { depth: 1.5 }); m.lathe('bronze', [[RAD * .99, -1.6], [RAD * 1.04, -1.2], [RAD * 1.04, 1.1], [RAD * .99, 1.5]], 32, { tint: 1.1 }); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; m.at(Math.cos(a) * RAD * 1.05, Math.sin(a) * RAD * 1.05, 0, a - 1.571); m.box('plate_dark', -.42, -.2, -1.5, .42, .34, 1.2, .08, { tint: 1.3 }); m.at(); } const turn = m.build(H.mats); g.add(turn); g.visible = false; g.traverse(o => { o.frustumCulled = false; }); H.group.add(g);
-  const D = -8.2, lift = 1.3, spot = (L, x) => L.road.some(f => f.live && x > f.x0 && x < f.x1);
+  const D = -8.2, lift = 1.3, spot = (L, x) => x > L.slab.x0 && x < L.slab.rim || L.road.some(f => f.live && x > f.x0 && x < f.x1);
   return { g, on: false, start(run) { Object.assign(this, { on: true, x: run.p.x - 24, v: 24, vy: 0, a: 0, t: 0 }); this.y = line(run.level, this.x) + lift + RAD; },
-    step(run, dt, falling, fx, cam) { g.visible = this.on; if (!this.on || !dt) return; const L = run.level, p = run.p; this.t += dt; const lead = this.x - p.x; this.v = damp(this.v, lead < 3 ? Math.max(p.vx + 7, 15) : p.vx + 2.2, 2, dt); this.x += this.v * dt; this.vy -= (falling ? 4 : 42) * dt; this.y += this.vy * dt;
+    step(run, dt, falling, fx, cam) { g.visible = this.on; if (!this.on || !dt) return; const L = run.level, p = run.p, pv = L.slab.st === 'go' ? L.slab.v : p.vx; this.t += dt; const lead = this.x - p.x; this.v = damp(this.v, lead < 3 ? Math.max(pv + 6, 15) : pv + 2.5, 2, dt); this.x += this.v * dt; this.vy -= (falling ? 4 : 42) * dt; this.y += this.vy * dt;
       const floor = spot(L, this.x) ? line(L, this.x) + lift + RAD : -1e9; if (this.y < floor) { const hit = -this.vy; this.y = floor; this.vy = hit > 9 ? hit * .38 : 0; if (hit > 9) { cam.shake(.3, Math.abs(lead)); for (let i = 0; i < 8; i++) fx.smoke(this.x + R(-2, 2), floor - RAD, 1, DUST, 3, { vy: 3, w: 1, op: .5, life: 1, d: D + 2 }); fx.burst(this.x, floor - RAD, 14, [2.6, 1.3, .5], 12, { life: .5, d: D + 2 }); } if (Math.random() < .5) fx.burst(this.x - 1, floor - RAD, 3, [2.6, 1.3, .5], 8, { a: 2.5, arc: .5, life: .35, d: D + 2 }); }
       this.a -= this.v / RAD * dt; run.path.at(this.x, this.y, D, g.position); g.rotation.y = run.path.heading(this.x); turn.rotation.z = this.a; if (this.y < line(L, clamp(this.x, 0, L.length)) - 26 || this.x > L.tip.x + 30 || this.t > 14) this.on = false; } };
 }
@@ -310,9 +370,13 @@ function floaters(H) {
 when('peel', (v, e, run, fx, cam, near) => { if (near(e.x, e.y) > 40) return; fx.chunks(e.x, e.y, 6, 7, .42); fx.smoke(e.x, e.y - .4, 4, DUST, 2.4, { w: .9, op: .4, r: 2, life: 1, d: -1.5 }); cam.shake(.12, near(e.x, e.y)); });
 when('legTell', (v, e, run, fx, cam) => { cam.shake(.3); });
 when('legFall', (v, e, run, fx, cam) => { cam.shake(.25); cam.kick = .8; const H = v.hull; H.loose?.rise(run, cam.x); const q = H.leg; if (q) { q.t = 0; q.x = cam.x + R(10, 26); q.y = line(run.level, clamp(q.x, 0, run.level.length)); q.side = Math.random() < .5 ? 1 : -1; } });
+when('ramp', (v, e, run, fx, cam) => { cam.kick = 1; cam.shake(.4); fx.ring(fx.at(e.x, e.y + .4, 0), .4, 5, [2.2, 1.7, .8], .4, 1); fx.burst(e.x, e.y, 26, [3, 1.6, .5], 17, { a: .6, arc: .8, life: .6 }); fx.chunks(e.x, e.y - .5, 8, 11, .35); });
+when('lungBounce', (v, e, run, fx, cam) => { let q = null; for (const l of v.hull.lungs || []) if (!q || Math.abs(l.x - e.x) < Math.abs(q.x - e.x)) q = l; if (q) q.push = 1; cam.kick = .5; fx.ring(fx.at(e.x, e.y, -.5), .4, 4, [2.6, 1.1, .3], .4, 1); fx.burst(e.x, e.y, 12, [2.6, 1, .25], 9, { a: 1.57, arc: 1.2, life: .5 }); });
+when('caught', (v, e, run, fx, cam) => { cam.trauma = Math.max(cam.trauma, .8); fx.smoke(e.x - 1, e.y + 1, 16, [.34, .28, .24], 5, { vx: 10, w: 1.4, grow: 2, op: .6, life: .9, r: 2.4 }); fx.chunks(e.x - 1, e.y + .5, 14, 13, .4); fx.burst(e.x - .5, e.y + .6, 18, [3, 1.1, .2], 14, { a: .7, arc: 1.4, life: .5 }); });
+when('leadOff', (v, e, run, fx, cam) => { for (let i = 0; i < 10; i++) fx.smoke(cam.x - 17 + R(-2, 3), cam.y + R(-7, 4), 2, DUST, 3, { vx: 9, vy: 1, w: 1.2, grow: 2.2, op: .5, life: 1.1, d: R(-4, .5) }); });
 when('legLeap', (v, e, run, fx, cam) => { cam.kick = 1; fx.ring(fx.at(e.x, e.y + .6, 0), .3, 3.2, [1.6, 1.4, 1], .35, .9); });
 when('legBlow', (v, e, run, fx, cam) => {
-  if (e.n === 6) v.hull.roller?.start(run);
+  if (e.n === 5) v.hull.roller?.start(run);
   let n = 0; for (const q of v.hull.ridge || []) if (!q.gone && q.x > e.x - 6 && q.x < e.x + 34 && (q.r * 7 % 1 < .5) && n++ < 3) q.gone = true;
   cam.trauma = 1; cam.kick = 1; for (let i = 0; i < 22; i++) { const x = e.x + R(-24, 30), y = line(run.level, x); fx.smoke(x, y + R(0, .8), 2, DUST, 3, { vy: 5, w: R(.6, 1.5), grow: 2.4, op: .5, life: 1.4, d: R(-5, -1.2) }); if (i % 2) fx.chunks(x, y, 2, 9, .35); } });
 when('spireHit', (v, e, run, fx, cam) => { for (let i = 0; i < 14; i++) fx.smoke(e.x - Math.random() * e.l, e.y + R(-.3, .6), 2, DUST, 3, { vy: 3, w: 1, grow: 2, op: .55, life: 1.2, d: R(-4, -1) }); fx.chunks(e.x, e.y, 14, 9, .4); fx.burst(e.x, e.y, 16, [2.6, 1.3, .5], 12, { life: .5 }); });

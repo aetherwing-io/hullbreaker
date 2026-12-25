@@ -322,7 +322,7 @@ function* pin(run, b, i) {
   let done = false;
   for (let n = 0; n < 5 && !done && b.hp > b.gates[1]; n++) {
     // One finger first, so you see how it goes. Then two, and two again before they get stuck.
-    const t = n ? warned(run, b, .88) : 1, out = Math.sign(p.x - cA) || B.side, L = [{ f: B.f[0], t }]; if (n) L.push({ f: B.f[1], t: t + .1, side: out });
+    const t = n ? warned(run, b, .88) : 1, out = Math.sign(p.x - cA) || B.side, L = [{ f: B.f[0], t }]; if (n) L.push({ f: B.f[1], t: t + .03, side: out });   // two of them are one wide blow: out of one must never be into the other
     for (const H of L) H.press = { C: [B.dir * .28, -.95, -.05], N: [B.side * .7, .6, .3] };
     const xs = () => A.f.slice(0, 4).map(q => q.T[0]);
     const struck = yield* hunting(run, b, L, (H, first) => {
@@ -358,7 +358,7 @@ function* cage(run, b) {
     while (!broke && b.hp > 0) {
       // A thumb. It comes from the hand farther from you, so it lands on the nearer one. The
       // first time it's alone. After that the other thumb comes with it.
-      const near = p.x > c ? b.h[1] : b.h[0], far = other(b, near), t = b.thumbs ? warned(run, b, .96) : 1.3, L = [{ f: far.f[4], prey: near, t }]; if (b.thumbs) L.push({ f: near.f[4], prey: far, t: t + .1, side: -near.side }); q.near = near.side; b.thumbs = (b.thumbs || 0) + 1;
+      const near = p.x > c ? b.h[1] : b.h[0], far = other(b, near), t = b.thumbs ? warned(run, b, .96) : 1.3, L = [{ f: far.f[4], prey: near, t }]; if (b.thumbs) L.push({ f: near.f[4], prey: far, t: t + .03, side: -near.side }); q.near = near.side; b.thumbs = (b.thumbs || 0) + 1;
       for (const H of L) H.press = { C: [H.prey.side * .2, -.97, -.05], N: [-H.prey.side * .6, .7, .3] };
       const struck = yield* hunting(run, b, L, (H, first) => {
         const P = H.prey, bar = P.f[0]; H.x = clamp(H.side ? first.x + H.side * BESIDE : p.x + p.vx * lead(run), c - q.g + .4, c + q.g - .4); H.y = Y;
@@ -429,17 +429,17 @@ function* calm(run, b) {
   b.phase = 'cup'; b.hush = b.t; run.shots.length = 0; Object.assign(run.gun, { charge: 0, armed: false, ball: null, beam: null }); const Q = b.cup = { x: clamp(p.x, X(b, 22), X(b, 42)), y: Y, d: 0, k: 0, g: 9, slope: .2 };
   for (const h of b.h) { h.mirror = h.side; h.tremor = 0; h.curl = .3; }
   const loose = b.shelves.filter(o => o.live).sort((a, c) => a.y0 - c.y0);   // what's in their way they brush off
-  yield* hold(2.9, k => { const u = smooth(0, .62, k), v = smooth(.5, 1, k); Q.y = Y + 2.3 * v; bowl(b, FLAT, { x: Q.x, y: lerp(Y - 26, Y - .2, u) + 2.5 * v, d: lerp(9, 0, u) }, lerp(27, 19, v)); if (k > .5) Q.on = true; Q.g = lerp(13, 1.4, u); Q.k = u; if (Q.on) run.taken = true; if (k > .18 && loose.length && k > .18 + .07 * (6 - loose.length)) { const o = loose.shift(); o.live = false; o.gone = 1e9; if (p.on === o) p.on = null; run.emit('handsBrush', { x0: o.x0, x1: o.x1, y: o.y0 }); } look(b, Q.x, Q.y + 6, .7); b.view = lerp(11, 7, u); });
+  yield* hold(2.9, k => { const u = smooth(0, .62, k), v = smooth(.5, 1, k); Q.y = Y + 2.3 * v; bowl(b, FLAT, { x: Q.x, y: lerp(Y - 26, Y - .2, u) + 2.5 * v, d: lerp(9, 0, u) }, lerp(27, 19, v)); if (k > .5) Q.on = true; Q.g = lerp(13, 1.4, u); Q.k = u; if (Q.on) run.taken = true; if (k > .18 && loose.length && k > .18 + .07 * (6 - loose.length)) { const o = loose.shift(); o.live = false; o.gone = 1e9; if (p.on === o) p.on = null; for (const c of run.pickups) if (c.x > o.x0 - 1 && c.x < o.x1 + 1 && c.y > o.y0 && c.y < o.y0 + 4) c.gone = true; run.emit('handsBrush', { x0: o.x0, x1: o.x1, y: o.y0 }); } look(b, Q.x, Q.y + 6, .7); b.view = lerp(11, 7, u); });
   run.emit('handsCup', { x: Q.x, y: Q.y });
   for (const o of run.T.floors) if (!o.hand && o.y0 > Y - 1 && o.x1 > b.map.x0 && o.x0 < b.map.x1) o.live = false;   // their fingers are all there is to stand on now
   const y1 = Q.y; yield* hold(1.6, k => { const u = smooth(0, 1, k); Q.d = OUTER * smooth(0, .75, k); Q.y = y1 + 3.4 * u; bowl(b, blend(FLAT, HOLD, smooth(.3, 1, k)), Q, lerp(19, HOLLOW, smooth(0, .8, k))); look(b, Q.x, Q.y + 6, .85); });
   // Up, past the collar, past the jaw.
   const top = b.map.mouth, y0 = Q.y, x0 = Q.x; run.emit('handsLift', { x: Q.x, y: Q.y, t: 7 });
-  yield* hold(7, k => { const u = smooth(0, 1, k), open = smooth(.72, 1, k); Q.y = lerp(y0, top.y + UNDER, u); Q.x = lerp(x0, top.x, smooth(.15, .95, k)); Q.d = lerp(OUTER, NEAR, open); b.lift = u; bowl(b, blend(HOLD, REST, open), Q, HOLLOW); b.view = lerp(7, 25, smooth(.05, 1, k)); look(b, Q.x, Q.y + lerp(6, 15, smooth(.45, 1, k)), 1); });
+  yield* hold(7, k => { const u = smooth(0, 1, k), open = smooth(.72, 1, k); Q.y = lerp(y0, top.y + UNDER, u); Q.x = lerp(x0, top.x, smooth(.15, .95, k)); Q.d = lerp(OUTER, NEAR, open); b.lift = u; bowl(b, blend(HOLD, REST, open), Q, HOLLOW); b.view = lerp(7, 31, smooth(.05, 1, k)); look(b, Q.x, Q.y + lerp(6, 12.3, smooth(.45, 1, k)), 1); });   // the whole eye, and RIG just above the words
   run.emit('say', { id: 'both_3' });
-  yield* hold(3.2, k => { const u = smooth(.8, 1, k); bowl(b, REST, Q, HOLLOW); b.view = lerp(25, 17, u); look(b, Q.x, Q.y + lerp(15, 11, u), 1); });   // the line is 2.6 s long, and nothing moves before the next one is heard
+  yield* hold(3.2, k => { const u = smooth(.8, 1, k); bowl(b, REST, Q, HOLLOW); b.view = lerp(31, 17, u); look(b, Q.x, Q.y + lerp(12.3, 6.5, u), 1); });   // the line is 2.6 s long, and nothing moves before the next one is heard
   // "Down you go." They sink a little, and toss him up, like a nut.
-  run.emit('say', { id: 'both_4' }); b.fed = true; run.emit('handsOpen', { x: Q.x, y: Q.y }); const rest = Q.y, eye = [Q.x, Q.y + 11];
+  run.emit('say', { id: 'both_4' }); b.fed = true; run.emit('handsOpen', { x: Q.x, y: Q.y }); const rest = Q.y, eye = [Q.x, Q.y + 6.5];
   yield* hold(1.24, k => { const u = smooth(.15, .95, k); Q.y = rest - 2.6 * u; bowl(b, blend(REST, DIP, u), Q, HOLLOW); look(b, eye[0], eye[1], 1); });
   const low = Q.y; yield* hold(.16, k => { Q.y = lerp(low, rest + 1, k * k); bowl(b, blend(DIP, FLING, k * k), Q, HOLLOW); look(b, eye[0], eye[1], 1); });
   Q.on = false; b.phase = 'gone'; run.emit('handsDrop', { x: p.x, y: p.y }); p.on = null; p.st = 'air'; p.stT = 0; p.vx = 0; p.spin = .84; const d0 = Q.d, from = Q.y;

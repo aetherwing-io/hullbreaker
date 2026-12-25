@@ -43,7 +43,7 @@ const bellow = (f, x0, x1, y, rise) => f.ledge(x0, x1, y, y, { look: 'none', sac
 const pad = (f, x0, x1, y) => f.ledge(x0, x1, y, y, { look: 'none', pad: true });
 
 export function fever() {
-  const L = new Level('fever', { title: 'FEVER', theme: 'ribs', gait: 11, breathing: BREATH, start: { x: 4, y: 0 }, enter: { lift: true, t: 1 }, ribs: [], air: [], views: [], view: 18 });
+  const L = new Level('fever', { rim: [.6, 1, 1.12], title: 'FEVER', theme: 'ribs', gait: 11, breathing: BREATH, start: { x: 4, y: 0 }, enter: { lift: true, t: 1 }, ribs: [], air: [], views: [], view: 18 });
   const view = (f, x0, y0, x1, y1, v) => L.views.push({ box: [f.X(x0), y0, f.X(x1), y1], v });
 
   // 0. The waist. Out of the machinery and into the sky.
@@ -77,19 +77,19 @@ export function fever() {
   // 2. The leap. Too far without the breath behind you; nothing below but cloud.
   f = L.face(72, 60);
   gust(f, 1, 70, 38, 74, 9, -2.5);
-  rib(f, [[24, 51], [28, 50.6], [32, 51]], { t: 1.7, base: [-8, 4, -15], tip: [7, -3, 5.5] });
+  rib(f, [[21.4, 51.6], [24, 51], [28, 50.6], [32, 51]], { t: 1.7, base: [-8, 4, -15], tip: [7, -3, 5.5] });
   rib(f, [[10, 41.6], [16, 40.4], [22.4, 41.2], [27.4, 41.6]], { t: 1.5, base: [-7, -1, -15], tip: [6, 1, 5.5] });
   f.rungs(24.4, 41.6, 26.6, 50.2);
   shaft(f, 11, 16.5, 38, 61, 21);
   pad(f, 8, 14.6, 63.4);
-  rib(f, [[50, 53.6], [54, 53.2], [58.4, 53.8]], { t: 1.7, base: [-8, 5, -15], tip: [7, -3, 5.5] });
+  rib(f, [[47.4, 54.2], [50, 53.6], [54, 53.2], [58.4, 53.8]], { t: 1.7, base: [-8, 5, -15], tip: [7, -3, 5.5] });
   rib(f, [[40.6, 44.6], [46, 43.8], [53.4, 44.8]], { t: 1.5, base: [-7, -1, -15], tip: [6, 1, 5.5] });
   f.rungs(50.4, 44.8, 52.6, 52.8);
   shaft(f, 37.5, 43, 41, 64, 21);
   rib(f, [[65, 56], [72, 57.4], [77.4, 58]], { base: [-7, 5, -14] });
   f.point(69, 56.8).item(11, 65.4, 'R').item(28, 54.4, 'A').item(54, 58.6, 'S')
     .wave([4, 44, 20, 64], [['bulwark', 30.8, 51.2, { asleep: -1, dozy: 1 }], ['ywing', 33, 61, { wait: 1.5 }]])
-    .wave([22, 40, 40, 64], [['iris', 41, 50], ['phage', 55, 62, { wait: .4 }], ['carrier', 53, 54, { cell: 'S' }]])
+    .wave([22, 40, 40, 64], [['phage', 55, 62, { wait: .4 }], ['carrier', 53, 54, { cell: 'S' }]])
     .wave([48, 42, 66, 66], [['mast', 71.5, 58, { post: 1 }], ['hound', 67, 57, { wait: .3 }], ['ywing', 74, 66, { wait: 1.2 }]]);
   view(f, -6, 38, 66, 76, 21);
 
@@ -101,11 +101,11 @@ export function fever() {
   rib(f, [[9, 76], [18, 76.2], [28, 76.8], [39.4, 78]], { t: 1.7, base: [-6, 3, -13], tip: [2.5, -4, 4.5] });
   shaft(f, 40, 45, 57, 84, 23);
   rib(f, [[20, 86], [27, 85.8]], { t: 1.3, base: [-8, 2, -13], tip: [6, 1, 5] });
-  f.item(20, 62.8, 'B').item(20.6, 88, 'S')
-    .wave([4, 56, 20, 66], [['bulwark', 34.5, 61.2], ['platelet', 38, 62.4, { wait: .6 }]])
-    .wave([10, 62, 30, 74], [['mast', 14, 67], ['iris', 24, 70], ['hound', 23, 66, { wait: 1.2 }]])
+  f.item(20, 62.8, 'B').item(20.6, 88, 'S').prop('ribLine', 40.6, 63.2, { to: [f.X(47.4), 84.2], n: 7 })   // up into the lung: its deck is round the corner and out of the picture
+    .wave([4, 56, 20, 66], [['bulwark', 34.5, 61.2]])
+    .wave([10, 62, 30, 74], [['mast', 14, 67], ['hound', 23, 66, { wait: 1.2 }]])
     .wave([4, 57, 45, 92], [['killer', 26.2, 86, { mode: 'watch' }]]);
-  view(f, 2, 56, 46, 92, 19.5);
+  view(f, 37, 60.5, 47, 86, 26); view(f, 2, 56, 46, 92, 19.5);
 
   // 4. Inside the lung.
   f = L.face(62, 60);
@@ -142,7 +142,8 @@ export function fever() {
   rib(f, [[30, 151], [38, 152.2], [46, 154.2], [51, 155]], { base: [-3, 5, -13], tip: [6, 3, 5] });
   f.point(14, 115.2).item(38, 132.8, 'B').item(8, 148.4, 'A')
     .wave([11, 113, 34, 122], [['hound', 29, 118], ['hound', 26, 118, { wait: .8 }], ['phage', 38, 132, { wait: .3 }], ['mite', 12, 125.6, { den: 1, size: 1 }], ['mite', 14, 125.6, { den: 1, size: 1 }]])
-    .wave([4, 126, 42, 142], [['iris', 12, 130, { mode: 'beam' }], ['bulwark', 34, 141.2], ['mast', 36.5, 131, { post: 1, wait: .2 }], ['phage', 8, 146, { wait: .3 }]]);
+    .wave([4, 126, 42, 142], [['iris', 12, 130, { mode: 'beam' }], ['bulwark', 34, 141.2], ['mast', 36.5, 131, { post: 1, wait: .2 }], ['phage', 8, 146, { wait: .3 }]])
+    .wave([27, 149, 46, 162], [['iris', 45, 160], ['platelet', 48, 154.8, { wait: .5 }]]);
   view(f, 2, 112, 42, 160, 20.5);
 
   // 7. Your size, your moves, your gun.
@@ -151,12 +152,12 @@ export function fever() {
   rib(f, [[6, 165], [14.4, 163.4]], { t: 1.5, base: [-4, 2, -13], tip: [5, -3, 5] });
   rib(f, [[22.4, 163.2], [34, 165.8]], { t: 1.5, base: [-4, -1, -13], tip: [4, 4, 5] });
   f.rungs(7.2, 165, 9.4, 172);
-  rib(f, [[9.6, 172.8], [22, 171.8], [31, 173]], { t: 1.8, base: [-6, 3, -13], tip: [6, 1, 5] });
+  rib(f, [[4.8, 173.6], [9.6, 172.8], [22, 171.8], [31, 173]], { t: 1.8, base: [-6, 3, -13], tip: [6, 1, 5] });
   shaft(f, 35, 40, 153, 178, 23);
   rib(f, [[40.6, 174], [48, 177.2], [54, 178.8]], { t: 2.2, base: [-3, 5, -13], tip: [3, -5, 5] });
   f.point(12, 156.6).item(28, 161.4, 'R').item(12, 168, null, { heal: 1 })
     .wave([14, 155, 36, 165], [['killer', 32, 165.6, { mode: 'skirmish' }]])
-    .wave([36, 172, 46, 184], [['phage', 46, 184], ['platelet', 50, 179, { wait: .3 }]])
+    .wave([34, 170, 46, 184], [['iris', 50, 184.5], ['phage', 46, 184], ['platelet', 50, 179, { wait: .3 }]])
     .say([8, 170, 46, 183], 'fever_6');
 
   // 8. The nest. The big rib is the floor, until it isn't.
@@ -188,6 +189,7 @@ export function fever() {
   // of the sky outside, off the walls inside. Never on the shelf with the boots.
   L.ambient = { every: 7, spawn(run) {
     const p = run.p, i = run.path.face(p.x).i; if (i === 5 || i > 7 || p.x < 12) return;
+    if ((i === 2 || i === 3) && run.foes.some(f => !f.dead && !f.part && Math.abs(f.x - p.x) < 20 && Math.abs(f.y - p.y) < 13)) return;   // on the two narrow stretches nobody comes to join in
     const x = p.x + run.rng.sign() * 11, y = Math.min(i === 4 ? 108 : 1e9, p.y + 8), g = !run.path.bendBetween(p.x, x) && run.T.ground(x, y), firm = g && g.y > p.y - 5;
     const l = (i === 4 ? ['phage', 'platelet', 'hound', 'mite'] : ['phage', 'platelet', 'ywing', 'mast']).filter(k => k !== run.visitor && (firm || k === 'phage' || k === 'ywing' || k === 'mite'));
     run.addFoe(run.visitor = run.rng.pick(l), x, y);

@@ -20,6 +20,9 @@ const SOON = { end_felt: 'That one I felt.', end_small: 'You are still very smal
 // What it says about cells, or RIG's rank, is said in passing. Not while a boss is dying. (sound.js stops the same ones.)
 const ASIDE = /^(adapt|mutate|rise|gun|fall|idle)_/;
 
+// Somebody is shooting, or about to. Nobody can read a line that's still being written and stay whole.
+const hot = run => { const p = run?.p; return !!p && !run.ending && !run.over && (run.bolts.some(b => Math.abs(b.x - p.x) < 14 && Math.abs(b.y - p.y) < 9) || run.foes.some(f => !f.dead && f.token && Math.abs(f.x - p.x) < 18 && Math.abs(f.y - p.y) < 11)); };
+
 const extent = p => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect(); };
 
 export class Voice {
@@ -48,9 +51,11 @@ export class Voice {
     const L = this.line; if (!L) return;
     if (this.solemn && !L.quick && ASIDE.test(L.id)) { L.quick = true; L.cut = Math.min(L.t, L.cut ?? L.end); }
     if (L.clip && L.clip === s) L.t = Math.max(L.t, s.t); else L.t += d;
+    if (L.id === 'ear_1' && run?.ending?.t > .5) L.cut ??= L.t;   // the shot was the answer, however we got past it
     // In the ending a line stays a while, and takes its time going.
     const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : L.quick ? .5 : 1.8;
     if (out >= len) return this.clear();
+    if (!L.whole && hot(run)) L.all = -1;      // all of it, now
     if (!L.whole) L.el.style.setProperty('--t', L.t.toFixed(3)); if (!L.whole && L.t > L.all) { L.whole = true; L.el.classList.add('whole'); }
     if (out > 0) { L.el.style.setProperty('--len', len + 's'); L.el.style.setProperty('--o', out.toFixed(3)); L.el.classList.add('out'); }
   }

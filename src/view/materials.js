@@ -1,3 +1,4 @@
+import { KEY } from '../core/finale.js';
 import { THREE, U, hook } from './shared.js';
 import { get, picture } from '../core/net.js';
 
@@ -22,12 +23,13 @@ const PLAN = {
   itch: [`${BASE} crust enamel guts painted plate_b shell`, 'sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/titan tex/decals'],
   rash: [`${BASE} crust gullet guts membrane painted plate_b shell trim_brass`, 'sky/sky_storm tex/decals'],
   fever: [`${BASE} guts lung membrane`, 'sky/sky_above sky/city'],
-  chills: [`${BASE} enamel enamel_b frost frost_b gullet guts ice ice_tall painted plate_b shell snow trim_ice`, 'sky/sky_aurora ending/eye'],
+  chills: [`${BASE} enamel enamel_b frost frost_b gullet guts ice ice_tall painted plate_b shell snow trim_ice`, 'sky/sky_aurora sky/titan ending/eye'],
   nausea: [`${BASE} acid bone_plain chitin corroded crust enamel enamel_b painted planks salvage softflesh stomach stone swallowed trim_wreck`, 'sky/sky_gut'],
   sepsis: [`${BASE} bone_plain enamel enamel_b gullet guts membrane painted trim_flesh`, 'sky/sky_fever sky/sky_dawn ending/eye'],
   shock: [`${BASE} bone_plain enamel enamel_b guts membrane painted plate_b shell`, 'sky/sky_dawn sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/city tex/decals'],
   five: [`${BASE} bone_plain guts painted scales wire`, 'sky/sky_tower sky/brittle sky/cloud_1 sky/cloud_2 sky/cloud_4 sky/sky_dawn'],
-  ending: ['', 'ending/stand ending/plain ending/gaze ending/morning ending/claw ending/far ending/fall'],
+  ending: ['', 'ending/stand ending/plain ending/storm ending/gaze ending/morning ending/claw ending/far ending/fall ending/skull'],
+  dawn: ['', 'ending/morning ending/claw ending/far ending/hound'],   // the title, once he has fallen (view/ending.js)
 };
 const HOME = { hand: 'itch', tenant: 'nausea', hands: 'chills' };   // the test arenas
 const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.split(' ').filter(Boolean));
@@ -44,8 +46,10 @@ const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.spli
 // keyboard reports a mouse, so its touch points count as well. ?small tries it anywhere.
 const ask = new URLSearchParams(globalThis.location?.search || ''), first = ask.get('level') || 'itch', MANUAL = ask.has('manual');
 const SMALL = ask.has('small') || !!globalThis.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iP/.test(navigator.platform));
+// He's down and nobody has begun again: then the title is the morning after (the same question as in ui.js).
+const FALLEN = !ask.has('level') && (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return !!s.done && !s.climb; } catch { return false; } })();
 const half = url => url.replace(/^(art\/(?:tex|sky|ending|sprites)\/)/, '$1half/'), best = url => (SMALL && !url.startsWith('art/sprites/') ? half(url) : url);
-const FIRST = new Set(['sprites/rig', ...plan(first)[1], ...plan(first)[0].filter(k => k !== 'guts' && k !== 'membrane').map(k => 'tex/' + k)].map(k => `art/${k}.webp`));
+const FIRST = new Set(FALLEN ? plan('dawn')[1].map(k => `art/${k}.webp`) : ['sprites/rig', ...plan(first)[1], ...plan(first)[0].filter(k => k !== 'guts' && k !== 'membrane').map(k => 'tex/' + k)].map(k => `art/${k}.webp`));
 const jobs = new Map(), early = new Map(), waiting = new Set(), files = new Map(), kept = new Set(); let line = [], open = 0, up = false;
 export const pending = [];
 const rest = ms => new Promise(ok => setTimeout(ok, ms));
@@ -183,9 +187,9 @@ export class Materials {
   get(k) { return this.m[k] || this.m.plate; }
   // A level opens (view.warm calls this first). Its files jump the queue and are unpacked;
   // what only other levels use is let go.
-  hold(r, level) {
+  hold(r, level, dawn) {
     if (!card) r.domElement.addEventListener('webglcontextrestored', () => { for (const j of jobs.values()) letGo(j); });   // a tablet can come back from sleep with an empty graphics card
-    const [ks, more] = plan(level), mine = new Set([...urls(ks), ...more.map(k => `art/${k}.webp`)]); card = { r, since: 0, fresh: true };
+    const [ks, more] = plan(level), mine = new Set([...urls(ks), ...[...more, ...(dawn ? plan('dawn')[1] : [])].map(k => `art/${k}.webp`)]); card = { r, since: 0, fresh: true };
     for (const [url, job] of jobs) if (!mine.has(url) && /^art\/(tex\/(?!decals)|sky\/sky_|ending\/)/.test(url)) letGo(job);
     line = [...mine, ...line.filter(u => !mine.has(u))];
     for (const u of mine) if (jobs.has(u)) want(jobs.get(u));

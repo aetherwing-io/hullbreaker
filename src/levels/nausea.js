@@ -78,7 +78,7 @@ export function nausea() {
     .ledge(33.6, 38, 23.4, W).ledge(38.6, 43, 26.2, W).ledge(32.4, 36.6, 29, W)
     .tram(16.6, 29, 27.4, { x: 1.6, period: 10, phase: .6 }).ledge(10, 14.4, 30.6, W)
     .ledge(32.8, 50, 35, P)
-    .item(6, 9.8, '?', { heal: 1 }).item(4.6, 9.7, 'S').item(24, 10.2, 'B').item(12, 32.4, 'R');
+    .item(7.1, 9.8, '?', { heal: 1 }).item(4.5, 9.7, 'S').item(24, 10.2, 'B').item(12, 32.4, 'R');
 
   f.wave([-1, -1, 20, 6], [['lodger', 28, -0.2, { skin: 'lamp' }], ['shoal', 21, 0, { pool: [f.X(5), f.X(43)] }], ['shoal', 27, 0, { pool: [f.X(5), f.X(43)] }], ['shoal', 33, 0, { pool: [f.X(5), f.X(43)] }], ['ywing', 30, 19, { wait: 1.8 }], ['ywing', 33, 20.4, { wait: 2.2 }]])   // the passenger: shove it out of the far door
     .wave([28, 4, 44, 14], [['lodger', 21.6, 8.6, { skin: 'lamp' }], ['lodger', 27, 8.6, { skin: 'can' }], ['lodger', 13.6, 14.4, { skin: 'tub', wait: 0.4 }], ['hound', 40.4, 5.8, { wait: .9 }]])   // it comes from behind, once you're on your way to the car
@@ -282,8 +282,9 @@ function acid(run, L, dt) {
   const p = run.p, i = run.path.face(p.x).i;
   L.pools.forEach((q, k) => { if (q.y !== q.to) { const d = q.to - q.y, s = q.v * dt; q.y = Math.abs(d) < s ? q.to : q.y + Math.sign(d) * s; } });
   const a = L.pools[i].y; (run.tide ||= { y: a, v: 0, surge: 0 }).y = a; run.tide.v = 0; run.tide.max = a;   // the engine burns and throws you, and the bot keeps clear
-  for (const f of run.foes) if (!f.part && !f.dead && f.y < L.pools[run.path.face(f.x).i].y - .5 && !f.fly && f.vy < 0) { f.dead = f.lost = true; run.emit('acidEat', { x: f.x, y: L.pools[run.path.face(f.x).i].y, k: f.k }); }
-  for (const c of run.pickups) if (!c.cap && !c.heal) { const y = L.pools[run.path.face(c.x).i].y + .5; if (c.y < y) { c.y = y; c.vy = Math.max(c.vy, 2.5); } }
+  // Whoever falls in is gone, and so is whoever sits still while it climbs over them. The fish live here.
+  for (const f of run.foes) if (!f.part && !f.dead && f.y < L.pools[run.path.face(f.x).i].y - .5 && (!f.fly && f.vy < 0 || f.k === 'phage' && L.pools[run.path.face(f.x).i].y > f.y + 1)) { f.dead = f.lost = true; run.emit('acidEat', { x: f.x, y: L.pools[run.path.face(f.x).i].y, k: f.k }); }
+  for (const c of run.pickups) if (!c.cap && !c.heal) { const y = L.pools[run.path.face(c.x).i].y + .5; if (c.y < y) { c.y = y; c.vy = Math.max(c.vy, 2.5); if (c.loose) c.seek = true; } }   // a cell you lost doesn't lie about in there behind the furniture: it spits that back as well
 }
 // It can't stand the taste of you. It spits you on to the nearest firm thing, leaning the way
 // you're steering, never straight up over the hole you fell in. Half a second, then you fly yourself.
@@ -359,6 +360,8 @@ function step(run, input, dt) {
   // On a second try nobody sits right beside you.
   if (!run.director.homes && run.checkpoint.i >= 0) for (const w of run.director.waves) if (w.foes) w.foes = w.foes.filter(q => q[0] !== 'lodger' || Math.abs(q[1] - p.x) > 7 || Math.abs(q[2] - p.y) > 3);
   settle(run); visitors(run, L, dt); gulls(run, L, dt); p.fell = p.vy;
+  // The line that reels you in after fifteen metres of falling isn't needed where there's a floor to land on.
+  if (!run.boss) { let low; if (p.y < p.safe.y - 8) { const g = T.ground(p.x, p.y, .5); if (g && g.y > L.pools[run.path.face(p.x).i].y) low = g.y - 2; } run.arenaKill = low; }
   // Down out of the mouth, all the way, on to what's left of a pier. Everything near by feels it.
   if (!L.landed && !run.arrival) { if (run.checkpoint.i >= 0 || run.time > 4) L.landed = true; else if (p.on) { L.landed = true; run.emit('plunge', { x: p.x, y: L.pools[0].y }); run.shake(p.x, p.y, .6); for (const q of L.floats) if (q.i === 0 && q.f.x0 < p.x + 26) q.vy -= 3.4; } }
   // The beat.

@@ -2,6 +2,7 @@ import { get } from '../core/net.js';
 import { SMALL } from '../core/device.js';
 import { CUES, UI } from './cues.js';
 import { pick, note, before, spent, unsaid } from './script.js';
+import { AT } from '../levels/last.js';
 
 // Everything the player hears. One-shots answer events (cues.js). Loops, music
 // and mood are worked out from the run every frame, so a retry from any
@@ -14,14 +15,14 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), smooth = (a, b, 
 const pickOf = a => a[Math.random() * a.length | 0], semi = n => 2 ** (n / 12);
 const AIR = { itch: 'amb_leg', rash: 'amb_knee', fever: 'amb_ribs', sepsis: 'amb_throat', nausea: 'amb_gut', chills: 'amb_ice', shock: 'amb_ribs' };
 // What a level can ask the band for, besides its own theme.
-const SONGS = { sepsis: ['boss', 'drone', 'face', 'end'], nausea: ['tenant'], chills: ['hands'], shock: ['sepsis'] }, THEME = { tenant: 'tenant', hands: 'hands' }, FIGHT = new Set(['boss', 'tenant', 'hands']);
+const SONGS = { sepsis: ['boss', 'drone', 'face', 'end'], nausea: ['tenant'], chills: ['hands'], shock: [] }, THEME = { tenant: 'tenant', hands: 'hands' }, FIGHT = new Set(['boss', 'tenant', 'hands']);
 const songs = (run, mode) => mode === 'title' ? ['title', 'itch'] : [run.level.id, ...(SONGS[home(run.level.id)] || ['boss'])];
 // Lines for any time. The titan is not a chatterbox: [which, how often of the times he could, how long he must have been silent, once in a climb and no more].
 // Whichever he has said least comes next, the known one first, and none of them twice in a level (script.js).
 const QUIPS = {
   adapt: [['adapt_1', 'adapt_3', 'adapt_2'], .55], mutate: [['mutate_1', 'mutate_2'], .4], rise: [['rise_1', 'rise_5'], ['rise_2', 'rise_6'], ['rise_3', 'rise_4']].map(l => [l, .7]),
   burn: [['gun_1'], .7, 24, true], volt: [['gun_3'], .7, 24, true],
-  down: [['down_1', 'down_2'], .4], sorry: [['down_1', 'down_5', 'down_3', 'down_2'], .5], back: [['back_1', 'back_5', 'back_2', 'back_3'], .4], fall: [['fall_1', 'fall_4'], .5, 30, true], there: [['fall_3'], 1, 6, true],
+  down: [['down_1', 'down_2'], .4], sorry: [['down_1', 'down_5', 'down_3', 'down_2'], .5], back: [['back_7', 'back_5', 'back_2', 'back_3'], .4], fall: [['fall_1', 'fall_4'], .5, 30, true], there: [['fall_3'], 1, 6, true],
   idle: [['idle_1'], 1, 14, true], hic: [['nausea_4'], 1, 4, true], hand: [['hand_4'], 1, 4, true], lodger: [['tenant_5', 'tenant_6'], 1, 3, true],
   // The moment a fight is lost, by who won it. And one for coming back to the Wyrm.
   lost_hand: [['hand_6'], 1, 0, true], lost_macrophage: [['rash_10'], 1, 0, true], lost_hands: [['both_5', 'both_6'], 1, 0, true], lost_killer: [['kt_11', 'kt_13'], 1, 0, true], back_wyrm: [['fever_13'], 1, 3, true],
@@ -39,9 +40,9 @@ const HIS = new Set(['hand', 'crush', 'ring']), OUTSIDE = new Set(['itch', 'feve
 // The hundredth clank in a row says no more than the fourth did. These fade as they repeat.
 const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom_s: .07, maw_crunch: .2, saw_bounce: .15, can_knock: .08, tub: .08, can_shut: .1 };
 // Lines the whole scene stops for.
-const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_2', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4', 'kt_12', 'five_5', 'five_7', 'five_8']);
+const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_2', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4', 'kt_12', 'five_7', 'five_10']);
 // Sounds that only one level makes. They're fetched when it begins, and on a tablet let go of after it.
-const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|tub|boil_up|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|frost|snow_|hands_|cry$|white_|kite_|scoot)/ };
+const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|tub|boil_up|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|frost|snow_|hands_|cry$|white_|kite_|scoot)/, five: /^five_/ };
 // The fights can be played on their own; they sound like the place they belong to.
 const HOME = { tenant: 'nausea', hands: 'chills' }, home = id => HOME[id] || id;
 const whose = n => Object.keys(ONLY).find(k => ONLY[k].test(n));
@@ -88,7 +89,8 @@ export class Sound {
     const m = new AudioBuffer({ length: b.length, numberOfChannels: 1, sampleRate: b.sampleRate }), o = m.getChannelData(0), l = b.getChannelData(0), r = b.getChannelData(1); for (let i = 0; i < o.length; i++) o[i] = (l[i] + r[i]) * .5; return m;
   }
   track(k) { if (!this.tracks.has(k)) this.tracks.set(k, this.decode(this.man.music[k].file).catch(() => null)); return this.tracks.get(k); }
-  parts(name) { const M = this.man.music; return M[name + '_lo'] ? [name + '_lo', name + '_hi'] : M[name] ? [name] : []; }
+  // A theme is one recording, or two (calm and full), or a band: name_1, name_2 and so on, in the order in which they'll leave.
+  parts(name) { const M = this.man.music; if (M[name + '_1']) return Object.keys(M).filter(k => k.replace(/_\d+$/, '') === name).sort((a, b) => a.split('_')[1] - b.split('_')[1]); return M[name + '_lo'] ? [name + '_lo', name + '_hi'] : M[name] ? [name] : []; }
   // Keep only what this level can ask for: a minute of music is 25 MB once decoded.
   stock(names) {
     this.names = names; if (this.run && this.mode !== 'title') this.local(this.run.level.id);
@@ -135,7 +137,8 @@ export class Sound {
     this.mix({});
   }
   get awake() { return this.ctx && this.man && (this.offline || this.ctx.state === 'running'); }
-  glide(p, v, tc = .08) { if (p.goal !== undefined && Math.abs(p.goal - v) < Math.abs(v) * .004 + 1e-4) return; p.goal = v; const t = this.ctx.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); }
+  // One bad number would throw here, in every frame: all loops and the music would stand still for the rest of the evening.
+  glide(p, v, tc = .08) { if (!Number.isFinite(v)) { this.slip('not a number ', { message: String(v), stack: new Error().stack.split('\n').slice(1).join('\n') }); return; } if (p.goal !== undefined && Math.abs(p.goal - v) < Math.abs(v) * .004 + 1e-4) return; p.goal = v; const t = this.ctx.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); }
   mix(o) {
     Object.assign(this.vol, o); if (!this.ctx) return; const sq = v => v * v;
     this.glide(this.sfxBus.gain, sq(this.vol.sfx) * .8, .03); this.glide(this.airBus.gain, sq(this.vol.sfx) * .8, .03); this.glide(this.musBus.gain, sq(this.vol.music) * .72, .03); this.glide(this.voiceBus.gain, sq(this.vol.voice) * 1.3, .03);
@@ -154,6 +157,7 @@ export class Sound {
   place(e, far = 1, side = 0) {
     const p = this.run?.p; if (!e || e.x === undefined || !p) return { g: 1, pan: 0 };
     const dx = e.x - p.x, dy = (e.y ?? p.y) - p.y - 1, d = Math.max(0, Math.hypot(dx, dy) - 6) / (10 * far);
+    if (!Number.isFinite(d)) { this.slip('a sound without a place ', { message: String(e.k || e.type || e.name || '') }); return { g: 0, pan: 0 }; }   // silent, and everything else goes on
     return { g: 1 / (1 + d * d) * (this.run.path?.bendBetween(p.x, e.x) ? .55 : 1), pan: side ? clamp(dx / (15 / side), -1, 1) * .9 : clamp(dx / 15, -1, 1) * .7 };
   }
   // Nothing at all for a moment, from `wait` seconds on. part() ends it on the spot, so what comes next arrives at full size, even over a line.
@@ -198,6 +202,14 @@ export class Sound {
     this.want.clear();
   }
 
+  // BRITTLE's lift shaft. Rain on steel, and the wind that comes up it. While the arm falls it's the wind of the fall. Then
+  // the arm has hold of itself: no rain, no wind, and it purrs, until the first click. And above the clouds there's nothing at all.
+  shaft(run, k) {
+    const F = run.level.fall, ring = F?.stage === 'loop' ? F.loop || 0 : 0, dry = (1 - ring) ** 2, watch = F?.stage === 'up' && !F.cab?.gone, over = watch ? 0 : F?.stage === 'up' ? clamp((F.s + 170) / 200) : 1, fast = F ? clamp(Math.abs(F.v) / 70) : 0;
+    this.hold('five_rain', k * dry * over * (F ? .75 : 1), { tc: ring || watch ? .35 : .15, out: .3 }); this.hold('wind', k * dry * (.12 + .75 * fast) * (.3 + .7 * over), { tc: ring ? .35 : .2, r: .8 + .5 * fast, out: .3 });
+    if (ring > .12) this.hold('five_purr', k * ring * .38, { tc: .5, out: .05 });
+  }
+
   // ---- Music. Each theme is two recordings of the same performance, calm and
   // full, running in step; heat slides between them. A new theme that should hit
   // hard comes in on the old one's next bar.
@@ -211,31 +223,45 @@ export class Sound {
       if (was) { const bar = 240 / was.m.bpm, one = was.t0 + was.m.first_beat - was.m.loop[0]; t = one + Math.ceil((t + lead - one) / bar) * bar - lead; }
       for (const d of this.decks) if (!d.end) this.fade(d, t + lead * !!was, was ? .05 : o.out ?? 1.4);
       const d = { name, m, t0: t - (o.from || 0), g: c.createGain(), parts: [] }; d.g.gain.setValueAtTime(o.in ? 0 : 1, t); if (o.in) d.g.gain.linearRampToValueAtTime(1, t + o.in); d.g.connect(this.musBus);
-      bufs.forEach((b, i) => { const src = c.createBufferSource(), g = c.createGain(); src.buffer = b; if (m.loop) { src.loop = true; [src.loopStart, src.loopEnd] = m.loop; } const k = (this.man.music[this.parts(name)[i]].gain ?? .6) / .6; g.gain.value = k * (bufs.length > 1 ? (i ? this.heat || 0 : (1 - (this.heat || 0)) * CALM) : 1);   // .6 is the level they were all mastered for
+      bufs.forEach((b, i) => { const src = c.createBufferSource(), g = c.createGain(); src.buffer = b; if (m.loop) { src.loop = true; [src.loopStart, src.loopEnd] = m.loop; } const k = (this.man.music[this.parts(name)[i]].gain ?? .6) / .6; g.gain.value = k * (bufs.length === 2 ? (i ? this.heat || 0 : (1 - (this.heat || 0)) * CALM) : 1);   // .6 is the level they were all mastered for
         g.gain.goal = g.gain.value; src.connect(g).connect(d.g); src.start(t, (m.loop ? m.loop[0] : 0) + (o.from || 0)); d.parts.push({ src, g, k }); });
       this.decks.push(d);
     });
   }
   fade(d, t, len) { d.end = t + len * 3 + .1; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0, t, len / 2); for (const p of d.parts) p.src.stop(d.end); }
 
+  // SHOCK: a player for every leg. When it goes, his part goes down with it, for as long as nothing weighs anything.
+  // Which of them are left is read off the level, so after a retry it's the band that belongs to that place.
+  band(run, d) {
+    const L = run.level, s = L.due == null ? -1 : run.time - L.due, gone = (L.n || 0) + (s >= 0 ? 1 : 0), t = this.ctx.currentTime, fresh = t < d.t0 + .1;
+    if (d.back) return; if (d.parts.some((q, i) => q.gone && i >= gone)) { d.back = true; this.song = ''; return; }       // he's back at a place where they were all still playing
+    d.parts.forEach((q, i) => {
+      if (i >= gone) return this.glide(q.g.gain, s >= 0 ? q.k * .22 : q.k * (1 + .035 * gone + .18 * Math.max(0, gone - 4)), s >= 0 ? .07 : .12);   // the others hold their breath while he falls. Then whoever is left plays up
+      if (q.gone) return; q.gone = true; q.g.gain.cancelScheduledValues(t); if (fresh) { q.g.gain.value = 0; return; }
+      q.src.playbackRate.setValueAtTime(1, t); q.src.playbackRate.exponentialRampToValueAtTime(.3, t + 1.15); q.g.gain.setTargetAtTime(q.k * 1.9, t, .05); q.g.gain.setTargetAtTime(0, t + .75, .2);
+    });
+  }
+
   // What should be playing right now.
   score(run) {
     const e = run.ending, id = run.level.id, k = run.boss?.k;
+    if (run.dawn) return this.decks.some(q => q.name === 'end' && !q.end) ? undefined : this.music(null, { out: 1 });   // the morning behind the title: its song rings out, then only the birds
     if (this.mode === 'title') return this.music('title', { in: 2, out: 1 });
     if (e) {
-      if (e.t < 59) return this.music(null, { out: .8 });   // nothing plays while he falls: the band comes in with the morning (levels/last.js)
-      const from = e.t - 11, d = this.decks.find(q => q.name === 'end' && !q.end); if (d && Math.abs(this.ctx.currentTime - d.t0 - from) > 2) this.song = '';   // skipped ahead
+      if (e.t < AT.morning - 1) return this.music(null, { out: .8 });   // nothing plays while he falls: the band comes in with the morning (levels/last.js)
+      const from = e.t - AT.morning + 49, d = this.decks.find(q => q.name === 'end' && !q.end); if (d && Math.abs(this.ctx.currentTime - d.t0 - from) > 2) this.song = '';   // skipped ahead
       return this.music('end', { from, in: from > 2 ? .6 : 3 });
     }
     if (run.flags?.still || this.still) return this.music(null, { out: .08 });
     if (k === 'face') return this.music('face', { hit: true });
     if (run.duel?.end || id === 'sepsis' && run.flags?.quiet) return this.music('drone', { in: 3, out: 1.2 });
+    if (k === 'grip' && run.boss.phase === 'still') return this.music(null, { out: .3 });       // it has counted
     if (run.boss?.st === 'fall') return this.music(null, { out: .25 });         // it's a long way down
     // Two that end quietly: the band is gone before the last word.
     if (k === 'tenant' && run.boss.phase === 'die' || k === 'hands' && ['calm', 'cup', 'gone'].includes(run.boss.phase)) return this.music(null, { out: .5 });
     if (k === 'hands' && run.boss.phase === 'arrive' && !run.boss.lost && run.boss.t < 5 && !(this.hug && this.clock > this.hug)) return this.music(null, { out: .7 });
     if (run.boss && !run.boss.done || run.duel) return this.music(THEME[k] || 'boss', { hit: true });
-    this.music(id === 'shock' ? 'sepsis' : id, { out: this.decks.some(q => FIGHT.has(q.name) && !q.end) ? 3 : 1.4, in: this.decks.length ? 1.2 : 0 });
+    this.music(id === 'shock' && !this.man.music.shock_1 ? 'sepsis' : id, { out: this.decks.some(q => FIGHT.has(q.name) && !q.end) ? 3 : 1.4, in: this.decks.length ? 1.2 : 0 });
   }
 
   // ---- The titan's voice. One line at a time, whoever asked for it.
@@ -298,8 +324,10 @@ export class Sound {
     const s = this.saying;
     if (s) { if (!s.wait && !this.hushed) { s.t += dt; if (s.t > s.dur + .55) this.saying = null; } return; }
     // A passing remark that had to wait is no longer worth making.
-    this.queue = this.queue.filter(q => !q.soft || this.clock - q.t < 3); if (BRITTLE.test(this.queue[0]?.id) && this.clock - this.clicked < 1) return; const q = this.queue.shift(); if (q) this.speak(q);   // hers wait until the clicks are over
+    this.queue = this.queue.filter(q => (!q.soft || this.clock - q.t < 3) && !(q.id === 'ear_1' && this.run?.ending)); if (BRITTLE.test(this.queue[0]?.id) && this.clock - this.clicked < 1) return; if (this.queue[0] && this.unread(this.queue[0])) return; const q = this.queue.shift(); if (q) this.speak(q);   // hers wait until the clicks are over
   }
+  // Something long to say on the way, and somebody is shooting at RIG: he'd have to stand still to read it. It waits a few seconds for him.
+  unread(q) { const r = this.run; return !!r && !q.soft && this.clock - q.t < 5 && this.man.voice[q.id].speech > 3.4 && this.mode === 'play' && !r.boss && !r.duel && !r.ending && !r.over && !r.flags?.quiet && !PLAIN.has(q.id) && !this.easy(r); }
   silence(tc = .15) { this.queue.length = 0; this.later.length = 0; this.biding = null; this.saying = null; if (this.voice) { this.glide(this.voice.g.gain, 0, tc); this.voice.src.stop(this.ctx.currentTime + 1); this.voice = null; } }
 
   // ---- The game talks to this
@@ -334,12 +362,12 @@ export class Sound {
     this.settle(); this.score(run); const n = this.decks.length; this.decks = this.decks.filter(d => !d.end || d.end > this.ctx.currentTime); if (this.decks.length < n && this.names) this.stock(this.names);   // a theme that has faded out is let go of
     // Heat opens the band up. A boss is never calm.
     const want = run.over || this.lull ? 0 : run.level.hurry ? 1 : FIGHT.has(this.song) ? (run.boss?.aboard ? 1 : .62 + .38 * smooth(.5, 2.5, run.heat)) : this.song === 'face' ? .5 + .5 * (run.boss?.fear ?? 0) : smooth(.55, 2.3, run.heat); this.heat = (this.heat ?? want) + (want - (this.heat ?? want)) * Math.min(1, dt / 1.1);
-    for (const d of this.decks) if (!d.end && d.parts.length > 1) { this.glide(d.parts[0].g.gain, (1 - this.heat) * CALM * d.parts[0].k, .1); this.glide(d.parts[1].g.gain, this.heat * d.parts[1].k, .1); }
+    for (const d of this.decks) if (!d.end && d.parts.length > 2) this.band(run, d); else if (!d.end && d.parts.length > 1) { this.glide(d.parts[0].g.gain, (1 - this.heat) * CALM * d.parts[0].k, .1); this.glide(d.parts[1].g.gain, this.heat * d.parts[1].k, .1); }
     // Make room: for the voice first, then for anything enormous.
     this.thump *= Math.exp(-dt / .38); const line = this.saying && !this.saying.wait, e = run.ending, th = Math.min(1, this.thump); const plain = line && PLAIN.has(this.saying.id); let mus = plain ? .14 : line ? .3 : 1, fx = plain ? .16 : line ? .36 : 1;
     // run.hush: the band stops for a place, not for an event.
     // While the Face's eye is bare, the band holds back: it's looking, or it's leaning, and neither is an attack.
-    if (e) { mus = (line ? .32 : 1) * (e.t < 48.4 ? 1 : e.t < 52 ? .22 : e.t < 62 ? .5 : 1); fx = line ? .45 : 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.sink > 0) mus *= .45; if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
+    if (e) { mus = (line ? .32 : 1) * (e.t < AT.eye - .2 ? 1 : e.t < AT.eye + 3.4 ? .22 : e.t < AT.morning + 2 ? .5 : 1); fx = line ? .45 : 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.sink > 0) mus *= run.level.hurry ? .85 : .45; if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
     // While it's being kind, the world keeps its voice down: RIG's boots, the great turning, its own tread.
     const soft = this.clock < this.tender; if (soft) fx = Math.min(fx, .3);
     const fly = run.sheet?.st === 'slide' && run.sheet.up === 1; if (fly) { mus *= .03; fx *= .12; }
@@ -418,8 +446,9 @@ export class Sound {
     // Air. It thins out to nothing for the ending, and there are birds after.
     if (this.sky && run.boss?.st === 'fall') this.hold('thin', .55, { tc: .1, out: .5 }); else this.sky = false;   // on top of the shaft, under an open sky
     const open = this.out || run.flags?.still || run.boss?.k === 'face' || !!e, low = title ? .8 : 1;
-    if (e) { const t = e.t; this.hold('wind', t < 1.2 ? .4 : t < 2.6 ? .16 : t < 48 ? Math.max(.07, .16 - (t - 2.6) * .02) : .13, { tc: .8, r: .8, out: 1 }); if (t > 58.5) this.hold('dawn', smooth(58.5, 65, t) * .9, { tc: 1.5, out: 2 }); }
+    if (e || run.dawn) { const t = e ? e.t : AT.done; this.hold('wind', t < 1.2 ? .4 : t < 2.6 ? .16 : t < AT.eye - .6 ? Math.max(.07, .16 - (t - 2.6) * .02) : .13, { tc: .8, r: .8, out: 1 }); if (t > AT.morning - 1.5) this.hold('dawn', smooth(AT.morning - 1.5, AT.morning + 5, t) * .9, { tc: 1.5, out: 2 }); }
     else if (open) { this.hold('wind', .75, { tc: .6, r: .95, out: .8 }); this.hold('amb_ribs', .5, { tc: 1 }); }
+    else if (id === 'five' && !title) this.shaft(run, (run.over ? .5 : 1) * dip);
     else if (AIR[home(id)]) this.hold(AIR[home(id)], low * (run.over ? .5 : 1) * (1 - .7 * (run.hush || 0)) * dip, { tc: this.sink > 0 ? .06 : .5, out: .5 });
     const blow = Math.max(Math.abs(T.wind || 0) * .5, run.air ? Math.min(1, Math.hypot(run.air.x, run.air.y) / 22) : 0); if (!e && blow > .05) this.hold('wind', blow * dip, { key: 'breath', tc: .1, r: .8 + .5 * blow, out: .25 });
   }

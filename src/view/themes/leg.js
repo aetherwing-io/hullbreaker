@@ -76,7 +76,7 @@ export function ground(H, y0 = -46) {
 
 // --- Human traces -----------------------------------------------------------
 const paints = {};
-// The way up, brushed on by somebody who knew it: UP, with an arrow where it isn't straight ahead. There is no other writing on the hull.
+// The way up, brushed on by somebody who knew it: UP with an arrow, once, where you'd go the wrong way. There is no other writing on the hull.
 const GLYPH = { P: [[[.12, 1], [.1, 0], [.8, .06], [.92, .34], [.6, .54], [.12, .52]]], U: [[[.06, 0], [.1, .8], [.5, 1], [.9, .78], [.92, 0]]], '<': [[[1.02, .5], [.04, .5]], [[.44, .1], [.02, .5], [.46, .9]]] };
 export function word(text, color = '#efe3c8') {
   const key = text + color; if (paints[key]) return paints[key];
@@ -93,7 +93,7 @@ const plane = (H, tex, w, h, x, y, d, o = {}) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h, o.seg || 1, o.seg || 1), hook(new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: .05, roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, depthWrite: false, ...o.mat })));
   H.path.at(x, y, d, m.position); m.rotation.set(0, H.path.heading(x), 0); m.rotateZ(o.rot || 0); m.receiveShadow = true; H.group.add(m); return m;
 };
-// The way up, on a scrap of plate: { k: 'paint', x, y, w, d, text: 'UP' | '<UP', color, rot, lit }
+// The way up, on a scrap of plate: { k: 'paint', x, y, w, d, text: '<UP', color, rot, lit }
 PROPS.paint = (H, m, q) => {
   const w = q.w || 6; if (q.board !== false) { m.at(q.x, q.y, (q.d ?? -2.6) - .12, q.rot || 0); m.plate(q.on || 'plate_dark', [[-w * .54, -w * .21], [w * .52, -w * .21], [w * .56, -w * .1], [w * .56, w * .2], [-w * .52, w * .2], [-w * .56, w * .1]], -.5, 0, .12, { tint: 1.2 }); m.at(); }
   plane(H, word(q.text, q.color), w, w * .375, q.x, q.y, (q.d ?? -2.6) + .02, { rot: q.rot });

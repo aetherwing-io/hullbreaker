@@ -70,4 +70,4 @@ export function pose(F, t, out) { const u = clamp(t * F.rate, 0, F.track.length 
 // What happens to him. The front knee; then nothing, for as long as one still hopes; then the one behind it, and after that nobody can count them.
 export const FALL = { len: 24, gives: 15.4, breaks: [[3.4, 0], [10.2, 5], [11.5, 1], [12.5, 4], [12.9, 6], [13.3, 2], [13.6, 7], [13.8, 3], [14, 8]], snaps: [[11.7, 2], [12.8, 4], [13.5, 1], [14.3, 5], [15.16, 7], [15.24, 6], [15.7, 3], [18.32, 0]] };
 // The same, from where SHOCK leaves off: nine legs are gone, he sits on his tail, and the front one on the far side still holds.
-export const LAST = { len: 16, gives: 4.9, rears: { at: 1.5, from: .5 }, breaks: [[-5.6, 4], [-5.5, 8], [-5.4, 3], [-5.2, 7], [-5, 2], [-4.8, 6], [-4.4, 1], [-3.6, 0], [1.5, 5]], snaps: [[3.6, 5], [4.3, 7], [4.9, 6], [5.3, 3], [5.4, 4]] };
+export const LAST = { len: 16, gives: 4.9, rears: { at: 1.5, from: .5 }, breaks: [[-5.6, 4], [-5.5, 8], [-5.4, 3], [-5.2, 7], [-5, 2], [-4.8, 6], [-4.4, 1], [-3.6, 0], [1.5, 5]], snaps: [[3.6, 5], [5.3, 3], [5.4, 4]] };

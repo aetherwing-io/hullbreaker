@@ -191,9 +191,9 @@ function draw(W, run, b, dt) {
     a.hot = damp(a.hot || 0, ['wind', 'swipe', 'reach', 'clamp', 'pry'].includes(a.st) ? 1 : 0, a.st === 'spent' ? 5 : 9, dt);
     if (a.hot > .04 && !inside) { const q = a.hot * (.8 + .2 * Math.sin(t * 34)); D.glow(a.x, a.y, 2.5, HEAT, .55 * q, .9); D.glow(a.ex, a.ey, 1.7, HEAT, .4 * q, .5); for (let j = 1; j < 8; j++) { const w = j / 8, m = 1 - w; D.glow(m * m * a.ex + 2 * m * w * lerp(a.ex, a.x, .4) + w * w * a.x, m * m * a.ey + 2 * m * w * (lerp(a.ey, a.y, .4) + .7) + w * w * a.y, 1.15, HEAT, .34 * q, .8); } }
     // Tells. The line it's about to take; the ledge it's about to have.
-    if (a.st === 'wind') { const k = smooth(.1, .5, a.t), lock = a.t > .55, x1 = b.cx - a.side * 8.4, w = lock ? .16 : .06; D.beam(a.x, a.y, x1, a.y, w, HEAT, k * (lock ? .55 + .45 * Math.sin(t * 50) : .3), .5); }
-    if (a.st === 'swipe') for (let q = 0; q < 3; q++) D.streak(a.x + a.side * (4 + q), a.y + (q - 1) * .7, a.x, a.y + (q - 1) * .5, .05, .34, HEAT, .6, .7);
-    if (a.st === 'reach' && a.f) { const f = a.f, k = .5 + .5 * Math.sin(t * 26); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .14, HEAT, .3 + k * .4, 1.5); if (Math.random() < .4) fx.smoke(R(f.x0, f.x1), f.y0 - .4, 1, DUST, .4, { vy: -2, w: .22, op: .5, life: .6, d: 1 }); }
+    if (a.st === 'wind') { const k = smooth(.1, .5, a.t), lock = a.t > .55, x1 = b.cx - a.side * 8.4, w = lock ? .24 : .09; D.beam(a.x, a.y, x1, a.y, w, HEAT, k * (lock ? .65 + .35 * Math.sin(t * 50) : .4), .5, 1); }   // 1: orange right through. Burning white at the core it looked like a floor
+    if (a.st === 'swipe') for (let q = 0; q < 3; q++) D.streak(a.x + a.side * (4 + q), a.y + (q - 1) * .7, a.x, a.y + (q - 1) * .5, .05, .34, HEAT, .7, .7, 1);
+    if (a.st === 'reach' && a.f) { const f = a.f, k = .5 + .5 * Math.sin(t * 26); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .2, HEAT, .4 + k * .4, 1.5, 1); if (Math.random() < .4) fx.smoke(R(f.x0, f.x1), f.y0 - .4, 1, DUST, .4, { vy: -2, w: .22, op: .5, life: .6, d: 1 }); }
     if (limp && Math.random() < .2) fx.burst(a.ex, a.ey, 2, [2.4, 1.5, .4], 6, { life: .3 });
   });
   W.bones.done(n);
@@ -218,7 +218,7 @@ function draw(W, run, b, dt) {
   // Nothing more to win down here: the gate it's about to tear open lights up, in the colour of its bar. That's the way on.
   W.way = damp(W.way || 0, b.held && b.seg === 0 && !inside ? 1 : 0, 5, dt); if (W.way > .02) for (const o of b.valves[0]) if (o.live) {
     const k = W.way * (.6 + .4 * Math.sin(t * 5)); D.beam(o.x0 + .2, o.y0 - .06, o.x1 - .2, o.y0 - .06, .11, KEY, k, 1.7); D.glow((o.x0 + o.x1) / 2, o.y0 - .3, 5.5, KEY, .2 * k, 1.4);
-    for (let i = 0; i < 3; i++) { const u = (t * .9 + i / 3) % 1, x = (o.x0 + o.x1) / 2, y = o.y0 - 4.4 + 3.6 * u, a = W.way * Math.sin(PI * u); for (const q of [-1, 1]) D.beam(x + q * .75, y - .5, x, y, .07, KEY, a, 1.2); } }
+    for (let i = 0; i < 3; i++) { const u = (t * .9 + i / 3) % 1, x = (o.x0 + o.x1) / 2, y = Math.min(o.y0 - 4.4, run.p.y + 4.5) + 3.6 * u, a = W.way * Math.sin(PI * u); for (const q of [-1, 1]) D.beam(x + q * .75, y - .5, x, y, .07, KEY, a, 1.2); } }
   // The breath in: everything streams toward the mouth.
   if (b.pull > 0) for (let i = 0; i < 7; i++) { const u = (t * 1.3 + i * .37) % 1, a = i * 2.4 + Math.floor(t * 1.3 + i * .37), x = cx + Math.sin(a) * 13 * (1 - u * .8), y = b.y + 15 * (1 - u); D.streak(x + Math.sin(a) * 2, y + 3.2, x, y, .02, .1, [1.3, .55, .12], .4 * b.pull * Math.sin(u * PI), Math.cos(a) * 1.5 - 1); }
   if (inside) { const g = b.gland; if (!g.dead) { const f = g.flash > 0 ? 1 : 0; D.glow(g.x, g.y + 1.4, 4.2, G1, .16 + f * .3, -.4); } if (Math.random() < .4) fx.ember(fx.at(cx + R(-8, 8), b.y - 9, R(-4, 1)), fx.dir(cx, 0, R(1, 4)), G1, .9, .06); if (Math.random() < .12) fx.smoke(cx + R(-7, 7), b.y - 8.8, 1, [.2, .3, .08], .5, { vy: 1.2, w: .7, op: .3, life: 1.6, d: R(-4, -1) }); }
@@ -235,14 +235,14 @@ const RAW = HEAT, scrapZ = s => lerp(-2.6, .1, smooth(.35, .7, s.t / s.fly));
 BOLT_VIEWS.scrap = (v, b) => {
   const D = v.draw, u = clamp(b.t / b.fly, 0, 1), z = scrapZ(b), hot = b.harmless ? .3 : 1;
   D.sprite(2, b.x, b.y, .95, RAW, .35 + .6 * hot, z + .5, 0, .75); D.glow(b.x, b.y, 1.5, RAW, .16 + .3 * hot, z + .3);
-  D.streak(b.x - b.vx * .06, b.y - b.vy * .06, b.x, b.y, .04, .34, RAW, .12 + .4 * hot, z);
-  if (b.vy < 0) D.beam(b.tx, b.ty + .1, b.x, b.y - .6, .035, RAW, .12 + .4 * u * u, .1);
+  D.streak(b.x - b.vx * .06, b.y - b.vy * .06, b.x, b.y, .04, .34, RAW, .12 + .4 * hot, z, 1);
+  if (b.vy < 0) D.beam(b.tx, b.ty + .1, b.x, b.y - .6, .05, RAW, .16 + .5 * u * u, .1, 1);
   // The same mark along the ledge's lip, seen edge on: a lit strip, and two posts that close as it comes.
-  const w = lerp(1.7, .3, u); D.beam(b.tx - 1.3, b.ty + .08, b.tx + 1.3, b.ty + .08, .13, RAW, .4 + .6 * u, 1.6); D.glow(b.tx, b.ty + .2, 1.7, RAW, .12 + .3 * u, 1.4);
-  for (const q of [-w, w]) D.beam(b.tx + q, b.ty + .02, b.tx + q, b.ty + .95, .07, [2.8, 1.2, .3], .45 + .55 * u, 1.6);
+  const w = lerp(1.7, .3, u); D.beam(b.tx - 1.3, b.ty + .08, b.tx + 1.3, b.ty + .08, .19, RAW, .4 + .5 * u, 1.6, 1); D.glow(b.tx, b.ty + .2, 1.7, RAW, .12 + .3 * u, 1.4);
+  for (const q of [-w, w]) D.beam(b.tx + q, b.ty + .02, b.tx + q, b.ty + .95, .1, RAW, .5 + .5 * u, 1.6, 1);
 };
 when('mawLand', (v, e, run, fx, cam) => { fx.burst(e.x, e.y + .1, 15, [2.8, 1.2, .3], 11, { a: PI / 2, arc: 1.2, life: .35 }); fx.chunks(e.x, e.y + .2, 5, 7, .2); fx.smoke(e.x, e.y + .1, 4, DUST, 2, { r: .8, w: .5, op: .5, life: .6 }); fx.ring(fx.at(e.x, e.y + .15, .6), .3, 1.7, RAW, .2); cam.shake(.07); });
-BOLT_VIEWS.acid = (v, b) => { const D = v.draw; D.streak(b.x, b.y + .3 + Math.max(0, -b.vy) * .07, b.x, b.y - .1, .06, .26, HEAT, .9, .3); D.sprite(4, b.x, b.y, .5, [2.8, 1.1, .15], 1, .4); };
+BOLT_VIEWS.acid = (v, b) => { const D = v.draw; D.streak(b.x, b.y + .3 + Math.max(0, -b.vy) * .07, b.x, b.y - .1, .06, .28, HEAT, 1, .3, 1); D.glow(b.x, b.y, 1, HEAT, .5, .3); D.sprite(6, b.x, b.y, .2, HEAT, 1, .4); };
 
 const RUST = [2.6, 1.1, .3];
 when('mawRumble', (v, e, run, fx, cam) => { cam.shake(.3); });

@@ -1,4 +1,4 @@
-import { lerp, smooth, clamp } from '../core/math.js';
+import { lerp, smooth } from '../core/math.js';
 
 // The arms of BRITTLE. Two of them are wound round a cable with six sides of W metres, like the
 // two threads of a screw: there's a coil every PITCH metres, and each climbs SLOPE.
@@ -19,22 +19,25 @@ export const height = (n, s, x) => line(x, n) + (s ? s.up * share(s, x) * (s.up 
 
 // level.arms: [{ x0, x1, n, go: [[x0, x1, up, { numb, tip }]] }]. numb: it doesn't feel you, its hooks are lit, shoot them.
 // A negative up hangs below its line until it feels you.
+const spans = a => a.go.map(([x0, x1, up, o = {}]) => ({ x0, x1, up, o, n: a.n, st: 'rest', t: 0, k: 0, felt: 0, clicks: 0 }));
+// The plates are ordinary floors of the level, so they're there before anything moves (a saved
+// spot is looked up then). They only ever go up and down, never along: that's all the terrain asks.
+export function layArms(L) {
+  L.arms.forEach((a, k) => {
+    const go = spans(a), n = Math.round((a.x1 - a.x0) / LINK);
+    for (let i = 0; i < n; i++) { const x0 = lerp(a.x0, a.x1, i / n), x1 = lerp(a.x0, a.x1, (i + 1) / n), j = go.findIndex(s => x1 > s.x0 + .01 && x0 < s.x1 - .01), s = go[j]; L.floors.push({ x0, x1, y0: height(a.n, s, x0), y1: height(a.n, s, x1), look: 'none', arm: { k, i, j } }); }
+  });
+}
 export function buildArms(run, L) {
-  L.plates = []; L.spans = [];
-  for (const a of L.arms) {
-    const go = a.go.map(([x0, x1, up, o = {}]) => ({ x0, x1, up, o, n: a.n, st: 'rest', t: 0, k: 0, felt: 0, clicks: 0 })), n = Math.round((a.x1 - a.x0) / LINK); L.spans.push(...go);
-    for (let i = 0; i < n; i++) {
-      const x0 = lerp(a.x0, a.x1, i / n), x1 = lerp(a.x0, a.x1, (i + 1) / n), s = go.find(s => x1 > s.x0 + .01 && x0 < s.x1 - .01), q = { n: a.n, i, x0, x1, s };
-      q.f = run.T.addDriven('floor', { x0, x1, y0: height(q.n, s, x0), y1: height(q.n, s, x1), plate: q }); L.plates.push(q);
-    }
-  }
+  const all = L.arms.map(spans); L.spans = all.flat(); L.plates = [];
+  for (const f of run.T.floors) if (f.arm) { const { k, i, j } = f.arm, q = f.plate = { n: L.arms[k].n, i, x0: f.x0, x1: f.x1, s: all[k][j], f }; L.plates.push(q); }
   for (const s of L.spans) s.hooks = [.28, .5, .72].map((u, i) => {
     const x = lerp(s.x0, s.x1, u); return run.addFoe('part', x, height(s.n, s, x) + sit(s), { hook: true, over: !!s.o.numb, i, w: 1.4, h: 1.6, hw: .7, hp: ARM.hook, touch: 0, weak: true, ghost: !s.o.numb, points: 30, heat: .02, onDie: (r, f) => r.emit('hookOff', { x: f.x, y: f.y, f }) });
   });
 }
 
 export function stepArms(run, L, dt) {
-  const p = run.p;
+  const p = run.p, was = L.spans.map(s => s.k), click = (s, t) => { while (s.clicks < 3 && t >= s.clicks * ARM.tell / 3) { const h = s.hooks[s.clicks]; run.emit('clicks', { x: h.x, y: h.y, s, n: s.clicks++, down: s.st === 'up' }); } };
   for (const s of L.spans) {
     if (Math.abs((s.x0 + s.x1) / 2 - p.x) > NEAR) continue; s.t += dt;
     const on = p.on?.plate?.s === s, u = (p.x - s.x0) / (s.x1 - s.x0), to = st => { s.st = st; s.t = 0; }, x = (s.x0 + s.x1) / 2, y = height(s.n, s, x);
@@ -43,14 +46,22 @@ export function stepArms(run, L, dt) {
       s.felt = on && u > (s.o.tip ? 0 : .22) && u < .78 ? s.felt + dt : 0; s.clicks = 0;
       if (s.hooks.every(h => h.dead)) go(); else if (!s.o.numb && s.felt > ARM.feel) to('click');
     } else if (s.st === 'click') {
-      while (s.clicks < 3 && s.t >= s.clicks * ARM.tell / 3) { const h = s.hooks[s.clicks]; run.emit('clicks', { x: h.x, y: h.y, s, n: s.clicks++ }); }
-      if (s.t > ARM.tell) go();
-    } else if (s.st === 'swing') { s.k = smooth(0, 1, Math.min(1, s.t / ARM.swing)); if (s.t >= ARM.swing) { to('up'); run.emit('bite', { s, x, y }); run.shake(x, y, .3); } }
-    else if (s.st === 'up') { if (s.o.numb || s.o.tip) s.t = 0; if (s.t > ARM.hold) to('sink'); }
+      click(s, s.t); if (s.t > ARM.tell) go();
+    } else if (s.st === 'swing') { s.k = smooth(0, 1, Math.min(1, s.t / ARM.swing)); if (s.t >= ARM.swing) { to('up'); s.clicks = 0; run.emit('bite', { s, x, y }); run.shake(x, y, .3); } }
+    else if (s.st === 'up') { if (s.o.numb || s.o.tip) s.t = 0; click(s, s.t - ARM.hold + ARM.tell); if (s.t > ARM.hold) to('sink'); }      // three clicks before it goes down again, too
     else if (s.st === 'sink') { s.k = 1 - smooth(0, 1, Math.min(1, s.t / ARM.sink)); if (s.t >= ARM.sink) to('rest'); }
   }
+  L.spans.forEach((s, i) => { if (s.k !== was[i]) take(p, s, was[i], L.plates); });
   for (const q of L.plates) if (q.s && Math.abs(q.x0 - p.x) < NEAR) run.T.place(q.f, q.x0, height(q.n, q.s, q.x0), q.x1, height(q.n, q.s, q.x1));
   for (const s of L.spans) if (Math.abs(s.x0 - p.x) < NEAR + 30) for (const h of s.hooks) h.y = height(s.n, s, h.x) + sit(s);
+}
+// A piece that moves takes RIG along, also when it comes up under his boots while he's in the air: it never passes
+// through him. And the spot he'd be put back on after a fall moves with it, or he'd be put back into thin air.
+// Measured on the plates: they're straight, and lie up to half a metre under the curve.
+function take(p, s, was, plates) {
+  const at = (x, k) => { const q = plates.find(q => q.s === s && x >= q.x0 && x <= q.x1), now = s.k; s.k = k; const y = q ? lerp(height(s.n, s, q.x0), height(s.n, s, q.x1), (x - q.x0) / (q.x1 - q.x0)) : height(s.n, s, x); s.k = now; return y; }, on = x => x > s.x0 && x < s.x1, q = p.safe;
+  if (on(q.x)) { const a = at(q.x, was); if (Math.abs(q.y - a) < 1.6) q.y += at(q.x, s.k) - a; }
+  if (on(p.x) && p.st === 'air' && !p.caught && p.y >= at(p.x, was) - .05) { const y = at(p.x, s.k); if (p.y < y) { p.y = y + .002; p.vy = Math.min(p.vy, 0); } }
 }
 // Whoever else stands on it when somebody makes it go.
 function shakeOff(run, s) {

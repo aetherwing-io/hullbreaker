@@ -138,7 +138,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
   position:relative;--ink:#f2f3df;color:var(--ink);-webkit-text-stroke:.012em currentColor;will-change:transform}
 /* The copies of a line (see voice.js). Soft and mist are the letters' own glow: a blur that is drawn once. */
 .line i{display:block;font-style:normal;will-change:opacity}.line :is(.shade,.soft,.mist){position:absolute;inset:0;padding:inherit;color:transparent}
-.line .shade{text-shadow:0 0 .1em rgba(7,18,24,.9),0 0 .5em rgba(7,18,24,.75),0 0 1.3em rgba(7,18,24,.7)}.line .soft{text-shadow:0 0 .1em var(--ink);opacity:.004}.line .mist{text-shadow:0 0 .28em var(--ink);opacity:.004}   /* not 0: a browser draws what it can't see only when it's needed, and that would be all at once */
+.line .shade{text-shadow:0 0 .07em rgba(7,18,24,.95),0 0 .26em rgba(7,18,24,.8),0 0 .75em rgba(7,18,24,.75),0 0 1.5em rgba(7,18,24,.7)}.line .soft{text-shadow:0 0 .1em var(--ink);opacity:.004}.line .mist{text-shadow:0 0 .28em var(--ink);opacity:.004}   /* not 0: a browser draws what it can't see only when it's needed, and that would be all at once */
 [data-scheme=touch] .line{max-width:70vw;margin-right:26vw;padding-left:3vw;padding-right:0;font-size:min(calc(var(--size)*.76vw),12vh)}
 /* Up top: under the armor and the boss's name, over the fight. */
 .line.high{align-self:start;padding-top:calc(17.5vh + env(safe-area-inset-top));padding-bottom:0}[data-scheme=touch] .line.high{margin-right:0;max-width:78vw;padding-left:4vw;padding-right:4vw}
@@ -219,6 +219,7 @@ h1 .r{transform:translate(70px,66px) rotate(1.3deg);transform-origin:4400px 1000
 .go h1 .s,.go .tag,.go .menu,.go .keys{opacity:0!important;animation:none!important;transition:opacity .08s}.go:before{opacity:0;transition:opacity .3s}
 [data-ui=boot] h1{animation:boot 1.1s steps(2) infinite}@keyframes boot{50%{opacity:.55}}
 .credits #title .menu,.credits #title .keys{visibility:hidden}
+.dawn #title.in .menu,.dawn #title .keys{animation:dawn 1.6s .3s both}@keyframes dawn{0%{opacity:0}}   /* after the ending the picture stays, and the menu comes to it */
 /* A narrow window: the name across the top, and what it's about underneath. */
 @media (max-aspect-ratio:11/10){
   h1{margin-top:7vh;width:min(84vw,62vh)}.tag{font-size:min(3.6vw,2.66vh)}
@@ -231,6 +232,8 @@ h1 .r{transform:translate(70px,66px) rotate(1.3deg);transform-origin:4400px 1000
 .who{position:absolute;left:0;right:0;top:calc(var(--t) + 2vh);text-align:center;animation:land .26s calc(.36s + var(--n)*.09s) var(--drop) backwards}
 .who span{display:block;text-align:left;padding-left:calc(var(--l) + .6rem);font-size:2rem;letter-spacing:.3em;margin-bottom:1.6rem}.who span i{float:right;margin-right:calc(var(--r) + .6rem);font-style:normal;letter-spacing:.16em;opacity:.62}
 .who b{display:inline-block;font-family:"Hull Heavy";font-weight:400;line-height:.72;white-space:nowrap;color:var(--acid);-webkit-mask:url(art/ui/worn.webp) center/1600px auto;mask:url(art/ui/worn.webp) center/1600px auto}
+.who em{display:block;margin:2.6rem 2rem 0;font-family:"Hull Breath";font-style:normal;font-size:2.7rem;line-height:1.25;letter-spacing:.1em;text-transform:uppercase;text-wrap:balance;color:var(--bone);text-shadow:0 0 .5em rgba(7,18,24,.75);animation:tag 1.2s calc(.9s + var(--n)*.09s) backwards}
+@media (max-height:520px){.who em{margin:1.5rem calc(var(--r) + 1rem) 0 calc(var(--l) + 30rem);font-size:2.3rem}}   /* a phone: beside the table, there's no room above it */
 .chart dl{grid-row:2;margin:0 0 1.2rem .6rem;display:grid;gap:.2rem;font-size:1.75rem;width:27rem}
 .chart dl div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:.12rem solid rgba(239,230,210,.22);padding:.5rem 0 .4rem;animation:rowin .16s calc(.26s + var(--i)*.09s) var(--slam) backwards}@keyframes rowin{0%{transform:translateX(-30rem)}}
 dt{letter-spacing:.14em;opacity:.72;font-size:1.35rem}dd{margin:0;position:relative;letter-spacing:.03em}dd em{position:absolute;left:calc(100% + 1.2rem);bottom:.1em;font-style:normal;font-size:1.05rem;color:var(--orange);letter-spacing:.14em}

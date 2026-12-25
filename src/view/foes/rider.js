@@ -4,10 +4,16 @@ import { when } from '../events.js';
 import { thrift } from './bones.js';
 import { mesher, once, loft, Limb, stamp, spring, resist } from './parts.js';
 import { damp, clamp, lerp } from '../../core/math.js';
+import '../../sim/foes/index.js';   // first: the foes and their list import each other
+import { RIDER } from '../../sim/foes/rider.js';
+import { teeth } from '../arm.js';
 
 // Rider. He lives in the gap between two plates, and somebody has left the door open. He comes up
 // slowly, holds on to both rims, looks at you for a moment, and pulls it shut.
-const IVORY = [1.45, 1.36, 1.1], FIRE = [2.4, .9, .2], OUT = { crack: 0, claws: .24, out: 1, pull: .62, stun: 1 };
+const IVORY = [1.45, 1.36, 1.1], FIRE = [2.4, .9, .2], OUT = { crack: 0, claws: .24, out: 1, pull: .3 }, AMBER = [2.6, 1.05, .22];
+// The plate before his joint; its own one comes after it.
+const before = (f, L) => { const P = L.fall ? L.ramp.P : L.plates; for (const q of P || []) if (Math.abs(q.f.x1 - f.q.f.x0) < .02 && Math.abs(q.f.y1 - f.q.f.y0) < .02) return q.f; return null; };
+const rise = o => (o ? (o.y1 - o.y0) / Math.max(.1, o.x1 - o.x0) : 0);
 const band = i => () => { // one plate of his back, flared at the bottom, over the next: a woodlouse, and as wide as the gap is long
   const m = mesher(3), w = [.5, .6, .64, .61, .52][i], h = .24, seg = 18, row = (y, k, d) => Array.from({ length: seg + 1 }, (_, j) => { const a = -.35 + j / seg * (Math.PI + .7), c = Math.cos(a), n = Math.sin(a), rag = y < 0 ? .025 * Math.sin(j * 2.6 + i) : 0; return [-c * w * k, y + rag - Math.abs(c) ** 3 * .06, n * .36 * k + d]; });
   m.grid('bone_plain', [row(-h * .72, 1.06, 0), row(-h * .5, 1.08, 0), row(h * .1, 1, 0), row(h * .55, .9, 0), row(h * .8, .72, -.02)], { hue: IVORY, shade: r => [.45, 1.25, 1, .9, .5][r] }); m.box('dark', -w * .8, -h * .6, -.3, w * .8, h * .7, .16, .05, { hue: [1.6, 1.2, 1] });
@@ -25,13 +31,17 @@ VIEWS.rider = {
     thrift(v, g); return { g, body, bands, top, fists, arms, up: { x: -.2, v: 0 }, reach: 0, look: 0 };
   },
   update(v, f, o, dt) {
-    const st = f.st, T = f.stT || 0, D = v.draw, t = v.t + f.id * 3.1, p = v.run.p, want = OUT[st]; v.place(o.g, f.x, f.y, -.35); if (st === 'pull' && o.st !== 'pull') o.up.v = -4; o.st = st;
+    const T = f.stT || 0, st = f.st === 'gap' ? T > .3 ? 'claws' : 'crack' : f.st === 'shut' ? 'pull' : f.st, D = v.draw, t = v.t + f.id * 3.1, p = v.run.p, want = OUT[st]; v.place(o.g, f.x, f.y, -.35); if (st === 'pull' && o.st !== 'pull') o.up.v = -4; o.st = st;
     spring(o.up, want === undefined ? -.35 : want, st === 'pull' ? 320 : 70, st === 'pull' ? 26 : 12, dt); const k = o.up.x, show = k > -.2 || st && want !== undefined; o.reach = damp(o.reach, want === undefined || st === 'crack' ? 0 : 1, 12, dt); o.g.visible = show;
     if (st === 'crack' || st === 'claws') { const a = st === 'crack' ? clamp(T / .5, 0, 1) : 1; D.glow(f.x, f.y - .35, 1 + a * .4, FIRE, .25 + .55 * a, .9); D.streak(f.x - .02, f.y - 1.3, f.x + .02, f.y + .05, .05, .09, FIRE, a, 1); } if (!show) return;
     // Up out of the gap, one roll after the other. He turns to you, tired rather than angry.
     o.look = damp(o.look, clamp((p.x - f.x) * .18, -1, 1), 4, dt); const base = -1.7 + 1.5 * k; o.bands.forEach((b, i) => { const u = i / 4; b.position.set(o.look * .05 * u * u * 2, base + i * .31, .02 * Math.sin(t * 2 + i)); b.rotation.z = -o.look * .07 * u + .02 * Math.sin(t * 1.4 + i * .7); }); o.top.position.set(o.look * .13, base + 1.62, .08); o.top.rotation.set(.12, o.look * .5, -o.look * .12 + (st === 'out' ? .05 * Math.sin(t * 1.1) : 0));
-    const gap = lerp(.46, st === 'pull' ? lerp(.46, .2, clamp(T / .15, 0, 1)) : .5, o.reach); o.arms.forEach((a, i) => { const s = i ? 1 : -1, fx = s * gap * 1.55, fy = lerp(-.7, .04, o.reach); a.pose(s * .46, base + 1.1, .26, fx, fy, .5, s * -1); const q = o.fists[i]; q.position.set(fx, fy + .02, .52); q.rotation.z = st === 'pull' ? s * -.3 : 0; q.visible = o.reach > .15; });
+    const right = f.q?.f, left = f.q ? before(f, v.run.level) : null, gap = lerp(.46, st === 'pull' ? lerp(.46, .2, clamp(T / .15, 0, 1)) : .5, o.reach); o.arms.forEach((a, i) => { const s = i ? 1 : -1, fx = s * gap * 1.55, fy = lerp(-.7, .16 + fx * rise(i ? right : left), o.reach); a.pose(s * .46, base + 1.1, .3, fx, fy, .92, s * -1); const q = o.fists[i]; q.position.set(fx, fy, .95); q.scale.set(s * 1.5, 1.5, 1.5); q.rotation.z = Math.atan(rise(i ? right : left)) + (st === 'pull' ? s * -.3 : 0); q.visible = o.reach > .15; });
+    // As far as it'll catch your ankles there are teeth, more and more of them, from both ends towards him. When they meet, it shuts. The shy ones only shut the door.
+    if (st === 'out' && !f.shy && !(f.stun > 0)) { const k = clamp(T / RIDER.out, 0, 1), y = f.y + .1; for (let s = -1; s < 2; s += 2) { const m = rise(s > 0 ? right : left), e = s * RIDER.reach; teeth(D, f.x + e, y + e * m, f.x, y, k, t); } D.glow(f.x, f.y + .1, 1 + k, AMBER, .15 + .35 * k, 1); }
     stamp(v, o, f); resist(v, f, .6);
   },
 };
 when('riderShut', (v, e, run, fx, cam) => { for (const s of [-1, 1]) fx.smoke(e.x + s * .3, e.y + .1, 5, [.36, .32, .28], 2, { vx: s * 3, w: .3, op: .45, life: .5 }); fx.burst(e.x, e.y, 16, [2.4, 1.3, .5], 9, { a: Math.PI / 2, arc: 1, life: .35 }); cam.shake(.2); });
+// The arm went straight while he was out. The door has shut by itself.
+when('riderDie', (v, e, run, fx, cam) => { if (!e.crunch) return; fx.smoke(e.x, e.y + .2, 8, [.42, .38, .32], 2, { w: .4, op: .55, life: .7 }); fx.chunks(e.x, e.y + .2, 6, 7, .16); cam.shake(.2); });

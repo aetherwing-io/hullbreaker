@@ -349,7 +349,7 @@ function* grab(run, b, D) {
       if (u >= 1) { again = false; from = s; press(b, Th, x2, y2, { time: .13, C: [.3, -.95, 0], N: [.3, .9, .1] }); }
     } else if (s > .45 && !u) again = false;
     I.strain = 1; Th.strain = Th.mode === 'stuck' ? 1 : 0;
-    return (up && s > .4) || (!again && s - from > (idle ? 1.6 : 3) && (idle || on <= 0)) || b.hp <= 0 || (gate(b) && !p.on?.hand);
+    return (up && s > .4) || (!again && s - from > (idle ? 1.6 : 3) && (idle || on <= 0)) || b.hp <= 0 || (gate(b) && !p.on?.hand && (s > 1.2 || p.hp <= 3));   // shot well from below: there's still time to get on, if you're in shape for it
   });
   b.aboard = !!p.on?.hand || on > .1; free(Th); if (b.aboard) runway(b); else { free(I); b.valve = 0; }
 }

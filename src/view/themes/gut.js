@@ -150,10 +150,11 @@ function works(H, S, x0, x1, y0, y1, d, o = {}) {
 // Bodies of flesh beside a passage, cut open where you look in.
 function mass(H, m, b) {
   let { x0, y0, x1, y1 } = b; for (const q of H.path.bends) { if (q.x > x0 && q.x < x0 + .6) x0 = q.x + .04; if (q.x < x1 && q.x > x1 - .6) x1 = q.x - .04; }   // deep things fold up if they straddle a bend
-  const T = H.run.T, passage = H.level.faces[H.path.face((x0 + x1) / 2).i].set === 'passage', s = (x0 * .37 + y0 * .11) % 7, fo = folds(s, 2.7, .9, 5.2), cr = crease(s, 2.7), h = O('gut').hue, k = K('gut'), top = y1, d0 = -10;
+  const T = H.run.T, passage = H.level.faces[H.path.face((x0 + x1) / 2).i].set === 'passage', s = (x0 * .37 + y0 * .11) % 7, fo = folds(s, 2.7, .9, 5.2), cr = crease(s, 2.7), h = O('gut').hue, k = K('gut'), top = y1, d0 = -10, first = passage && b.look === 'flesh' && !T.solid(x0 - .4, y0 + 1);
+  const hangs = !T.solid((x0 + x1) / 2, y0 - .3), hem = d => .1 + (.9 + .5 * Math.sin(d * .31 + s * 2)) * Math.abs(Math.sin(d * .62 + s)) ** .55 * smooth(.9, -1.6, d);   // round a corner you look along its side: that ends in folds as well
   m.at(); const cut = (y, f) => { for (let a = y0; a < top; a += 16) f(a, Math.min(top, a + 16)); };
-  cut(y0, (a, e) => skin(m, k, x0, x1, a, e, (x, y) => { const q = Math.min(x - x0, x1 - x, y - y0, top - y); return .9 + (q < .05 ? -.2 : fo(x, y) * .8); }, { sx: .9, sy: 1.1, tint: (x, y) => cr(x, y) * lerp(1.35, passage ? .16 : .42, smooth(.4, passage ? 2.6 : 5, Math.min(T.solid(x0 - .4, y) ? 99 : x - x0, T.solid(x1 + .4, y) ? 99 : x1 - x, T.solid(x, y0 - .4) ? 99 : y - y0, T.solid(x, y1 + .4) ? 99 : y1 - y))), hue: h }));
-  const side = (x, s2, to = top) => cut(y0, (a, e) => { if (a >= to) return; e = Math.min(e, to); const n = Math.max(2, Math.ceil((e - a) / .9)), rows = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: 8 }, (_, i) => { const d = lerp(.75, d0, i / 7), y = lerp(a, e, j / n), far = smooth(-1.6, -9, d); return [x - s2 * ((.02 + .3 * Math.pow(Math.abs(Math.sin(y * 1.15 + Math.sin(d * .5) * .6)), 2)) * (i ? 1 : .2) + far * ((x1 - x0) * .34 + .8 * Math.sin(y * .37 + d * .4))), y, d]; })); m.grid(k, s2 > 0 ? rows : rows.map(r => [...r].reverse()), { hue: h, uv: (r, c, f) => [f[2] / 11, f[1] / 11], shade: (r, c) => lerp(1.25, .35, (s2 > 0 ? c : 7 - c) / 7) }); });
+  cut(y0, (a, e) => skin(m, k, x0, x1, a, e, (x, y) => { const q = Math.min(x - x0, x1 - x, y - y0, top - y); return .9 + (q < .05 ? -.2 : fo(x, y) * .8); }, { sx: .9, sy: 1.1, tint: (x, y) => cr(x, y) * (first ? lerp(.22, 1, smooth(0, 3, x - x0)) : 1) * lerp(1.35, passage ? .16 : .42, smooth(.4, passage ? 2.6 : 5, Math.min(T.solid(x0 - .4, y) ? 99 : x - x0, T.solid(x1 + .4, y) ? 99 : x1 - x, T.solid(x, y0 - .4) ? 99 : y - y0, T.solid(x, y1 + .4) ? 99 : y1 - y))), hue: h }));
+  const side = (x, s2, to = top) => cut(y0, (a, e) => { if (a >= to) return; e = Math.min(e, to); const M9 = hangs && a === y0 ? 26 : 7, n = Math.max(2, Math.ceil((e - a) / .9)), rows = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: M9 + 1 }, (_, i) => { const d = lerp(.75, d0, i / M9), y = lerp(a, e, j / n) - (hangs && a === y0 && !j ? hem(d) : 0), far = smooth(-1.6, -9, d); return [x - s2 * ((.02 + .3 * Math.pow(Math.abs(Math.sin(y * 1.15 + Math.sin(d * .5) * .6)), 2)) * (i ? 1 : .2) + far * Math.max(.12, (x1 - x0) * .34 + .8 * Math.sin(y * .37 + d * .4))), y, d]; })); m.grid(k, s2 > 0 ? rows : rows.map(r => [...r].reverse()), { hue: h, uv: (r, c, f) => [f[2] / 11, f[1] / 11], shade: (r, c) => lerp(1.25, .35, (s2 > 0 ? c : M9 - c) / M9) }); });
   const mid = (y0 + Math.min(y1, y0 + 40)) / 2, open = (e, s2) => { if (!T.solid(e + s2 * .3, mid)) return y1; let y = y0 + .2; while (y < y1 && !T.solid(e + s2 * .3, y)) y += .25; return y - y0 > 1.5 ? y : 0; }, oa = open(x0, -1), ob = open(x1, 1);   // a niche beside it is open for its lowest few metres only
   if (oa) side(x0, -1, oa); if (ob) side(x1, 1, ob);
   // What's wet is no ground, and no grip either. A wall you slide off has acid running down it, all the way (see running, sea.js).
@@ -181,18 +182,39 @@ function slab(H, m, f, k, th, deep, back, o = {}) {
   for (const [x, s] of [[f.x0, -1], [f.x1, 1]]) { const yy = y(x), z = [[x, yy - th, back], [x, yy - th, deep - .1], [x, yy, deep - .1], [x, yy, back]]; m.poly(q, s < 0 ? z : z.reverse(), { hue: h, shade: s < 0 ? [.4, 1, 1, .4] : [.4, 1, 1, .4] }); }
   return { y, xs, wide };
 }
+// Where one kind of floor goes on as another at the same height, wood as steel or stone, somebody has
+// bolted an iron strap across the joint: it's been put together, and it's meant to look it.
+function joint(H, m, f) {
+  if (f.pillar || f.slab !== undefined) return; const y = f.y0; let x = f.x0;
+  if (!H.run.T.floors.some(q => q.id !== f.id && !q.mv && !q.loose && !q.pillar && q.look !== f.look && q.look !== 'none' && q.x0 < x - .3 && q.x1 > x - .05 && Math.abs(lerp(q.y0, q.y1, (x - q.x0) / (q.x1 - q.x0)) - y) < .06)) return;
+  for (const b of H.path.bends) if (Math.abs(b.x - x) < .5) x = b.x + (x < b.x ? -.5 : .5);
+  m.at(x, y, 0); m.box('plate_dark', -.36, -.03, -3.3, .36, .035, 1.36, .03, { tint: 1.5 }); m.box('plate_dark', -.36, -.62, 1.3, .36, -.17, 1.54, .04, { tint: 1.7 }); for (const s of [-1, 1]) { m.bolt(s * .2, -.3, 1.54, .06); m.bolt(s * .2, -.49, 1.54, .06); } m.at();
+}
+// A band of stone or wood along the front, round every bend with the floor it belongs to.
+function band(H, m, k, x0, x1, y, lo, hi, d0, d1, o) { const xs = H.cuts(x0, x1, 2.4); for (let i = 0; i < xs.length - 1; i++) { const a = xs[i], b = xs[i + 1], ya = y(a), yb = y(b); m.poly(k, [[a, ya + lo, d1], [b, yb + lo, d1], [b, yb + hi, d1], [a, ya + hi, d1]], o); m.poly(k, [[a, ya + hi, d1], [b, yb + hi, d1], [b, yb + hi, d0], [a, ya + hi, d0]], o); m.poly(k, [[a, ya + lo, d0], [b, yb + lo, d0], [b, yb + lo, d1], [a, ya + lo, d1]], { ...o, tint: (o.tint || 1) * .4 }); } }
+// Flesh to stand on: a shelf of it, not a board. Its front hangs down in folds, and it's rounded off at both ends.
+function shelf(H, m, f, deep, back, hang, o = {}) {
+  const y = x => lerp(f.y0, f.y1, (x - f.x0) / (f.x1 - f.x0)), xs = H.cuts(f.x0, f.x1, .42), h = O('gut').hue, k = K('gut'), T = o.tint ?? 1.2, s = f.x0 * .7, end = x => smooth(0, Math.min(1.5, (f.x1 - f.x0) * .28), Math.min(x - f.x0, f.x1 - x)), rope = x => Math.abs(Math.sin(x * 1.05 + s + .5 * Math.sin(x * .6))) ** .7, fall = x => hang * (.30 + .70 * end(x)) * (.55 + .62 * rope(x));
+  const V = [0, .14, .34, .58, .8, .94, 1], front = V.map(v => xs.map(x => { const drop = fall(x) * v; return [x, y(x) - .015 - drop, deep - .03 + (.05 + .34 * rope(x)) * Math.sin(Math.min(1, v * 1.25) * Math.PI) * end(x) * smooth(.17, .6, drop) - .81 * Math.max(0, v - .72) / .28]; }));   // the bright edge stays in front of it
+  m.grid(k, [...front].reverse(), { hue: h, uv: (r, c, q) => [q[0] / 9, q[1] / 9 + q[2] / 14], shade: (r, c) => T * [1.5, 1.35, 1.05, .82, .6, .42, .22][V.length - 1 - r] * (.45 + .75 * rope(xs[c])) });
+  m.grid(k, Array.from({ length: 7 }, (_, j) => { const u = j / 6, d = lerp(deep - .02, back, u); return xs.map(x => [x, y(x) - (j ? .10 * Math.abs(Math.sin(x * .9 + d * .8 + s)) * Math.min(1, u * 5) : 0), d]); }), { hue: h, uv: (r, c, q) => [q[0] / 10, q[2] / 10], shade: r => T * lerp(1.75, .55, r / 6) });
+  lip(m, xs, y, deep); return { y };
+}
 THEMES.gut.walk = function (m, f) {
   this.mats = drown(this.mats);   // the hull asks for floors before it asks for the theme
-  const H = this, look = f.look, wide = f.x1 - f.x0, c = (f.x0 + f.x1) / 2, seed = Math.floor(f.x0 * 7 + f.y0 * 13), r = new Rng(seed + 3);
+  const H = this; joint(H, m, f);
+  const look = f.look, wide = f.x1 - f.x0, c = (f.x0 + f.x1) / 2, seed = Math.floor(f.x0 * 7 + f.y0 * 13), r = new Rng(seed + 3);
   if (look === 'ring') { // the chandelier: an iron hoop on a chain, candles long gone
     m.at(c, f.y0, 0); m.box('bronze', -wide / 2, -.3, -2.6, wide / 2, 0, 1.3, .08, { top: 'deck', tint: .8 }); edge(m, -wide / 2, wide / 2, 0, 1.34);
     for (let i = 0; i < 9; i++) { const x = lerp(-wide / 2 + .3, wide / 2 - .3, i / 8); m.lathe('bronze', [[.05, -1.1], [.2, -.7], [.1, -.35]], 7, { axis: 'y', tint: 1 }); m.tube('bronze', [[x, -.3, 1.1], [x, -.75, 1.3], [x, -.55, 1.55]], .05, 4); m.box('bone', x - .09, -.55, 1.46, x + .09, -.15, 1.64, .02, { tint: 1.1 }); }
     for (const s of [-1, 1]) m.tube('dark', [[s * wide * .42, 0, -.6], [0, 6, -.6]], .07, 5); m.tube('dark', [[0, 6, -.6], [0, 24, -.6]], .09, 5); m.at(); return;
   }
   if (look === 'stone') { const { y } = slab(H, m, f, 'stone', .85, 1.35, -3.6, { tint: 1.25 }), n = Math.max(1, Math.round(wide / 4));
-    m.at(c, f.y0, 0); m.box(K('stone'), -wide / 2 - .12, -.42, 1.2, wide / 2 + .12, -.16, 1.5, .05, O('stone', { tint: 1.5 })); m.at();
-    for (let i = 0; i < n; i++) { const x = lerp(f.x0, f.x1, (i + .5) / n); m.at(x, y(x) - .85, 0); m.plate(K('stone'), [[-.22, -1.9], [.22, -1.9], [.42, -1], [.9, 0], [-.9, 0], [-.42, -1]], -2.6, .7, .12, O('stone', { tint: 1.1 })); m.at(); } return; }
-  if (look === 'flesh') { slab(H, m, f, 'gut', 1.5, 1.5, -6, { rough: true, tint: 1.2 }); return; }
+    band(H, m, K('stone'), f.x0 - .06, f.x1 + .06, y, -.42, -.16, 1.2, 1.5, O('stone', { tint: 1.5 }));
+    const S9 = H.level.faces[H.path.face(c).i], glass = S9.set === 'church' && Math.hypot(c - H.path.faces[H.path.face(c).i].x0 - 23, f.y0 - 1.6 - S9.y0 - 21.5) < 9;
+    if (glass) { for (const x of [f.x0 + .5, f.x1 - .5]) { m.tube('dark', [[x, y(x), -1.2], [x, y(x) + 5, -2.6], [x, y(x) + 17, -5.6]], .06, 5); m.at(x, y(x), 0); m.box('plate_dark', -.2, -.5, -1.4, .2, .05, -.95, .03, { tint: 1.4 }); m.at(); } return; }
+    for (let i = 0; i < n; i++) { const x = lerp(f.x0, f.x1, (i + .5) / n); m.at(x, y(x) - .85, 0); m.plate(K('stone'), [[-.22, -1.9], [.22, -1.9], [.42, -1], [.9, 0], [-.9, 0], [-.42, -1]], -.75, .72, .1, O('stone', { tint: 1.1 })); m.at(); } return; }
+  if (look === 'flesh') { shelf(H, m, f, 1.5, -6, 2.1); return; }
   if (f.slab !== undefined) { slab(H, m, f, 'stone', .7, 1.4, -4.2, { rough: true, tint: 1.1 }); m.at(c, f.y0, 0); for (let x = -wide / 2 + .5; x < wide / 2 - .4; x += 1.5) m.box('enamel', x, -.02, -1.55, x + .8, .012, -1.38, .005, { tint: .9 }); for (let k = 0; k < 4; k++) { const x = r.range(-wide / 2 + .4, wide / 2 - .4); m.tube('dark', [[x, -.4, 1.2], [x + r.range(-.3, .3), -1.1, 1.3], [x + r.range(-.5, .5), -r.range(1.5, 2.1), 1.1]], .035, 4); } m.at(); return; }
   const wood = look === 'planks', th = wood ? .34 : .62, { y } = slab(H, m, f, wood ? 'planks' : 'hulk', th, 1.4, -3.4, { tint: wood ? 1.3 : 1.5, trim: !wood });
   if (wood) { // Over the acid it stands on posts, and they go in. High above it there's nothing to stand on: short posts, and a beam slung under them from end to end.
@@ -278,17 +300,20 @@ const SETS = {
 // The passage: a gut that climbs toward the light. Everything else in it is dark, so the
 // light is the way, and when it goes the squeeze has it.
 function way(H, S) {
-  const L = H.level.faces[S.i], q = H.level.plugs.find(p => p.i === S.i), R = L.ramp, at = slope(R), y0 = S.y0, [a, , b] = R, k = K('gut'), hue = HU('gut'), fo = folds(3.1, 2.9, .9, 5), cr = crease(3.1, 2.9), n = 28, xs = Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), Y = x => y0 + at(x);
+  const L = H.level.faces[S.i], q = H.level.plugs.find(p => p.i === S.i), R = L.ramp, at = slope(R), y0 = S.y0, [a, , b] = R, k = K('gut'), hue = HU('gut'), fo = folds(3.1, 2.9, .9, 5), cr = crease(3.1, 2.9), n = 28, xs = Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)), Y = x => y0 + at(x), J = 22, YV = (x, j) => lerp(y0 - 58, Y(x), 1 - (1 - j / J) ** 2.2), belly = (x, y) => smooth(.1, 3.4, Y(x) - y) * (.55 + .75 * Math.abs(Math.sin(y * .47 + x)) ** .7);   // its ends swell and hang like the rest of it: no ruled edge
   curtain(H, S, -6, S.w + 4, y0 - 14, S.y1 + 14, -6.4, { seed: 2.6, tint: .5 });
   // The floor it's all lying on.
-  let m = S.mesh(); const rows = Array.from({ length: 9 }, (_, j) => xs.map(x => { const v = j / 8, y = lerp(y0 - 58, Y(x), 1 - (1 - v) ** 2.2); return [x, y, 1 + (j === 8 ? 0 : fo(x, y) * .7)]; }));
-  m.grid(k, rows, { hue, shade: (j, i) => cr(xs[i], j) * lerp(.12, 1.4, (j / 8) ** 9) }); m.grid(k, Array.from({ length: 6 }, (_, j) => xs.map(x => [x, Y(x) - (j ? .12 * Math.abs(Math.sin(x * 1.3 + j)) : 0), lerp(1.02, -6.2, j / 5)])), { hue, uv: (r, c, f) => [f[0] / 11, f[2] / 11], shade: (j, i) => lerp(1.7, .5, j / 5) * lerp(.7, 1.25, i / n) });
-  for (const [x, s] of [[a, -1], [b, 1]]) { const c = Array.from({ length: 8 }, (_, j) => Array.from({ length: 6 }, (_, i) => [x - s * .15 * Math.abs(Math.sin(j * 1.4)), lerp(y0 - 58, Y(x), j / 7), lerp(.95, -6, i / 5)])); m.grid(k, s < 0 ? c : c.map(z => [...z].reverse()), { hue, uv: (r, c2, f) => [f[2] / 11, f[1] / 11], shade: (j, i) => lerp(.2, 1.1, j / 7) }); }
+  let m = S.mesh(); const rows = Array.from({ length: J + 1 }, (_, j) => xs.map((x, i) => { const y = YV(x, j); return [x + (i ? i === n ? belly(x, y) : 0 : -belly(x, y)), y, 1 + (j === J ? 0 : fo(x, y) * .7 * smooth(.2, 1.5, Y(x) - y)) - (i && i < n ? 0 : .5 * belly(x, y))]; }));
+  m.grid(k, rows, { hue, shade: (j, i) => cr(xs[i], j) * lerp(.12, 1.4, (j / J) ** 9) }); m.grid(k, Array.from({ length: 6 }, (_, j) => xs.map(x => [x, Y(x) - (j ? .12 * Math.abs(Math.sin(x * 1.3 + j)) : 0), lerp(1.02, -6.2, j / 5)])), { hue, uv: (r, c, f) => [f[0] / 11, f[2] / 11], shade: (j, i) => lerp(1.7, .5, j / 5) * lerp(.7, 1.25, i / n) });
+  for (const [x, s] of [[a, -1], [b, 1]]) { const c = Array.from({ length: J + 1 }, (_, j) => Array.from({ length: 6 }, (_, i) => { const y = YV(x, j), q = belly(x, y); return [x + s * q * (1 - .12 * i), y, i ? lerp(.6, -6, i / 5) : 1 + (j === J ? 0 : fo(x, y) * .7 * smooth(.2, 1.5, Y(x) - y)) - .5 * q]; })); m.grid(k, s < 0 ? c : c.map(z => [...z].reverse()), { hue, uv: (r, c2, f) => [f[2] / 11, f[1] / 11], shade: (j, i) => lerp(.2, 1.1, (j / J) ** 3) }); }
   lip(m, xs, Y, 1.06); for (const g of [S.add(m), works(H, S, 10, 22, y0 - 8.4, y0 - 2, .3, { ribs: 2 }), works(H, S, 24, 33, y0 - 7, y0 + .4, .3, { ribs: 2, valve: false })]) g.userData.late = true;   // from the church the camera would only cut slices out of it
   m = H.batch(); for (const b of H.run.T.blocks) if (b.look === 'flesh') mass(H, m, b); H.roof = { g: H.add(m), i: S.i };   // before you're in there the camera cuts it down to one scrap in mid-air: see below
-  m = H.batch(); for (const f of H.run.T.floors) if (f.fold) slab(H, m, f, 'gut', .4, 1.1, -5.4, { rough: true, tint: 1.6 }); H.far[S.i].push(H.add(m));   // from round the corner the camera cuts the tunnel away and would leave these hanging
+  m = H.batch(); for (const f of H.run.T.floors) if (f.fold) shelf(H, m, f, 1.1, -5.4, .62, { tint: 1.5 }); H.far[S.i].push(H.add(m));   // from round the corner the camera cuts the tunnel away and would leave these hanging
   // Its upper lip hangs over the light in folds, or it would end in a ruled line.
-  { const m2 = S.mesh(); let x0 = 9.6; for (const [e, f1] of [...L.niches, [R[2]]]) { const c = y0 + at(e) + 3.05, n = Math.ceil((e - x0) / .22), xs2 = Array.from({ length: n + 1 }, (_, i) => lerp(x0, e, i / n)), dip = x => .04 + .42 * Math.abs(Math.sin(x * 1.16 + .5 * Math.sin(x * .7))) ** .8; m2.grid(k, [0, .5, 1].map(v => xs2.map(x => [x, lerp(c - dip(x), c + .5, v), 1 + .3 * Math.sin(v * 3.1) * Math.abs(Math.sin(x * 1.16))])), { hue, uv: (j, i, f) => [f[0] / 7, f[1] / 7], shade: (j, i) => [2.1, 1.3, .75][j] * (.45 + .75 * Math.abs(Math.sin(xs2[i] * 1.16 + .5 * Math.sin(xs2[i] * .7)))) }); x0 = f1; } H.far[S.i].push(S.add(m2)); }
+  { const m2 = S.mesh(); let x0 = 9.6; for (const [e, f1] of [...L.niches, [R[2]]]) { const c = y0 + at(e) + 3.05, n = Math.ceil((e - x0) / .22), xs2 = Array.from({ length: n + 1 }, (_, i) => lerp(x0, e, i / n)), rope = x => Math.abs(Math.sin(x * 1.16 + .5 * Math.sin(x * .7))), edge2 = x => smooth(0, .8, Math.min(x - x0, e - x)), dip = x => .04 + .46 * rope(x) ** .8 * (.35 + .65 * edge2(x));
+    // where the flesh above it really is (see mass): the fringe comes out of that and goes back into it, so there's no patch to see
+    const X0 = S.f.x0 + x0, B = H.run.T.blocks.find(q => q.look === 'flesh' && Math.abs(q.x0 - X0) < .1), s9 = B ? (B.x0 * .37 + B.y0 * .11) % 7 : 0, fo9 = folds(s9, 2.7, .9, 5.2), cr9 = crease(s9, 2.7), skin9 = (x, y) => .9 + fo9(x + S.f.x0, y) * .8, V = [0, .2, .45, .72, 1], H9 = 1.5;
+    m2.grid(k, V.map(v => xs2.map(x => { const y = lerp(c - dip(x), c + H9, v); return [x, y, v < .3 ? .98 + 1.2 * v * rope(x) : lerp(1.02 + .2 * rope(x), skin9(x, Math.max(c + .06, y)) - .16, smooth(.3, 1, v))]; })), { hue, uv: (j, i, f) => [f[0] / 11, f[1] / 11], shade: (j, i) => lerp([2, 1.6, 1.25, .95, .62][j] * (.45 + .75 * rope(xs2[i])), cr9(xs2[i] + S.f.x0, c + H9 * V[j]) * [1.35, 1.35, 1.2, .95, .7][j], V[j]) }); x0 = f1; } H.far[S.i].push(S.add(m2)); }
   // Each niche is a pocket with a fat rim, all the way round: what you stand behind is in front of you, so you see it's a wall.
   { const m2 = S.mesh(); for (const [n0, n1] of L.niches) { const yt = y0 + at((n0 + n1) / 2) + 3.15 + 3.4, yl = y0 + at(n0) + 3.2, yr = y0 + at(n1 + 3.8) + 3.2, P = []; for (let i = 0; i <= 6; i++) P.push([n0 - .02 + .07 * Math.sin(i * 2.1), lerp(yl, yt - .8, i / 6), 1.12]); for (let i = 1; i < 6; i++) { const z = Math.PI * i / 6; P.push([(n0 + n1) / 2 - Math.cos(z) * (n1 - n0) / 2, yt - .8 + .85 * Math.sin(z), 1.16]); } for (let i = 0; i <= 6; i++) P.push([n1 + .02 + .07 * Math.sin(i * 1.7), lerp(yt - .8, yr, i / 6), 1.12]);
     m2.tube(k, P, u => .27 + .07 * Math.sin(u * 40) + .05 * Math.sin(u * 13), 9, { hue: [1.75, 1.02, .66], tint: 2 }); } H.far[S.i].push(S.add(m2)); }
@@ -299,14 +324,14 @@ function way(H, S) {
     fragmentShader: `varying vec3 l; uniform float uTm, plug, k; uniform sampler2D skin; void main(){ float grain = clamp(dot(texture2D(skin, vec2(l.x, l.y * 3.25 + l.x * .16) / 7.).rgb, vec3(.4, .4, .2)) * 5.2, .16, 1.5); float fold = .55 + .45 * pow(abs(sin(l.x * 1.35 + sin(l.y * 3. + l.x) * .35)), .7), u = clamp(l.z, 0., 1.), lit = l.x > plug ? 1. : k; vec3 c = mix(vec3(.24, .10, .015), vec3(1.35, .80, .20), u * sqrt(u)) * fold * lit * (grain + .12); c *= .8 + .2 * smoothstep(0., .25, l.y) * smoothstep(1., .7, l.y); c *= .94 + .06 * sin(uTm * 2.2 - l.x * .8); gl_FragColor = vec4(c, 1.); }` })); H.group.add(g); H.far[S.i].push(g);
   // A ship's lantern somebody hung at the way out.
   m = S.mesh(); const lx = b + 1.5, ly = y0 + 9.2; m.at(lx, ly, .2); m.tube('dark', [[0, 14, -1], [0, 1, 0]], .07, 5); m.lathe('bronze', [[.12, 1.1], [.5, .85], [.62, .7], [.4, .62]], 12, { axis: 'y', tint: 1.5 }); m.lathe('glow', [[0, -.62], [.34, -.5], [.46, 0], [.36, .55], [0, .6]], 12, { axis: 'y', hue: [3.4, 2.2, .8] }); for (let i = 0; i < 6; i++) { const z = i * 1.047; m.tube('dark', [[Math.cos(z) * .5, -.6, Math.sin(z) * .5], [Math.cos(z) * .5, .66, Math.sin(z) * .5]], .035, 4); } m.lathe('bronze', [[.3, -.95], [.58, -.7], [.5, -.58]], 12, { axis: 'y', tint: 1.4 }); m.at(); H.far[S.i].push(S.add(m));
-  H.lamps.push({ x: S.f.x0 + lx, y: ly - .4, d: 1.8, c: [1, .72, .3], p: 130, r: 22 }, ...[12, 22, 31].map(x => ({ x: S.f.x0 + x, y: Y(x) + 2.2, d: -1.5, c: [1, .7, .26], p: 18 + x, r: 11 })));
+  H.lamps.push({ x: S.f.x0 + lx, y: ly - .4, d: 1.8, c: [1, .72, .3], p: 130, r: 22, only: 'passage' }, ...[12, 22, 31].map(x => ({ x: S.f.x0 + x, y: Y(x) + 2.2, d: -1.5, c: [1, .7, .26], p: 18 + x, r: 11 })));
   H.live.push((run, t, dt) => { if (!g.visible) return; const s = squeeze(q, run.time), D = H.view.draw; uni.plug.value = s?.go ? s.at - S.f.x0 : 99; uni.k.value = damp(uni.k.value, s ? s.go ? .16 : 1 - .8 * s.u ** 1.5 : 1, 10, dt || .01); H.dusk = 1 - uni.k.value; if (dt <= 0 || run.path.face(run.p.x).i !== S.i) return;
     D.glow(S.f.x0 + lx, ly, 3.4, [2.6, 1.7, .6], .55, .3); const sh = .13 * uni.k.value; for (let i = 0; i < 3; i++) D.streak(S.f.x0 + a + 3 + i * 5, Y(a + 3 + i * 5) + 1, S.f.x0 + lx - 1, ly - 1.4, .5, 2.6, [1.5, 1, .36], sh, -2.4 - i * .7); });
 }
 // The gullet: a tube of muscle, rib after rib.
 function tube(H, S, y0, y1, a, b) {
   const c = (a + b) / 2, R = (b - a) / 2 + .4; for (let y = y0; y < y1; y += 12) { const m = S.mesh(.9), rows = [], T = [], n = 22, M = 14;
-    for (let j = 0; j <= M; j++) { const z = lerp(y, y + 12.05, j / M), rib = Math.pow(Math.abs(Math.sin(z * .785)), .7); rows.push(Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * i / n, rr = R * (1 - .1 * rib) + .3 * Math.sin(t * 7 + z * .4); return [c - Math.cos(t) * rr, z, -1.6 - Math.sin(t) * rr * .78]; })); T.push(rib); }
+    for (let j = 0; j <= M; j++) { const z = lerp(y, y + 12.05, j / M), rib = Math.pow(Math.abs(Math.sin(z * .785)), .7), hem = y > y0 ? 0 : (1 - j / M) ** 2;   /* seen from the trams it has a lower end: folds, not a ruled line */ rows.push(Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * i / n, rr = R * (1 - .1 * rib) + .3 * Math.sin(t * 7 + z * .4); return [c - Math.cos(t) * rr, z - hem * (1 + 5.5 * Math.abs(Math.sin(t * 5.3 + .4)) ** .8), -1.6 - Math.sin(t) * rr * .78]; })); T.push(hem ? lerp(rib, -.35, hem) : rib); }
     m.grid(K('gut'), rows, { hue: HU('gut'), shade: (r, i) => (1.0 + 1.5 * T[r]) * (.7 + .6 * Math.sin(Math.PI * i / n)), uv: (r, i, f) => [i / n * 3, f[1] / 11] }); S.add(m, { cast: false }); }
 }
 // The way out: the lake's roof narrows into a throat. It isn't yellow any more in there. Rings of
@@ -314,10 +339,10 @@ function tube(H, S, y0, y1, a, b) {
 // down: the same thing the other way, above the shore, as it swallows you. It's gone once you're out of it.
 function gorge(H, S, cx, yr, down) {
   const all = down ? new THREE.Group() : null, top = down ? 92 : 74, k = K('gut'), wide = y => 6.6 + 19 * Math.max(0, 1 - y / 7) ** 1.8, RED = [1.25, .5, .38], rib = y => Math.abs(Math.sin(y * .52)) ** .7;
-  for (let a = 0; a < top; a += 18.5) { const m = S.mesh(.8), n = 22, J = Array.from({ length: 21 }, (_, j) => a + 18.55 * j / 20);
+  for (let a = 0; a < top; a += 18.5) { const m = S.mesh(.8), n = 48, J = Array.from({ length: 21 }, (_, j) => a + 18.55 * j / 20);
     m.grid(k, J.map(y => Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * i / n, R = wide(y) * (1 - .13 * rib(y)) + .25 * Math.sin(t * 7 + y * .4) + .9 * Math.abs(Math.cos(t)) ** 9; return [cx - Math.cos(t) * R, yr + y - (y < 1 ? 1.4 + 1.1 * Math.sin(t * 9) + .8 * Math.sin(t * 23 + 1) : 0), -1 - Math.sin(t) * Math.min(R, 11) * .9]; })), { hue: RED, shade: (r, i) => (.5 + 1.6 * rib(J[r])) * (.45 + .8 * Math.sin(Math.PI * i / n)) * lerp(.45, 1.5, clamp(J[r] / 45, 0, 1)), uv: (r, i, f) => [i / n * 3, f[1] / 11] });
     // Where it's cut open towards us: thick flesh either side, lit along the edge.
-    for (const s of [-1, 1]) { const fo = folds(3.3 + s, 2.8, .9, 6), C = 18, rows = J.map(y => Array.from({ length: C + 1 }, (_, i) => { const u = i / C, w = wide(y) * (1 - .13 * rib(y)) + 34 * u ** 1.5; return [cx + s * w, yr + y + (y < 1 ? 2.2 * Math.sin(w * .31) + 1.2 * Math.sin(w * .8) : 0), i ? .7 + fo(w, y) * .8 : -1.6]; }));
+    for (const s of [-1, 1]) { const fo = folds(3.3 + s, 2.8, .9, 6), C = 34, rows = J.map(y => Array.from({ length: C + 1 }, (_, i) => { const u = i / C, w = wide(y) * (1 - .13 * rib(y)) + 34 * u ** 1.5; return [cx + s * w, yr + y + (y < 1 ? 2.2 * Math.sin(w * .31) + 1.2 * Math.sin(w * .8) : 0), i ? .7 + fo(w, y) * .8 : -1.6]; }));
       m.grid(k, s > 0 ? rows : rows.map(r => [...r].reverse()), { hue: RED, shade: (r, c) => { const u = (s > 0 ? c : C - c) / C; return lerp(1.7, .05, smooth(0, .42, u)) * (.6 + .6 * rib(J[r])); } }); }
     const g = off(H, S, S.add(m, { cast: false })); all?.add(g); }
   // A light a long way up, and the rings.
@@ -436,7 +461,7 @@ const HOT = [1.75, .98, .62];
 // Muscle shutting: a fat ring that travels, and before it goes, the walls it comes from swell and glow.
 function squeezes(H) {
   H.level.rings.forEach((q, n) => { const S = H.stages[q.i], w = q.x1 - q.x0, m = new Mesher(FLAT), k = K('gut'); m.at(0, 0, 0);
-    const rows = [], N = 26; for (let j = 0; j <= 10; j++) { const u = j / 10, a = lerp(-.2, 3.3, u); rows.push(Array.from({ length: N + 1 }, (_, i) => { const x = lerp(-w / 2, w / 2, i / N), e = Math.pow(Math.abs(x) / (w / 2), 6); return [x, -1.5 + 1.5 * Math.cos(a) - (j < 2 ? 0 : .12 * Math.abs(Math.sin(x * 1.7))) - e * .2, 1.5 * Math.sin(a) - .1 + .2 * Math.sin(x * 1.3)]; })); }
+    const rows = [], N = 26; for (let j = 0; j <= 10; j++) { const u = j / 10, a = lerp(-.2, 3.3, u); rows.push(Array.from({ length: N + 1 }, (_, i) => { const x = lerp(-w / 2, w / 2, i / N), e = Math.pow(Math.abs(x) / (w / 2), 6), z = Math.sin(a); return [x, -1.5 + 1.5 * Math.cos(a) - (j < 2 ? 0 : .12 * Math.abs(Math.sin(x * 1.7))) - e * .2, 1.95 * Math.sign(z) * Math.abs(z) ** .55 - .1 + .14 * Math.sin(x * 1.3)]; })); }   // thick enough to swallow the front edges of the boards it passes
     m.grid(k, [...rows].reverse(), { hue: HOT, shade: r => .8 + 2.2 * (r / 10), uv: (r, i, f) => [f[0] / 7, r / 10 * .6] });
     const top = Array.from({ length: 5 }, (_, j) => Array.from({ length: N + 1 }, (_, i) => { const x = lerp(-w / 2, w / 2, i / N); return [x, 0 - .1 * j / 4 * Math.abs(Math.sin(x * 1.1)), lerp(.1, -9, j / 4)]; })); m.grid(k, top, { hue: HOT, shade: r => lerp(3, .9, r / 4), uv: (r, i, f) => [f[0] / 6, f[2] / 6] });
     edge(m, -w / 2, w / 2, 0, 1.5);
@@ -457,7 +482,7 @@ function lights(H) {
     for (; known < H.lamps.length; known++) { const q = H.lamps[known]; q.w ||= H.path.at(q.x, q.y, q.d ?? 0, new THREE.Vector3()); q.col = new THREE.Color(...q.c); }
     const p = run.p, set = H.level.faces[run.path.face(p.x).i].set; H.path.at(p.x + p.dir * 1.4, p.y + 2, 3.2, v);
     if (tick++ % 5 === 0) { for (const q of H.lamps) q.s = q.w.distanceTo(cam.look) + (q.soft || 0);
-      const best = H.lamps.filter(q => q.s < 28).sort((a, b) => a.s - b.s).slice(0, pool.length);
+      const best = H.lamps.filter(q => q.s < 28 && (!q.only || q.only === set)).sort((a, b) => a.s - b.s).slice(0, pool.length);
       for (const s of pool) if (s.q) s.out = !best.includes(s.q);
       for (const q of best) if (!pool.some(s => s.q === q)) { const s = pool.find(s => !s.q); if (!s) break; s.q = q; s.k = 0; s.out = false; s.l.position.copy(q.w); s.l.color.copy(q.col); s.l.distance = q.r || 13; } }
     for (const s of pool) { if (!s.q) continue; s.k = damp(s.k, s.out ? 0 : 1, s.out ? 9 : 6, dt); s.l.intensity = (s.q.p || 30) * s.k * (1 + .05 * Math.sin(t * 3 + s.q.x)) * smooth(29, 19, s.q.s ?? 0); if (s.out && s.k < .03) { s.q = null; s.l.intensity = 0; } }
@@ -510,7 +535,7 @@ function cables(H) {
   if (!g.userData.hung) { g.userData.hung = true; const P = g.geometry.attributes.position, K = g.geometry.attributes.k, on = new Set(), O = [0, 0, 0]; for (let j = 0; j < g.geometry.index.count; j += 6) on.add(g.geometry.index.getX(j));
     for (let a = 0, b; a < P.count; a = b) { b = a + 2; while (b < P.count && on.has(b - 2)) b += 2; const m = a + ((b - a) >> 2) * 2; let best = 99, at = 0;
       H.stages.forEach((S, i) => { S.world(0, 0, 0).toArray(O); const dx = P.getX(m) - O[0], dz = P.getZ(m) - O[2], x = dx * Math.cos(S.th) - dz * Math.sin(S.th), d = Math.abs(dx * Math.sin(S.th) + dz * Math.cos(S.th) - 4); if (x > 0 && x < S.w && d < best) { best = d; at = i; } });
-      if (['church', 'passage', 'vista', 'lake'].includes(H.stages[at].set)) for (let j = a; j < b; j++) K.setY(j, 0); } K.needsUpdate = true; }
+      if (['church', 'passage', 'rising', 'vista', 'lake'].includes(H.stages[at].set)) for (let j = a; j < b; j++) K.setY(j, 0); } K.needsUpdate = true; }
 }
 function tend(H, run, t, dt) {
   cables(H);
@@ -554,6 +579,6 @@ function acid(H) {
   const glow = [0, 1].map(() => { const l = new THREE.PointLight('#ffb23a', 0, 26, 1.25); H.group.add(l); return l; });
   H.live.push((run, t, dt, cam) => { const p = run.p, i = facing(H, run), L = run.level, y = L.pools[i].y; SEA.gulp.value = H.gulp || 0; H.sea.move(run, cam, i, loading(H, dt));
     const all = loading(H, dt); F.forEach((q, k) => { const g = H.foams[k], a = L.pools[q.i].y; if (g) { g.position.y = a; g.visible = all || Math.abs(q.i - i) < 2 && a > y - .2; } }); H.shores.forEach((g, k) => { if (g) g.position.y = L.pools[k].y; });
-    glow.forEach((l, k) => { l.intensity = 44 * smooth(24, 2, p.y - y) * (1 + .1 * Math.sin(t * 2 + k * 2)); H.path.at(p.x + (k ? 6 : -6), y + 1.4, -1.2, l.position); });
+    glow.forEach((l, k) => { l.intensity = 46 * smooth(24, 2, p.y - y) * (1 + .1 * Math.sin(t * 2 + k * 2)); H.path.at(p.x + (k ? 6 : -6), y + .4, 6, l.position); });   /* in front of the floors and lower than they are: closer in it laid a hot spot on every deck, like a lamp nobody hung there */
     if (dt > 0 && p.y - y < 20 && Math.random() < .2) { const F = run.path.face(p.x), x = F.x0 + 1 + Math.random() * (F.w - 2); H.view.fx?.smoke(x, y + .1, 1, [.6, .48, .18], .6, { vy: 1.4, w: .3, op: .3, life: .9, d: R(-3, 1) }); } });
 }

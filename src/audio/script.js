@@ -11,7 +11,7 @@ import { save } from '../ui/save.js';
 const SAYS = {   // what the level asks for: everything he can say there, in this order
   itch_2: ['itch_2', 'itch_5'], itch_4: ['itch_4', 'itch_6'], hand_3: ['hand_3', 'hand_5'], rash_2: ['rash_2', 'rash_8'], rash_4: ['rash_4', 'rash_6'],
   fever_1: ['fever_1', 'fever_9'], fever_3: ['fever_3', 'fever_11'], fever_6: ['fever_6', 'fever_12'], chills_1: ['chills_1', 'chills_4'], nausea_3: ['nausea_3', 'nausea_5'],
-  tenant_1: ['tenant_1', 'tenant_5', 'tenant_6'], sepsis_1: ['sepsis_1', 'sepsis_4'], sepsis_2: ['sepsis_2', 'kt_1'], kt_6: ['kt_9', 'kt_6'], kt_7: ['kt_10', 'kt_7'], end_felt: ['end_felt', 'shock_1'], shock_falling: ['shock_falling', 'shock_falling2'],
+  tenant_1: ['tenant_1', 'tenant_5', 'tenant_6'], sepsis_1: ['sepsis_1', 'sepsis_4'], sepsis_2: ['sepsis_2', 'kt_1'], kt_6: ['kt_9', 'kt_6'], kt_7: ['kt_10', 'kt_7'], shock_falling: ['shock_falling', 'shock_falling2'],
 };
 
 // A climb is known by its flags: they go with it from level to level, and outlive a death. n: what he has said in it, and how often.

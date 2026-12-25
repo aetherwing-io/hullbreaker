@@ -15,6 +15,8 @@ export function makeDirector(run) {
   if (run.checkpoint.i >= 0) for (const w of d.waves) if ((!w.boss && (w.box ? w.box[3] : w.y) < run.p.y - 1) || w.before <= run.checkpoint.i) w.done = true;
   return d;
 }
+// A hatch that has fallen off the wall has fallen: dying doesn't put it back. Everything else can walk in again.
+export const spot = (x, y) => x.toFixed(1) + ' ' + y.toFixed(1);
 const inside = (b, p) => p.x >= b[0] && p.y >= b[1] && p.x <= b[2] && p.y <= b[3];
 
 export function stepDirector(run, dt) {
@@ -24,7 +26,7 @@ export function stepDirector(run, dt) {
     w.done = true;
     if (w.boss) { run.startBoss(w.boss, w); continue; }
     if (w.do) w.do(run);
-    for (const [k, x, y, o] of w.foes || []) d.pending.push({ t: o?.wait || 0, k, x, y, o });
+    for (const [k, x, y, o] of w.foes || []) if (k !== 'iris' || !run.flags.fell?.[spot(x, y)]) d.pending.push({ t: o?.wait || 0, k, x, y, o });
   }
   for (const q of d.pending) { q.t -= dt; if (q.t <= 0) { q.gone = true; run.addFoe(q.k, q.x, q.y, q.o); } }
   if (d.pending.length) d.pending = d.pending.filter(q => !q.gone);

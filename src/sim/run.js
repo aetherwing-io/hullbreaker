@@ -28,7 +28,7 @@ export class Run {
     let at = o.from || level.start;
     { const g = this.T.ground(at.x, at.y + .6); if (g && g.y > at.y) at = { ...at, y: g.y + .02 }; }   // never start inside a floor
     this.p = makePlayer(at.x, at.y);
-    this.p.hp = TUNE.armor;
+    this.p.hp = o.hp ? Math.min(TUNE.armor, o.hp) : TUNE.armor;
     this.checkpoint = { x: at.x, y: at.y, i: at.i ?? -1 };
     this.cells = o.cells ? [...o.cells] : ['R'];    // [older, newer]
     this.gun = { key: gunKey(this.cells), t: 0, heat: 0, charge: 0 };
@@ -47,6 +47,7 @@ export class Run {
     this.titan = makeTitan(level);
     this.director = makeDirector(this);
     this.flags = o.flags || {};                      // what the titan remembers between levels
+    if (!o.from) delete this.flags.fell;             // hatches shot off the wall: they stay off if you come back to a checkpoint (sim/director.js)
     this.used = this.flags.used ||= { R: 0, A: 0, S: 0, B: 0 };
     this.taken = false;                              // somebody has RIG: the controls do nothing
     this.out = this.stay = this.lift = null; this.arrival = o.from ? null : arriving(this);   // see leave.js

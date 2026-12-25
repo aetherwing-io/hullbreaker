@@ -44,7 +44,7 @@ function sighted(run, m) {
 }
 // Chase s.foe, choosing a new one when it dies. Capsules in the sights count.
 function chase(run, s, o) {
-  if (s.cap) { if (s.cap.gone || s.cap.swap > 0) s.cap = null; else return Math.atan2(s.cap.y - s.y, s.cap.x - s.x); }
+  if (s.cap) { if (s.cap.gone || s.cap.wait > 0) s.cap = null; else return Math.atan2(s.cap.y - s.y, s.cap.x - s.x); }
   if (!s.foe || !fair(run, s.foe)) {
     s.look = (s.look || 0) - 1;
     if (s.look < 0) { s.look = 8; s.foe = seek(run, s.x, s.y, Math.atan2(s.vy, s.vx), o); if (!s.foe) s.cap = capsuleAt(run, s.x, s.y, s.aim, 14, .3); }

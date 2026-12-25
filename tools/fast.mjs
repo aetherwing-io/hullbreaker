@@ -7,6 +7,8 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { join, extname, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from './browser.mjs';
+import { FINALE, KEY } from '../src/core/finale.js';
+export { FINALE, KEY };
 const here = dirname(fileURLToPath(import.meta.url));
 
 // Serves a packed site with the headers GitHub Pages sends, and keeps the books: what was asked for, and what wasn't there.
@@ -27,7 +29,6 @@ export const launch = engine => {
   return engine === 'webkit' ? B.launch() : B.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 };
 
-export const KEY = 'hullbreaker.titan.1';
 // A visitor of his own: empty cache, own storage. Whatever the page complains about lands in `bad`,
 // warnings too: a missing painting or a reset camera is only a warning, but no release.
 export async function visit(browser, url, { save, w = 960, h = 540, query = '', ...ctx } = {}) {
@@ -36,7 +37,8 @@ export async function visit(browser, url, { save, w = 960, h = 540, query = '', 
   p.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/^Failed to load resource/.test(m.text())) bad.add(m.text().slice(0, 220)); });   // which file failed, the answer below says better
   p.on('response', r => { if (r.status() >= 400) bad.add(r.status() + ' ' + r.url().split('/').slice(-3).join('/')); });
   await p.addInitScript(([key, save]) => { if (top === self && save && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save)); }, [KEY, save]);
-  await p.addInitScript(DRIVER); p.t0 = Date.now(); await p.goto(url + query, { waitUntil: 'commit' });
+  await p.addInitScript(DRIVER); p.t0 = Date.now(); if (FINALE) query += (query ? '&' : '?') + 'finale';
+  await p.goto(url + query, { waitUntil: 'commit' });
   const up = await p.waitForFunction(() => document.documentElement?.dataset.ready === '1', null, { timeout: 60000 }).then(() => true, () => false);
   if (!up) { bad.add('never became ready'); throw new Error([...bad].join(' | ')); }
   p.load = (Date.now() - p.t0) / 1000; return p;
@@ -59,7 +61,7 @@ export const press = async (p, key = 'Enter') => { await p.keyboard.press(key); 
 function DRIVER() {
   if (top !== self) return;
   const raf = requestAnimationFrame.bind(window), rest = ms => new Promise(ok => setTimeout(ok, ms)), pipe = new MessageChannel(), breathe = () => new Promise(ok => { pipe.port1.onmessage = ok; pipe.port2.postMessage(0); });
-  let line = [], fast = false, now = 0, n = 0, bot = null, of = null, twin = null, deaths = 0, job = null; const pic = { black: 0, still: 0, worst: 0, stuck: 0, last: 0, px: null };
+  let line = [], fast = false, now = 0, n = 0, bot = null, of = null, twin = null, deaths = 0, job = null, born = null; const pic = { black: 0, still: 0, worst: 0, stuck: 0, last: 0, px: null };
   window.requestAnimationFrame = f => (fast ? line.push(f) : raf(f));
   const place = () => { const r = window.HB?.run; return r ? ` [${r.level.id} ${r.p.x.toFixed(0)},${r.p.y.toFixed(0)} after ${r.time.toFixed(1)} s]` : ''; };
   for (const k of ['error', 'warn']) { const say = console[k].bind(console); console[k] = (...a) => say(...a, place()); }   // whoever complains says where
@@ -78,6 +80,7 @@ function DRIVER() {
       const [{ LEVELS }, { warm }] = await Promise.all([import('hb/src/levels/index.js'), import('hb/src/sim/brain.js')]), Player = o.human ? M.Human : M.Bot, Run = HB.run.constructor, step = Run.prototype.step, view = HB.view, frame = view.frame;
       // Beside every run goes a twin nobody sees or hears, with the same dice and the same inputs. If the two part ways,
       // something that draws, writes or sounds has its fingers in the sim.
+      born = (id, flags) => new Run(LEVELS[id](), { flags: structuredClone(flags) }).flags;
       let k = 0; const pair = r => { /* arrival: he makes an entrance, but only without a `from` */ twin = new Run(LEVELS[r.level.id](), { from: r.arrival ? undefined : { ...r.checkpoint }, cells: r.cells, heat: r.heat, score: r.score, flags: structuredClone(r.flags) }); twin.rng.s = r.rng.s; twin.god = r.god; warm(twin); };
       const differ = (a, b) => a.p.x !== b.p.x || a.p.y !== b.p.y || a.rng.s !== b.rng.s || a.foes.length !== b.foes.length || a.p.hp !== b.p.hp || a.score !== b.score;
       Run.prototype.step = function (i) {
@@ -109,6 +112,7 @@ function DRIVER() {
     async leave() { const was = HB.run, title = game().mode === 'title'; turn(); turn(); for (let k = 0; k < 400 && HB.run === was; k++) { await rest(20); if (title) turn(); } return HB.run !== was; },
     // Something nobody else has: a lone R could just as well be what's left when everything got lost.
     mark() { const r = HB.run; twin = null; r.cells = ['S', 'A']; r.regun(); r.score += 1234; r.flags.marked = r.level.id; },
-    state() { const r = HB.run; return { level: r.level.id, cells: r.cells.join(''), score: r.score, flags: JSON.stringify(r.flags), heat: +r.heat.toFixed(6), point: r.checkpoint.i, x: +r.checkpoint.x.toFixed(2), y: +r.checkpoint.y.toFixed(2), hp: r.p.hp }; },
+    // next: what a level that starts now makes of the titan's memory. Some of it is only for the place where it happened.
+    state(next) { const r = HB.run; return { kept: next && JSON.stringify(born(next, r.flags)), level: r.level.id, cells: r.cells.join(''), score: r.score, flags: JSON.stringify(r.flags), heat: +r.heat.toFixed(6), point: r.checkpoint.i, x: +r.checkpoint.x.toFixed(2), y: +r.checkpoint.y.toFixed(2), hp: r.p.hp }; },
   };
 }

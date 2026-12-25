@@ -53,11 +53,11 @@ export const shots = {
   },
   slug: {
     wall(run, s, w) {
-      if (s.skips-- <= 0) { s.gone = true; run.emit('spark', { x: w.x, y: w.y, nx: w.nx, ny: w.ny, els: s.els }); return; }
-      const v = hypot(s.vx, s.vy), d = 2 * (s.vx * w.nx + s.vy * w.ny);
-      s.vx -= d * w.nx; s.vy -= d * w.ny;
+      // It skips toward somebody. With nobody there it's spent: off a deck at once, off a wall after one skip.
+      const v = hypot(s.vx, s.vy), d = 2 * (s.vx * w.nx + s.vy * w.ny), vx = s.vx - d * w.nx, vy = s.vy - d * w.ny, f = seek(run, w.x + w.nx * .06, w.y + w.ny * .06, Math.atan2(vy, vx), { range: 11, cone: .8 });
+      if (s.skips-- <= (f ? 0 : 1) || !f && w.deck) { s.gone = true; run.emit('spark', { x: w.x, y: w.y, nx: w.nx, ny: w.ny, els: s.els }); return; }
+      s.vx = vx; s.vy = vy;
       s.x = w.x + w.nx * .06; s.y = w.y + w.ny * .06; s.t = Math.min(s.t, .2);
-      const f = seek(run, s.x, s.y, Math.atan2(s.vy, s.vx), { range: 11, cone: .8 });
       if (f) { const a = Math.atan2(f.y + f.h * .5 - s.y, f.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; }
       run.emit('spark', { x: w.x, y: w.y, nx: w.nx, ny: w.ny, els: s.els, skip: true });
     },

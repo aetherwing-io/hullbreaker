@@ -74,6 +74,8 @@ function* play(run, b, late, again) {
 // It goes past behind the cage, a long way past, and comes back round the corner.
 function* arrive(run, b) {
   const { x0, y } = b.L.nest; b.focus = { x: x0 + 24, y: y + 8, k: .55 }; b.view = 15;
+  // Everybody else leaves first. What's near goes up in smoke, what's far is simply gone.
+  for (const f of run.foes) if (!f.part && !f.dead) { if (f.k !== 'killer' && Math.abs(f.x - run.p.x) < 26 && Math.abs(f.y - run.p.y) < 15) run.slay(f); else f.dead = f.lost = true; } run.bolts.length = 0; run.director.pending.length = 0;
   run.emit('wyrmFar', { x: x0 + 10, y: y + 8 });
   // Lit from behind by the lungs, so the first thing you see is its shape.
   b.heat = .7; yield* swim(b, [[x0 + 8, y + 9, -19], [x0 + 26, y + 12.5, -17.5], [x0 + 45, y + 10, -16], [x0 + 60, y + 11, -10], [x0 + 63, y + 15, 0]], 19); b.heat = 0;

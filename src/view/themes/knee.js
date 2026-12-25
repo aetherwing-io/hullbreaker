@@ -112,7 +112,7 @@ export function gear(m, R, o = {}) {
   return m;
 }
 // Gears turn with the sim clock, so anything riding one agrees with the picture.
-function turning(H, g, o) { H.gears.push({ g, ...o }); return g; }
+function turning(H, g, o) { H.gears.push({ g, ...o }); for (let q = g; q && q !== H.group; q = q.parent) q.userData.soft = true; return g; }   // soft: no strut is bolted to a wheel that turns
 export function pipe(m, pts, r, o = {}) {
   m.tube(o.k || 'plate_dark', pts, r, o.seg || 9, { tint: o.tint ?? 1.3 });
   const every = o.every || 2.6; let run = every * .5;
@@ -197,16 +197,18 @@ function buried(T, x, y, max = 5) {
   for (let r = .6; r <= max; r += .7) for (let a = 0; a < 8; a++) if (!T.solid(x + Math.cos(a * .785) * r, y + Math.sin(a * .785) * r)) return r;
   return max + 1;
 }
+const SLICK = [1.25, 2.2, 3.5];   // bronze, turned to steel
 THEMES.knee.block = function (m, b) {
   const H = this, T = H.run.T, { x0, y0, x1, y1 } = b, w = x1 - x0, h = y1 - y0, c = (x0 + x1) / 2, hw = w / 2, r = H.rng, look = b.look;
   if (look === 'flesh') return flesh(H, m, b);
-  if (look === 'liner') { // smooth cylinder lining: nothing to hold
-    m.at(c, 0, 0);
-    for (let y = y0; y < y1 - .01; y += 4) {
-      const e = Math.min(y1, y + 4); m.box('plate_dark', -hw, y + .05, -9, hw, e - .05, 1.3, .12, { tint: 1.25, side: 'guts' });
-      for (const s of [-1, 1]) for (const d of [-6.6, -3.6, -.7]) { const a = s > 0 ? hw - .02 : -hw - .2; m.box('plate_dark', a, y + .35, d - 1.15, a + .22, e - .75, d + 1.15, .09, { tint: 1.7 }); if (d > -4 && e - y > 3) m.box('bronze', a - .04, y + 1.5, d - .3, a + .3, y + 2.1, d + .3, .05, { tint: 1.2 }); }
-      m.box('bronze', -hw - .07, e - .34, -9, hw + .07, e - .04, 1.42, .06, { tint: 1.1 }); m.bolt(0, y + 2, 1.3, .16); m.bolt(0, y + .8, 1.3, .1); m.bolt(0, y + 3.2, 1.3, .1);
+  if (look === 'liner') { // The bore of a cylinder: polished pipes from top to bottom, wet, not a rivet on them. Nothing to hold, and it has to look like it.
+    for (let y = y0; y < y1 - .01; y += 12) {
+      const e = Math.min(y1, y + 12), l = e - y; m.at(c, y, 0); m.box('plate_dark', -hw + .3, 0, -9, hw - .3, l, .6, .05, { tint: .8, side: 'plate_dark' });
+      const bore = (x, d, R, tint) => { m.at(c + x, y, d); m.lathe('bronze', [[R, 0], [R, l]], 16, { axis: 'y', tint, hue: SLICK }); };
+      for (const s of [-1, 1]) for (let k = 0; k < 6; k++) bore(s * (hw - .42), .72 - k * 1.5, .78, 2.1 - k * .16);
+      const n = Math.max(0, Math.round((w - 1.7) / 1.1)); for (let k = 0; k < n; k++) bore(lerp(-hw + 1.35, hw - 1.35, n > 1 ? k / (n - 1) : .5), .45, .6, 1.7);
     }
+    for (const [y, e] of [[y0 - .1, 1], [y1 - .5, 0]]) { m.at(c, y, 0); m.box('plate_dark', -hw - .22, 0, -8.6, hw + .22, .6, 1.72, .14, { tint: 1.5 }); if (e) m.box('bronze', -hw - .1, -.3, -8.4, hw + .1, 0, 1.5, .1, { tint: 1.1 }); }   // the pipes end in something
     m.at(); return;
   }
   if (look === 'valve') {
@@ -216,12 +218,16 @@ THEMES.knee.block = function (m, b) {
     m.at(c, y0, 0);
     m.box('plate_dark', -hw, 0, -3, hw, 1.2, 1.5, .18, { tint: 1.7 }); m.box('painted', -hw + .06, 1.05, -2.8, hw - .06, 1.5, 1.62, .08, { tint: 1.5 });
     for (let i = 0; i < 7; i++) { const x = lerp(-hw + .3, hw - .3, i / 6); m.poly('plate_dark', [[x - .2, 0, 1.2], [x + .2, 0, 1.2], [x, -.22, .9]], { tint: 1.5 }); }
-    m.box('plate', -hw + .35, 1.5, -2.4, hw - .35, h, 1.1, .16); m.lathe('bronze', [[hw * .6, h], [hw * .6, h + 9]], 14, { axis: 'y', tint: 1.6 }); m.lathe('plate_dark', [[hw * .85, h - .1], [hw * .85, h + .5], [hw * .62, h + .8]], 14, { axis: 'y', tint: 1.5 });
+    m.box('plate', -hw + .35, 1.5, -2.4, hw - .35, h, 1.1, .16); m.at(c, y0, -1.9); m.lathe('bronze', [[hw * .52, h - .3], [hw * .52, h + 34]], 14, { axis: 'y', tint: 1.6 }); m.lathe('plate_dark', [[hw * .8, h - .3], [hw * .8, h + .5], [hw * .54, h + .8]], 14, { axis: 'y', tint: 1.5 }); m.at(c, y0, 0);   // up out of sight, and behind the decks it passes
     m.plate('plate', [[-hw * .62, 1.8], [hw * .62, 1.8], [hw * .62, h - .6], [hw * .4, h - .3], [-hw * .4, h - .3], [-hw * .62, h - .6]], 1.1, 1.35, .1, { tint: 1.2 }); m.at(); return;
   }
   if (look === 'piston') {
     m.at(c, y0, 0); m.box('plate', -hw, h - 1.3, -3.4, hw, h, 1.35, .18, { top: 'deck' }); m.box('trim', -hw - .05, h - .16, 1.2, hw + .05, h + .01, 1.5, .03, LIP); for (const s of [-1, 1]) m.lamp(s * hw * .55, h - .7, 1.37, .5, .18, AMBER, 4);
-    m.lathe('bronze', [[hw * .62, -9], [hw * .62, h - 1.3]], 16, { axis: 'y', tint: 1.7 }); m.lathe('plate_dark', [[hw * .9, h - 1.9], [hw * .9, h - 1.3]], 16, { axis: 'y', tint: 1.5 }); m.at(); return;
+    m.at(c, y0, -1.9); m.lathe('bronze', [[hw * .5, -12], [hw * .5, h - 1.3]], 16, { axis: 'y', tint: 1.9 }); m.lathe('plate_dark', [[hw * .85, h - 2], [hw * .85, h - 1.3]], 16, { axis: 'y', tint: 1.5 }); m.at();
+    // The cylinder it slides in stays where it is, and goes down past every deck. So wherever the head is, the rod comes out of something.
+    const s = H.batch(), top = y0 + 1.2, l = 46; s.at(c, top - l, -1.9); s.lathe('plate_dark', [[hw * .82, 0], [hw * .82, l - .5], [hw * .72, l], [hw * .5, l]], 18, { axis: 'y', tint: 1.35 });
+    for (let y = l - .9; y > l - 34; y -= 4.2) s.lathe('bronze', [[hw * .8, y - .5], [hw * .95, y - .4], [hw * .95, y + .2], [hw * .8, y + .3]], 18, { axis: 'y', tint: 1.3 });
+    for (const k of [-1, 1]) s.lamp(k * hw * .3, l - 2.6, hw * .84, .3, .5, AMBER, 4); s.at(); H.perFace[H.path.face(c).i].push(H.add(s)); return;
   }
   if (look === 'bulkhead') { // half a valve: heavy leaves meeting on a toothed seam
     const s = b.half ? -1 : 1; m.at(c, y0, 0); m.box('plate_dark', -hw, 0, -11, hw, h, 1.5, .14, { tint: 1.5 }); for (let i = 0; i < 4; i++) { const a = lerp(-hw, hw, i / 4) + .12, e = lerp(-hw, hw, (i + 1) / 4) - .12; m.box(i % 2 ? 'plate' : 'painted', a, -.16, .8, e, h - .16, 1.85, .12, { tint: r.range(.95, 1.15) }); m.bolt(a + .4, h * .42, 1.85, .11); m.bolt(e - .4, h * .42, 1.85, .11); }
@@ -325,7 +331,7 @@ THEMES.knee.bar = function (m, b) {
 
 function pedalWheel(H, w) {
   const m = new Mesher(FLAT); m.at(0, 0, 0); gear(m, w.r - .3, { teeth: Math.round(w.r * 3.2), spokes: w.n, t: .42, sw: .075, k: 'bronze', ks: 'plate', inner: .8, tint: .55 });
-  const g = m.build(H.mats), at = new THREE.Group(); H.path.at(w.x, w.y, -2.9, at.position); at.rotation.y = H.path.heading(w.x); at.add(g); H.group.add(at);
+  const g = m.build(H.mats), at = new THREE.Group(); H.path.at(w.x, w.y, -2.9, at.position); at.rotation.y = H.path.heading(w.x); at.add(g); H.group.add(at); H.sets[H.path.face(w.x).i].push(at);   // three rooms back it would hang in the sky
   H.live.push((run, t) => { const [x, y] = offset({ kind: 'wheel', ...w.mv, r: 1, phase: 0 }, t); g.rotation.z = Math.atan2(y, x); });
 }
 
@@ -343,7 +349,7 @@ const SETS = {
     m.box('plate_dark', 4.6, 11.2, -6.2, 17.4, 11.9, -5.6, .08, { tint: 1.6 }); m.box('plate_dark', 4.6, 13.2, -6.2, 17.4, 13.8, -5.6, .08, { tint: 1.6 }); for (let i = 0; i < 6; i++) m.tube('plate_dark', [[5 + i * 2.1, i % 2 ? 11.6 : 13.5, -5.9], [7.1 + i * 2.1, i % 2 ? 13.5 : 11.6, -5.9]], .13, 6); S.add(m); m = S.mesh();
     // The plate goes on past the tear. From inside, the camera's near plane cuts this away,
     // and while the camera swings round it would be a thin sheet on edge, so it goes as the swing starts.
-    for (let y = -20, row = 0; y < 66; y += 7.4, row++) { for (let i = 0; i < 6; i++) { const x = w + 12.6 + i * 8.6 + (row % 2) * 3.4; if (y < 22 || i > 0) H.scute(m, x, y, 9, 8.8, -3.4, { k: r.chance(.6) ? 'plate' : 'painted' }); } if (y > 30) for (let i = 0; i < 6; i++) H.scute(m, -6 + i * 8.6 + (row % 2) * 3.4, y, 9, 8.8, -3.4, {}); }
+    for (let y = -20, row = 0; y < 66; y += 7.4, row++) { for (let i = 0; i < 6; i++) r.chance(.6); if (y > 30) for (let i = 0; i < 6; i++) H.scute(m, -6 + i * 8.6 + (row % 2) * 3.4, y, 9, 8.8, -3.4, {}); }
     S.add(m).userData.flat = true; m = S.mesh();
     // Peeled edges: strips bent out toward us and curling.
     for (let i = 0; i < 11; i++) {
@@ -390,7 +396,7 @@ function backlight(H, S, x, y, rx, ry, hue = TEAL, d = -7.1, soft = .62) {
         float mist = .5 * ns(v * 2.6 + vec2(uTm * .05, -uTm * .09)) + .5 * ns(v * 6. - vec2(uTm * .07, uTm * .05)), ray = .5 + .5 * sin(a * 8. + sin(a * 3.) + uTm * .1);
         vec3 c = mix(hot, rim, smoothstep(.0, .85, r)) * (.78 + .34 * mist) + vec3(.07, .07, .04) * ray * smoothstep(.9, .3, r);
         gl_FragColor = vec4(c, smoothstep(1., ${soft.toFixed(2)}, r) * .96); }` }));
-  S.P.mitre(x, y, d, g.position); g.rotation.y = S.th; g.renderOrder = -2; H.group.add(g); H.sets[S.i].push(g);
+  S.P.mitre(x, y, d, g.position); g.rotation.y = S.th; g.renderOrder = -2; H.group.add(g); H.sets[S.i].push(g); (H.glows ||= []).push({ x: S.f.x0 + x, y, rx, ry, d });
 }
 // A hole in the shaft with a fan in it, and the day behind the fan.
 function vent(H, S, x, y, R, way = 1) {   // way 0: no fan, something else turns there. Dim: a pale mite has to show against it
@@ -403,7 +409,7 @@ function vent(H, S, x, y, R, way = 1) {   // way 0: no fan, something else turns
 function hall(H, S, o) {
   const r = S.r, w = S.w, yl = S.y0 - 18, yh = S.y1 + 24, X = x => S.f.x0 + x, slabs = {}, slab = y => (slabs[Math.floor((y - yl) / 13)] ||= S.mesh()); let m;
   // Columns: ribbed bronze trunks from floor to roof, at the wall line.
-  for (const x of [1.2, w * .36, w * .7, w - 1]) for (let y = yl; y < yh; y += 13) {
+  for (const x of [1.2, w * .36, w * .7, w - 1]) for (let y = yl - 26; y < yh; y += 13) {   // from below anything you can fall to
     m = slab(y + 1); m.at(x, y, -4.9); m.lathe('plate_dark', [[1.15, 0], [1.15, 13]], 12, { axis: 'y', tint: 1.4 });
     for (let k = 0; k < 12; k += 1.62) m.lathe(k % 3 < 1 ? 'plate' : 'bronze', [[1.12, k], [1.42, k + .16], [1.42, k + .9], [1.12, k + 1.06]], 12, { axis: 'y', tint: 1.05 });
     m.at(); for (const s of [-1, 1]) pipe(m, [[x + s * 1.9, y, -4.6], [x + s * 2.0, y + 6, -4.3], [x + s * 1.9, y + 13, -4.6]], .3, { k: 'membrane', every: 3.1, tint: 1.3 });
@@ -434,12 +440,12 @@ function hall(H, S, o) {
   // Bigger ones at -20, with stroking towers between them.
   for (let i = 0; i < 4; i++) { const R = r.range(6.5, 10.5), x = clamp(lerp(-10, w + 14, (i + r.next() * .7) / 4), S.lo + (S.lo > 0 ? R : 0), S.hi - (S.hi < w ? R : 0)), y = r.range(yl + 6, yh - 6); turning(H, S.part(q => gear(q, R, { spokes: 5 + i % 3, k: 'plate', tint: 1.15 }), x, y, -20 - i * 1.5, { uvk: .7 }), { v: (i % 2 ? 1 : -1) * 6.283 / r.range(26, 44) }); }
   for (let i = 0; i < 5; i++) { const x = clamp(lerp(-8, w + 10, (i + .5) / 5) + r.range(-2, 2), S.lo + 1, S.hi - 1); tower(H, S, x, -15 - (i % 2) * 9, yl - 20, r.range(S.y0, S.y1 - 4), r.range(1.4, 2.4), { y: r.range(5, 9), period: G(H), phase: i * .21, kind: i % 2 ? 'lift' : 'sine' }); }
-  m = S.mesh(.8); for (let i = 0; i < 9; i++) { const x = r.range(Math.max(-6, S.lo), Math.min(w + 6, S.hi)), d = r.range(-14, -9); pipe(m, Array.from({ length: 8 }, (_, k) => [x + Math.sin(k * .8 + i) * 1.6, lerp(yl, yh, k / 7), d]), r.range(.25, .7), { every: 4.2, k: i % 3 ? 'plate_dark' : 'membrane' }); } S.add(m, { cast: false });
+  m = S.mesh(.8); for (let i = 0; i < 9; i++) { const x = r.range(Math.max(-6, S.lo), Math.min(w + 6, S.hi)), d = r.range(-14, -9); pipe(m, Array.from({ length: 8 }, (_, k) => [x + Math.sin(k * .8 + i) * 1.6, lerp(yl - 22, yh, k / 7), d]), r.range(.25, .7), { every: 4.2, k: i % 3 ? 'plate_dark' : 'membrane' }); } S.add(m, { cast: false });
   // And the ones the whole leg hangs from. They click round one tooth a step.
-  for (const [x, y, d, R, dir] of o.big) turning(H, S.part(q => gear(q, R, { teeth: Math.round(R * 1.5), h: 1.9, spokes: 6, k: 'plate', ks: 'plate', tint: 1.5, lamps: 9, ls: .7, lp: 3, t: 1.8, inner: .72, sw: .08 }), x, y, d, { uvk: .4 }), { dir, notch: 6.283 / Math.round(R * 1.5) * 2 });
+  for (const [x, y, d, R, dir] of o.big) turning(H, S.part(q => gear(q, R, { teeth: Math.round(R * 1.5), h: 1.9, spokes: 6, k: 'plate', ks: 'plate', tint: 1.5, t: 1.8, inner: .72, sw: .08 }), x, y, d, { uvk: .4 }), { dir, notch: 6.283 / Math.round(R * 1.5) * 2 });
   far(H, S, -62, yl, yh);
   // The near dark: cables between you and the camera, never thick enough to hide anything.
-  m = S.mesh(); for (let i = 1; i < 2; i++) { const y = lerp(S.y0 + 15, S.y1 + 8, i), x = i % 2 ? w * .44 : 9, l = Math.min(w * .5, w - 11 - x), sag = 4 + i, rr = .2; const pts = Array.from({ length: 15 }, (_, k) => { const u = k / 14; return [x + l * u, y - sag * 4 * u * (1 - u) + (i % 2 ? 1 : -1) * u * 3, 4.9]; }); { const a = pts[0], b = pts[14]; m.tube('dark', [[a[0] - 1.6, a[1] + 1.4, -4], [a[0] - 1.2, a[1] + 1.4, -.5], [a[0] - .7, a[1] + 1, 3], ...pts, [b[0] + .7, b[1] + 1, 3], [b[0] + 1.2, b[1] + 1.4, -.5], [b[0] + 1.6, b[1] + 1.4, -4]], rr, 8, { tint: .7 }); } for (let k = 1; k < 14; k += 2) { const p = pts[k], q = pts[k + 1]; m.at(p[0], p[1], p[2], Math.atan2(q[1] - p[1], q[0] - p[0])); m.lathe('dark', [[rr, -.2], [rr * 1.5, -.16], [rr * 1.5, .16], [rr, .2]], 9, { axis: 'x', tint: 1 }); m.at(); } } S.add(m, { cast: false });
+  m = S.mesh(); for (let i = 1; i < 2; i++) { const y = lerp(S.y0 + 15, S.y1 + 8, i), x = i % 2 ? w * .44 : 9, l = Math.min(w * .5, w - 11 - x), sag = 4 + i, rr = .2; const pts = Array.from({ length: 15 }, (_, k) => { const u = k / 14; return [x + l * u, y - sag * 4 * u * (1 - u) + (i % 2 ? 1 : -1) * u * 3, 4.9]; }); { const a = pts[0], b = pts[14]; m.tube('dark', [[a[0] - 1.6, a[1] + 1.4, -4], [a[0] - 1.2, a[1] + 1.4, -.5], [a[0] - .7, a[1] + 1, 3], ...pts, [b[0] + .7, b[1] + 1, 3], [b[0] + 1.2, b[1] + 1.4, -.5], [b[0] + 1.6, b[1] + 1.4, -4]], rr, 8, { tint: .7 }); } for (let k = 1; k < 14; k += 2) { const p = pts[k], q = pts[k + 1]; m.at(p[0], p[1], p[2], Math.atan2(q[1] - p[1], q[0] - p[0])); m.lathe('dark', [[rr, -.2], [rr * 1.5, -.16], [rr * 1.5, .16], [rr, .2]], 9, { axis: 'x', tint: 1 }); m.at(); } } S.add(m, { cast: false }).userData.flat = true;   // from round the corner you'd see its loose end
   H.steam.push(...Array.from({ length: 7 }, () => ({ x: X(r.range(2, w - 2)), y: r.range(S.y0 - 4, S.y1), d: r.range(-7, -3.6), a: r.chance(.5) ? 0 : Math.PI })));
 }
 const G = H => H.level.gait, tmp = new THREE.Vector3();
@@ -448,7 +454,7 @@ const G = H => H.level.gait, tmp = new THREE.Vector3();
 function far(H, S, d, yl, yh) {
   const w = S.w, m = S.mesh(.32), x0 = -46, x1 = w + 46, fo = folds(.4, 13, 3.6, 30);
   skin(m, 'membrane', x0, x1, yl - 30, yh + 30, (x, y) => d + fo(x, y) + ((x - w / 2) / 60) ** 2 * 16, { sx: 2.2, sy: 5, tint: () => 1.3 });
-  for (let x = x0 + 5; x < x1; x += 14) { m.tube('bronze', Array.from({ length: 14 }, (_, k) => { const y = lerp(yl - 30, yh + 30, k / 13); return [x + Math.sin(k * .4) * 1.2, y, d + 4.6 + ((x - w / 2) / 60) ** 2 * 16 + Math.sin(k * .55) * 1.5]; }), 1.2, 8, { tint: 1.7 }); for (let y = yl - 20; y < yh + 20; y += 9) { m.at(x, y, d + 6.6 + ((x - w / 2) / 60) ** 2 * 16); const lit = S.r.chance(.7), q = S.r.range(-.6, .6), hue = S.r.chance(.85) ? AMBER : RED, pw = S.r.range(2, 6); if (lit && S.r.chance(.3)) m.lamp(q, 0, 0, .7, 1.1, hue, pw * .7); m.at(); } }
+  for (let x = x0 + 5; x < x1; x += 14) { m.tube('bronze', Array.from({ length: 14 }, (_, k) => { const y = lerp(yl - 30, yh + 30, k / 13); return [x + Math.sin(k * .4) * 1.2, y, d + 4.6 + ((x - w / 2) / 60) ** 2 * 16 + Math.sin(k * .55) * 1.5]; }), 1.2, 8, { tint: 1.7 }); for (let y = yl - 20; y < yh + 20; y += 9) { m.at(x, y, d + 6.6 + ((x - w / 2) / 60) ** 2 * 16); const lit = S.r.chance(.7), q = S.r.range(-.6, .6), hue = S.r.chance(.85) ? AMBER : RED, pw = S.r.range(2, 6); if (lit) S.r.chance(.3); m.at(); } }
   S.add(m, { cast: false });
 }
 
@@ -476,6 +482,7 @@ function gullet(H, S, o) {
       m.tube(o.ring, pts, .46, 9, { tint: o.ring === 'bone' ? .3 : 1.15, hue: o.ring === 'bone' ? [1, .86, .74] : undefined });
       for (const i of [3, 7, 11, 15]) { const p = pts[i]; m.at(p[0], p[1], p[2] + .3, 0, 1, (p[0] - c) / R * -.9); m.box('plate_dark', -.55, -.66, -.5, .55, .66, .5, .12, { tint: 1.5 }); m.bolt(0, .36, .5, .11); m.bolt(0, -.36, .5, .11); m.at(); }
     }
+    if (o.ring !== 'bone') for (const x of [1.6, w - 1.6]) { m.at(x, y, D(x) + 1.25); m.lathe('plate_dark', [[.8, 0], [.8, 12]], 14, { axis: 'y', tint: 1.5 }); for (let z = 0; z < 12; z += 4) m.lathe('bronze', [[.8, z - .75], [1, z - .65], [1, z + .65], [.8, z + .75]], 14, { axis: 'y', tint: 1.2 }); m.at(); }   // the hoops run into a riser at both ends
     // Riser pipes that feed it.
     for (let i = 0; i < 4; i++) { const x = 4 + (w - 8) * (i + .5 + Math.sin(s + i) * .1) / 4, k = i % 2; pipe(m, Array.from({ length: 5 }, (_, q) => [x + Math.sin(q * 1.5 + s) * .3 * k, y + q * 3.02, D(x) + 2.1 + k * .4]), .26 + .2 * ((i * 7 + 3) % 3) / 2, { every: 3, k: k ? 'membrane' : 'plate_dark', tint: 1.5 }); }
     m.at(c + r.range(-6, 6), y + 7, D(c) + 2.6); m.box('dark', -.4, -.5, -.4, .4, .5, .1, .07); m.lamp(0, 0, .13, .42, .66, S.set === 'maw' ? PALE : AMBER, S.set === 'maw' ? 1.6 : 5); m.at(); if (S.set !== 'maw') H.lights.push([S.f.x0 + c, y + 7, D(c) + 4]);

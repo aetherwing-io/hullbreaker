@@ -1,15 +1,20 @@
 import { $, el, clock, commas } from './dom.js';
 import { save } from './save.js';
 import { DIAGNOSIS } from '../sim/run.js';
+import { verdict, filled, read } from './verdict.js';
 
-export const PLACE = { itch: 'THE LEG', rash: 'THE KNEE', nausea: 'THE GUT', fever: 'THE RIBS', chills: 'THE SHOULDER', sepsis: 'THE THROAT' };
+export const PLACE = { itch: 'THE LEG', rash: 'THE KNEE', nausea: 'THE GUT', fever: 'THE RIBS', chills: 'THE SHOULDER', sepsis: 'THE THROAT', shock: 'THE FALL' };
 export const GRADES = DIAGNOSIS;
 const ARTICLE = ['A', 'AN', 'A', 'THE'];
 
+// A good time for this level, in seconds.
+function target(level) {
+  const len = level.faces.reduce((a, f) => a + f.w, 0), ys = level.floors.map(f => Math.max(f.y0, f.y1)), high = Math.max(...ys) - Math.min(...ys);
+  return level.par || 55 + len / 5 + high / 1.3 + (level.waves.some(w => w.boss) ? 45 : 0);
+}
 // How bad an infection were you? Fast, untouched, in chains, in one go.
 export function grade(t, level) {
-  const len = level.faces.reduce((a, f) => a + f.w, 0), ys = level.floors.map(f => Math.max(f.y0, f.y1)), high = Math.max(...ys) - Math.min(...ys);
-  const par = level.par || 55 + len / 5 + high / 1.3 + (level.waves.some(w => w.boss) ? 45 : 0);
+  const par = target(level);
   const n = (t.time <= par ? 3 : t.time <= par * 1.4 ? 2 : t.time <= par * 2 ? 1 : 0) + (t.hits <= 1 ? 3 : t.hits <= 4 ? 2 : t.hits <= 9 ? 1 : 0) + (t.chain >= 12 ? 3 : t.chain >= 7 ? 2 : t.chain >= 4 ? 1 : 0) - t.deaths * 1.5;
   return n >= 7.5 ? 3 : n >= 5 ? 2 : n >= 2.5 ? 1 : 0;
 }
@@ -43,11 +48,11 @@ export class Cards {
   black(on, refit) { this.cutEl.className = on ? 'on' + (refit ? ' go' : '') : ''; if (refit) for (let i = 0; i < 5; i++) setTimeout(() => this.sound?.ui?.('plate'), 60 + i * 62); }
 
   results(t, level) {
-    const g = grade(t, level), old = { ...save.best[level.id] }, up = save.score(level.id, { time: t.time, score: t.score, grade: g });
+    const g = grade(t, level), old = { ...save.best[level.id] }, line = verdict(t, target(level), g, save.last), up = save.score(level.id, { time: t.time, score: t.score, grade: g }, read(save.last, g, line));
     const rows = [['TIME', clock(t.time), up.time], ['HITS TAKEN', t.hits], ['BEST CHAIN', '×' + Math.max(1, t.chain)], ['KILLS', t.kills], ['SCORE', commas(t.score), up.score]];
     if (t.deaths) rows.splice(2, 0, ['DEATHS', t.deaths]);
     const s = el('chart');
-    s.innerHTML = `<div class="who"><span>YOU ARE ${ARTICLE[g]}<i>${level.title}, ${PLACE[level.id] || ''}</i></span><b>${GRADES[g]}</b></div><dl>${rows.map(([k, v, n], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}${n ? '<em>BEST</em>' : ''}</dd></div>`).join('')}</dl><div class="on"></div>`;
+    s.innerHTML = `<div class="who"><span>YOU ARE ${ARTICLE[g]}<i>${level.title}, ${PLACE[level.id] || ''}</i></span><b>${GRADES[g]}</b>${line ? `<em>${filled(line, t)}</em>` : ''}</div><dl>${rows.map(([k, v, n], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}${n ? '<em>BEST</em>' : ''}</dd></div>`).join('')}</dl><div class="on"></div>`;
     rows.forEach((_, i) => setTimeout(() => this.sound?.ui?.('row'), 260 + i * 90)); setTimeout(() => this.sound?.ui?.('grade'), 360 + rows.length * 90);
     s.style.setProperty('--n', rows.length);
     return { s, g, fit: () => this.fill($('.who b', s), .94) };

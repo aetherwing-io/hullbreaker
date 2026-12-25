@@ -15,17 +15,19 @@ import { lerp, clamp, damp, smooth, Rng } from '../core/math.js';
 const H = 84, W = H * 4013 / 2675, BIG = W / 1536;   // the standing painting in the world, and one of its pixels
 const GOLD = [1, .78, .5], HOT = [1.5, 1.15, .7], rnd = (a, b) => a + (b - a) * Math.random(), ease = k => k * k * (3 - 2 * k), dip = (t, a, w) => Math.max(0, 1 - Math.abs(t - a) / w);
 const art = k => tex(`art/ending/${k}.webp`, { repeat: false });
+const DAWN = new Set(['morning', 'claw', 'far', 'hound']);
 let A = null; // paintings, loaded with everything else so nothing pops in at the end
-export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall') });
+export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), storm: art('storm'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall'), skull: art('skull') });
 load();
 
 // body: the standing painting, whose eyes, lungs and seams are lit from here.
 const paint = body => `
-  uniform sampler2D t; uniform float op, gain, sun, haze, mist, mistY, sat, cold; uniform vec3 air, tint; varying vec2 v; varying vec3 w;
+  uniform sampler2D t; uniform float op, gain, sun, haze, mist, mistY, sat; uniform vec3 air, tint, coil; uniform vec2 low; varying vec2 v; varying vec3 w;
   ${body ? `uniform vec3 eyes; uniform float fire, wave, flash, lamps;
   // The lungs: along the spine, between the ribs.
   float along(vec2 p, out float k){ vec2 a = vec2(.27, .83), d = vec2(.29, -.25), q = p - a; k = clamp(dot(q, d) / dot(d, d), 0., 1.); return smoothstep(.09, .02, length((q - d * k) * vec2(1., .7))); }` : ''}
-  void main(){ vec4 c = texture2D(t, v); if (c.a < .01) discard; vec3 q = c.rgb / max(c.a, .35) * c.a; float add = 0.;
+  // coil: something winds itself tighter round the line x, at the height y, by z. low: between which heights it comes out of the haze.
+  void main(){ vec2 at = vec2(coil.x + (v.x - coil.x) / (1. - coil.z * exp(-pow((v.y - coil.y) * 4.5, 2.))), v.y); vec4 c = texture2D(t, at) * smoothstep(low.x, low.y, v.y); if (c.a < .01) discard; vec3 q = c.rgb / max(c.a, .35) * c.a; float add = 0.;
     ${body ? `float warm = smoothstep(.2, .55, q.r - q.b), k, in_ = along(v, k) * warm, dark = 1. - smoothstep(.0, .055, dot(q, vec3(.3, .59, .11)));
     vec3 lungs = mix(q * vec3(.17, .14, .16), q * vec3(2., 1.3, .85), fire); vec3 o = mix(q * mix(1., .34, (1. - lamps) * warm * smoothstep(.4, .8, q.r)), lungs, in_);
     vec3 E[3]; E[0] = vec3(.0725, .670, eyes.x); E[1] = vec3(.0652, .584, eyes.y); E[2] = vec3(.0652, .505, eyes.z);
@@ -60,7 +62,7 @@ export class Ending {
     const g = new THREE.PlaneGeometry(W, H, 150, 100); g.translate(0, H / 2, 0); const P = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < P.count; i++) P.setZ(i, relief(uv.getX(i), 1 - uv.getY(i)));
     this.stand = new THREE.Mesh(g, this.paint(A.stand, true)); this.stand.position.x = 10; this.stand.visible = false; S.add(this.stand);
-    this.fall = new Falling(A.fall, BIG, this.air); this.fall.g.position.set(13.1, H * (1 - .4736), 0); this.fall.g.visible = false; S.add(this.fall.g);
+    this.fall = new Falling(A.fall, A.skull, BIG, this.air); this.fall.g.position.set(13.1, H * (1 - .4736), 0); this.fall.g.visible = false; S.add(this.fall.g);
     // Dust, painted, in two kinds. skirt: what the blow drives out along the ground, all round him.
     // banks: what goes up after it, out of the middle.
     const cloud = (i, order) => { const m = this.plane(view.sky.map('cloud_' + [1, 2, 4][i % 3]), 2.7, 1), u = m.material.uniforms; m.visible = false; m.material.depthTest = false; m.renderOrder = order; u.sat.value = 0; u.tint.value.set(1.14, .8, .47); u.haze.value = .16; u.mist.value = .12; u.mistY.value = 6; u.sun.value = 1; S.add(m); return m; };
@@ -69,16 +71,16 @@ export class Ending {
     this.banks = Array.from({ length: 18 }, (_, i) => { const a = (i + .5) / 18 * 2 - 1, m = cloud(i, 16 + i * .01); m.material.uniforms.gain.value = 1.45; m.userData = { a: a + r.range(-.05, .05), z: 2 + (i * 7 % 18) / 18 * 16, s: r.range(17, 28), d: r.range(0, .6), up: r.range(.6, 1.2), f: r.chance(.5) ? -1 : 1 }; return m; });
 
     // In the dust, and the morning after. Flat pictures in layers.
-    this.gaze = back(A.gaze, 1.5, -10); this.morning = back(A.morning, 1.5, -10); this.other = back(A.far, 683 / 758, -9); this.claw = back(A.claw, 1.5, 4);
+    this.gaze = back(A.gaze, 1.5, -10); this.morning = back(A.morning, 1.5, -10); this.other = back(A.far, 683 / 907, -9); this.claw = back(A.claw, 1.5, 4);
     this.layers = [this.plain, this.up, ...this.clouds, this.stand, this.fall.g, this.gaze, this.morning, this.other, this.claw];
 
     this.veil = document.createElement('div'); this.veil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none'; view.r.domElement.after(this.veil);
-    view.r.compile(S, this.c); for (const k in A) view.r.initTexture(A[k]);
+    view.r.compile(S, this.c); for (const k in A) if (run.ending || !run.dawn || DAWN.has(k)) view.r.initTexture(A[k]);
   }
   paint(t, body) {
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { t: { value: t }, op: { value: 1 }, gain: { value: .66 }, sun: { value: .3 }, haze: { value: 0 }, mist: { value: 0 }, mistY: { value: 30 }, sat: { value: .86 }, air: { value: this.air }, tint: { value: new THREE.Vector3(1, 1, 1) }, ...(body && { eyes: { value: new THREE.Vector3(1, 1, 1) }, fire: { value: 1 }, wave: { value: 0 }, flash: { value: 0 }, lamps: { value: 1 } }) },
+      uniforms: { t: { value: t }, op: { value: 1 }, gain: { value: .66 }, sun: { value: .3 }, haze: { value: 0 }, mist: { value: 0 }, mistY: { value: 30 }, sat: { value: .86 }, air: { value: this.air }, tint: { value: new THREE.Vector3(1, 1, 1) }, coil: { value: new THREE.Vector3() }, low: { value: new THREE.Vector2(-2, -1) }, ...(body && { eyes: { value: new THREE.Vector3(1, 1, 1) }, fire: { value: 1 }, wave: { value: 0 }, flash: { value: 0 }, lamps: { value: 1 } }) },
       vertexShader: 'varying vec2 v; varying vec3 w; void main(){ v = uv; vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
       fragmentShader: paint(body),
     });
@@ -86,8 +88,9 @@ export class Ending {
   plane(t, aspect, h) { return new THREE.Mesh(new THREE.PlaneGeometry(h * aspect, h), this.paint(t)); }
 
   frame(run, dt, skip) {
-    const t = run.ending.t, v = this.v; this.K = run.ending.rest ? REST : ALL;
+    const v = this.v, t = this.t = run.ending ? run.ending.t : (this.t || AT.done) + dt; this.K = run.ending?.rest ? REST : ALL;   // run.dawn: only the morning, behind the title
     if (t < AT.out) { this.ear(run, t, dt); return false; }
+    if (v.post.front) { this.front = v.post.front; v.post.front = null; }   // what the level had in front of everything
     if (!this.shot) { this.shot = 'out'; v.hull.group.visible = false; this.bumps = 0; }
     const D = this.draw, c = this.c, u = v.post.final.uniforms;
     if (c.aspect !== v.aspect) { c.aspect = v.aspect; c.updateProjectionMatrix(); } D.path = run.path;
@@ -122,16 +125,16 @@ export class Ending {
 
   // From outside, close by. [t, x, y, z, look x, look y]: the skull, over the bend, along the ribs, and one knee.
   body(t, dt) {
-    const K = [[AT.out, -35, 58, 40, -33, 57], [AT.dark[0], -36, 56, 46, -33, 55.5], [AT.ride, -32, 58, 47, -29, 57], [AT.ride + 3.4, -14, 63, 40, -11, 62], [AT.ride + 7, 5, 54, 35, 8, 52], [AT.knee, 12.5, 43.5, 28, 12.8, 43], [AT.wide, 12.6, 42.6, 24.5, 12.8, 42.2]];
+    const K = [[AT.out, -35, 58, 40, -33, 57], [AT.dark[0], -36, 56, 46, -33, 55.5], [AT.ride, -32, 58, 47, -29, 57], [lerp(AT.ride, AT.knee, .32), -14, 63, 40, -11, 62], [lerp(AT.ride, AT.knee, .66), 5, 54, 35, 8, 52], [AT.knee, 12.5, 43.5, 28, 12.8, 43], [AT.wide, 12.6, 42.6, 24.5, 12.8, 42.2]];
     const q = spline(K, t), m = this.stand.material.uniforms, D = this.draw, a = t - AT.out; this.jolt = 1.2; this.c.position.set(q[0], q[1], q[2]); this.c.lookAt(q[3], q[4], 0); this.air.set('#cbbd9f');
-    this.sky(t, 1 - .35 * smooth(AT.ride + 4, AT.knee, t), .35); this.stand.visible = true; m.sun.value = .35; m.haze.value = .05; m.mist.value = .5; m.mistY.value = 15;
-    const flare = Math.exp(-Math.max(0, a - .9) * 1.5), beat = AT.beats.reduce((s, b, i) => s + (t > b ? Math.exp(-(t - b) * 1.7) * Math.min(1, (t - b) * 14) * (1 - i * .17) : 0), 0), spent = smooth(AT.dark[0], AT.beats[3], t);
-    m.flash.value = flare * 1.5 * (.86 + .14 * Math.sin(t * 47)); m.wave.value = .5 + 2.2 * smooth(0, 1.6, a); m.fire.value = clamp(.5 * (1 - spent) + beat * .8 + flare, 0, 1.6) * (t > AT.beats[3] ? smooth(0, 1, 1 - (t - AT.beats[3]) / 2.6) : 1); m.lamps.value = 1 - .9 * smooth(AT.ride, AT.knee, t);
+    this.sky(t, 1 - .35 * smooth(lerp(AT.ride, AT.knee, .36), AT.knee, t), .35); this.stand.visible = true; m.sun.value = .35; m.haze.value = .05; m.mist.value = .5; m.mistY.value = 15;
+    const flare = Math.exp(-Math.max(0, a - .6) * 1.8), end = AT.beats.at(-1), beat = AT.beats.reduce((s, b, i) => s + (t > b ? Math.exp(-(t - b) * 1.7) * Math.min(1, (t - b) * 14) * (1 - i * .4) : 0), 0), spent = smooth(AT.dark[0], end, t);
+    m.flash.value = flare * 1.5 * (.86 + .14 * Math.sin(t * 47)); m.wave.value = .5 + 2.2 * smooth(0, 1.6, a); m.fire.value = clamp(.5 * (1 - spent) + beat * .8 + flare, 0, 1.6) * (t > end ? smooth(0, 1, 1 - (t - end) / 2) : 1); m.lamps.value = 1 - .9 * smooth(AT.ride, AT.knee, t);
     // They flare up once, all three. Then the lowest goes, and the one above it. The last one stays, small.
     const out = i => { const d = AT.dark[i], s = t - d; return s < 0 ? 1 : Math.max(0, 1 - s * 2.4) * (Math.sin(s * 60) > -.2 ? 1 : .2); }; m.eyes.value.set(lerp(.42 + .05 * Math.sin(t * 2.3), 2.4, flare), out(1) * lerp(.8, 2.4, flare), out(0) * lerp(.8, 2.4, flare));
     if (flare > .02) { const o = this.spot(.118, .215, tv); for (let i = 0; i < 16; i++) { const h = i * 2.399 + a * .06, l = (34 + 22 * Math.sin(i * 7.1)) * (.5 + .5 * smooth(0, 1, a)), x = Math.cos(h), y = Math.sin(h); D.worldStreak(pa.set(o.x + x * 2, o.y + y * 2 - 4, 9), pb.set(o.x + x * l, o.y + y * l - 4, 6), .3, 5 + 3 * Math.sin(i * 3.3), HOT, flare * .16); } for (let i = 0; i < 3; i++) D.world(GLOW, this.spot([.0725, .0652, .0652][i], [.33, .416, .495][i], tv), 9, HOT, flare * .5); }
     // The knee. A rivet, and another one.
-    for (const [w, x, y] of [[AT.knee + .5, .515, .43], [AT.knee + 1.7, .54, .455]]) { const s = t - w; if (s > 0 && s < 1.2) { this.spot(x, y, tv); tv.x += s * 5 * (x > .53 ? 1 : -1); tv.y += s * 4 - s * s * 14; tv.z += 2 + s * 2; D.world(GLOW, tv, .35, HOT, 1 - s / 1.2); } }
+    for (const [w, x, y] of [[AT.knee + .4, .515, .43], [AT.knee + 1.2, .54, .455]]) { const s = t - w; if (s > 0 && s < 1.2) { this.spot(x, y, tv); tv.x += s * 5 * (x > .53 ? 1 : -1); tv.y += s * 4 - s * s * 14; tv.z += 2 + s * 2; D.world(GLOW, tv, .35, HOT, 1 - s / 1.2); } }
     this.glint(t, .6, 1);
   }
   spot(u, v, out) { return out.set(10 + (u - .5) * W, (1 - v) * H, relief(u, v) + .5); }
@@ -143,13 +146,14 @@ export class Ending {
     const up = K === REST ? 1 - smooth(K.wide + 1.2, K.wide + 4.6, t) : 0;   // reared up he's higher than he ever stood
     c.position.set(lerp(-20, -24, going), lerp(31, 27, going) + 6 * up, (181 - .22 * (t - AT.wide) - 8 * going) * Math.max(1, 1.7 / c.aspect)); c.lookAt(lerp(-17, -21, going), lerp(33, 25, going) + 24 * up, 0);
     this.sky(t, 0, .9); F.g.visible = true; F.g.position.x = K === REST ? 24 : 13.1; F.step(DOWN, f);
-    u.fire.value = 0; u.lamps.value = .12 * (1 - smooth(6, 12, f)); u.eyes.value.set(.5 + .06 * Math.sin(t * 2.3), 0, 0); u.sun.value = .85;
+    const low = K === REST ? 2 : 0, spark = .5 + .06 * Math.sin(t * 2.3);   // after SHOCK his crown is off, and it's the lowest eye that still looks
+    u.hurt.value = low ? 1 : 0; u.fire.value = 0; u.lamps.value = .12 * (1 - smooth(6, 12, f)); u.eyes.value.set(low ? 0 : spark, 0, low ? spark : 0); u.sun.value = low ? .7 : .85; u.gain.value = low ? .54 : .66;
     for (; this.bumps < DOWN.hits.length && DOWN.hits[this.bumps].t < f; this.bumps++) this.hit(DOWN.hits[this.bumps]);
     // What the ground does to a camera that stands on it.
     for (const h of DOWN.hits) { const s = f - h.t - LATE; if (s > 0 && s < .1) this.trauma = Math.max(this.trauma, { leg: .22, pillar: .26, skull: .9, nose: .75, tail: 1 }[h.k] || 0); }
     this.roll(t); if (t > K.head && t < AT.wall && Math.random() < .5) { const a = rnd(-1, 1); this.puff(8 + a * 62, rnd(0, 5), rnd(4, 30), a * 9, rnd(.5, 4), rnd(0, 5), rnd(5, 9), 5, .16); }
     if (Math.random() < .25) this.puff(rnd(-34, 60), rnd(0, 3), rnd(4, 16), rnd(.6, 2), .1, 0, rnd(4, 9), 5, .07); this.glint(t, 1, 0);
-    const e = F.eye(0); if (t < K.head) D.world(GLOW, F.world(e[0], e[1], 1, tv), 2.6, [1, .6, .25], .35);
+    const e = F.eye(low); if (t < K.head) D.world(GLOW, F.world(e[0], e[1], 1, tv), 2.6, [1, .6, .25], .35);
   }
   // Something breaks or lands. h: from sim/fall.js, in the painting's own measure.
   hit(h) {
@@ -160,12 +164,13 @@ export class Ending {
   // The dust. The blow drives it out along the ground, fast, then slower and slower, to the city; and at the wall it stops.
   // Only then does it go up, over all of him, as high as he was.
   roll(t) {
-    const { head, tail, blow, dust } = this.K, legs = smooth(dust, Math.max(dust + 2, Math.min(head, tail)), t);
+    const { head, tail, blow, dust } = this.K, low = this.K === REST; if (this.lit !== low) { this.lit = low; for (const m of [...this.skirt, ...this.banks]) { const q = m.material.uniforms; q.gain.value = (m.userData.up ? 1.45 : 1.35) * (low ? .74 : 1); q.tint.value.set(...(low ? [1.2, .76, .42] : [1.14, .8, .47])); } }   // the storm lights the dust less than the evening does
+    const legs = smooth(dust, Math.max(dust + 2, Math.min(head, tail)), t);
     for (const m of this.skirt) {
       const e = m.userData, h = t - (e.tail ? tail : head) - e.d, more = Math.max(0, t - blow - .2 - e.d), early = e.tail ? .3 * legs : 0; m.visible = h > 0 || early > .02; if (!m.visible) continue;
       const g = Math.max(early, h > 0 ? .3 * early + .72 * (1 - Math.exp(-h * .95)) + .28 * (1 - Math.exp(-more * .7)) : 0) * e.v, c = Math.cos(e.a), s = Math.sin(e.a);   // how far out it is: 1 is at the wall
       const x = (e.tail ? 46 : -30) + c * (c < 0 ? (e.tail ? 50 : 54) : (e.tail ? 90 : 60)) * g, z = -s * (s > 0 ? 195 : 20) * g, grown = .45 + .75 * g, k = e.s * grown * (1 + .25 * Math.min(1, more * .4)) * (1 - z * .0045), lift = k * (.55 + .5 * Math.exp(-Math.max(0, h) * .8));   // bigger the further back, or one wouldn't see it
-      if (e.wall) { const q = Math.min(1, g / .97), w = e.s * (.6 + 1.1 * q); m.scale.set(w * 1.2 * e.f, w * .62, 1); m.position.set(lerp(-36, e.wall[0], q), 1 + w * .2, lerp(4, e.wall[1], q)); } else { m.scale.set(k * 1.25 * e.f, lift, 1); m.position.set(x, 1 + lift * .3 + .3 * Math.sin(t * .6 + e.a * 5), z); }
+      if (e.wall && this.K !== REST) { const q = Math.min(1, g / .97), w = e.s * (.6 + 1.1 * q); m.scale.set(w * 1.2 * e.f, w * .62, 1); m.position.set(lerp(-36, e.wall[0], q), 1 + w * .2, lerp(4, e.wall[1], q)); } else { m.scale.set(k * 1.25 * e.f, lift, 1); m.position.set(x, 1 + lift * .3 + .3 * Math.sin(t * .6 + e.a * 5), z); }
       m.material.uniforms.op.value = Math.min(1, Math.max(early * 4, h * 5)) * (1 - .55 * smooth(AT.wall, AT.eye + 1, t)) * .94;
     }
     for (const m of this.banks) {
@@ -193,11 +198,14 @@ export class Ending {
 
   // The next morning.
   after(t, dt) {
-    this.flat(); const s = t - AT.morning, p = 1 - Math.exp(-s * .09), fit = Math.max(1.09, this.w / this.h / 1.5 * 1.05); if (this.shot !== 'after') { this.shot = 'after'; this.puffs.length = 0; }
+    this.flat(); const s = t - AT.morning, p = 1 - Math.exp(-s * .09), fit = Math.max(1.09, this.w / this.h / 1.5 * 1.05), tall = smooth(1.15, .8, this.w / this.h); if (this.shot !== 'after') { this.shot = 'after'; this.puffs.length = 0; }
     const m = this.morning.material.uniforms, x = .5 + .01 * p; this.put(this.morning, 1.5, .5, .46, x, .5, fit); m.gain.value = .74; m.sun.value = .7; m.sat.value = .92;
     // Where the sky ends: a third down the painting. Whatever is out there stands on that line.
-    const sea = .5 + (.335 - .46) * fit, o = this.other.material.uniforms; this.air.set('#d9dedb'); this.put(this.other, 683 / 758, .5, 1, .525 + .01 * p, sea - .028, .5); o.tint.value.set(.3, .42, .5); o.haze.value = .2; o.gain.value = 1; o.op.value = .8 * smooth(1.6, 4.5, s); this.other.rotation.z = .007 * Math.sin(t * .33);   // its foot is behind the ridge
-    const q = this.claw.material.uniforms; this.put(this.claw, 1.5, 1, 1, 1.015 + .05 * p, 1.03, .86); q.gain.value = .74; q.sun.value = .75; q.sat.value = .95;
+    const sea = .5 + (.335 - .46) * fit, o = this.other.material.uniforms; this.air.set('#d9dedb'); this.put(this.other, 683 / 907, .47, 1, .7 + .01 * p, sea - .02, .6); o.tint.value.set(.29, .36, .41); o.haze.value = .04; o.gain.value = 1; o.sat.value = 1; o.op.value = .9 * smooth(1.6, 4.5, s) * (1 - tall * smooth(AT.title - .8, AT.title + .2, t));   // never under the name, which is all across an upright picture
+     o.low.value.set(-.04, .34);   // its foot is behind the ridge
+    // Every ten seconds it pulls itself a little tighter round its line, from the bottom up. That's all it does.
+    const c = (s - 5) % 10 / 4; o.coil.value.set(.47, -.1 + 1.1 * c, s > 5 && c < 1 ? .1 * Math.sin(Math.PI * c) : 0);
+    const q = this.claw.material.uniforms; this.put(this.claw, 1.5, 1, 1, 1.015 + .05 * p + .34 * tall, 1.03, .86); q.gain.value = .74; q.sun.value = .75; q.sat.value = .95;
     for (let i = 0; i < 9; i++) { const a = t * .22 + i * .8, bx = lerp(-.02, .3, (Math.sin(i * 3.7) + 1) / 2) * this.w + 6 * Math.cos(a), by = (.17 + .1 * Math.sin(i * 5.1)) * this.h + 2 * Math.sin(a * 1.7), f = .5 + .5 * Math.sin(t * (5 + i % 3) + i * 2); for (const z of [-1, 1]) this.draw.mix.push(bx, by, -98, bx + z * .62, by + .1 + .34 * f, -98, .1, .12, .14, .9, .1, .04, BEAM, 1); }
     this.dots(t, .35);
   }
@@ -205,11 +213,11 @@ export class Ending {
 
   // high: 1 is above the weather with only sky behind; 0 has the horizon where the painting puts it.
   sky(t, high, sun) {
-    const c = this.c, d = 900, h = 2 * d * Math.tan(c.fov * Math.PI / 360), w = h * c.aspect, a = 1.5, z = Math.max(w / a, h) * 1.02, m = this.plain, g = this.up; m.visible = g.visible = true;
+    const c = this.c, d = 900, h = 2 * d * Math.tan(c.fov * Math.PI / 360), w = h * c.aspect, a = 1.5, z = Math.max(w / a, h) * 1.02, m = this.plain, g = this.up, storm = this.K === REST; m.visible = true; g.visible = !storm; m.material.uniforms.t.value = storm ? A.storm : A.plain;
     c.updateMatrixWorld(); m.position.copy(c.position); m.quaternion.copy(c.quaternion); m.translateZ(-d); m.scale.setScalar(z); m.translateY(-h * (.02 + high * .78));
     g.position.copy(m.position); g.quaternion.copy(m.quaternion); g.scale.setScalar(z); g.translateY(z * .995); for (const q of [m, g]) { const u = q.material.uniforms; u.sun.value = sun; u.gain.value = .68; u.haze.value = .16 * high; }
     const T = U.time.value;
-    this.clouds.forEach((q, i) => { // far banks, sinking past as you come down through them
+    if (!storm) this.clouds.forEach((q, i) => { // far banks, sinking past as you come down through them
       const e = q.userData, L = e.z * .7 + .5, x = ((e.x + T * .0035 * L + 5) % 2) - 1, big = 1 + e.z * 1.1, lay = (i % 5) / 4;
       q.visible = true; q.position.copy(c.position); q.quaternion.copy(c.quaternion); q.translateZ(-d); q.scale.setScalar(h * .19 * e.s * big); q.translateZ(20 + e.z * 60);
       q.position.addScaledVector(rx.set(1, 0, 0).applyQuaternion(c.quaternion), x * w * .66).addScaledVector(rx.set(0, 1, 0).applyQuaternion(c.quaternion), h * (-.52 + lay * .34 + (1 - high) * (1.15 + e.z * .5)));

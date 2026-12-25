@@ -5,7 +5,8 @@ import { hypot, angDiff } from '../../core/math.js';
 
 // A   Bolt: instant. Snaps to what you nearly aimed at and jumps to one neighbour.
 // AA  Railsplitter: hold to charge, let go for a lance the length of the screen
-//     that goes through everyone. A tap is a quick needle of light.
+//     that goes through everyone. A tap is a quick needle of light, and whoever
+//     never lets go gets the full lance a beat after it's ready.
 const RANGE = 14;
 
 export const guns = {
@@ -43,10 +44,11 @@ export const guns = {
         g.charge = Math.min(1, g.charge + dt / .95); g.armed = true;
         if (!was) fired(run, 'railcharge', m, { quiet: true });
         if (was < 1 && g.charge === 1) run.emit('charged', { x: m.x, y: m.y });
+        g.full = g.charge === 1 ? (g.full || 0) + dt : 0;
       }
       // A dash or a stagger holds the charge. It goes off after.
-      if (g.down || !g.armed || p.st === 'dash' || p.hurtT > 0) return;
-      const c = g.charge; g.charge = 0; g.armed = false; g.t = .15;
+      if (g.down && !(g.full > .25) || !g.armed || p.st === 'dash' || p.hurtT > 0) return;
+      const c = g.charge; g.charge = g.full = 0; g.armed = false; g.t = .15;
       lance(run, m, c);
       p.recoil = 1;
       if (c > .4) {

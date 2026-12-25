@@ -1,5 +1,8 @@
 // Levels are built face by face, bottom to top. Coordinates passed to a face are
 // local to it across (0 = its left edge) and absolute in height.
+// The thin edge of light on everything that lives, where the ground is as dark as they are (view/foes/edge.js).
+// Yellow-green, theirs: a white one is RIG's.
+export const RIM = [.5, .74, .2];
 export class Level {
   constructor(id, o = {}) {
     Object.assign(this, { id, faces: [], floors: [], blocks: [], rungs: [], bars: [], waves: [], points: [], items: [], lines: [], props: [], winds: [], gait: 8.5, theme: 'leg' }, o);

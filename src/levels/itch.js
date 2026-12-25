@@ -1,12 +1,12 @@
-import { Level } from './kit.js';
+import { Level, RIM } from './kit.js';
 import { handArena } from './arenas/hand.js';
 
 // ITCH. The leg, from the boot to the knee. Six-sided, raining, walking.
 // Teaches by placement: run, jump, shoot a cell to change it, double jump,
 // climb a wall, climb rungs, swing on a pipe, ride a piston. Then mixes them.
 export function itch() {
-  const L = new Level('itch', { title: 'ITCH', theme: 'leg', gait: 8.5, start: { x: 7, y: 0 }, enter: { dx: -2, dy: 17, t: 1.15 },
-    // Where no shell may hang: [x0, y0, x1, y1]. The sky behind the camp, the engine behind the last banner.
+  const L = new Level('itch', { title: 'ITCH', theme: 'leg', rim: RIM, gait: 8.5, start: { x: 7, y: 0 }, enter: { dx: -2, dy: 17, t: 1.15 },
+    // Where no shell may hang: [x0, y0, x1, y1]. The sky behind the camp, the engine before the Hand.
     open: [[2, 5, 20, 18], [271, 125, 287, 146]] });
   let f;
 
@@ -22,7 +22,7 @@ export function itch() {
     .wave([12, -2, 26, 9], [['mite', 26.5, 3], ['mite', 34, 3, { wait: .4 }]])
     .wave([14, -1, 34, 10], [['bulwark', 33, 2.7, { asleep: 1 }]])   // the sentry: asleep, with its back to you. The dark side is the soft side
     .wave([24, 8, 47, 20], [['iris', 41, 14.6]])
-    .say([24, 2, 46, 20], 'itch_1', { after: 1 });
+    .say([12, -1, 19, 7], 'sign_1').say([24, 2, 46, 20], 'itch_1', { after: 1 });      // he feels the chalk before he feels RIG
 
   // 2. THE HEEL CORD. Rungs, then a zigzag with a turret reading your landings.
   f = L.face(36, 60);
@@ -44,7 +44,7 @@ export function itch() {
     .ledge(33.2, 37.8, 37.2, 38.2, { look: 'plate' }).ledge(26, 32, 38.8).ledge(17.5, 23.5, 40.8)
     .ledge(8, 15, 42.6, 43.4, { look: 'rib' }).ledge(1.5, 6.5, 39).ledge(3, 8, 46.4).ledge(11, 17, 48).block(19, 45.4, 22.4, 53).ledge(18.6, 27, 53, 53, { look: 'plate' })
     .ledge(28.5, 33.5, 49.8).ledge(34, 41, 53, 54, { look: 'plate' })
-    .prop('paint', 21.6, 43.7, { text: 'UP', w: 3.4, rot: .07, color: '#f2e6c8' })
+    .prop('lantern', 20.7, 44.3, { l: .8 }).prop('lantern', 24.4, 50.7, { l: 1.1 })   // up the block: from light to light
     .item(4, 41, 'B').item(14, 50.2, '?')
     .wave([8, 29, 24, 42], [['hound', 29, 36]])
     .wave([24, 37.6, 34, 43], [['mite', 26.6, 43], ['mite', 31.4, 43], ['mite', 22.5, 42, { wait: .2 }], ['mite', 36, 41, { wait: .2 }]])   // a swarm: over the ledge and under it

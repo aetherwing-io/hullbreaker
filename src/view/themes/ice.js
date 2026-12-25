@@ -1,6 +1,7 @@
 import { THREE, U, hook } from '../shared.js';
 import { THEMES, BLOCKS } from '../hull.js';
 import { MOODS } from '../sky.js';
+import { shell } from '../shell.js';
 import { PROPS } from '../props.js';
 import { Mesher, WARM } from '../mesher.js';
 import { when } from '../events.js';
@@ -69,7 +70,9 @@ function walk(m, f) {
   }
   for (const [x, s] of [[f.x0, -1], [f.x1, 1]]) { const q = [[x, y(x) - th, back], [x, y(x) - th, front - .1], [x, y(x), front - .1], [x, y(x), back]]; m.poly('plate_dark', s < 0 ? q : q.reverse(), { shade: s < 0 ? [.3, .8, .8, .3] : [.3, .8, .8, .3] }); }
   if (!warm) drift(m, f);
-  for (let i = 0, n = Math.max(2, Math.round(w / 5)); i < n; i++) { const x = lerp(f.x0 + .8, f.x1 - .8, i / (n - 1)); if (this.nearBend(x, .5)) continue; m.at(x, y(x) - th, 0); m.poly('plate_dark', [[-.17, .05, front - .5], [.17, .05, front - .5], [.17, -2.1, back + .1], [-.17, -2.1, back + .1]].reverse(), { tint: .9 }); m.tube('plate_dark', [[0, -.1, front - .7], [0, -1.9, back + .4]], .11, 6); m.at(); this.feet.push({ x, y: y(x) - th - 1.9, d: back + .4, r: .11, of: f }); }
+  const n = Math.max(2, Math.round(w / 5)), legs = Array.from({ length: n }, (_, i) => lerp(f.x0 + .8, f.x1 - .8, i / (n - 1))).filter(x => !this.nearBend(x, .5));
+  if (legs.length === 1) { const x = legs[0], e = x > c ? f.x1 : f.x0; if (Math.abs(x - e) < 1 && this.level.floors.some(q => q !== f && !q.arm && !q.sheet && Math.min(Math.abs(q.x0 - e), Math.abs(q.x1 - e)) < .1 && Math.abs((Math.abs(q.x0 - e) < .1 ? q.y0 : q.y1) - y(e)) < .1)) legs.pop(); }   // the corner took its partner: alone it would end in the air, and the next piece has legs right beside it
+  for (const x of legs) { m.at(x, y(x) - th, 0); m.poly('plate_dark', [[-.17, .05, front - .5], [.17, .05, front - .5], [.17, -2.1, back + .1], [-.17, -2.1, back + .1]].reverse(), { tint: .9 }); m.tube('plate_dark', [[0, -.1, front - .7], [0, -1.9, back + .4]], .11, 6); m.at(); this.feet.push({ x, y: y(x) - th - 1.9, d: back + .4, r: .11, of: f }); }
 }
 // A shelf of clear ice, ragged underneath.
 function shelf(m, f, th, back = -2.6) {
@@ -307,7 +310,7 @@ function body(H) {
       const deck = f.i === 1 ? near[0].y0 : 0, wide = f.i === 6 ? 21 : 13, door = f.i === 1 && y + h > deck + 1 && y < deck + 15 ? f.x0 + 38 : f.i === 6 && y + h > 139 && y < 160 ? f.x0 + 12 : 0;   // the sky stands open behind the first pillar, and behind the two that become bridges
       const roof = L.shelter && L.shelter.x0 > f.x0 && L.shelter.x1 < f.x1 && y + h > L.shelter.y0 - 2 && y < L.shelter.y1 + 3, hug = f.i === 9 && y > low(x0, x1) - 8;   // behind the vent and behind the hands: a wall without gaps
       if (hug) { if (y < low(x0, x1) + 13) lame(m, x0 - 1, x1 + 1, y, h, -11.5, .4, 0, H, r); y += h * .86; if (row % 3 === 2) { H.add(m); m = H.batch(); } continue; }
-      while (x < x1 - 3) { let w = Math.min(x1 - x, r.range(13, 27)); const gate = f.i === 7 ? L.sheet.leap[0] - 18 : 0; if (x < gate - 3) w = Math.min(w, gate - x > 34 ? w : gate - x > 20 ? (gate - x) / 2 : gate - x); if (door && x < door + wide) { if (x > door - 4) { x = door + wide; continue; } w = Math.min(w, door - x); } const under = low(x, x + w), deep = f.i === 7 && y + h < under - 24; if (roof && x < L.shelter.x1 + 2 && x + w > L.shelter.x0 - 2 || !deep && (skirt[f.i] ? y + h * 1.1 < under - (f.i === 8 ? 8 : 1.6) : r.chance(fill) || y + h < yl + 16)) { lame(m, x + .25, x + w - .25, y, h, back + r.range(-.25, .25), r.range(.34, .5), cut, H, r); if (last === x) m.box('plate_dark', x - 1.9, y + .2, back - 2, x + 1.9, y + h, back - 1.5, .05, { tint: .35 }); last = x + w; } x += w; }   // behind a joint it's dark: a strip of sky in there looks like something hanging in front
+      while (x < x1 - 3) { let w = Math.min(x1 - x, r.range(13, 27)); const gate = f.i === 7 ? L.sheet.leap[0] - 18 : 0; if (x < gate - 3) w = Math.min(w, gate - x > 34 ? w : gate - x > 20 ? (gate - x) / 2 : gate - x); if (door && x < door + wide) { if (x > door - 4) { x = door + wide; continue; } w = Math.min(w, door - x); } const under = low(x, x + w), deep = f.i === 7 && y + h < Math.min(under, rail(x)) - 24; if (roof && x < L.shelter.x1 + 2 && x + w > L.shelter.x0 - 2 || !deep && (skirt[f.i] ? y + h * 1.1 < under - (f.i === 8 ? 8 : 1.6) : r.chance(fill) || y + h < yl + 16)) { lame(m, x + .25, x + w - .25, y, h, back + r.range(-.25, .25), r.range(.34, .5), cut, H, r); if (last === x) m.box('plate_dark', x - 1.9, y + .2, back - 2, x + 1.9, y + h, back - 1.5, .05, { tint: .35 }); last = x + w; } x += w; }   // behind a joint it's dark: a strip of sky in there looks like something hanging in front
       y += h * .86; if (row % 3 === 2) { H.add(m); m = H.batch(); }
     }
     H.add(m); m = H.batch();   // what holds them: struts and hoses behind, seen through the joints
@@ -316,7 +319,7 @@ function body(H) {
     H.add(m);
     // Two corners away you'd see it from behind, and plates have no back: only their pipes
     // and bolts would hang there in the sky.
-    const own = H.group.children.slice(first), turns = x => path.corners.filter(c => c.x < x).length, mine = turns(f.x0 + 1); H.live.push((run, t, dt, cam) => { const on = Math.abs(turns(cam.x) - mine) < 2; if (own[0] && own[0].visible !== on) for (const o of own) o.visible = on; });
+    const own = H.group.children.slice(first), turns = x => path.corners.filter(c => c.x < x).length, mine = turns(f.x0 + 1); H.live.push((run, t, dt, cam) => { const on = Math.abs(turns(cam.x) - mine) < 2; if (own[0] && own[0].visible !== on) for (const l of [own, H.perFace[f.i]]) for (const o of l) o.visible = on; });   // and its decks with it
   }
   { const f = path.faces[1], y = L.floors.find(q => q.x0 > f.x0 + 38).y0; H.marks.push({ x: f.x0 + 51.5, y: y + 6.9, d: 1.17, w: 1.9, n: 2 }); }   // two arrows, up, beside the first pillar
   // Eaves for the icicles: a lip of old ice on a steep slope, nothing to stand on. Where
@@ -419,5 +422,5 @@ function lesson(H) {
   });
 }
 THEMES.ice = H => { const fill = H.view.sky.fill.color, was = fill.getHex(); fill.set('#8d86e8'); const leave = H.leave; H.leave = () => { leave?.call(H); fill.set(was); };   // the light round the corners: every level shares it
-  skins(H); body(H); lights(H); icicles(H); arms(H); sheet(H); moments(H); weather(H); opening(H); lesson(H); };
+  skins(H); body(H); lights(H); icicles(H); arms(H); sheet(H); shell(H); moments(H); weather(H); opening(H); lesson(H); };
 Object.assign(THEMES.ice, { walk(m, f) { skins(this); return walk.call(this, m, f); }, block(m, b) { skins(this); return block.call(this, m, b); } });

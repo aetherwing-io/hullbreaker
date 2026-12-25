@@ -124,7 +124,7 @@ export class Mouth {
       return { q, far, late: Math.abs(a) / 1.78, ph: r.next() * 6 };
     });
     this.throat(make, B); this.skull(make, B, r); this.halves = [-1, 1].map(s => this.half(make, B, s, r)); this.cords = []; this.strands(make, B, r);
-    this.v = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    this.v = [0, 1, 2, 3].map(() => new THREE.Vector3()); this.beyond(mats);
     weld(B, [...this.tusks.map(t => t.q), ...this.halves.map(h => h.g), this.bag, ...this.hoops, this.eye, ...this.lids, ...this.cords.map(c => c.g)]);   // 105 meshes otherwise
   }
   // A ribbed tunnel that bends up and away, as the head hangs down; hoops in it, like further up in the throat.
@@ -179,6 +179,38 @@ export class Mouth {
       m.tube('bronze', Array.from({ length: C + 1 }, (_, c) => at(0, .05 + (Math.PI - .1) * c / C, 1.055)), .2, 7, { hue: [1.3, 1.1, .8] }); const q = new THREE.Group(); make(m, q, false); g.add(q); return q; };
     this.lids = [lid(1), lid(-1)]; this.wink = 2;
   }
+  // Where it hangs from. Right behind the tusks the dark of its chest; then, off into the mist, the spine with its ribs over
+  // the fire in there, the spires on its back, and the front legs, going down into the clouds. The outline is studio/beast's.
+  beyond(mats) {
+    const ember = flesh(mats.get('gullet'), this.coals = { value: .5 }, [0, -1], .42, 0), M = { get: k => (k === 'gullet' ? ember : mats.get(k)) }, m = mesher(.22), r = new Rng(44), g = this.far = new THREE.Group(), UPV = new THREE.Vector3(0, 1, 0);
+    const path = new THREE.CatmullRomCurve3([[-4, 42, -58], [14, 45, -76], [44, 40, -106], [78, 26, -146], [112, 8, -190]].map(q => new THREE.Vector3(...q))), at = t => { const c = path.getPoint(t), T = path.getTangent(t), side = new THREE.Vector3().crossVectors(T, UPV).normalize(), up = new THREE.Vector3().crossVectors(side, T).normalize(); return { c, side, up, T }; };
+    const on = (q, a, k, sag = 0) => { const c = Math.cos(a) * k, h = Math.sin(a) * k; return [q.c.x + q.side.x * c + q.up.x * h, q.c.y + q.side.y * c + q.up.y * h - sag, q.c.z + q.side.z * c + q.up.z * h]; };
+    const horn = (mat, P, w, o = {}) => { const S = 18, N = 9, f = Array.from({ length: S + 1 }, (_, i) => new THREE.Vector3(...P(i / S))); m.at(0, 0, 0); m.grid(mat, f.map((c, i) => { const T = f[Math.min(S, i + 1)].clone().sub(f[Math.max(0, i - 1)]).normalize(), x = new THREE.Vector3().crossVectors(T, Math.abs(T.y) > .9 ? new THREE.Vector3(1, 0, 0) : UPV).normalize(), y = new THREE.Vector3().crossVectors(x, T), k = w(i / S); return Array.from({ length: N + 1 }, (_, j) => { const a = j / N * TAU, q = c.clone().addScaledVector(x, Math.cos(a) * k).addScaledVector(y, Math.sin(a) * k); return [q.x, q.y, q.z]; }); }), { wrap: true, uv: (i, j) => [j / N * 2, i * .4], ...o }); };
+    m.at(0, 0, 0);
+    // The chest: a dark keel behind the head, wide above, narrow below, so there's never sky between its tusks.
+    m.grid('guts', [[58, 20, 8], [40, 31, 12], [22, 31, 12], [4, 25, 11], [-12, 16, 9], [-26, 7, 5], [-36, .5, .5]].map(([y, w, d], i) => Array.from({ length: 33 }, (_, j) => { const a = j / 32 * TAU, n = 1 + .05 * Math.sin(a * 9 + i * 2); return [Math.cos(a) * w * n, y + .8 * Math.sin(a * 5 + i), -64 + Math.sin(a) * d * n]; })), { wrap: true, tint: .9, shade: i => [.7, .9, 1, .9, .75, .6, .5][i], uv: (i, j) => [j / 32 * 9, i * 1.1] });
+    for (let i = 0; i < 7; i++) for (const s of [-1, 1]) { const y = 46 - i * 10, w = lerp(33, 11, smooth(1, 7, i)); horn(i % 3 === 1 ? 'enamel' : 'plate_dark', u => [s * w * Math.sin(u * 1.9 + .1), y - 16 * u * u, -64 + 16 * Math.cos(u * 1.9)], u => lerp(2, .45, u), { tint: i % 3 === 1 ? .8 : 1.4 }); }   // behind the throat, which bends up and back as far as 44 m
+    // The spine and the fire under it, and a pair of ribs to every joint.
+    m.grid('gullet', Array.from({ length: 34 }, (_, i) => { const t = .06 + .74 * i / 33, q = at(t), k = lerp(12.5, 8, t) * (1 + .07 * Math.sin(i * 2.1)); return Array.from({ length: 21 }, (_, j) => on(q, j / 20 * TAU, k, 5)); }), { wrap: true, hue: [.62, 1.1, .5], shade: (i, j) => .35 + .65 * Math.abs(Math.sin(i * .9 + Math.sin(j) * .5)), uv: (i, j) => [j / 20 * 4, i * .3] });
+    for (let i = 0; i < 9; i++) { const t = .05 + i * .093, q = at(t), k = lerp(20, 13, t); for (const s of [-1, 1]) horn(i % 4 === 2 ? 'enamel' : 'plate_dark', u => on(q, Math.PI / 2 - s * (.1 + 2.55 * u), k * (1 + .12 * Math.sin(u * 3)), 4), u => lerp(2.3, .5, u ** 1.4), { tint: i % 4 === 2 ? .8 : 1.6 });
+      const top = on(q, Math.PI / 2, k * .82), h = r.range(9, 19) * (1 - t * .4); for (const [dx, l] of [[0, 1], [-3.4, .55], [3.2, .62]]) { const b = [top[0] + dx, top[1], top[2]]; horn('bronze', u => [b[0], b[1] + h * l * u, b[2]], u => lerp(1.1, .06, u ** .7), { tint: 1.1 }); m.at(b[0], b[1] + h * l * .45, b[2]); m.box('plate_dark', -1.5, -.25, -1.5, 1.5, .25, 1.5, .1, { tint: 1.5 }); if (l === 1) m.lamp(0, -.8, 1.4, .5, .4, WARM, 3); } }
+    { const n = 22; m.at(0, 0, 0); for (let i = 0; i < n; i++) { const t = i / n * .84, q = at(t), k = lerp(20, 13, t) * .86, a = on(q, Math.PI / 2, k); m.at(a[0], a[1], a[2], 0, 1, Math.atan2(q.T.x, q.T.z) + Math.PI / 2); m.box(i % 3 === 1 ? 'plate' : 'plate_dark', -2.6, -1.4, -2.5, 2.6, 1.3, 2.5, .5, { tint: 1.3 }); } }
+    // Its back, further on: shells, one over the other.
+    for (let i = 0; i < 5; i++) { const q = at(.72 + i * .068); m.at(0, 0, 0); m.grid('plate', [0, .5, 1].map(v => Array.from({ length: 15 }, (_, j) => { const p = on(q, lerp(-.25, Math.PI + .25, j / 14), lerp(17, 21, v)); return [p[0] + q.T.x * (v * 13 - 4), p[1] + q.T.y * (v * 13 - 4), p[2] + q.T.z * (v * 13 - 4)]; })), { flip: true, tint: 1.2 - i * .06, uv: (v, j) => [j * .45, v * 2] }); }
+    // The front legs. You see them as far as the mist lets you.
+    for (const [x, z, k] of [[-62, -96, 1], [52, -84, 1.02], [80, -118, 1], [106, -152, .98], [131, -188, .96]]) {
+      const s = Math.sign(x), y = 2 - (z + 84) * -.05; m.at(x, y, z + 6, 0, 1.45 * k, s * -.2); m.hub('bronze', 5.2, { depth: 1.1 }); m.lathe('plate_dark', [[6, -5], [6, -.5], [5.3, 0]].reverse(), 24, { tint: 1.5 });
+      m.at(0, 0, 0); // Its thigh goes up into the body: to the chest on the left, to the spine on the right.
+      const A = s < 0 ? new THREE.Vector3(-14, 34, -66) : path.getPoint(clamp((-z - 58) / 150, .12, .9)), thigh = (o, d) => u => [lerp(x, A.x, u * u) - s * 3 * Math.sin(u * 3.1) + o, y + (A.y - 6 - y) * Math.sin(u * 1.5708) + d, lerp(z, A.z, u)];
+      horn('plate_dark', thigh(0, 0), u => lerp(3.4, 6.5, u), { tint: 1.4 }); horn('plate', thigh(-s * 1.2, 2.4), u => 4.6 * Math.sin(Math.PI * clamp(u * 1.15 + .1, 0, 1)) ** .5 + .05, { tint: 1.1 });
+      for (let i = 0; i < 7; i++) { const w = 6.4 - i * .12; m.at(x + s * (2 + i * .5), y - 12 - i * 13.6, z, s * .035, 1); m.plate(i % 3 === 1 ? 'plate' : 'enamel', [[-w, -5.6], [0, -7.8], [w, -5.6], [w, 5.4], [0, 3.4], [-w, 5.4]], -9, 1.2, .7, { tint: i % 3 === 1 ? 1.15 : .8, side: 'plate_dark', lift: X => -X * X / 16 }); m.box('plate_dark', -w * .8, 3, -8, w * .8, 9, -1, .5, { tint: 1.2 }); if (i % 2) for (let j = 0; j < 3; j++) m.lamp(w * .55, -2 + j * 2, .4, .6, .9, WARM, 3); } }
+    g.add(m.build(M, { cast: false })); g.traverse(o => { if (o.isMesh) { o.receiveShadow = false; o.frustumCulled = false; } });
+    // Mist where it stands, and a veil between it and the head.
+    this.mist = [[-62, -44, -88, 74, 40, .8], [62, -40, -76, 100, 40, .75], [110, -46, -130, 150, 52, .8], [30, 6, -56, 190, 90, .16]].map(([x, y, z, w, h, a], i) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: U.time, c: U.fogFar, a: { value: a }, n: { value: i * 7.3 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform vec3 c; uniform float t, a, n;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float s(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+      void main(){ vec2 p = v * vec2(2.6, 1.8) + vec2(t * .05 + n, n); float q = s(p) * .6 + s(p * 2.3 - t * .04) * .4, r = length(v * vec2(1., 1.1)); gl_FragColor = vec4(c * (.75 + .5 * q), a * smoothstep(1., .15, r + (.5 - q) * .5)); }` })); q.position.set(x, y, z); q.renderOrder = 1; g.add(q); return q; });
+    this.g.add(g);
+  }
   // One half of the low end, on its wheel: an arm down the cheek, half the ring with its gallery, stumps of teeth on it, half the cone.
   half(make, B, s, r) {
     const g = new THREE.Group(), q = new THREE.Group(); g.position.set(s * WHEEL[0], WHEEL[1], WHEEL[2]); q.position.set(-s * WHEEL[0], -WHEEL[1], -WHEEL[2]); g.add(q); B.add(g); const m = mesher(.62); m.hue = IRON;
@@ -220,6 +252,7 @@ export class Mouth {
     this.wink -= dt; if (this.wink < -.22) this.wink = rnd(3, 7); const shut = this.wink < 0 ? Math.sin(-this.wink / .22 * Math.PI) : 0, open2 = (.62 + .25 * this.lag) * (1 - shut); this.lids[0].rotation.x = lerp(.1, -1.05, open2); this.lids[1].rotation.x = lerp(-.1, 1.15, open2);
     this.ball.rotation.set(.62 + .02 * Math.sin(t * .9), clamp((this.look || 0) * .05, -.4, .4) + .015 * Math.sin(t * 1.7), 0); this.iris.emissive.setRGB(.42, .28, .16).multiplyScalar(.8 + .7 * this.lag);
     this.lamp = damp(this.lamp, heat, heat < this.lamp ? 5 : 3, dt); this.glow.value = this.lamp * (.84 + .16 * idle) * (1 + .7 * this.lag);
+    this.coals.value = 1.5 + .35 * Math.sin(t * .8); this.far.position.y = .8 * Math.sin(t * .43 - .6); this.far.rotation.z = .004 * Math.sin(t * .43);
     this.g.updateMatrixWorld(true); const [a, b, d] = this.v;
     for (const c of this.cords) { this.place(c.a, a); this.place(c.b, b); d.subVectors(b, a); const l = d.length() || 1; d.divideScalar(l); c.rest ||= l; const w = c.w * clamp((c.rest + 6) / (l + 6), .3, 1), x = this.v[3].set(d.y, -d.x, 0).normalize(); b.crossVectors(x, d); c.g.matrix.makeBasis(x.multiplyScalar(w), d.multiplyScalar(l), b.multiplyScalar(w)).setPosition(a); }
   }

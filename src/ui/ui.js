@@ -1,6 +1,7 @@
 import { damp } from '../core/math.js';
 import { $, el, kick, calm, clock, commas } from './dom.js';
 import { save } from './save.js';
+import { FINALE } from '../core/finale.js';
 import { Hud, capsule, dose } from './hud.js';
 import { Voice } from './voice.js';
 import { Teach, hushed } from './teach.js';
@@ -62,25 +63,28 @@ export class Ui {
   hideTitle() { this.attract.stop(); this.set('play'); }
 
   // ---- Title
-  title(run) {
+  // He's down, and nobody has begun again. stay: we come straight from the ending, and its picture and the name stay.
+  get fallen() { return save.done && !save.climb; }
+  title(run, stay) {
     this.set('title'); this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
     Object.assign(run.director, { waves: [], lines: [], items: [] }); run.level.ambient = null;   // RIG, rain and the leg, nothing else
-    this.attract.start(run); this.pick = Math.min(save.here, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
-    this.body.classList.remove('credits'); if (save.done) { this.past(); run.titan.walk = false; }
-    this.titleRows(0); $('#title').classList.remove('go'); kick($('#title'), 'in');
+    if (run.dawn) this.attract.stop(); else this.attract.start(run); this.pick = Math.min(save.here, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
+    this.body.classList.remove('credits'); this.body.classList.toggle('dawn', !!run.dawn); this.past(this.fallen);
+    this.titleRows(0); $('#title').classList.remove('go'); if (!stay) kick($('#title'), 'in');
   }
-  past() { const t = $('#title .tag'); t.textContent = 'YOU WERE THE INFECTION.'; t.classList.add('past'); }
+  past(was = true) { const t = $('#title .tag'); t.textContent = `YOU ${was ? 'WERE' : 'ARE'} THE INFECTION.`; t.classList.toggle('past', was); }
   // Never been here: one big word, and anywhere on the screen will do.
-  first() { return !save.far && !save.climb; }
+  first() { return !save.far && !save.climb && !save.done; }
   titleRows(i) {
     const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
     const turn = far ? by => { const L = save.open(), n = L.length; this.pick = order.indexOf(L[(Math.max(0, L.indexOf(id)) + by + n) % n]); sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
     const levels = { note: `<u>‹</u><span>${name(id)}${save.fresh(id) ? '<i style="padding:.25em .45em .15em;line-height:1;background:var(--orange);color:var(--ink);opacity:1;text-shadow:none">NEW</i>' : ''}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
     const fresh = (save.news & 3) < 3 ? [{ label: 'NEW MOVES', go: () => this.newMoves() }] : [];
+    const start = { label: 'FROM THE START', go: () => this.climb(order[0]) }, dawn = this.fallen;   // after the ending that comes first: there's nothing left to continue
     this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, ...fresh, { label: 'OPTIONS', go: () => this.options(true) }] : [
       ...(C ? [{ label: 'CONTINUE', note: `<span>${name(C.level)}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }, ...fresh] : []),
-      ...(far ? [{ label: C ? 'START AT' : 'CONTINUE', ...levels }, ...(C ? [] : fresh)] : []),
-      ...(C && far ? [] : [{ label: 'FROM THE START', go: () => this.climb(order[0]) }]),
+      ...(dawn ? [start] : []), ...(far ? [{ label: C || dawn ? 'START AT' : 'CONTINUE', ...levels }, ...(C ? [] : fresh)] : []),
+      ...(C && far || dawn ? [] : [start]),
       { label: 'OPTIONS', go: () => this.options(true) },
     ], i);
     this.menu.root.classList.toggle('one', this.first()); $('#title').classList.toggle('many', this.menu.rows.length > 3); this.scheme = null;
@@ -95,9 +99,9 @@ export class Ui {
   leave() { this.attract.leap(); this.set('leaving'); $('#title').classList.remove('in'); $('#title').classList.add('go'); }
   climb(id) {
     if (this.state !== 'title') return;
-    this.leave(); if (id === this.game.order[0]) save.again();
+    this.leave(); const here = id === this.game.order[0] && !this.game.run.dawn; if (id === this.game.order[0]) save.again();
     // The leg is already standing there: fly in. Anywhere else has to be built first.
-    if (id === this.game.order[0]) setTimeout(() => { this.attract.dive(); this.game.start(id); }, calm() ? 0 : 300);
+    if (here) setTimeout(() => { this.attract.dive(); this.game.start(id); }, calm() ? 0 : 300);
     else setTimeout(() => this.cutTo(id), 260);
   }
   cutTo(id, from, carry) {
@@ -126,7 +130,7 @@ export class Ui {
     if (e.type === 'checkpoint') this.stamp(run, e);
     if (e.type === 'endShot') this.voice.hush();   // answered
     if (e.type === 'endTitle') this.credits(run);
-    if (e.type === 'down') { const t = this.tally; t.deaths++; this.add(run); this.dead = .0001; }
+    if (e.type === 'down') { const t = this.tally; t.deaths++; if (run.boss) t.tries = (t.tries || 1) + 1; this.add(run); this.dead = .0001; }
     if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
     this.hud.event(e, run); this.teach.event(e, run);
   }
@@ -137,10 +141,16 @@ export class Ui {
   }
   add(run) { const t = this.tally; t.time += run.time - (run.out?.t || 0);   // the walk out is nobody's time
     t.hits += run.hits; t.kills += run.kills; t.score = run.score - t.base; }
+  // What the whole climb came to, level by level. It travels with his flags, so a climb that's put away keeps it, and the last card can read it.
+  toll(run) { if (!FINALE) return; const t = this.tally; (run.flags.trip ||= {})[t.id] = { time: +t.time.toFixed(1), hits: t.hits, kills: t.kills, deaths: t.deaths, chain: t.chain, score: t.score, grade: grade(t, run.level) }; }
+  // One level goes over into the next without a card (the ear into SHOCK): it's counted and kept all the same.
+  through(run) {
+    this.add(run); const t = this.tally; t.time -= run.ending?.t || 0; this.toll(run); save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.after(t.id); this.advance = true;
+  }
   // It stopped. The name again, and one word of the tagline changed.
   credits(run) {
     this.voice.hush();
-    this.add(run); const t = this.tally; save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.done = true; save.hold(null);
+    this.add(run); if (run.ending?.since) this.tally.time -= run.time - run.ending.since; this.toll(run); const t = this.tally; save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.done = true; save.hold(null);
     this.past(); this.body.classList.add('credits'); $('#title').classList.remove('go'); kick($('#title'), 'in');
   }
   // The dead half slams on beside RIG, then flies home to its corner, so the eye
@@ -186,7 +196,7 @@ export class Ui {
     const last = this.stage(run);
     this.body.classList.toggle('ending', !!run?.ending); this.voice.frame(run, dt); this.cards.frame(dt);
     if (!run || this.state !== 'play') return;
-    const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain;
+    const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain; if (run.boss) { t.tries ||= 1; if ((t.boss ||= run.boss.k) !== run.boss.k) t.two = true; }   // how often he's been at the boss, and whether it's always the same one
     const L = this.voice.line; this.hud.stamped = !!this.flag; this.hud.said = L?.el.classList.contains('high') ? L.box : null;
     this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     // One hint and one message at a time. An order in the corner, or a picture beside RIG, and the hints wait.
@@ -215,7 +225,7 @@ export class Ui {
 
   // ---- Between levels
   results(run) {
-    this.set('done'); this.add(run); const { order, level } = this.game, i = order.indexOf(level), last = i === order.length - 1;
+    this.set('done'); this.add(run); this.toll(run); const { order, level } = this.game, i = order.indexOf(level), last = i === order.length - 1;
     this.voice.hush();
     const next = last ? null : save.after(level); if (next) { save.hold({ level: next, from: null, cells: run.cells, score: run.score, flags: run.flags, seed: (run.rng.s % 997) + 1, heat: run.heat * .6 }); }
     const { s, fit } = this.cards.results(this.tally, run.level); $('#done').replaceChildren(s);

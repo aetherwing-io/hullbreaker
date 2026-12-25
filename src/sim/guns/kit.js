@@ -87,7 +87,7 @@ export function targets(run, x, y, a, range, n) {
 // A capsule square in the sights, so guns that steer themselves can still be
 // told to change it.
 export function capsuleAt(run, x, y, a, range, cone = .13) {
-  for (const c of run.pickups) if (c.cap && !c.heal && !settled(run, c) && hypot(c.x - x, c.y - y) < range && Math.abs(angDiff(a, Math.atan2(c.y - y, c.x - x))) < cone + .5 / hypot(c.x - x, c.y - y) && run.sees(x, y, c.x, c.y)) return c;
+  for (const c of run.pickups) if (c.cap && !c.heal && !(c.wait > 0) && !settled(run, c) && hypot(c.x - x, c.y - y) < range && Math.abs(angDiff(a, Math.atan2(c.y - y, c.x - x))) < cone + .5 / hypot(c.x - x, c.y - y) && run.sees(x, y, c.x, c.y)) return c;
   return null;
 }
 // Straight line out to len, stopped by blocks and by corners.

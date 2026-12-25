@@ -6,7 +6,7 @@ import { move } from '../body.js';
 // already knows how to draw. Two fields say more: f.gaze { x, y } what it looks at instead of
 // RIG, f.up how far its body is turned. None of them blocks the way, and none can hurt. They
 // run a good two metres behind his line, so he and his shots pass in front of them (ghost), and
-// the gun isn't drawn to them (shy: a truce). The hound alone can be shot, by somebody who means it.
+// the gun isn't drawn to them (shy: a truce). The hound alone feels a shot, and lives.
 const G = 60, FALL = 1.05;
 const put = (f, st) => { if (f.st !== st) { f.st = st; f.stT = 0; } };
 const adrift = run => { const L = run.level, s = L.due == null ? -1 : run.time - L.due; return s >= 0 && s < FALL; };   // a leg has just broken: nothing weighs anything
@@ -34,21 +34,22 @@ export function hug(run, f, dt) {
 // It has stopped at the edge. It looks at RIG, it looks at the gap, it looks at RIG. He jumps
 // as if it were nothing. So it tries too, a little late, and lands the way it lands. And since
 // he seems to know where he's going, it goes after him.
-// It has a life of its own to lose. Boots go past it, shots don't, and it takes a good many of
-// them. run.flags.hound is 'alive' once it has jumped after him, and 'shot' if it can't any more:
-// then it doesn't come back at a checkpoint, and isn't there in the morning either.
-const TOUGH = 330;
+// Boots go past it, shots don't: it flashes, it yelps, and it goes on running with him. Nobody can
+// kill it. run.flags.hound is 'alive' once it has jumped after him at the end: then it's there in
+// the morning.
 function body(x0, y0, x1, y1, r) {
   if (x0 === x1 && r === .4) return null;   // his heels (player.js, stomp)
   const f = this, t = clamp(((f.x - x0) * (x1 - x0) + (f.y + .9 - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2 || 1), 0, 1), x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
   return Math.abs(x - f.x) < 1.9 + r && Math.abs(y - f.y - .9) < .8 + r ? { x, y } : null;
 }
 export function hound(run, x, y, o) {
-  return cast(run, 'hound', x, y, brink, { edge: 0, back: 8, hw: .8, big: 1.7, d: -1.9, ghost: false, hp: TOUGH, max: TOUGH, shape: body, onDie: r => { r.flags.hound = 'shot'; }, ...o });
+  return cast(run, 'hound', x, y, brink, { edge: 0, back: 8, hw: .8, big: 1.7, d: -1.9, ghost: false, hp: 1e6, max: 1e6, shape: body, onHit: (r, f) => { f.hp = f.max; }, ...o });
 }
 const LOOKS = [-1, .5, 1, .46, -1, .42, 1, .38];   // which way, how long
 export function brink(run, f, dt) {
   const p = run.p; f.cueT += dt; f.ouch = Math.max(0, (f.ouch || 0) - dt); if (f.flash > 0 && !f.ouch) { f.ouch = .8; run.emit('yelp', { x: f.x, y: f.y + .6, f }); }
+  const S = run.level.slab; if (S?.st === 'go' && S.t > .5 && (f.cue === 'heel' || f.cue === 'lost')) { if (f.cue === 'lost') { f.x = S.x - S.w / 2 - 9; f.y = p.y - 7; } cue(f, 'board'); f.x0 = f.x - S.x; f.y0 = f.y; f.goal = null; f.fly = true; }
+  if (f.cue === 'board' || f.cue === 'ride') { ride(run, f, S, dt); return; }
   // Fallen, or left behind? You think that was it. And then it comes scrambling up out of the dust.
   if (f.cue === 'lost' && !run.level.off) { f.on = null; f.vx = f.vy = 0; f.x = Math.max(p.x - 13, wake(run) + 1); f.y = p.y - 26; if (f.cueT > f.away && p.on && !hushed(run) && next(run, f)) { f.y = next(run, f).y0 - 7; spring(run, f, .3); cue(f, 'heel'); } return; }
   if (f.cue === 'heel' && !run.won && (f.y < p.y - 17 || f.x < wake(run) - 9 || f.x < p.x - 30)) { cue(f, 'lost'); f.away = 1.1; return; }
@@ -63,30 +64,54 @@ export function brink(run, f, dt) {
     fly(run, f, dt); if (f.on) { cue(f, 'heap'); f.open = .75; f.stT = 0; f.st = 'skid'; f.vx = 11; run.emit('thud', { x: f.x, y: f.y, f, v: 1.4 }); run.emit('yelp', { x: f.x, y: f.y + .6, f }); } return;
   }
   if (f.cue === 'heap') { f.vx = damp(f.vx, 5, 2.2, dt); drop(run, f, dt); f.st = 'skid'; if (f.stT > f.open) { cue(f, 'heel'); put(f, 'go'); } return; }
-  // The end of the tail. This time it's there before him. It stops, it looks at the gap, it looks
-  // at him. He jumps, and time runs slow. Well then.
-  const L = run.level, e = L.tip.x - 1.7; if (f.cue === 'heel' && L.tip.x - f.x < 12 && (f.on || !adrift(run))) { cue(f, 'verge'); f.stay = 0; }
+  // The end of the tail. This time it's there before him, and leaves him the edge. It looks at the
+  // gap, it looks at him. He jumps, and time runs slow. Well then.
+  const L = run.level, e = L.tip.x - 5.4; if (f.cue === 'heel' && L.tip.x - f.x < 15 && (f.on || !adrift(run))) { cue(f, 'verge'); f.stay = 0; }
   if (L.off && f.cue !== 'last' && f.cue !== 'after') { if (f.cue === 'lost') { f.x = p.x - 11; f.vx = 17; } f.stay = f.cue === 'verge' ? .1 : 0; cue(f, 'last'); }
+  if (f.cue === 'verge' || f.cue === 'last' || f.cue === 'after') f.d = damp(f.d, f.cue === 'verge' && Math.abs(p.x - f.x) < 3.4 ? -3.2 : -.7, 4, dt);   // out of the dust: this has to be seen. But he runs past in front
+ 
   if (f.cue === 'verge' || f.cue === 'last') {
-    f.row = false; f.goal = null; f.vx = f.x < e - .05 ? Math.min(22, 4 + (e - f.x) * 14) : 0; f.x = Math.min(e, f.x + f.vx * dt); const q = track(run, f); if (f.y > q.y + .15) { f.on = null; f.vy = Math.max(f.vy - G * dt, -34); f.y = Math.max(q.y, f.y + f.vy * dt); put(f, 'vault'); return; } f.y = q.y; f.vy = 0; f.on = q.o; if (f.x > e - 1.2) f.stay += dt;
-    const gap = f.cue === 'last' ? f.stay < .1 : f.stay % .95 < .5, him = !gap && f.cue === 'verge' && p.x < f.x - .5; f.dir = him ? -1 : 1; f.gaze = gap ? look(f, e + 3, f.y - 5) : null; put(f, f.vx > 6 ? 'go' : him ? '' : f.cue === 'last' && f.stay > .2 ? 'gather' : 'stalk');
-    if (f.cue === 'last' && f.stay > .27) { f.on = null; f.vx = 19; f.vy = 15; put(f, 'vault'); run.emit('hop', { x: f.x, y: f.y, f }); cue(f, 'after'); run.flags.hound = 'alive'; } return;
+    // Wherever he stops, it sits half a length away, on the side with more room: out at the edge if he hangs back, behind him if he's there himself.
+    const at0 = p.x - L.tip.x; if (at0 > -4.3) f.behind = true; else if (at0 < -5) f.behind = false; const room = f.cue !== 'verge' ? f.x : f.behind ? L.tip.x + clamp(at0 - 4.8, -7.6, -5.4) : L.tip.x + clamp(at0 + 4.8, -5.4, -1.9);
+    f.row = false; f.goal = null; f.vx = f.x < room - .05 ? Math.min(22, 4 + (room - f.x) * 14) : f.x > room + .05 && f.on ? -9 : 0; f.x = f.vx < 0 ? Math.max(room, f.x + f.vx * dt) : Math.min(room > f.x ? room : f.x, f.x + f.vx * dt); const q = track(run, f); if (f.y > q.y + .15) { f.on = null; f.vy = Math.max(f.vy - G * dt, -34); f.y = Math.max(q.y, f.y + f.vy * dt); put(f, 'vault'); return; } f.y = q.y; f.vy = 0; f.on = q.o; if (f.x > e - 2.6) f.stay += dt;
+    const gap = f.cue === 'last' ? f.stay < .1 : f.stay % .95 < .5, him = !gap && f.cue === 'verge' && p.x < f.x - .5; f.dir = him ? -1 : 1; f.gaze = gap ? look(f, e + 4, f.y - 4) : null; put(f, f.vx > 6 ? 'go' : him ? '' : f.cue === 'last' && f.stay > .2 ? 'gather' : 'stalk');
+    if (f.cue === 'last' && f.stay > .27) { f.on = null; f.vx = 19; f.vy = 9; put(f, 'vault'); run.emit('hop', { x: f.x, y: f.y, f }); cue(f, 'after'); run.flags.hound = 'alive'; } return;
   }
-  if (f.cue === 'after') { f.row = f.cueT > .16; f.on = null; f.vx = damp(f.vx, p.vx + (p.x - 5 - f.x) * 2.4, 6, dt); f.vy = damp(f.vy, p.vy + (p.y + 1.8 - f.y) * 2.4, 5, dt); f.x += f.vx * dt; f.y += f.vy * dt; return; }
+  if (f.cue === 'after') {   // beside him, a little behind and above, rowing for all it's worth
+    const u = Math.min(1, f.cueT / .5), vx = (p.x - (f.hx ?? p.x)) / dt, vy = (p.y - (f.hy ?? p.y)) / dt; f.hx = p.x; f.hy = p.y;   // how he really moves: the level carries him here
+    f.row = f.cueT > .12; f.on = null; f.vx = damp(f.vx, vx + (p.x - 4.6 - f.x) * 6, 3 + 9 * u, dt); f.vy = damp(f.vy, vy + (p.y + .7 + .5 * Math.sin(f.cueT * 6) - f.y) * 5, 7 + 13 * u, dt); f.x += f.vx * dt; f.y += f.vy * dt; return;
+  }
   heel(run, f, dt);
+}
+// The plate that goes down the shell with RIG on it: it jumps on over his head, and there it stands
+// at the very front, nose in the wind and mouth open. What's coming gets to it first: it jumps, it
+// ducks, and whoever watches it knows what to do. If he comes to the front himself, it makes room,
+// over his head, to the other end.
+function ride(run, f, S, dt) {
+  if (S.st !== 'go') { f.ride = f.row = false; f.on = null; f.goal = null; f.vx = 20; f.vy = 20; cue(f, 'heel'); return; }
+  const end = S.w / 2 - 2.8, r = run.p.x - S.x; f.side ||= 1; if (f.cue === 'ride' && !(f.hop > 0) && Math.abs(r - f.side * end) < 4.4 && Math.abs(r + f.side * end) > Math.abs(r - f.side * end) + 1.6) { f.side = -f.side; f.hop = f.long = .62; f.high = 26; }
+  const seat = f.side * end, jolt = S.x - (f.sx ?? S.x) - S.v * dt; f.sx = S.x; f.dir = 1; f.vx = S.v; f.vy = 0;
+  if (f.cue === 'board') { const u = Math.min(1, f.cueT / .8), x = f.x0 + (seat - f.x0) * u; f.x = S.x + x; f.on = null; f.y = lerp(f.y0, run.T.height(S.F, f.x), u) + 25 * u * (1 - u); f.vy = 20 - 40 * u; put(f, 'vault'); if (u >= 1) { cue(f, 'ride'); f.off = seat; f.hop = 0; run.emit('thud', { x: f.x, y: f.y, f, v: .7 }); } return; }
+  if (Math.abs(jolt) > 1) { f.off -= jolt; f.hop = f.long = .5; f.high = 11; }   // the back half has gone from under it
+  f.off = damp(f.off, seat, 7, dt); f.x = S.x + f.off; f.d = damp(f.d, Math.abs(run.p.x - f.x) < 4 ? -3.5 : -1.9, 6, dt); let low = false;
+  for (const q of S.marks) { const d = q.x - f.x; if (q.k === 'wire' ? d < S.v * .5 && d > -2.5 : false) low = true; if (q.k === 'fin' && d > 0 && d < S.v * .24 && !(f.hop > 0)) { f.hop = f.long = .5; f.high = 11; } }
+  f.hop = Math.max(0, f.hop - dt); const u = f.hop / (f.long || .5), up = adrift(run); f.rise = damp(f.rise || 0, up ? 2.2 : 0, up ? 4 : 10, dt); f.row = f.rise > .4; f.ride = !f.row && !f.hop;
+  f.y = run.T.height(S.F, f.x) + f.rise + (f.high || 11) * u * (1 - u); f.on = f.ride ? S.F : null; f.gaze = low ? look(f, f.x + 5, f.y - 1) : look(f, f.x + 6, f.y + 4.2 + Math.sin(run.time * 2.1)); put(f, f.on ? low ? 'lurk' : 'ride' : 'vault');
 }
 // At his heels: a few metres behind, over everything he goes over. Where somebody else has the
 // stage (level.hush) it falls back into the dust for a while.
 const hushed = run => { const x = run.p.x; for (const q of run.level.hush || []) if (x > q[0] && x < q[1]) return true; return false; };
 function heel(run, f, dt) {
-  const p = run.p, hush = hushed(run); f.gaze = null; f.fly = true; f.back = hush ? 19 : p.x > run.level.legs.at(-2).edge - 4 ? -7 : 8;
+  const p = run.p, hush = hushed(run), near = p.x - f.x < 5.4; f.gaze = null; f.fly = true; f.d = damp(f.d, near ? -3.6 : -2.6, 6, dt);   // he's the one to be seen: never on top of him
+  f.glad = !!run.level.ahead; f.back = hush ? 19 : p.x > run.level.brim - 4 ? -7 : 8;   // brim: the last gap before the tip. There it goes past him
+
   if (adrift(run)) { f.row = true; f.on = null; f.goal = null; put(f, 'vault'); f.vx = damp(f.vx, p.vx + (p.x - f.back - f.x) * (f.back < 0 ? 2.6 : 1.4), 5, dt); f.vy = damp(f.vy, ((f.back < 0 ? Math.min(p.y - .6, track(run, f).y + 2) : p.y - .6) - f.y) * 2.2, 5, dt); f.x += f.vx * dt; f.y += f.vy * dt; return; }   // beside him, rowing
   if (!f.on && !f.goal && !hush && !(f.x > wake(run) + 3 && run.T.ground(f.x + f.vx * .2, f.y + .6, 0))) spring(run, f, .4);   // the ground has gone from under it
   f.row = false; put(f, f.on ? 'go' : 'vault'); if (!f.on) { fly(run, f, dt); if (f.on) run.emit('thud', { x: f.x, y: f.y, f, v: .7 }); return; }
   const want = p.x - f.back - f.x, v = hush ? clamp(p.vx + want * 1.6, 5, 19) : f.x - wake(run) < 4 ? 19 : clamp(p.vx + want * 1.6, 0, f.back < 0 ? 25 : 19); f.vx = damp(f.vx, p.st === 'recover' ? 0 : v, 7, dt); if (f.vx > .5) f.dir = 1;
   const e = end(run, f); if (e - f.x < Math.max(.5, f.vx * .05)) { if (!hush && next(run, f)) spring(run, f, .1); else f.vx = 0; }   // hushed: it's looking at a gap again
 
-  drop(run, f, dt);
+  if (f.back > 0 && f.x + f.vx * dt > p.x - 5) f.vx = Math.min(f.vx, Math.max(0, p.vx * .8)); drop(run, f, dt);
 }
 
 // ---- the road, for those who only pass along it --------------------------------
@@ -121,6 +146,16 @@ export function can(run, f, dt) {
   const near = f.x > p.x + 1.6; if (f.cue === 'roll' && near) cue(f, 'peek'); else if (f.cue === 'peek' && f.cueT > 1.15) { cue(f, 'off'); run.emit('thud', { x: f.x, y: f.y, f, v: .5 }); }
   const peek = f.cue === 'peek'; if (pass(run, f, peek ? clamp(p.vx + (p.x + 3.2 - f.x) * 3, 6, 24) : Math.max(p.vx, 11) + (f.cue === 'off' ? 11 : 7), dt)) run.emit('thud', { x: f.x, y: f.y, f, v: .6 });
   put(f, peek ? 'peek' : 'shut'); f.roll = peek ? 0 : (f.roll || 0) - f.vx / .75 * dt; if (f.x > p.x + 34) gone(f);
+}
+
+// The can again. It had got away so nicely. The breath has caught it from below: it comes up
+// out of the hole with everything it has hanging out, passes him, and goes on up.
+export function gust(run, f, dt) {
+  const p = run.p, B = run.level.breath; f.cueT += dt; f.fly = true; f.on = null; if (p.x > f.hole[1] + 30) { gone(f); return; }
+  if (!f.cue) { f.x = (f.hole[0] + f.hole[1]) / 2; f.y = f.hole[2] - 24; f.vx = f.vy = 0; put(f, 'shut'); if (B.out && p.x > f.hole[0] - 9) { cue(f, 'up'); f.vy = 30; } return; }
+  if (f.cue === 'up' && f.y > p.y - 1.5) cue(f, 'by'); if (f.cue === 'by' && f.cueT > .8) cue(f, 'off');
+  const by = f.cue === 'by'; f.vy = damp(f.vy, by ? p.vy + (p.y + 2 - f.y) * 3 : 27, by ? 7 : 4, dt); f.vx = damp(f.vx, by ? p.vx + (p.x + 4.2 - f.x) * 3 : p.vx * .5, 5, dt); f.x += f.vx * dt; f.y += f.vy * dt;
+  put(f, f.y > f.hole[2] - 6 ? 'flee' : 'shut'); f.roll = 0; f.dir = f.x > p.x ? -1 : 1; f.up = damp(f.up, .5 * Math.sin(f.cueT * 7), 8, dt); if (f.y > p.y + 20) gone(f);
 }
 
 // ---- the mast ------------------------------------------------------------------
@@ -167,6 +202,16 @@ export function peg(run, f, dt) {
   s.v += ((to - s.a) * 60 - s.v * 5 + 34 * Math.sin(t * 13 + i * 1.9)) * dt; s.a += s.v * dt;
   const x = f.x, y = f.y; f.x = L.X[i] + Math.cos(s.a) * 1.5; f.y = L.Y[i] + Math.sin(s.a) * 1.5 - f.h / 2; if (f.cueT > dt * 1.5) { f.vx = (f.x - x) / dt; f.vy = (f.y - y) / dt; }
   f.rot = s.a + Math.PI; f.claw = .1; put(f, 'cling');
+}
+// One of them lets go, just as he comes by. It drops, over and over, and then it remembers what it
+// is. It hangs there for a moment with its claws wide open. And then it's off.
+export function slip(run, f, dt) {
+  const p = run.p; if (!f.cue) { peg(run, f, dt); if (!f.dead && p.x > f.x - 2.5) { cue(f, 'off'); f.whirl = 7; f.vx = p.vx * .75; f.vy = 3; } return; }
+  f.cueT += dt; f.fly = true; const free = adrift(run);
+  if (f.cue === 'off') { put(f, 'flung'); f.vy = Math.max(f.vy - (free ? 4 : 46) * dt, -24); f.vx = damp(f.vx, p.vx * .85, 2, dt); f.rot += f.whirl * dt; f.claw = damp(f.claw, .9, 6, dt); if (!free && f.vy < -13) cue(f, 'oh'); }
+  else if (f.cue === 'oh') { put(f, 'form'); f.vx = damp(f.vx, p.vx + (p.x + 4 - f.x) * 1.2, 5, dt); f.vy = damp(f.vy, (p.y + 1.5 - f.y) * 1.4, 7, dt); f.rot += Math.atan2(Math.sin(Math.PI / 2 - f.rot), Math.cos(Math.PI / 2 - f.rot)) * Math.min(1, 9 * dt); f.claw = 1; f.ay = 30; if (f.cueT > .5) { cue(f, 'up'); run.emit('ywingDive', { x: f.x, y: f.y + f.h / 2, f }); } }
+  else { f.vx = damp(f.vx, p.vx + 15, 3, dt); f.vy = damp(f.vy, 22, 3, dt); const to = Math.atan2(f.vy, f.vx - p.vx * .6); f.rot += Math.atan2(Math.sin(to - f.rot), Math.cos(to - f.rot)) * Math.min(1, 10 * dt); f.claw = .05; f.ay = 90; if (f.y > p.y + 20 || f.x > p.x + 34) { gone(f); return; } }
+  f.x += f.vx * dt; f.y += f.vy * dt;
 }
 
 // ---- legs --------------------------------------------------------------------

@@ -57,11 +57,11 @@ VIEWS.hound = {
     const wind = st === 'wind' || st === 'fake' && f.stT < .3, down = st === 'skid' || st === 'flinch' && f.stT < .3;
     const slope = f.on ? Math.atan2((v.run.T.ground(f.x + .8, f.y + .8)?.y ?? f.y) - (v.run.T.ground(f.x - .8, f.y + .8)?.y ?? f.y), 1.6) * s : 0;
     const run = Math.min(1, Math.abs(f.vx) / 9);
-    o.wave += dt * (3 + Math.abs(f.vx) * 1.5);
+    o.wave += f.ride ? 0 : dt * (3 + Math.abs(f.vx) * 1.5);
     const low = spring(o.low, wind ? -.3 : st === 'lurk' ? -.3 : st === 'gather' || f.nav?.prep ? -.26 : st === 'stalk' ? -.13 : air ? .06 : 0, 260, 20, dt);
     const pitch = spring(o.pitch, wind ? -.2 : air ? clamp(f.vy * .028, -.45, .5) : slope * .9 + (st === 'fake' && f.stT > .3 && f.stT < .43 ? .2 : 0), 220, 19, dt);
     o.roll = damp(o.roll, st === 'skid' ? (f.stT > f.open - .25 ? 0 : 1.9) : 0, st === 'skid' ? 13 : 9, dt);
-    const gallop = run * (f.on ? 1 : 0) * Math.sin(o.wave), shake = wind ? Math.sin(t * 74) * .012 : 0;
+    const gallop = run * (f.on && !f.ride ? 1 : 0) * Math.sin(o.wave), shake = wind ? Math.sin(t * 74) * .012 : 0;
     body.position.set(shake, .74 + low + gallop * .05 - o.roll * .19, o.roll * .15); body.rotation.set(-o.roll, 0, pitch + gallop * .07);
     const flex = gallop * .16 + (air ? .1 : 0) + (wind ? .3 : 0);
     P.chest.position.set(.42, .02 - flex * .1, 0); P.chest.rotation.z = -flex * .5; P.loin.position.set(-.18, flex * .16, 0); P.hips.position.set(-.76, flex * -.08 + .02, 0); P.hips.rotation.z = flex * .6;
@@ -69,9 +69,9 @@ VIEWS.hound = {
     const hx = f.x + s * 1.1, hy = f.y + .85, a = Math.atan2(p.y + 1 - hy, (p.x - hx) * s || .01), want = Math.abs(a) > 1.7 ? .3 : clamp(a, f.gaze ? -1.05 : -.7, .85);
     o.look = damp(o.look, down ? .5 : want, 12, dt);
     P.skull.position.set(1.02 - (wind ? .12 : 0), .12 + (wind ? -.02 : 0) + (st === 'stalk' ? Math.sin(t * 1.9) * .03 : 0), 0); P.skull.rotation.set(0, 0, o.look - body.rotation.z * .8);
-    o.jaw = damp(o.jaw, wind ? .55 : st === 'pounce' ? .85 : st === 'skid' ? .4 + Math.sin(t * 9) * .1 : .06 + Math.max(0, Math.sin(t * 3.1)) * .05, 18, dt); P.jaw.rotation.z = -o.jaw;
+    o.jaw = damp(o.jaw, st === 'ride' ? .5 + Math.sin(t * 27) * .14 : wind ? .55 : st === 'pounce' ? .85 : st === 'skid' ? .4 + Math.sin(t * 9) * .1 : .06 + Math.max(0, Math.sin(t * 3.1)) * .05, 18, dt); P.jaw.rotation.z = -o.jaw;
     let tx = -1.12, ty = .05, ta = wind ? -.75 : air ? -.1 : -.28 + slope;
-    o.tails.forEach((q, i) => { ta += (wind ? -.24 : .1) + Math.sin(t * (st === 'lurk' ? 2 : 5) - i * .9) * (.1 + i * .05) + (st === 'skid' ? .3 : 0); q.position.set(tx, ty, Math.sin(t * 3.3 - i) * .03 * i); q.rotation.z = ta; const l = .34 - i * .03; tx -= Math.cos(ta) * l; ty -= Math.sin(ta) * l; });
+    o.tails.forEach((q, i) => { ta += (wind ? -.24 : .1) + Math.sin(t * (st === 'lurk' ? 2 : st === 'ride' ? 17 : f.glad ? 14 : 5) - i * .9) * (.1 + i * .05) * (f.glad ? 1.9 : 1) + (st === 'skid' ? .3 : 0); q.position.set(tx, ty, Math.sin(t * 3.3 - i) * .03 * i); q.rotation.z = ta; const l = .34 - i * .03; tx -= Math.cos(ta) * l; ty -= Math.sin(ta) * l; });
     // Legs: planted on deck, reaching in the air, thrashing on its back.
     const F = o.feet.update(v, f, s, dt, !air && st !== 'skid', big), cb = Math.cos(body.rotation.z), sb = Math.sin(body.rotation.z);
     o.legs.forEach((l, i) => {
@@ -80,6 +80,7 @@ VIEWS.hound = {
       if (st === 'skid') { const k = t * 13 + i * 1.7; fx = hx1 + [.5, .05, -.5][n] + Math.sin(k) * .16; fy = hy1 + .75 + Math.cos(k * .9) * .16; if (f.stT > f.open - .22) { fy = 0; } fz = z * .3; l.pose(hx1, hy1, z * .2, fx, fy, fz, -bend); return; }
       if (air && f.row) { const k = t * 15 + i * 1.3; fx = hx1 + [.3, .05, -.35][n] + Math.cos(k) * .5; fy = hy1 - .62 + Math.sin(k) * .32; }   // nothing weighs anything: it rows
       else if (air) { const up = clamp(f.vy * .03, -.4, .4), k = st === 'pounce' || st === 'vault' ? 1 : .5; fx = hx1 + (n === 0 ? .85 * k + .2 : n === 1 ? .1 : -.95 * k - .1); fy = hy1 - (n === 0 ? .25 - up * .7 : n === 1 ? .55 : .35 + up * .6); }
+      else if (f.ride) { fx = hx0 + [.42, .06, -.3][n]; fy = fx * Math.tan(slope); }   // planted on something that moves
       else { fx = (F[i].x - f.x) * s / big; fy = (F[i].y - f.y) / big; }
       l.pose(hx1, hy1, z * .2, fx, fy, fz, bend);
     });

@@ -37,7 +37,7 @@ or clocks: use `run.rng` and `run.time`. `Run` in `run.js` holds everything:
 - `run.emit(type, data)` tells the view and the sound something happened.
 - `run.emit('say', { id })`, or `.say(box, id)` in a level, is the titan talking. Always ask for the known line;
   `src/audio/script.js` swaps in what he says the second time, or keeps him quiet. What he remarks on by himself
-  (falls, guns, standing about) is in `src/audio/sound.js`, `QUIPS`. Words and word times: `sound/voice/lines.json`.
+  (falls, guns, standing about) is in `src/audio/sound.js`, `QUIPS`. Words and word times: `sound/voice/lines.json`. A theme in `sound/manifest.json` is one recording, two (`_lo`, `_hi`), or a band (`shock_1` to `shock_8`): one player for every leg in SHOCK, and `band()` reads off the level who is still playing.
 - `x` runs along the path around the body. Nothing sees or shoots round a corner
   (`run.path.bendBetween`). Walking things use `move()` from `body.js`.
 
@@ -95,10 +95,28 @@ shows through walls: behind one, he's gone.
 ## A level that comes apart (SHOCK)
 `src/levels/shock.js` lays one road from the ear to the tail, piece by piece: `road(length, fall)`, `gap`, `spire` (a gap that a mast falls
 across just in time) and `leg` (a wide gap whose own leg breaks when RIG gets there, whatever his speed: `LEG.tell` before, `LEG.fall` without
-weight). `L.wake` is how far it has come apart behind him; `chase()` says how fast it comes. Nobody can lose here: a fall sets him down on the
-far side, the last armor is never taken, the last metres of tail never peel. After moving anything, let somebody play it who does nothing at
+weight). `L.wake` is how far it has come apart behind him; `chase()` says how fast it comes: at a pace of its own (`PACE`), so speed is distance you
+keep. `L.lead` 0..1 and `L.ahead` say whether he's away from it; then a tower with `ramp` jams halfway and throws him (`ramps()`), and the
+breath carries further (`L.breath.more`). Whoever is caught is thrown on: for nothing the first time, for armor after that, and once somebody
+has died here (`run.flags.shockOnce`) the last armor stays on. The ends of plates are solid (`WALL`), so a missed gap ends at a wall he can
+run up, not in front of a picture. A fall sets him down on the far side, the last metres of tail never peel. Three parts have a rule of their own: in the ribs a last breath
+(`L.breath`, `lift()`) carries whoever is in the air from one rib to the next, and no further; on the shell a plate (`L.slab`, `slab()`,
+`marks()`) takes him down 280 metres, `track(S, x)` is how high it is with its middle at x, and whoever is on it stays on it; at the tip
+`last()` waits for his jump, slows the clock for it and throws him if it doesn't come. `push()` tells the bot's planner about all three, so
+change them there too. Then `levels/last.js` takes over (`begin(run, true)`). After moving anything, let somebody play it who does nothing at
 all, or only runs: they have to get to the end too. `view/themes/back.js` builds every plate as a piece of its own (`piece`, `pose`, `away`),
 found again in each frame by its number in `run.T.floors`. Who flees there: `levels/shock.foes.js`.
+
+The way there is behind a switch until it's everybody's: `?finale` in the address, `FINALE=1` for the tools (`src/core/finale.js`; it keeps a
+save of its own). `run.ending.into = 'shock'` ends the ear: `pass()` in main.js leaves the last picture on the glass until SHOCK has drawn its
+first, `ui.through()` counts and keeps the level that's over. `run.flags.trip` holds what each level of this climb came to, for the last card.
+
+The fleeing creatures don't think, they play a part. `f.flees(run, f, dt)` takes the place of a creature's own `step` (`stepFoes`), moves it
+and picks from the states its body already draws; the parts are in `sim/foes/flee.js`, one function each. `cast()` makes them harmless:
+no touch, `ghost` (he and his shots pass in front), `shy` (no aim assist, no FIRE hint). More fields for the bodies: `f.d` depth, `f.big` size,
+`f.up` tilt, `f.gaze` what it looks at instead of RIG, `f.row` nothing under its feet. Places hang on the level's parts, legs and spires, never
+on numbers. One at a time: in the stretches of `L.hush` the hound stays out of the picture. The hound alone feels a shot (it yelps), and
+nobody can kill it; `run.flags.hound` is 'alive' once it has jumped after him at the end.
 
 ## After dying
 A retry makes a new run with a new level, but the drawn level stays. So a theme or a boss view
@@ -171,6 +189,10 @@ A level may export the same `level.danger(run, x, y, t)` for hazards that belong
 ## Tools that open a page
 Start the server with `const { port, srv } = await own();` from `tools/own.mjs`, never on a port you
 picked yourself: two tools on one port quietly show each other's copy of the game.
+
+## Changing files while others do too
+`node tools/safe.mjs --copy <new folder>` makes a copy of your own, `node tools/safe.mjs <files in your copy>` puts them back: only if the
+game still starts with them in both ways into the sim, on the title and in every level, all at once, and not over somebody else's change.
 
 ## Before you say it's done
 Run `node tools/check.mjs` (10 to 30 s; `--times` says what took how long): syntax of every module, the sim on every level, that RIG walks up every step and every gun opens every wall, and the real page starting the title and playing every level with its sound on. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.

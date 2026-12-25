@@ -2,17 +2,21 @@
 // (short rollouts of RIG's real physics), takes the best one, and shoots what
 // it can see. Not a genius and not meant to be: skill 0..1 sets reaction and
 // planning quality.
-//   node tools/bot.mjs itch --seeds 6 --skill .7 --time 400 [--human expert|average|novice] [--wander [tells]] [--god] [--at x,y] [--v] [--goal x,y]
+//   node tools/bot.mjs itch --seeds 6 --skill .7 --time 400 [--human expert|average|novice|clumsy] [--wander [tells]] [--god] [--at x,y] [--v] [--goal x,y] [--falls]
 import { Run, DT } from '../src/sim/run.js';
 import { stepPlayer, TUNE } from '../src/sim/player.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BOSSES } from '../src/sim/bosses/index.js';
 import { warm } from '../src/sim/brain.js';
 import { Rng, clamp, hypot } from '../src/core/math.js';
+import { gunKey } from '../src/sim/guns/index.js';
+import { spare } from '../src/sim/cells.js';
 
 const S = 1 / 60, none = [];
+// How much people like each gun, roughly: what two fresh players and range.mjs say. Everyone's taste is a bit their own.
+const LIKE = { RS: 8, AB: 8, AS: 7.5, SS: 7.5, SB: 7.5, RA: 7, BB: 7, RR: 6, AA: 5.5, RB: 5.5 };
 export class Bot {
-  constructor(run, o = {}) { this.skill = o.skill ?? .7; this.rng = new Rng(o.seed || 1); this.plan = null; this.t = 0; this.goal = o.goal; this.best = new Map(); this.graphAt = -1; this.stuck = 0; this.last = null; this.mark = { t: 0, c: 1e9 }; }
+  constructor(run, o = {}) { this.skill = o.skill ?? .7; this.own = o.seed || 1; this.rng = new Rng(this.own); this.plan = null; this.t = 0; this.goal = o.goal; this.best = new Map(); this.graphAt = -1; this.stuck = 0; this.last = null; this.mark = { t: 0, c: 1e9 }; }
 
   // Cost to reach the goal from every ledge: Dijkstra backwards over a graph of
   // hops RIG could plausibly make.
@@ -105,8 +109,16 @@ export class Bot {
     const i = this.plan.act(this.t); this.t += DT * (this.sub || 1);
     return this.shoot(run, i);
   }
+  // A full gun changes only if he wants it to: he presses down in a ring that makes one he likes better.
+  // Somebody with a reaction time presses for where he'll be by then.
+  swap(run, i) {
+    if (run.cells.length < 2) return; const p = run.p, lag = this.h?.lag || 0, x = p.x + p.vx * lag, y = p.y + (p.on ? 0 : p.vy * lag) + .9;
+    const T = this.taste ||= (r => Object.fromEntries(Object.entries(LIKE).map(([k, v]) => [k, v + r.range(-1.5, 1.5)])))(new Rng(this.own * 17 + 5)), like = c => (T[gunKey(c)] ?? 4) - (run.adapted && c.includes(run.adapted) ? 4 : 0);
+    for (const c of run.pickups) if (!c.heal && hypot(c.x - x, c.y - y) < 1.2) { const n = [...run.cells, c.el]; spare({ cells: n, adapted: run.adapted }, 2); if (like(n) > like(run.cells) + .3 && run.frame % 16 < 8) { i.y = -1; return; } }
+  }
   // Aim and fire at whatever matters most and is actually visible.
   shoot(run, i) {
+    this.swap(run, i);
     const e = run.eye(); let tgt = null, bs = 1e9;
     for (const f of run.foes) { if (f.dead || f.ghost || f.hidden || f.flees) continue; const fx = f.x, fy = f.y + f.h / 2, d = hypot(fx - e.x, fy - e.y); if (d > 17 || !run.sees(e.x, e.y, fx, fy)) continue; const s = d - (f.k === 'platelet' ? 6 : f.weak ? 9 : f.k === 'iris' && f.open < .5 ? -8 : 0) + (f.part && !f.weak ? 6 : 0); if (s < bs) { bs = s; tgt = f; } }
     if (tgt) { const d = hypot(tgt.x - e.x, tgt.y - e.y), t = d / 46; const j = (1 - this.skill) * .16; const a = Math.atan2(tgt.y + tgt.h / 2 + (tgt.vy || 0) * t - e.y, tgt.x + (tgt.vx || 0) * t - e.x) + this.rng.range(-j, j); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = true; }
@@ -214,21 +226,38 @@ export class Wanderer extends Human {
   hint(run, x, y, t) { return this.fight(run) && !this.tells ? 0 : run.peril(x, y, t); }
 }
 
+// Somebody who holds the controls for the first time. Knows which way is up, no more: stands there
+// for a while after every landing, looking around and shooting (until a blow is on its way, the
+// water comes or it has just been hit), and gets every other jump wrong,
+// because the thumb lets go too early or stays on too long. The three above never miss a ledge they
+// have worked out; this one shows where missing one costs a lot (--falls lists the places).
+export class Clumsy extends Human {
+  constructor(run, o = {}) { super(run, { ...o, human: 'novice' }); this.dice = new Rng((o.seed || 1) * 977 + 13); this.wait = 0; this.was = null; this.slip = null; this.air = 0; }
+  think(run) {
+    const p = run.p, d = this.dice; if (p.on && p.on !== this.was) { this.was = p.on; this.wait = d.range(1, 4); this.slip = null; }
+    if (this.wait > 0 && (p.hurtT > 0 || run.tide?.y > p.y - 5 || run.peril(p.x, p.y + 1, .5) > 0)) this.wait = DT;
+    if (p.on && this.wait > 0) { this.wait -= DT; this.air = 0; if (this.wait <= 0) this.plan = null; const i = { x: 0, y: 0 }; this.shoot(run, i); return i; }
+    const i = { ...super.think(run) }; if (p.on || p.st !== 'air') { this.air = 0; } else { if (!this.air) this.slip = d.chance(.55) ? { early: d.chance(.5), t: d.range(.12, .4), dir: Math.sign(p.vx) } : null; this.air += DT; }
+    const s = this.slip; if (s?.dir) { if (s.early && this.air > s.t) i.x = 0; if (!s.early && this.air < .45 + s.t) i.x = s.dir; } return i;
+  }
+}
+
 export function play(id, o = {}) {
-  let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
-  const Player = o.wander ? Wanderer : o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, fights: {}, path: [], fires: 0, marks: [], tape: o.tape ? [] : null };
-  let nx = -1;
+  let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score, hp: o.hp }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
+  const Player = o.wander ? Wanderer : o.human === 'clumsy' ? Clumsy : o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, fights: {}, path: [], fires: 0, marks: [], falls: [], tape: o.tape ? [] : null };
+  let nx = -1, stood = null;   // the ledge it last stood on: where a fall began
   while (total < (o.time || 400)) {
     if (run.stop > 0) { run.step({}); run.events.length = 0; total += DT; continue; }   // frozen for show: nobody's turn
     const i = bot.think(run); R.tape?.push(i); run.step({ x: 0, y: 0, ...i }); total += DT;
     const b = run.boss, F = b && (R.fights[b.k] ||= { hits: 0, deaths: 0, time: 0 }); if (F && F.b !== b) { if (F.run !== run) F.time = 0; F.b = b; F.run = run; F.up = false; }
     if (F && !F.won) { F.time += DT; if (b.hp > 0) F.up = true; else if (F.up) F.won = true; F.hits += run.events.filter(e => e.type === 'hurt').length; if (run.over && !F.dead) { F.deaths++; F.dead = true; } if (!run.over) F.dead = false; }
-    for (const e of run.events) { if (e.type === 'hurt') R.hits[e.why] = (R.hits[e.why] || 0) + 1; if (e.type === 'checkpoint') R.marks.push(+total.toFixed(1)); if (o.on) o.on(e, run, total); }
+    for (const e of run.events) { if (e.type === 'hurt') R.hits[e.why] = (R.hits[e.why] || 0) + 1; if (e.type === 'checkpoint') R.marks.push(+total.toFixed(1)); if (e.type === 'reel' && stood) { R.falls.push({ ...stood, lost: null, boss: b?.k }); stood = null; } if (o.on) o.on(e, run, total); }
     run.events.length = 0;
+    if (run.p.on && !run.over) { const { x, y } = run.p; if (stood && y < stood.y - 6) R.falls.push({ ...stood, lost: stood.y - y, boss: b?.k }); stood = { x, y }; }
     if (Math.floor(total / 5) !== nx) { nx = Math.floor(total / 5); R.path.push(`${total.toFixed(0)}s ${run.p.x.toFixed(0)},${run.p.y.toFixed(0)}`); }
     if (run.won || run.ending) break;
     const f = run.path.face(run.p.x); R.far = Math.max(R.far || 0, f.i); R.top = Math.max(R.top || -99, run.p.y);
-    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0) }); if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), { seed: total * 7 | 0, from: c, cells, flags: old.flags, score: old.score }); run.god = o.god; warm(run); bot = new Player(run, o); }
+    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0), from: stood }); stood = null; if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), { seed: total * 7 | 0, from: c, cells, flags: old.flags, score: old.score }); run.god = o.god; warm(run); bot = new Player(run, o); }
   }
   return { run, won: run.won || !!run.ending, time: +total.toFixed(1), ...R, kills: run.kills, end: { x: +run.p.x.toFixed(1), y: +run.p.y.toFixed(1) }, faces: run.path.faces.length };
 }
@@ -244,6 +273,10 @@ if (process.argv[1]?.endsWith('bot.mjs')) {
     if (F.wander || F.fights) for (const [k, f] of Object.entries(r.fights)) console.log(`    ${k}: ${f.won ? 'beaten' : 'not beaten'}, last try ${f.time.toFixed(0)}s, hits ${f.hits}, deaths ${f.deaths}`);
     if (r.deaths.length) console.log('    died at', r.deaths.map(d => `${d.x},${d.y}(${d.why})`).join(' '));
     if (F.v) console.log('    ' + r.path.join(' | '));
+  }
+  if (F.falls) {   // reeled in, or landed more than 6 m further down: the ledges where that began three times or more
+    const at = {}; all.forEach((r, k) => r.falls.forEach(f => { const q = at[`${Math.round(f.x / 4) * 4},${Math.round(f.y / 3) * 3}${f.boss ? ' ' + f.boss : ''}`] ||= { n: 0, reel: 0, lost: 0, who: new Set() }; q.n++; if (f.lost === null) q.reel++; else q.lost += f.lost; q.who.add(k); }));
+    for (const [k, q] of Object.entries(at).filter(q => q[1].n > 2).sort((a, b) => b[1].n - a[1].n)) console.log(`  fell ${q.n}x near ${k}: reeled in ${q.reel}, ${q.n - q.reel} down${q.n > q.reel ? ` by ${(q.lost / (q.n - q.reel)).toFixed(0)} m` : ''}, in ${q.who.size} of ${n} climbs`);
   }
   console.log(`map: ${Bot.nodes} places, drawn ${Bot.maps} times, ${Bot.mapMs.toFixed(0)} ms in all`);
   console.log(`won ${all.filter(r => r.won).length}/${n}   ${((performance.now() - t0) / 1000).toFixed(1)}s of computing`);

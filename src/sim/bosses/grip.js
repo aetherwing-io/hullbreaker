@@ -75,11 +75,10 @@ function* play(run, b) {
   const R = b.L.ramp; run.emit('gripOn', { x: b.focus.x, y: b.focus.y });
   R.kick = i => { let y = 0; for (const h of b.hooks) if (h.sag) y -= h.sag * bump((i - (h.x - R.x0) / 4) / 2.2); if (b.ripple && !b.ripple.left) y += RIPPLE.high * bump((i - b.ripple.at) / RIPPLE.wide); return y; };
   const fight = (function* () { yield* wait(3); for (let n = 0; ; n++) { if (left(b) > 3 || n % 2) yield* ripple(run, b); else yield* tip(run, b); yield* wait(REST - run.diagnosis * .15); } })();
-  let told = false;
-  while (left(b)) { fight.next(); if (!told && left(b) <= 3) { told = true; run.emit('say', { id: 'five_six' }); } yield; }
+  while (left(b)) { fight.next(); yield; }
   // Nothing. You wait to be carried up. It has counted, and it has decided.
   b.phase = 'still'; b.ripple = b.tip = null; run.emit('gripStill', {}); for (const f of run.foes) if (!f.part && !f.dead) f.dead = f.lost = true; run.bolts.length = 0;
-  yield* wait(.8); run.emit('say', { id: 'five_content' }); yield* wait(1.15);
+  yield* wait(.8); b.L.say('five_7'); yield* wait(1.55);      // "Five.", and then half a second of nothing at all
   for (let t = 0; !run.p.on && t < .8; t += DT) yield;
   b.L.grip.big.forEach(h => { h.hold = null; }); if (run.p.caught) run.p.caught = null;
   throwArm(run, b.L); run.boss = null;
@@ -100,7 +99,7 @@ function* tip(run, b) {
   const p = run.p, G = b.L.grip, m = b.tip = { x: clamp(run.landing(.5).x, G.x0 + 2, G.x1 - 2), y: G.y, st: 'mark', left: TIP.tell, k: 0 }; run.emit('tipTell', { x: m.x, y: m.y });
   yield* wait(TIP.tell, (k, s) => { m.k = k; m.left = TIP.tell - s; if (k < .55) m.x = clamp(damp(m.x, run.landing(.4).x, 5, DT), G.x0 + 2, G.x1 - 2); });
   m.st = 'down'; m.left = 0; run.emit('tipDown', { x: m.x, y: m.y }); run.shake(m.x, m.y, .7); if (Math.abs(p.x - m.x) < TIP.r + p.hw && p.y < G.y + 3.2) run.hurt(1, m.x, p.y, 'tip');
-  run.emit('scrap', { x: m.x, y: m.y + 1 }); yield* wait(TIP.stay, k => { m.k = k; }); m.st = 'up'; run.emit('tipUp', { x: m.x, y: m.y }); yield* wait(.4, k => { m.k = k; }); b.tip = null;
+  if (run.foes.filter(f => f.k === 'scrap' && !f.dead).length < 2) run.addFoe('scrap', m.x, m.y + 1, { gen: 1, vx: (m.x < G.x0 + 16 ? 1 : -1) * 5, vy: 9 }); yield* wait(TIP.stay, k => { m.k = k; }); m.st = 'up'; run.emit('tipUp', { x: m.x, y: m.y }); yield* wait(.4, k => { m.k = k; }); b.tip = null;
 }
 // A hook that's been shot loose feels about for something to hold. That may be his boot. It holds him up, finds out, and lets him go.
 function feel(run, b, dt) {
@@ -118,7 +117,7 @@ export function throwArm(run, L) {
   for (const f of T.floors) if (!f.plate || !R.P.includes(f.plate)) f.live = false; for (const b of T.blocks) b.live = false; T.rungs = []; T.bars = [];       // all that goes up with the cable
   for (const [a, n] of FALL.gaps) for (let i = 0; i < n; i++) R.P[a + i].cord = true;
   R.r = seat(R, p); R.loose = true; R.kick = i => 2.6 * bump((i - F.kink) / 2.4); F.kink = 44; shape(R, RECOIL, { rate: 1.5, lag: .003 }); run.arenaKill = -1e9; run.checkpoint = { x: p.x, y: L.grip.y + .1, i: THROWN };
-  for (const f of run.foes) if (!f.dead) f.dead = f.lost = true;
+  for (const f of run.foes) if (!f.dead) f.dead = f.lost = true; for (const c of run.pickups) if (c.cap || c.heal) c.gone = true;       // what hung in the shaft goes up with it
   run.stop = Math.max(run.stop, .12); run.emit('thrown', { x: p.x, y: p.y, far: R.end }); run.shake(p.x, p.y, 1); L.view = 22; F.script = ride(run, L, F);
 }
 // The jerk runs down the arm to him, and off he goes.
@@ -139,6 +138,7 @@ function* bite(run, L, F, secs, told) {
   if (secs) { yield* wait(secs); loosen(run, L, F); }
 }
 // What floated near him comes down with everything else: somebody small, ahead of him.
+const lodge = (run, F, ...at) => { for (const k of at) run.addFoe('rider', 0, 0, { fall: true, plate: F.P[k] }); };      // somebody in the bends
 function drop(run, F, n) { for (let i = 0; i < n; i++) { const q = F.P[Math.min(F.P.length - 1, F.r + 5 + i * 2)]; if (!q.cord) run.addFoe('mite', q.f.x0 + 2, q.f.y0 + 7 + i, { st: 'drop' }); } }
 function loosen(run, L, F) {
   const p = run.p; F.st = 'loose'; F.turn = ((F.turn || 0) + 1) % SHAPES.length; shape(L.ramp, SHAPES[F.turn], { rate: 1.1, lag: .008 }); run.emit('torn', { x: p.x, y: p.y }); run.shake(p.x, p.y, .5);
@@ -152,9 +152,10 @@ function* ride(run, L, F) {
   yield* flung(run, L, F); while (F.s < 128) yield; go('ding'); F.cab = cabin(run, L); run.emit('ding', { x: F.end.x, y: F.end.y });
   yield* until(F, 18, 4);
   go('one'); yield* clicks(run, F); drop(run, F, 2); yield* bite(run, L, F, FALL.bite, true); yield* until(F, 31, 7);
-  go('two'); yield* bite(run, L, F, FALL.bite); yield* patient(run, L, F, 38);
+  lodge(run, F, 34, 38); go('two'); yield* bite(run, L, F, FALL.bite); yield* patient(run, L, F, 38);
   // It has found something to hold on to. Itself.
-  go('loop'); shape(L.ramp, RING, { rate: .85, lag: .004 }); L.view = 38; F.g = 3.4; F.hop = 7.6;
+  go('loop'); run.top = Infinity; run.hush = .001;      // from here on nothing pays, and no hint says what to do (ui/teach.js goes by run.hush)
+  for (const f of run.foes) if (!f.part && !f.dead) f.dead = f.lost = true; shape(L.ramp, RING, { rate: .85, lag: .004 }); L.view = 52; F.g = 3.4; F.hop = 7.6;
   yield* until(F, LOOP[1] + 2, 16, t => { F.loop = smooth(.6, 2.4, t); });
   go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 15); p.vy = FALL.hop; p.flat = .7; } } run.emit('spring', { x: run.p.x, y: run.p.y });
   // The last one only comes when he's over the last hole.
@@ -179,7 +180,7 @@ export function stepFall(run, L, input, dt) {
 function drift(p, dt, F) { if (p.st !== 'air' || p.dive || p.caught) return; p.vy = Math.min(p.vy, F.hop) + ((p.vy > 0 ? TUNE.gravity : TUNE.gravity * 1.12) - F.g) * dt; }
 export function driftPush(L, fake, dt) { const F = L.fall; if (F && F.st !== 'bite') drift(fake.p, dt, F); }
 // Not on his feet when the hooks bit: flat on the plates, and up again. It costs him the second he'd have run in, nothing else.
-function slam(run, F) { const p = run.p; if (!F.slam) return; if (F.st !== 'bite' || p.st === 'recover' || p.caught) F.slam = false; else if (p.on) { F.slam = false; F.slams++; p.vx = 0; p.hurtT = .55; p.grace = Math.max(p.grace, .7); run.emit('slam', { x: p.x, y: p.y }); run.shake(p.x, p.y, .5); } else p.vy = Math.min(p.vy, -26); }
+function slam(run, F) { const p = run.p; if (!F.slam) return; if (F.st !== 'bite' || p.st === 'recover' || p.caught) F.slam = false; else if (p.on) { F.slam = false; F.slams++; p.vx = 0; p.hurtT = .55; p.grace = Math.max(p.grace, .7); run.emit('armSlam', { x: p.x, y: p.y }); run.shake(p.x, p.y, .5); } else p.vy = Math.min(p.vy, -26); }
 // One of its hooks has him by the boot, finds out he isn't the cable, and puts him back.
 function hang(run, F, R, dt) {
   const p = run.p, y = R.P[F.r].f.y0;
@@ -192,20 +193,34 @@ function hang(run, F, R, dt) {
 }
 
 // ---- the lift -----------------------------------------------------------------------
-// It hangs at the far end of the arm by one hook. The counterweight, somewhere far above, would like to come down.
+// It hangs at the far end of the arm, in the last of its hands. The counterweight, somewhere far above, would like to come down.
+//   Shoot the hand, and it lets go. Wait, and it moves a finger, twice, and then it lets go of him by itself.
+// Nothing says so, neither pays, and the run remembers which it was: run.flags.let, 'shot' or 'go'.
+// signs, go: how long he has stood there. Hurting it sets that back. fall: how long he sees the arm go down before the lift goes up.
+export const LET = { signs: [2.5, 5], go: 9, back: 2, fall: 2.8 };
 function cabin(run, L) {
-  const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), up: 0, v: 0, t: 0 };
-  c.hook = run.addFoe('part', 0, 0, { hook: true, cab: true, w: 1.6, h: 1.8, hw: .8, hp: 40, touch: 0, weak: true, ghost: true, points: 100, onDie: (r, f) => r.emit('hookOff', { x: f.x, y: f.y, f }) });
-  return c;
+  const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), up: 0, v: 0, t: 0, wait: 0, sign: 0, let: null }, off = (r, f) => { f.dead = true; c.let ||= 'shot'; r.emit('hookOff', { x: f.x, y: f.y, f, let: c.let }); };
+  c.hook = run.addFoe('part', 0, 0, { hook: true, cab: true, w: 1.6, h: 1.8, hw: .8, hp: 40, touch: 0, weak: true, ghost: true, points: 0, heat: 0, onHit: (r, f) => { c.wait = Math.min(c.wait, LET.back); if (f.hp <= 0) off(r, f); } });      // not a kill: no points, no chain
+  c.off = off; return c;
 }
 function lift(run, L, F, dt) {
   const c = F.cab, p = run.p; if (!c) return; const a = F.end; c.x = a.x + 2; c.y = a.y - .1; run.T.place(c.f, c.x - 2, c.y, c.x + 1.9, c.y);
-  if (!c.hook.dead) { c.hook.x = c.x; c.hook.y = c.y + 4.4; c.hook.ghost = !(p.on === c.f); }
-  else { F.stage = 'up'; F.st = 'loose'; c.t = 0; run.taken = true; run.emit('liftOff', { x: c.x, y: c.y }); }
+  if (!c.hook.dead) {
+    const h = c.hook, on = p.on === c.f; h.x = c.x; h.y = c.y + 4.4; h.ghost = !on; if (on) c.wait += dt;
+    const n = LET.signs.filter(t => c.wait > t).length; if (n > c.sign) run.emit('handSign', { x: h.x, y: h.y, n }); c.sign = n;
+    if (on && c.wait > LET.go) { c.let = 'go'; c.off(run, h); }
+  }
+  if (c.hook.dead) { F.stage = 'up'; F.st = 'loose'; c.t = 0; run.taken = true; run.flags.let = c.let; for (const q of F.P) q.f.live = false; run.emit('liftOff', { x: c.x, y: c.y, let: c.let }); }
 }
-// A fifth of a second of nothing. Then up, past everything, and out of the storm.
+// The arm falls away under him (F.P stays as it was, whoever draws lets it fall by F.cab.t). Then up, past
+// everything, slowly past the disc, and out of the storm.
+const UP = { v: 430, a: 260, brake: 400, slow: 70, disc: [20, -170], out: -420 };
 function rise(run, L, F, dt) {
-  const c = F.cab, p = run.p; c.t += dt; if (c.t > .22) { F.v = approach(F.v, -430, 260 * dt); F.s += F.v * dt; for (const q of F.P) { q.f.live = false; q.f.y0 += F.v * dt * .5; q.f.y1 += F.v * dt * .5; } if (!c.gone) { c.gone = true; run.emit('liftGo', { x: c.x, y: c.y }); run.shake(c.x, c.y, 1); } }
-  run.T.place(c.f, c.x - 2, c.y, c.x + 1.9, c.y); if (F.s < 0 && !F.passed) { F.passed = true; run.emit('say', { id: 'five_four' }); }
-  if (F.s < -420 && !run.won) { run.won = true; run.taken = false; } if (run.won && run.out) run.out.gone = true; return { x: 0, y: 0 };
+  const c = F.cab; c.t += dt;
+  if (c.t < LET.fall) F.v = damp(F.v, 0, 3, dt);
+  else { if (!c.gone) { c.gone = true; run.emit('liftGo', { x: c.x, y: c.y }); run.shake(c.x, c.y, 1); } F.v = approach(F.v, -UP.v, UP.a * dt); if (F.s > UP.disc[1]) F.v = Math.max(F.v, -Math.sqrt(UP.slow ** 2 + 2 * UP.brake * Math.max(0, F.s - UP.disc[0]))); }
+  F.s += F.v * dt; run.T.place(c.f, c.x - 2, c.y, c.x + 1.9, c.y); if (F.s < -60 && !F.passed) { F.passed = true; L.say('five_10'); }
+  if (F.s < UP.out && !run.won) { run.won = true; run.taken = false; }
+  if (run.won && run.out) { run.out.done = run.out.t > 2.2; run.out.t = Math.min(run.out.t, 2.4); }      // done, but never gone: he stands in the lift till the picture does
+  return { x: 0, y: 0 };
 }

@@ -4,7 +4,9 @@ import { fall, FALL, LAST, LEGS } from '../sim/fall.js';
 
 // shot: the trigger. white: nothing left to see. out: from outside, light in every seam. dark: two eyes go.
 // ride: along the body, while its fire goes out. knee: still there. wide: from far away. dust, eye, morning, title.
-export const AT = { gather: 0, shot: .5, white: 1.05, out: 2.5, oh: 4.7, dark: [5.6, 6.4], ride: 7.4, beats: [8.6, 10.6, 13.1, 16.4], knee: 18.6, wide: 21.4, eye: 48.6, small: 51.2, last: 55.4, morning: 60, title: 66.5, done: 80 };
+export const AT = { gather: 0, shot: .5, white: 1.05, out: 2.5, oh: 4.7, dark: [5.6, 6.4], ride: 7.2, beats: [8.1, 11.4], knee: 12.4, wide: 14.6 };
+// Everything after the cut to the plain counts from there. The sounds do too: nobody else keeps these numbers.
+for (const [k, s] of Object.entries({ eye: 27.2, small: 29.8, last: 34, morning: 38.6, title: 45.1, done: 58.6 })) AT[k] = AT.wide + s;
 // Sound is slow, and he is far away. What you see down there you hear a second later.
 export const LATE = 1;
 // One way of coming down: when the far view opens, when the head hits, when the tail does, and the last blow of all.

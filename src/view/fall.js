@@ -15,26 +15,27 @@ const WRIST = { near: ['smoothstep(-215., -330., p.y)', 'vec2(150., -262.)'], fa
 
 export class Falling {
   // scale: units of the world to a pixel of the painting. He looks to the left, so the group is turned round.
-  constructor(sheet, scale, air) {
+  // broken: his skull after SHOCK, exactly over the whole one (studio/beast/skull.py).
+  constructor(sheet, broken, scale, air) {
     const g = this.g = new THREE.Group(); g.scale.set(-scale, scale, 1); this.scale = scale; this.p = []; let n = 0;
-    this.u = { t: { value: sheet }, air: { value: air }, sun: { value: .6 }, gain: { value: .66 }, haze: { value: .05 }, mist: { value: .3 }, mistY: { value: 9 }, eyes: { value: new THREE.Vector3(1, 1, 1) }, fire: { value: 0 }, lamps: { value: 1 }, gone: { value: SPIRES.map(() => 0) }, neck: { value: 0 }, spine: { value: 0 } };
+    this.u = { t: { value: sheet }, broken: { value: broken }, hurt: { value: 0 }, air: { value: air }, sun: { value: .6 }, gain: { value: .66 }, haze: { value: .03 }, mist: { value: .04 }, mistY: { value: 4 }, eyes: { value: new THREE.Vector3(1, 1, 1) }, fire: { value: 0 }, lamps: { value: 1 }, gone: { value: SPIRES.map(() => 0) }, neck: { value: 0 }, spine: { value: 0 } };
     const add = (k, thick = 0, part) => {
       const bend = { value: 0 }, wrist = WRIST[k], m = new THREE.Mesh(quad(part || PIECE[k]), new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, uniforms: { ...this.u, thick: { value: thick }, bend },
         vertexShader: `varying vec2 v, at; varying vec3 w; uniform float neck, spine, bend; ${JOINTS}
           void main(){ v = uv; vec3 p = position; at = p.xy; ${k === 'trunk' ? 'p.xy = body(p.xy);' : wrist ? `p.xy = turn(p.xy, ${wrist[1]}, bend * ${wrist[0]});` : ''}
             vec4 q = modelMatrix * vec4(p, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }`,
-        fragmentShader: `varying vec2 v, at; varying vec3 w; uniform sampler2D t; uniform vec3 air, eyes; uniform float sun, gain, haze, thick, mist, mistY, fire, lamps, gone[${SPIRES.length}];
-          void main(){ vec4 c = texture2D(t, v); if (c.a < .02) discard; vec3 q = c.rgb;
+        fragmentShader: `varying vec2 v, at; varying vec3 w; uniform sampler2D t, broken; uniform vec3 air, eyes; uniform float hurt, sun, gain, haze, thick, mist, mistY, fire, lamps, gone[${SPIRES.length}];
+          void main(){ vec4 c = texture2D(t, v); ${k === 'trunk' ? '{ vec2 h = vec2((v.x * 2528. - 1858.) / 664., 1. - ((1. - v.y) * 2400. - 8.) / 1306.); vec4 b = texture2D(broken, h); if (hurt > .5 && h.x > 0. && h.x < 1. && h.y > 0. && h.y < 1.) c = b; }' : ''} if (c.a < .02) discard; vec3 q = c.rgb;
             ${k === 'trunk' ? SPIRES.map(([x, a, b], i) => `if (gone[${i}] > .5 && abs(at.x - (${x}.)) < ${WIDE}. && at.y > ${a}. && at.y < ${b + 6}.) discard;`).join(' ') : ''}
             float warm = smoothstep(.2, .6, q.r - q.b), lit = warm * smoothstep(.45, .85, q.r);
             ${k === 'trunk' ? `// The lungs. Without their fire they're slag.
             { vec2 a = vec2(-20., 95.), d = vec2(440., 215.), e = at - a; float in_ = smoothstep(105., 60., length(e - d * clamp(dot(e, d) / dot(d, d), 0., 1.))) * warm; q = mix(q, mix(q * vec3(.16, .13, .15), q * vec3(1.9, 1.25, .8), fire), in_); lit *= 1. - in_; }
-            ${EYES.map(([x, y], i) => `{ float r = length(at - vec2(${x}., ${y}.)), e = smoothstep(25., 21., r); q = mix(q, mix(vec3(.05, .05, .055) + .1 * q, vec3(1.5, .95, .42) * (1. - r / 60.), eyes[${i}]), e); }`).join(' ')}` : ''}
+            ${EYES.map(([x, y], i) => `{ float r = length(at - vec2(${x}., ${y}.)), e = smoothstep(25., 21., r); q = mix(q, mix(vec3(.05, .05, .055) + .1 * q, vec3(1.5, .95, .42) * (1. - r / 60.), eyes[${i}]), e * max(1. - hurt, step(.01, eyes[${i}]))); }`).join(' ')}` : ''}
             q = mix(q, q * vec3(.3, .32, .4), lit * (1. - lamps));
             float l = dot(q, vec3(.3, .59, .11)); q = mix(vec3(l), q, .86) * gain * mix(vec3(.66, .77, .88), vec3(1.07, 1., .93), sun);
-            // What stands behind lies in his own shadow: darker and bluer, not paler. The mist is only at his feet.
-            q = mix(q, q * vec3(.42, .5, .58) + vec3(.035, .05, .06), clamp(thick * 4., 0., 1.)); float f = clamp(haze + mist * smoothstep(mistY, 0., w.y), 0., 1.); gl_FragColor = vec4(mix(q, air * .8, f), c.a); }`,
+            // What stands behind lies in his own shadow: darker and bluer, not paler. And what's near the ground is heavy, not misty.
+            q = mix(q, q * vec3(.36, .44, .52) + vec3(.007, .011, .014), clamp(thick * 4., 0., 1.)) * mix(.62, 1., smoothstep(-5., 7., w.y)); float f = clamp(haze + mist * smoothstep(mistY, 0., w.y), 0., 1.); gl_FragColor = vec4(mix(q, air * .8, f), c.a); }`,
       })); m.renderOrder = 4 + n++ * .01; m.frustumCulled = false; m.bend = bend; g.add(m); return m;
     };
     const leg = (L, i) => ({ L, i, pillar: add('pillar', L.near ? 0 : .15), gear: add('gear', L.near ? 0 : .15), s: Math.hypot(...STRUT) * L.g });

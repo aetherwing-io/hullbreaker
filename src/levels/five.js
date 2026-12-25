@@ -1,6 +1,9 @@
 import { Level } from './kit.js';
-import { W, RISE, line, height, buildArms, stepArms } from '../sim/arm.js';
+import { W, RISE, line, height, layArms, buildArms, stepArms } from '../sim/arm.js';
 import { ramp, stepFall, throwArm, driftPush, THROWN } from '../sim/bosses/grip.js';
+import '../sim/foes/index.js';   // first: the foes and their list import each other, and the list has to begin
+import { rodDanger } from '../sim/foes/rod.js';
+import { riderDanger } from '../sim/foes/rider.js';
 
 // FIVE. BRITTLE's first level: the arm in the lift shaft, twice round the cable, five hooks, and
 // down again with the arm it throws away. (day/bestiary/five.md has the whole idea.)
@@ -8,7 +11,7 @@ import { ramp, stepFall, throwArm, driftPush, THROWN } from '../sim/bosses/grip.
 // falls past everything he has climbed.
 export const GRIP = 360;
 export function five() {
-  const L = new Level('five', { title: 'FIVE', theme: 'cable', gait: 0, start: { x: 4, y: 0 }, adapts: false, arms: [], view: 18, step, push, stand });
+  const L = new Level('five', { title: 'FIVE', theme: 'cable', gait: 0, start: { x: 4, y: 0 }, adapts: false, arms: [], view: 18, step, push, stand, danger });
   let f;
   // arm: a road on coil n. go: the pieces of it that let go, see sim/arm.js.
   const arm = (x0, x1, n, go = []) => L.arms.push({ x0, x1, n, go });
@@ -22,18 +25,18 @@ export function five() {
 
   // 2. THE FIRST BEND. Fast, on a road that takes you up and round.
   f = L.face(W, 60); steel(9, 15, 15.6); steel(17.5, 24, 19.4); mark(3, 0).item(20.6, 21, 'S')
-    .wave([1, 8, 20, 22], [['mite', 15, 14.4], ['mite', 18, 15], ['ywing', 24, 24, { wait: .7 }]]);
+    .wave([1, 8, 20, 22], [['mite', 15, 14.4], ['mite', 18, 15], ['ywing', 24, 24, { wait: .7 }], ['rider', 11, 14, { shy: true }]]);
 
   // 3. UP. The first piece that takes you to the next coil, and there's no other way: this has to be learned, or the end means nothing.
-  f = L.face(W, 60); steel(1, 8, 30); steel(13.6, 22, 31); L.ups = [{ x: 75, to: { x: 78, y: 31 } }]; steel(25, 30, 34.8); f.item(4, 32, '?', { heal: 1 })
-    .wave([0, 14, 18, 27], [['mite', 17, 31.6], ['mite', 20, 31.6], ['mast', 28, 35, { post: 1 }]]);
+  f = L.face(W, 60); steel(1, 8, 30); steel(13.6, 22, 31, { grid: 3 }); L.ups = [{ x: 75, to: { x: 78, y: 31 } }]; steel(25, 30, 34.8, { grid: 3 }); f.item(4, 32, '?', { heal: 1 })
+    .wave([0, 14, 18, 27], [['mite', 16, 31.3, { den: 2 }], ['mite', 18, 31.3, { den: 2 }], ['mite', 20, 31.3, { den: 2 }], ['rod', 27.6, 34.8, { first: 1.1 }]]);
 
   // 4. THE BALCONIES. Bare steel, and who sits on it.
-  f = L.face(W, 60); steel(2.6, 8, 38.4); arm(96, 180, 1, [[150, 178, RISE, { numb: true }]]); steel(11, 17, 46.6); steel(20, 26, 49.6); mark(9, 1)
-    .item(23, 51.4, 'B').wave([1, 34, 20, 48], [['ywing', 18, 52], ['iris', 25, 53], ['phage', 26, 50]]);
+  f = L.face(W, 60); steel(2.6, 8, 38.4); arm(96, 122, 1); arm(146, 180, 1, [[150, 178, RISE, { numb: true }]]); steel(11, 17, 46.6, { grid: 4 }); steel(20, 26, 49.6, { grid: 4 }); mark(9, 1)
+    .item(23, 51.4, 'B').wave([1, 34, 20, 48], [['ywing', 18, 52], ['rod', 24.6, 49.6], ['phage', 26, 53]]);
 
-  // 5. SCRAPS. A deck with no railing.
-  f = L.face(W, 60); steel(6, 20, 51.6); f.item(13, 53.6, '?').wave([1, 44, 18, 56], [['mite', 12, 52], ['mite', 15, 52], ['mite', 19, 52], ['hound', 27, 53]]);
+  // 5. SCRAPS. The arm goes in behind the cable for a stretch. A deck with no railing and nothing under it.
+  f = L.face(W, 60); steel(7, 20, 50.4); f.item(13, 53.6, '?').wave([1, 44, 18, 56], [['scrap', 11, 50.5], ['scrap', 17, 50.5, { dir: 1 }], ['hound', 29, 54, { wait: .8 }]]);
 
   // 6. ASK FOR IT. This piece doesn't feel you. Its hooks are lit, and again that's the only way.
   f = L.face(W, 60); mark(1, 1); steel(1, 7, 66.6); steel(12.6, 21, 67); L.ups.push({ x: 164, to: { x: 167, y: 67 } }); steel(23.6, 29, 71.2); f.item(4, 68.6, 'R')
@@ -43,39 +46,50 @@ export function five() {
   f = L.face(W, 60); steel(0, 4.6, 74.6); arm(186, 218, 2); arm(228, 300, 2, [[241, 266, RISE, { numb: true }], [270, 300, RISE]]); mark(8, 2).item(20, 83, '?', { heal: 2 }); steel(17, 23, 84.6)
     .wave([5, 74, 26, 90], [['bulwark', 24, 82], ['ywing', 14, 90, { wait: .5 }]]);
   // 8. THE HOLE. Lightning has been here: three plates are gone.
-  f = L.face(W, 60); f.wave([1, 80, 28, 96], [['hound', 26, 89], ['mite', 20, 87], ['mite', 22, 87]]);
+  f = L.face(W, 60); f.wave([1, 80, 28, 96], [['hound', 26, 89], ['mite', 20, 87], ['rider', 24, 87.4]]);
 
   // 9. THE DOORMAN. He's standing on a piece whose hooks you can see.
   f = L.face(W, 60); steel(1, 6, 96.4); steel(10, 17, 100.6); f.item(13.4, 102.4, 'S'); mark(-2, 2)
     .wave([-6, 84, 20, 104], [['bulwark', 18, 92.8], ['mast', 13, 101, { post: 1 }]]);
   // 10. UP AGAIN, or round by the steel.
-  f = L.face(W, 60); f.rungs(4.2, 98.4, 6, 107.6); steel(1, 7.6, 108.2); steel(13, 21.4, 109.2); steel(24.6, 30, 113); mark(1, 2)
-    .item(4, 110, 'A').wave([1, 92, 24, 104], [['ywing', 18, 110], ['iris', 23, 107], ['mite', 17, 110], ['mite', 19, 110]]);
+  f = L.face(W, 60); f.rungs(4.2, 98.4, 6, 107.6); steel(1, 7.6, 108.2, { grid: 10 }); steel(13, 21.4, 109.2, { grid: 11 }); steel(24.6, 30, 113, { grid: 11 }); mark(1, 2)
+    .item(4, 110, 'A').wave([1, 92, 24, 104], [['ywing', 18, 110], ['rod', 2.4, 108.2, { first: 3 }], ['rod', 28.4, 113, { first: 1.6 }], ['rider', 24, 100]]);
 
   // 11. THE TEA PLACE. Out of the wind. Nobody.
   f = L.face(W, 60); steel(1, 6.4, 116.6); arm(306, 354, 3, [[326, 350, RISE]]); steel(11, 23, 125.6); mark(9, 3).item(15, 127.4, '?', { heal: 3 }).item(19, 127.4, 'B');
   // 12. EVERYTHING.
-  f = L.face(W, 60); steel(3, 13, 137.4); f.item(8, 139.4, '?').wave([0, 120, 20, 142], [['hound', 26, 131], ['mast', 8, 137.6, { post: 1 }], ['ywing', 14, 142, { wait: .8 }]]);
+  f = L.face(W, 60); steel(3, 13, 137.4, { grid: 12 }); f.item(8, 139.4, '?').wave([0, 120, 20, 142], [['hound', 26, 131], ['rod', 11.4, 137.4, { first: 2.4 }], ['scrap', 20, 130], ['ywing', 14, 142, { wait: .8 }]]);
 
   // 13. FIVE HOOKS. Straight above 7 and 1. The road here is the first stretch of the arm it will throw away; the rest of that goes up to the disc.
   const y = line(GRIP, 3); f = L.face(400, 0); L.grip = { x0: GRIP, x1: GRIP + 32, y }; steel(3, 8.6, y + 5.4); steel(23.4, 29, y + 5.4);
   f.point(3, y).wave([3, y - 2, 32, y + 12], [], { boss: 'grip' });
   L.exit = { x: GRIP + 16, y, how: 'script' };
+  f.ledge(-6, 34, y, y, { look: 'none', stub: true });      // only until the arm itself is there (see step): a saved spot needs a floor
+  layArms(L);
   return L;
 }
 
 function step(run, input, dt) {
   const L = this;
-  // The arms only come now, after RIG: whoever starts at a checkpoint on one is put on top of it.
-  if (!L.plates) { buildArms(run, L); ramp(run, L); const p = run.p, g = run.T.ground(p.x, p.y + 1.2); if (g && g.y > p.y - .3) p.y = p.safe.y = g.y + .02; if (run.checkpoint.i === THROWN) throwArm(run, L); }
+  if (!L.plates) { buildArms(run, L); ramp(run, L); run.T.floors.find(f => f.stub).live = false; if (run.checkpoint.i === THROWN) throwArm(run, L); }
+  count(run, L);
   if (L.fall) return stepFall(run, L, input, dt);
   stepArms(run, L, dt);
 }
+// It counts what is holding on to the cable, and he makes six. It says so once, when he's up; "Five." before it
+// throws the arm away, and "One." at the very end (sim/bosses/grip.js). Everything else its hands say.
+function count(run, L) {
+  L.say ||= id => run.emit('say', { id });
+  const tip = L.spans[0]; if (!L.six && !L.fall && (tip.st === 'up' || run.p.x > tip.x1)) { L.six = true; if (run.checkpoint.i < 1) L.say('five_2'); }
+}
 function push(fake, dt, t) { driftPush(this, fake, dt, t); }
+// What anybody can see coming: a blue edge on the steel, a door about to shut.
+function danger(run, x, y, t) { return Math.max(rodDanger(run, x, y, t), riderDanger(run, x, y, t)); }
 // For the bots, once somebody asks a level too: on up the arm, some way ahead of him.
 function stand(run) {
   const F = this.fall, p = run.p;
   if (!this.spans) return null;
-  if (!F) { const q = this.ups.find(q => p.x > q.x - 45 && p.x < q.x + 16 && p.y < q.to.y - 1), s = q && this.spans.find(s => q.x > s.x0 && q.x < s.x1); return !s || p.x < s.x0 - 12 ? null : s.k > .7 ? q.to : { x: q.x, y: height(s.n, s, q.x) }; }
+  if (!F) { const q = this.ups.find(q => p.x > q.x - 45 && p.x < q.x + 16 && p.y < q.to.y - 1), s = q && this.spans.find(s => q.x > s.x0 && q.x < s.x1); if (!s || p.x < s.x0 - 12) return null; if (s.k > .7) return q.to;
+    const h = s.o.numb && s.hooks.find(h => !h.dead), x = h ? h.x - 2 : q.x; return { x, y: height(s.n, s, x) }; }
   if (F.stage === 'up') return null;
   if (F.cab && F.r > 80) return { x: F.cab.x, y: F.cab.y }; let k = Math.min(F.P.length - 1, F.r + 7); while (F.P[k].cord) k++; const f = F.P[k].f; return { x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2 }; }

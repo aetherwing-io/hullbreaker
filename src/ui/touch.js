@@ -29,7 +29,7 @@ const ARROW = TABLET ? 2.6 : 2;                                                 
 const FLICK = 280, HOLD = 90, HOP = 260, STAY = 620, ROLL = 220;                         // milliseconds
 export const hops = () => save.set.flickup ?? true;
 export const auto = () => save.set.autofire ?? !TABLET;
-const LETGO = { AS: 1 };                                                                   // guns whose shot is the letting go
+const LETGO = { AS: 1, AA: 1 };                                                            // guns whose shot is the letting go
 
 // Where a finger has been in the last moment, as t, x, y, t, x, y: the older of it is dropped.
 const lately = (W, t) => { while (W.length > 6 && W[3] < t - 50) W.splice(0, 3); return W; };

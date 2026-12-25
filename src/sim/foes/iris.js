@@ -1,6 +1,6 @@
 import { clamp, hypot, angDiff, angTo } from '../../core/math.js';
 import { to, bolt, BOLTS } from './index.js';
-import { askToken, giveToken } from '../director.js';
+import { askToken, giveToken, spot } from '../director.js';
 import { framed } from './frame.js';
 
 // Iris: a turret socketed into the hull. Shut, it's armor. It has to open to
@@ -10,7 +10,7 @@ import { framed } from './frame.js';
 //   mode 'orb'   a slow ball that follows you until you shoot it
 const TELL = { fan: .55, beam: 1.05, orb: .7 }, HOT = { fan: 1.3, beam: 1.5, orb: 1 }, SHOWN = .7;
 export const iris = {
-  onDie(run, f) { (run.sockets ||= []).push({ x: f.x, y: f.y }); },   // an empty socket a platelet can refit
+  onDie(run, f) { (run.sockets ||= []).push({ x: f.x, y: f.y }); (run.flags.fell ||= {})[spot(f.x, f.y)] = 1; },   // an empty socket a platelet can refit
   hp: 34, w: 1.5, h: 1.5, points: 250, heat: .08, touch: 0, adapts: true,
   init(run, f, o) {
     BOLTS.tracker ||= tracker;

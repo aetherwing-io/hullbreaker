@@ -1,4 +1,4 @@
-import { Level } from './kit.js';
+import { Level, RIM } from './kit.js';
 import { callLift } from '../sim/leave.js';
 
 // RASH. Inside the knee. In through the torn plate, along a crawlway, up the
@@ -9,7 +9,7 @@ const G = 7.6;
 export const MAW = { x0: 3.2, x1: 28.8, y0: 172, valves: [207.6, 238.1], lid: 268, top: 271.5, perch: 274.5 }; // the boss shaft
 
 export function rash() {
-  const L = new Level('rash', { title: 'RASH', theme: 'knee', gait: G, start: { x: 5, y: 0 }, enter: { door: true, dx: -1.7, deep: 2.3, t: .85 }, tick, crushers: [], wheels: [] });
+  const L = new Level('rash', { title: 'RASH', theme: 'knee', framed: true, rim: RIM, gait: G, start: { x: 5, y: 0 }, enter: { door: true, dx: -1.7, deep: 2.3, t: .85 }, tick, crushers: [], wheels: [] });
   let f;
   const face = (w, turn, o) => Object.assign(L.face(w, turn, o), {
     // A gear with n pedals to stand on. It turns with run.time, so the picture and the pedals agree.
@@ -61,9 +61,9 @@ export function rash() {
   f.point(4, 24)
     .ledge(10, 15, 20.4).ledge(17, 23, 18).ledge(25, 46, 21)                                                       // a net, for the first try
     .wheel(18, 30, 6.4, 6, 4.2, { period: 18, dir: 1 }).ledge(16.4, 19.6, 30.2, 30.2, { look: 'hubcap' })
-    .ledge(27, 34.6, 34.6, 34.6, { look: 'plate' })
-    .block(35.6, 30, 39, 34.4, { look: 'piston', mv: { kind: 'lift', y: 9.8, period: G, phase: .1 } })
-    .ledge(39.8, 42.4, 38.4).ledge(27, 34.8, 44.6, 44.6, { look: 'plate' })
+    .ledge(27, 35.5, 34.6, 34.6, { look: 'plate' }).point(28.6, 34.6)                                             // halfway: from here it's the piston, not the wheel again
+    .block(35.6, 30, 39, 34.4, { look: 'piston', mv: { kind: 'lift', y: 9.8, period: G, phase: .1 } })            // the decks reach right up to it: no slit to fall through
+    .ledge(39.1, 42.4, 38.4).ledge(27, 35.5, 44.6, 44.6, { look: 'plate' })
     .ledge(7.5, 27.4, 45.6, 45.6, { look: 'plate' })
     .hammer(20.6, 23.8, 46.5, 5.6, .03).hammer(13.6, 16.8, 46.5, 5.6, .36)
     .wheel(9, 53.2, 5, 6, 3, { period: G / 2, n: 6, dir: -1, at: .1 })
@@ -72,7 +72,7 @@ export function rash() {
     .prop('suit', 28.6, 34.6).prop('chain', 24.6, 60, { l: 15, d: -1.6 }).prop('chain', 5.4, 44, { l: 13, d: -2 })
     .item(18, 38.6, 'B').item(41, 40.4, '?', { heal: 1 }).item(25.4, 57.2, 'A')
     .wave([6, 22, 24, 38], [['ywing', 26, 40], ['ywing', 29, 41, { wait: 1.4 }]])
-    .wave([24, 32, 36, 40], [['iris', 31, 39.4], ['hound', 33, 35, { wait: .4 }]])
+    .wave([24, 32, 36, 40], [['iris', 31, 39.4], ['hound', 33, 35, { wait: 1.2 }]])
     .wave([26, 43, 40, 50], [['platelet', 11, 46, { wait: .2 }]])
     .wave([4, 45, 13.2, 52], [['bulwark', 18.7, 46.4], ['iris', 18.7, 54.6, { wait: 1.6 }]])          // it drops in behind you, between the hammers, with one still to get past
     .wave([12, 58, 30, 68], [['mast', 40, 62.2], ['ywing', 36, 70, { wait: 1 }]]);
@@ -165,6 +165,7 @@ export function rash() {
   f.prop('lift', 12.4, MAW.perch); L.liftX = f.X(12.4);
 
   L.ambient = { every: 9.5, spawn(run) {
+    if (run.flags.maw === 'dead') return;   // it's over: nobody comes any more
     const p = run.p, side = run.rng.sign(), x = p.x + side * run.rng.range(5, 11), F = run.path.face(p.x);
     if (run.level.faces[F.i].set === 'vista' || run.path.bendBetween(p.x, x) || x < 2) return;
     const g = run.T.ground(x, p.y + 11), firm = g && g.y > p.y - 5 && !run.T.solid(x, g.y + .5);
