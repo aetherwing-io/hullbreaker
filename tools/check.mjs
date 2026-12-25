@@ -21,7 +21,7 @@ const same = async () => { for (const r of await Promise.all(ALL.map((l, i) => i
 const steps = async () => { const r = await run(['tools/steps.mjs']); if (!r.ok) bad.push('runs on the spot: ' + r.out.trim().split('\n').filter(l => !/, 0 places/.test(l)).join(' ').slice(0, 300)); return 'he walks up every step'; };
 const kind = async () => { const r = await run(['tools/promises.mjs']); if (!r.ok) bad.push('promise ' + r.out.trim().split('\n').filter(l => /BROKEN|Error/.test(l)).join(' ').slice(0, 300)); return 'promises kept'; };
 const duel = async () => { const r = await run(['tools/overduel.mjs', root, '120']); if (!r.ok) bad.push('Killer T can be skipped: ' + r.out.trim().slice(0, 300)); return 'nobody skips the duel'; };
-const halves = async () => { const r = await run(['tools/halves.mjs']); if (!r.ok) bad.push('pictures: ' + r.out.trim().split('\n').filter(l => /HALF|Error/.test(l)).join(', ').slice(0, 300)); return 'every picture has its half'; };
+const halves = async () => { if (!chromium) return 'pictures not compared'; const r = await run(['tools/halves.mjs']); if (!r.ok) bad.push('pictures: ' + r.out.trim().split('\n').filter(l => /HALF|Error/.test(l)).join(', ').slice(0, 300)); return 'every picture has its half'; };
 const page = async () => {
   if (!chromium) return 'no browser here, pages not tried';
   const { port, srv } = await own();
