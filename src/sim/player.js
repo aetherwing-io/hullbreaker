@@ -254,7 +254,8 @@ function rush(run, p, v, fell = 0) {
 // A helmet that only clips the corner of something overhead slips round it.
 function nudge(T, p, dt) {
   const y = p.y + p.h + p.vy * dt, l = T.solid(p.x - p.hw * .88, y), r = T.solid(p.x + p.hw * .88, y); if (!l === !r) return;
-  const q = l || r, x = l ? q.x1 + q.px + p.hw * .92 : q.x0 + q.px - p.hw * .92; if (Math.abs(x - p.x) > .34 || p.vx * (x - p.x) < -1 || p.y + p.h > q.y0 + q.py + .05) return;
+  // Clear of it with his whole width: 3 cm inside, and body.js no longer sees a wall there and lets him walk in.
+  const q = l || r, x = l ? q.x1 + q.px + p.hw + .002 : q.x0 + q.px - p.hw - .002; if (Math.abs(x - p.x) > .37 || p.vx * (x - p.x) < -1 || p.y + p.h > q.y0 + q.py + .05) return;
   if (!T.solid(x + (l ? 1 : -1) * p.hw, y) && !T.solid(x + (l ? 1 : -1) * p.hw, p.y + .1)) p.x = x;
 }
 function kick(run, p, side, ix, iy) {
