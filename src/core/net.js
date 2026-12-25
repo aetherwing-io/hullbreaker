@@ -22,7 +22,17 @@ function first(url, ask) {
   });
 }
 
-export const get = (url, as = 'json') => first(url, async u => { const r = await fetch(u); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { gone: r.status === 404 }); return r[as](); });
+// There are two roads to the server (see tools/site.mjs): a request without credentials gets a
+// connection of its own. We start on the one that was faster, and ask again on the other.
+const road = (u, n) => fetch(u, { credentials: (+(globalThis.document?.documentElement.dataset.road || 0) + n) % 2 ? 'omit' : 'same-origin' });
+const nth = u => +(u.match(/again=(\d+)/)?.[1] || 0);
+
+export const get = (url, as = 'json') => first(url, async u => { const r = await road(u, nth(u)); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { gone: r.status === 404 }); return r[as](); });
 
 // An image that is really there, or null.
-export const picture = url => first(url, u => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error(url)); i.src = u; })).catch(() => null);
+const image = src => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error(src)); i.src = src; });
+export const picture = url => first(url, async u => {
+  const n = nth(u); if (!n && !+(document.documentElement.dataset.road || 0)) return image(u);
+  const r = await road(u, n); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { gone: r.status === 404 });
+  const o = URL.createObjectURL(await r.blob()); try { return await image(o); } finally { URL.revokeObjectURL(o); }
+}).catch(() => null);
