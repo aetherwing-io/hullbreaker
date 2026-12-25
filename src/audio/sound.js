@@ -1,3 +1,4 @@
+import { get } from '../core/net.js';
 import { CUES, UI } from './cues.js';
 
 // Everything the player hears. One-shots answer events (cues.js). Loops, music
@@ -30,12 +31,12 @@ export class Sound {
   load() { return this.loading ||= this.fetchAll().catch(e => console.warn('sound:', e.message)); }
   async fetchAll() {
     this.decoder = new OfflineAudioContext(2, 1, 48000);
-    this.man = await (await fetch('sound/manifest.json')).json();
+    this.man = await get('sound/manifest.json');
     const files = Object.values(this.man.sfx).flatMap(m => m.files), n = files.length;
     await Promise.all(Array.from({ length: 6 }, async () => { while (files.length) { const f = files.shift(); try { this.buf[f] = await this.decode(f); } catch { /* a missing sound is silence */ } } }));
     this.loaded = n;
   }
-  async decode(f) { const r = await fetch('sound/' + f); if (!r.ok) throw Error(f); return this.decoder.decodeAudioData(await r.arrayBuffer()); }
+  async decode(f) { return this.decoder.decodeAudioData(await get('sound/' + f, 'arrayBuffer')); }
   track(k) { if (!this.tracks.has(k)) this.tracks.set(k, this.decode(this.man.music[k].file).catch(() => null)); return this.tracks.get(k); }
   parts(name) { const M = this.man.music; return M[name + '_lo'] ? [name + '_lo', name + '_hi'] : M[name] ? [name] : []; }
   // Keep only what this level can ask for: a minute of music is 25 MB once decoded.

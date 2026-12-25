@@ -267,3 +267,4 @@ dt{letter-spacing:.14em;opacity:.72;font-size:1.35rem}dd{margin:0;position:relat
   .line span{animation-name:plain;animation-duration:.4s}.line.out{animation-name:plainout}@keyframes plain{to{opacity:.96}}@keyframes plainout{to{opacity:0}}
   #hud .name.go,#hud .word.go:not(.stay){animation:hold 2s both!important}#hud .word.stay b{animation:none!important}@keyframes hold{0%,85%{opacity:1}to{opacity:0}}
 }
+.stuck{position:fixed;left:0;right:0;bottom:12vh;text-align:center;font:1.4rem system-ui,sans-serif;color:var(--bone)}

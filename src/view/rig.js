@@ -1,3 +1,4 @@
+import { get, picture } from '../core/net.js';
 import { THREE, hook } from './shared.js';
 import { tex } from './materials.js';
 import { damp, clamp } from '../core/math.js';
@@ -74,9 +75,9 @@ export class Sprite {
   tint(r, g, b, a) { this.flash.value.set(r, g, b, a); }
 }
 export async function sheet(name) {
-  let j; try { j = await (await fetch(`art/sprites/${name}.json`)).json(); } catch { console.warn('missing sheet', name); return { frames: {}, ppu: 160, width: 4, height: 4, map: new THREE.Texture(), normal: null }; }
+  let j; try { j = await get(`art/sprites/${name}.json`); } catch { console.warn('missing sheet', name); return { frames: {}, ppu: 160, width: 4, height: 4, map: new THREE.Texture(), normal: null }; }
   const s = { ...j, map: tex(`art/sprites/${name}.webp`, { repeat: false }), normal: tex(`art/sprites/${name}_n.webp`, { srgb: false, repeat: false, fall: '#8080ff' }) };
-  const size = async () => { const i = new Image(); i.src = `art/sprites/${name}.webp`; await i.decode(); s.width = i.naturalWidth; s.height = i.naturalHeight; };
+  const size = async () => { const i = await picture(`art/sprites/${name}.webp`); if (i) { s.width = i.naturalWidth; s.height = i.naturalHeight; } };
   await size(); return s;
 }
 

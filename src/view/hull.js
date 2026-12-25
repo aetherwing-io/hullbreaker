@@ -1,3 +1,4 @@
+import { get } from '../core/net.js';
 import { THREE, U, hook } from './shared.js';
 import { Mesher, WARM, CYAN, ACID, PINK, RED } from './mesher.js';
 import { Rng, lerp, clamp, smooth } from '../core/math.js';
@@ -324,7 +325,7 @@ function foreground(H) {
 // What nine hundred years do to a shell: blasts, claws, rust, patches welded on
 // by people with small ladders. Wrapped onto the curve of the plate under it.
 let DAMAGE = null; const damageMap = tex('art/tex/decals.webp', { repeat: false, fall: '#00000000' }), damageNormal = tex('art/tex/decals_n.webp', { srgb: false, repeat: false, fall: '#8080ff' });
-try { DAMAGE = await (await fetch('art/tex/decals.json')).json(); } catch { console.warn('no damage atlas'); }
+try { DAMAGE = await get('art/tex/decals.json'); } catch { console.warn('no damage atlas'); }
 const KINDS = [['rust', 4, 'top'], ['gouge', 2.4], ['scorch', 2.6], ['patch', 2.6], ['dent', 1.8], ['oil', 1, 'top'], ['coolant', 1, 'top'], ['chevron', 1.4, 'low'], ['roller', .7]];
 function damage(H, cx, cy, hw, hh, d, lift, at, k) {
   const r = new Rng(Math.floor(at * 1e6) + 3), n = r.chance(.34) ? 0 : hw * hh > 9 && r.chance(.4) ? 2 : 1;

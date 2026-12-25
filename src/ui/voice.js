@@ -1,3 +1,4 @@
+import { get } from '../core/net.js';
 import { el } from './dom.js';
 import { covers, TOO_MUCH, EMPTIER } from './room.js';
 
@@ -18,7 +19,7 @@ const extent = p => { const r = document.createRange(); r.selectNodeContents(p);
 
 export class Voice {
   constructor(root, sound) { this.root = root; this.sound = sound; this.lines = {}; this.line = null; this.run = null; this.at = 0; }
-  async load() { try { const r = await fetch('sound/voice/lines.json'); if (r.ok) this.lines = await r.json(); } catch {} }
+  async load() { try { this.lines = await get('sound/voice/lines.json'); } catch {} }
   clear() { this.root.replaceChildren(); this.line = null; }
   // The recording leads whenever there is sound. Without it, the words go alone.
   cue(id) { const q = this.sound; if (!(q?.awake && q.man?.voice[id])) this.show(id); }

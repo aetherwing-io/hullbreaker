@@ -1,0 +1,28 @@
+// Files that get stuck on their way. A browser waits for ever for an answer that never
+// comes, and one such file would be enough to keep the title from showing. So when nothing
+// at all has arrived for a while, whatever is still missing is asked for a second time,
+// alongside. Nothing is ever cancelled: on a slow line the first one may still win.
+const QUIET = [4000, 6000, 10000, 20000, 40000], waiting = new Set();
+let last = 0, clock = 0;
+const came = () => { last = performance.now(); };
+function look() {
+  const quiet = performance.now() - last;
+  for (const w of waiting) if (w.n < QUIET.length && quiet > QUIET[w.n] && performance.now() - w.t > QUIET[w.n]) { w.n++; w.t = performance.now(); w.ask(w.n); }
+  if (!waiting.size) { clearInterval(clock); clock = 0; }
+}
+
+// ask(url) promises the thing itself. Its first copy to arrive wins; it fails when all have.
+function first(url, ask) {
+  return new Promise((done, fail) => {
+    let open = 0, over = false;
+    const w = { n: 0, t: performance.now(), ask: n => { open++; ask(n ? url + '?again=' + n : url).then(v => { came(); if (!over) { over = true; waiting.delete(w); done(v); } }, e => {
+      came(); open--; if (over) return; if (!e.gone && w.n < QUIET.length) { w.n++; setTimeout(() => over || w.ask(w.n), 400 * w.n); open++; setTimeout(() => open--, 400 * w.n); } else if (open <= 0) { over = true; waiting.delete(w); fail(e); } }); } };
+    if (!waiting.size) came();
+    waiting.add(w); clock ||= setInterval(look, 1000); w.ask(0);
+  });
+}
+
+export const get = (url, as = 'json') => first(url, async u => { const r = await fetch(u); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { gone: r.status === 404 }); return r[as](); });
+
+// An image that is really there, or null.
+export const picture = url => first(url, u => new Promise((done, fail) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => fail(new Error(url)); i.src = u; })).catch(() => null);

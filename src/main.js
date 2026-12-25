@@ -7,6 +7,7 @@ import { View } from './view/view.js';
 import { Ui } from './ui/ui.js';
 import { Sound } from './audio/sound.js';
 
+document.documentElement.dataset.code = '1';   // the watchman in index.html can go home
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c');
 const input = new Input(canvas), sound = new Sound(), view = new View(canvas);
@@ -80,7 +81,7 @@ window.HB = {
   advance(sec, inp) { const n = Math.round(sec * 60); for (let k = 0; k < n; k++) { const i = typeof inp === 'function' ? inp(run.time, run) : inp; for (let j = 0; j < 2; j++) run.step({ x: 0, y: 0, ...i }); events(); view.frame(run, 1 / 60, 'play', k < n - 1); ui.frame(run, 1 / 60, 'keys'); } },
 };
 // Our lettering has to be here before a level is built: it gets painted on the hull.
-await Promise.all(['Hull Heavy', 'Hull Plate', 'Hull Breath'].map(f => document.fonts.load(`20px "${f}"`).catch(() => {})));
+await Promise.race([Promise.all(['Hull Heavy', 'Hull Plate', 'Hull Breath'].map(f => document.fonts.load(`20px "${f}"`).catch(() => {}))), new Promise(r => setTimeout(r, 6000))]);
 await view.load();
 await ui.ready();
 if (q.has('auto') || q.has('level')) { ui.hideTitle(); start(levelId); } else title();
