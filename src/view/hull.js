@@ -376,11 +376,11 @@ export const THEMES = {
 // Cables, struts and pipes a few metres from the lens: near-black, soft-edged,
 // sliding past much faster than the wall. Kept thin and sparse.
 function foreground(H) {
-  const g = H.front = new THREE.Scene(), r = new Rng(77), P = [], C = [], I = [], V = new THREE.Vector3(), L = H.level;
+  const g = H.front = new THREE.Scene(), r = new Rng(77), P = [], C = [], N = [], I = [], V = new THREE.Vector3(), O = new THREE.Vector3(), L = H.level;
   if (L.front === false) return;
   const strip = (pts, w, d, a) => { // ribbon through hull points, softness across it
     const b = P.length / 3; pts.forEach(([x, y], i) => { const [nx, ny] = pts[Math.min(i + 1, pts.length - 1)], [qx, qy] = pts[Math.max(0, i - 1)], l = Math.hypot(nx - qx, ny - qy) || 1, ox = -(ny - qy) / l * w, oy = (nx - qx) / l * w; const out = .4 + (d - .4) * Math.sin(Math.PI * i / (pts.length - 1)) ** .7; for (const s of [-1, 1]) { H.path.at(x + ox * s, y + oy * s, out, V);   // both ends are tied to the hull
-    P.push(V.x, V.y, V.z); C.push(s, a); } });
+    P.push(V.x, V.y, V.z); C.push(s, a); H.path.at(x + ox * s, y + oy * s, out + 1, O).sub(V).normalize(); N.push(O.x, O.y, O.z); } });
     for (let i = 0; i < pts.length - 1; i++) { const k = b + i * 2; I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
   };
   for (const f of H.path.faces) {
@@ -390,8 +390,9 @@ function foreground(H) {
       const w = Math.min(r.range(16, 26), f.x1 - f.x0 - 3), x = r.range(f.x0 + 1.5 + w / 2, f.x1 - 1.5 - w / 2), s = r.range(3, 6.5), h = r.range(-3, 5), d = r.range(3.2, 5.2); if (r.chance(.8)) strip(Array.from({ length: 21 }, (_, i) => { const u = i / 20; return [x + (u - .5) * w, y + h * u - Math.sin(u * Math.PI) * s]; }), r.range(.06, .13), d, .92);
     }
   }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('k', new THREE.Float32BufferAttribute(C, 2)); geo.setIndex(I);
-  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: U.fogNear }, vertexShader: 'attribute vec2 k; varying vec2 q; void main(){ q = k; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ float e = 1. - smoothstep(.15, 1., abs(q.x)); gl_FragColor = vec4(c * .3 + e * c * .12, e * q.y); }' }));
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('k', new THREE.Float32BufferAttribute(C, 2)); geo.setAttribute('out3', new THREE.Float32BufferAttribute(N, 3)); geo.setIndex(I);
+  // Nothing hides them, so they hide themselves: a cable shows only on a wall that faces you, and not from far across a bend.
+  const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: U.fogNear }, vertexShader: 'attribute vec2 k; attribute vec3 out3; varying vec2 q; void main(){ vec3 to = cameraPosition - position; q = vec2(k.x, k.y * smoothstep(.3, .6, dot(normalize(to), out3)) * (1. - smoothstep(50., 70., length(to)))); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform vec3 c; void main(){ float e = 1. - smoothstep(.15, 1., abs(q.x)); gl_FragColor = vec4(c * .3 + e * c * .12, e * q.y); }' }));
   m.frustumCulled = false; g.add(m);
 }
 // What nine hundred years do to a shell: blasts, claws, rust, patches welded on

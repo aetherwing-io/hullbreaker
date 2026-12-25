@@ -33,6 +33,8 @@ const K = k => k, HU = k => DYE[k], O = (k, o = {}) => ({ hue: HU(k), ...o });
 // One of the whole pictures: a billboard, a clock, the side of a streetcar.
 const poster = (m, k, w, h, d, o = {}) => { const [u0, v0, u1, v1] = SALVAGE[k]; m.poly('salvage', [[-w / 2, 0, d], [w / 2, 0, d], [w / 2, h, d], [-w / 2, h, d]], { uv: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], ...o }); };
 
+// Everything at once, but only while it loads. In the pause menu time stands still too.
+const loading = (H, dt) => dt > 0 ? !(H.began = true) : !H.began;
 THEMES.gut = H => {
   H.far = H.path.faces.map(() => []); H.lamps = H.lights.map(([x, y, d]) => ({ x, y, d, c: WARM, p: 11, r: 8, soft: 4 })); H.sets = H.path.faces.map(() => []); H.stages = H.path.faces.map((f, i) => stage(H, i));
   cave(H); H.stages.forEach(S => SETS[S.set]?.(H, S));
@@ -456,7 +458,7 @@ function air(H) {
     for (const c of ['near', 'far', 'glow', 'key', 'sky', 'gnd', 'rim']) C[c].lerp(A[c], k); for (const n of ['keyP', 'hemi', 'fill']) C[n] = lerp(C[n], A[n], k); for (let i = 0; i < 3; i++) C.fog[i] = lerp(C.fog[i], A.fog[i], k);
     U.fogNear.value.copy(C.near); const g = Math.max(H.gulp || 0, 1.5 * (V.gloom || 0)), dim = Math.max(.08, 1 - g * .5); U.fogFar.value.copy(C.far).multiplyScalar(dim); U.fogGlow.value.copy(C.glow).multiplyScalar(dim); U.rim.value.copy(C.rim); U.fogDepth.value.set(...C.fog, 0); U.wet.value = .55;
     S.key.color.copy(C.key); MOODS.gut.keyP = C.keyP; S.hemi.color.copy(C.sky); S.hemi.groundColor.copy(C.gnd); S.hemi.intensity = C.hemi * (1 - Math.max(0, g) * .4); S.fill.intensity = C.fill; S.fill.color.copy(C.rim);
-    S.dome.visible = dt <= 0; V.scene.background.copy(C.near);
+    S.dome.visible = loading(H, dt); V.scene.background.copy(C.near);
     const H2 = V.cam.hold, x = run.p.x - run.path.face(run.p.x).x0, wide = set === 'vista' && x > 9 && x < 36; if (!H2 || H2.gut) V.cam.hold = { gut: true, view: { shore: 18.5, trams: 19.5, gullet: 18.5, church: 20, passage: 19, rising: 19.5, vista: wide ? 27 : 19, lake: 21 }[set] || 18, ...(wide ? { y: run.p.y + 8, k: .55 } : set === 'passage' && x < 34 ? { x: run.p.x - x + 23, k: .35 } : {}) };
   });
 }
@@ -480,9 +482,26 @@ function beacon(H) {
     D.world(1, v0, (3 + 7 * glare) * (.6 + q.s * .6), EYE, B.on * (.45 + .3 * glare)); D.world(1, v0, 1.5 * q.s, EYE, B.on); if (glare > .05) D.world(3, v0, Math.min(15, 24 * q.s) * glare, EYE, .5 * glare * B.on);
     H.glare = glare * B.on; });
 }
+// Which face you're looking at. Mostly the one RIG is on, but the camera turns a little early,
+// and late when you step back: what you see has to match the camera. In a turn it changes once,
+// in the first slam, wherever RIG is: run to and fro on a corner and nothing flickers.
+function facing(H, run) { const c = H.view.cam, i = run.path.face(run.p.x).i; if (!c || c.free) return i; const f = c.turn && c.turn.t > .17 ? c.face + c.turn.way : c.face; return Math.abs(f - i) > 1 ? i : f; }
+// The hull hangs loose cables close to the lens and draws them over everything, so one from
+// round the corner would curl in mid-air. In here they fade once they're behind the play plane.
+function cables(H) {
+  const g = H.cables ??= H.front?.children.find(o => o.geometry?.attributes.k && o.material.uniforms?.c); if (!g) return;
+  const u = g.material.uniforms, V = H.view.cam?.c; if (!u.away) { u.away = { value: 40 }; g.material.vertexShader = 'attribute vec2 k; varying vec2 q; uniform float away; void main(){ vec4 v = modelViewMatrix * vec4(position, 1.); q = vec2(k.x, k.y * (1. - smoothstep(away + 2., away + 9., -v.z))); gl_Position = projectionMatrix * v; }'; g.material.needsUpdate = true; }
+  if (V) u.away.value = V.near + 7;
+  // And where there's only sky behind them, there's nothing they could hang from.
+  if (!g.userData.hung) { g.userData.hung = true; const P = g.geometry.attributes.position, K = g.geometry.attributes.k, on = new Set(), O = [0, 0, 0]; for (let j = 0; j < g.geometry.index.count; j += 6) on.add(g.geometry.index.getX(j));
+    for (let a = 0, b; a < P.count; a = b) { b = a + 2; while (b < P.count && on.has(b - 2)) b += 2; const m = a + ((b - a) >> 2) * 2; let best = 99, at = 0;
+      H.stages.forEach((S, i) => { S.world(0, 0, 0).toArray(O); const dx = P.getX(m) - O[0], dz = P.getZ(m) - O[2], x = dx * Math.cos(S.th) - dz * Math.sin(S.th), d = Math.abs(dx * Math.sin(S.th) + dz * Math.cos(S.th) - 4); if (x > 0 && x < S.w && d < best) { best = d; at = i; } });
+      if (['church', 'passage', 'vista', 'lake'].includes(H.stages[at].set)) for (let j = a; j < b; j++) K.setY(j, 0); } K.needsUpdate = true; }
+}
 function tend(H, run, t, dt) {
-  const p = run.p, i = run.path.face(p.x).i, key = dt <= 0 ? -1 : i, L = run.level;
-  if (key !== H.on) { H.on = key; if (H.roof) H.roof.g.visible = key < 0 || i >= H.roof.i; H.sets.forEach((l, j) => { for (const g of l) g.visible = key < 0 || Math.abs(j - i) < 2; }); H.far.forEach((l, j) => { for (const g of l) g.visible = key < 0 || j === i; }); for (const q of H.movers) { const j = run.path.face((q.o.x0 + q.o.x1) / 2).i; if (key < 0 || Math.abs(j - i) < 2) { if (!q.g.parent) H.group.add(q.g); } else q.g.removeFromParent(); } }
+  cables(H);
+  const p = run.p, i = run.path.face(p.x).i, v = facing(H, run), key = loading(H, dt) ? -1 : v, L = run.level;
+  if (key !== H.on) { H.on = key; if (H.roof) H.roof.g.visible = key < 0 || v >= H.roof.i; H.sets.forEach((l, j) => { for (const g of l) g.visible = key < 0 || Math.abs(j - v) < 2; }); H.far.forEach((l, j) => { for (const g of l) g.visible = key < 0 || j === v; }); for (const q of H.movers) { const j = run.path.face((q.o.x0 + q.o.x1) / 2).i; if (key < 0 || Math.abs(j - v) < 2) { if (!q.g.parent) H.group.add(q.g); } else q.g.removeFromParent(); } }
   { const set = H.level.faces[i].set, k = { gullet: .2 * smooth(38, 33, p.y - H.level.faces[i].y0), trams: .1 * smooth(18, 28, p.y - H.level.faces[i].y0), rising: .06, passage: .05 }[set] || 0; H.haloK = damp(H.haloK || 0, k, 2, dt || .01); if (dt > 0 && H.haloK > .01) { const D = H.view.draw; D.glow(p.x + p.dir * 1.2, p.y + 1.6, 9.5, [1, .66, .26], H.haloK, -4.4); D.glow(p.x, p.y + 1, 4.5, [1, .74, .36], H.haloK * .7, -3.4); } }
   // The breath before a hiccup: the light swells and everything holds still.
   const u = 1 - (L.hicT ?? 9) / 1.05; H.gulp = L.hicHold && !L.out ? 0 : u > 0 ? smooth(0, .85, u) : Math.max(-1.1, -1.1 + (t - (H.hicAt ?? -9)) * 2.2) * (t - (H.hicAt ?? -9) < .5 ? 1 : 0);   // sinks and darkens, then leaps and flares
@@ -557,10 +576,10 @@ function acid(H) {
   // line across the picture. Its last few metres are drawn in the pass that has no such limit.
   const lens = { value: 0 }, near = H.sea.material.clone(); near.uniforms = { ...H.sea.material.uniforms, lens }; H.wash = new THREE.Mesh(H.sea.geometry, near); H.wash.frustumCulled = false;
   const glow = [0, 1].map(() => { const l = new THREE.PointLight('#ffb030', 0, 22, 1.3); H.group.add(l); return l; });
-  H.live.push((run, t, dt, cam) => { const p = run.p, i = run.path.face(p.x).i, L = run.level; uni.gulp.value = H.gulp || 0;
-    H.pools.forEach((g, k) => { const y = L.pools[k].y; g.position.y = y; g.visible = dt <= 0 || k === i && Math.abs(y - p.y) < 40 || Math.abs(k - i) < 2 && Math.abs(y - p.y) < 13; });
+  H.live.push((run, t, dt, cam) => { const p = run.p, i = facing(H, run), L = run.level; uni.gulp.value = H.gulp || 0;
+    H.pools.forEach((g, k) => { const y = L.pools[k].y; g.position.y = y; g.visible = loading(H, dt) || k === i && Math.abs(y - p.y) < 40 || Math.abs(k - i) < 2 && Math.abs(y - p.y) < 13; });
     // One sea for the whole cave, cut off along the front of whatever face you're on.
-    const S = H.stages[i], shut = S.set === 'gullet' || S.set === 'passage'; H.sea.position.set(cam.c.position.x, L.pools[i].y - .06 - .5 * (H.gulp || 0), cam.c.position.z); H.sea.visible = !shut || dt <= 0; if (!H.wash.parent) H.front?.add(H.wash); H.wash.visible = H.sea.visible; H.wash.position.copy(H.sea.position); lens.value = cam.c.near + .3; S.world(0, 0, 0).toArray(tmpA); cutv.value.set(Math.sin(S.th), Math.cos(S.th), tmpA[0] * Math.sin(S.th) + tmpA[2] * Math.cos(S.th) - 8.6); runv.value.set(Math.cos(S.th), -Math.sin(S.th), tmpA[0] * Math.cos(S.th) - tmpA[2] * Math.sin(S.th), OPEN.includes(S.set) ? S.w - 2.6 : S.w); if (!i) { runv.value.z -= 80; runv.value.w += 80; } endv.value.set(...outer(L, i).map(Number));
+    const S = H.stages[i], shut = S.set === 'gullet' || S.set === 'passage'; H.sea.position.set(cam.c.position.x, L.pools[i].y - .06 - .5 * (H.gulp || 0), cam.c.position.z); H.sea.visible = !shut || loading(H, dt); if (!H.wash.parent) H.front?.add(H.wash); H.wash.visible = H.sea.visible; H.wash.position.copy(H.sea.position); lens.value = cam.c.near + .3; S.world(0, 0, 0).toArray(tmpA); cutv.value.set(Math.sin(S.th), Math.cos(S.th), tmpA[0] * Math.sin(S.th) + tmpA[2] * Math.cos(S.th) - 8.6); runv.value.set(Math.cos(S.th), -Math.sin(S.th), tmpA[0] * Math.cos(S.th) - tmpA[2] * Math.sin(S.th), OPEN.includes(S.set) ? S.w - 2.6 : S.w); if (!i) { runv.value.z -= 80; runv.value.w += 80; } endv.value.set(...outer(L, i).map(Number));
     const y = L.pools[i].y; glow.forEach((l, k) => { l.intensity = 42 * smooth(20, 2, p.y - y) * (1 + .1 * Math.sin(t * 2 + k * 2)); H.path.at(p.x + (k ? 6 : -6), y + 1.4, -1.2, l.position); });
     if (dt > 0 && p.y - y < 20 && Math.random() < .2) { const F = run.path.face(p.x), x = F.x0 + 1 + Math.random() * (F.w - 2); H.view.fx?.smoke(x, y + .1, 1, [.6, .48, .18], .6, { vy: 1.4, w: .3, op: .3, life: .9, d: R(-3, 1) }); } });
 }

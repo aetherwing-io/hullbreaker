@@ -29,6 +29,8 @@ const AIR = {
 for (const k in AIR) for (const c of ['near', 'far', 'glow', 'key', 'sky', 'gnd', 'rim']) AIR[k][c] = new THREE.Color(AIR[k][c]);
 
 // ---------------------------------------------------------------- the theme
+// Everything at once, but only while it loads. In the pause menu time stands still too.
+const loading = (H, dt) => dt > 0 ? !(H.began = true) : !H.began;
 THEMES.knee = H => {
   H.lamps = []; H.gears = []; H.steam = []; H.sets = H.path.faces.map(() => []);
   breathe(H.mats.get('membrane'));
@@ -567,7 +569,7 @@ function air(H) {
     U.fogNear.value.copy(C.near); U.fogFar.value.copy(C.far); U.fogGlow.value.copy(C.glow); U.rim.value.copy(C.rim); U.fogDepth.value.set(C.fog[0], C.fog[1], C.fog[2], 0); U.wet.value = set === 'shaft' ? .7 : .4;
     S.key.color.copy(C.key); MOODS.knee.keyP = C.keyP; S.hemi.color.copy(C.sky); S.hemi.groundColor.copy(C.gnd); S.hemi.intensity = C.hemi; S.fill.intensity = C.fill; S.fill.color.copy(C.rim);
     // The crawlway has two open ends: daylight at the torn one, the glow of the gearworks at the other.
-    const lx = run.p.x - run.path.face(run.p.x).x0, open = set === 'tear' || set === 'day' || set === 'crawl' && lx < 24; S.dome.visible = open || dt <= 0;   // on the loading screen too, so its shader is ready
+    const lx = run.p.x - run.path.face(run.p.x).x0, open = set === 'tear' || set === 'day' || set === 'crawl' && lx < 24; S.dome.visible = open || loading(H, dt);   // on the loading screen too, so its shader is ready
     if (set === 'crawl') V.scene.background.copy(AIR.gears.far).multiplyScalar(.8); else V.scene.background.copy(C.near).lerp(C.far, ['gears', 'wheel', 'vista'].includes(set) ? .35 : set === 'shaft' ? .3 : 0);
     // Tight in the crawlway, wide where it opens, widest where there's something to look at.
     const H2 = V.cam.hold, x = run.p.x - run.path.face(run.p.x).x0; if (!H2 || H2.knee) V.cam.hold = { knee: true, view: { crawl: 14.5, gears: 19, wheel: 19.5, shaft: 18.5, vista: x > 8 && x < 33 ? 25 : 19 }[set] || 17, ...(set === 'vista' && x > 8 && x < 33 ? { y: run.p.y + 7, k: .6 } : {}) };
@@ -580,7 +582,7 @@ function tend(H, run, t, dt, cam) {
   BEAT.value = 1 + (run.jolt || 0) * 5;
   // Only this stage and its neighbours exist.
   // Shut inside the crawlway, not even both neighbours: whichever end is behind the flesh goes too.
-  const f = run.path.face(p.x).i, lx = p.x - run.path.face(p.x).x0, key = dt <= 0 ? -1 : f * 2 + (H.level.faces[f].set === 'crawl' && lx > 24 ? 1 : 0) + H.movers.length * 100;
+  const f = run.path.face(p.x).i, lx = p.x - run.path.face(p.x).x0, key = loading(H, dt) ? -1 : f * 2 + (H.level.faces[f].set === 'crawl' && lx > 24 ? 1 : 0) + H.movers.length * 100;
   if (key !== H.on) {
     H.on = key; const crawl = H.level.faces[f].set === 'crawl', near = i => key < 0 || i === f || Math.abs(i - f) < 2 && !(crawl && (lx > 24 ? i < f : i > f));
     H.sets.forEach((l, i) => { for (const g of l) g.visible = near(i) && !(g.userData.flat && (cam.turn || cam.face !== i)); });
