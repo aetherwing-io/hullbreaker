@@ -75,18 +75,18 @@ export class Input {
   }
   // shoulder: RIG's shoulder in screen pixels, for mouse aim.
   read(shoulder) {
-    const o = { x: (this.has('r') ? 1 : 0) - (this.has('l') ? 1 : 0), y: (this.has('u') ? 1 : 0) - (this.has('d') ? 1 : 0), jump: this.has('jump'), fire: this.has('fire'), dash: this.has('dash'), purge: this.has('purge'), aim: null };
+    const o = { x: (this.has('r') ? 1 : 0) - (this.has('l') ? 1 : 0), y: (this.has('u') ? 1 : 0) - (this.has('d') ? 1 : 0), jump: this.has('jump'), fire: this.has('fire'), dash: this.has('dash'), purge: this.has('purge'), aim: null, keys: true };   // keys: the directions are exact, a corner is all he can say
     const m = this.buttons | this.tapped; if (m & 1) o.fire = true; if (m & 4) o.dash = true;
     this.taps.clear(); this.tapped = 0; this.fresh = this.playing = true;
     if (this.mouse.on && shoulder) { const x = this.mouse.x - shoulder.x, y = shoulder.y - this.mouse.y; if (hypot(x, y) > 8) o.aim = { x, y }; }
     for (const { g, ax } of this.pads) {
       const b = i => !!g.buttons[i]?.pressed && !(i < 8 && this.stale.has('Pad' + i));
       const x = ax(0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), y = -ax(1) + (b(12) ? 1 : 0) - (b(13) ? 1 : 0);
-      if (x || y) { o.x = x; o.y = y; }
+      if (x || y) { o.x = x; o.y = y; o.keys = !ax(0) && !ax(1); }   // the cross on a pad is four keys
       o.jump ||= b(0); o.dash ||= b(1) || b(6); o.fire ||= b(2) || b(7); o.purge ||= b(3) || b(4);
       if (hypot(ax(2), ax(3)) > .35) { o.aim = { x: ax(2), y: -ax(3) }; o.fire = true; }
     }
-    if (this.touch && this.scheme === 'touch') this.touch.read(o);
+    if (this.touch && this.scheme === 'touch') { o.keys = false; this.touch.read(o); }
     return o;
   }
   take() {

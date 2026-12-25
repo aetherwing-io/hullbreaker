@@ -104,7 +104,7 @@ export function stepPlayer(run, i, dt) {
     }
     if (p.buffer > 0 && p.dashT < K.dashTime * .55 && (p.on || p.air > 0)) p.dashT = 0;
     p.h = p.on && (low(p.x + Math.sign(p.dx) * .9) || low(p.x)) ? 1.05 : 1.7;
-    move(T, p, dt);
+    move(T, p, dt); shoved(T, p);
     if (p.on && p.dy <= 0) p.airDash = 1;
     if (p.wall && Math.abs(p.dx) > .5) p.dashT = 0;
     if (p.dashT <= 0) {
@@ -186,7 +186,7 @@ function stepAir(run, p, i, ix, iy, dt, release) {
 
   const fell = p.vy, floor = p.on;
   if (p.vy > 0) nudge(T, p, dt);
-  move(T, p, dt);
+  move(T, p, dt); shoved(T, p);
   if (p.on) {
     if (!floor) {
       p.vy = 0; p.spin = 0;
@@ -251,12 +251,21 @@ function rush(run, p, v, fell = 0) {
   p.rush = TUNE.rush; p.vy = Math.max(p.vy, Math.min(TUNE.rushV, v * 1.12) + fell * .5); run.emit('wallrun', { x: p.x + p.wall * p.hw, y: p.y, side: p.wall });
 }
 
+// body.js lets go of a wall he's more than 2 cm inside, and he'd walk on into it. Whatever
+// put him there: a hand's breadth or less, and he's back outside.
+function shoved(T, p) {
+  for (const q of T.blocksNear(p.x)) {
+    if (!q.live || q.mv || q.driven || p.y + .3 >= q.y1 + q.py || p.y + p.h - .05 <= q.y0 + q.py) continue;
+    const l = p.x + p.hw - q.x0 - q.px, r = q.x1 + q.px - p.x + p.hw, s = l < r ? -1 : 1, d = Math.min(l, r);
+    if (d > .001 && d < .12 && !T.solid(p.x + s * (p.hw + d), p.y + p.h * .5)) { p.x += s * d; if (p.vx * s < 0) p.vx = 0; }
+  }
+}
 // A helmet that only clips the corner of something overhead slips round it.
 function nudge(T, p, dt) {
   const y = p.y + p.h + p.vy * dt, l = T.solid(p.x - p.hw * .88, y), r = T.solid(p.x + p.hw * .88, y); if (!l === !r) return;
   // Clear of it with his whole width: 3 cm inside, and body.js no longer sees a wall there and lets him walk in.
   const q = l || r, x = l ? q.x1 + q.px + p.hw + .002 : q.x0 + q.px - p.hw - .002; if (Math.abs(x - p.x) > .37 || p.vx * (x - p.x) < -1 || p.y + p.h > q.y0 + q.py + .05) return;
-  if (!T.solid(x + (l ? 1 : -1) * p.hw, y) && !T.solid(x + (l ? 1 : -1) * p.hw, p.y + .1)) p.x = x;
+  if (!T.solid(x + (l ? 1 : -1) * p.hw, y) && !T.solid(x + (l ? 1 : -1) * p.hw, p.y + .1)) { if (p.vx * (x - p.x) < 0) p.vx = 0; p.x = x; }   // and his speed mustn't carry him straight back under it
 }
 function kick(run, p, side, ix, iy) {
   const K = TUNE; p.buffer = p.kickT = p.rush = 0; p.cutable = true;

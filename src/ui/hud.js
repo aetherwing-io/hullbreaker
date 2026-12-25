@@ -100,7 +100,11 @@ export class Hud {
 
     for (const k of ['armor', 'gun', 'tr']) { this.on[k] = Math.max(0, (this.on[k] || 0) - dt); const v = this.on[k] > 0; if (v !== this['v' + k]) { this['v' + k] = v; this[k].classList.toggle('show', v); } }
     // A boss that wants to be looked at: no names and nothing to press beside it.
-    const hush = !!run.boss?.quiet; if (hush !== this.hushed) { this.hushed = hush; for (const e of [this.word, this.name]) { e.style.transition = 'opacity .2s'; hush ? e.style.setProperty('opacity', '0', 'important') : e.style.removeProperty('opacity'); } }
+    // And the titan's words, when they're up here, win over ours: whatever they'd run through steps aside.
+    const over = this.said && !run.boss?.quiet; for (const e of [this.word, this.name]) {
+      const q = over && e.getBoundingClientRect(), hush = !!run.boss?.quiet || !!q && q.left < this.said.right && q.right > this.said.left && q.top < this.said.bottom && q.bottom > this.said.top;
+      if (hush !== e.hushed) { e.hushed = hush; e.style.transition = 'opacity .2s'; hush ? e.style.setProperty('opacity', '0', 'important') : e.style.removeProperty('opacity'); }
+    }
     this.bossBar(run, dt);
     if (this.vtr) this.trace(run, dt);
   }

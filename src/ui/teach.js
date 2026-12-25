@@ -28,7 +28,7 @@ const LESSONS = {
   dive: { word: 'DIVE', max: 6 },
   leap: { word: 'LONG JUMP', max: 6 },
 };
-const EXTRA = new Set(['slide', 'dive', 'leap']), APART = 60, READ = 1.5, TRIES = 2, PATIENCE = 90;   // seconds between any two; up this long, it's been read and never comes back; how often one may be cut short; and how long to wait for somebody to dive on to
+const EXTRA = new Set(['slide', 'dive', 'leap']), APART = 60, READ = 1.5, TRIES = 2, FIRST = 100, PATIENCE = 60;   // seconds between any two; up this long, it's been read and never comes back; how often one may be cut short; how long the others let SLIDE go first; and how long to wait for somebody to dive on to
 const LOST = 8;   // seconds of standing still, after the Face
 const NOW = new Set(['finger', 'shake', 'rail', 'drop']);   // true this second or not at all
 const ORDER = Object.keys(LESSONS), DONE = Object.fromEntries(ORDER.filter(k => LESSONS[k].done).map(k => [LESSONS[k].done, k]));
@@ -91,7 +91,7 @@ export class Teach {
       if (!save.taught.jump || !save.taught.spin || run.duel || run.boss) return false;
       // Up already? Only as long as there's something to do it to, here.
       if (this.k === k) { const M = this.mark; return !!M && Math.hypot(p.x - M.x, p.y - M.y) < (k === 'slide' ? 40 : 9) && (k === 'dive' ? !M.f || !M.f.dead && M.f.y < p.y + 1 : k === 'leap' || !!p.on); }
-      if (k !== 'slide' && !save.taught.slide && this.able < PATIENCE || k === 'leap' && !save.taught.dive && this.able < PATIENCE * 2) return false;   // in this order, unless one never gets its chance
+      if (k !== 'slide' && !save.taught.slide && this.able < FIRST || k === 'leap' && !save.taught.dive && this.able < FIRST * 2) return false;   // in this order, unless one never gets its chance
       const small = f => !f.dead && !f.ghost && !f.part && !f.duel && !f.armor && f.k !== 'killer' && (f.w || 1) <= 1.5;
       if (k === 'slide') { // room, a run, and nothing that needs his attention. Somebody small far enough ahead is welcome. After a minute we ask for less
         const s = Math.sign(p.vx), R = this.able > 60 ? 6 : 10; if (!p.on || Math.abs(p.vx) < 8.5 || run.time < 2.5 || run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < R)) return false;
@@ -99,7 +99,7 @@ export class Teach {
       }
       if (k === 'dive') { // on to somebody. After a while with nobody handy, any good drop, or any good height
         this.under = p.on && foes.find(f => small(f) && Math.abs(f.x - p.x) < 6 && drops(T, p, f)); if (this.under) return true;
-        return this.able > PATIENCE && !close(8) && !run.bolts.length && (p.on ? cliff(T, p) : p.st === 'air' && air(T, p) > 4);
+        const late = this.able > PATIENCE * 1.5; return this.able > PATIENCE && !close(late ? 5 : 8) && (late || !run.bolts.length) && (p.on ? cliff(T, p) : p.st === 'air' && air(T, p) > 4);
       }
       return this.fall > 0 && !!p.on && wide(T, p);
     }

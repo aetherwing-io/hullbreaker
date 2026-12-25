@@ -14,7 +14,7 @@ export class Ghosts {
   // Is this half still being shown? Then no prompt says it a second time.
   showing(k) { return !save.taught.thumbs && !(this.t > GIVE_UP) && this.all.some(g => g.at === k && g.done < SURE); }
   frame(run, dt, touch) {
-    const quiet = !run || run.time < WAIT || run.over || run.hush > 0 || run.p.hurtT > 0;
+    const quiet = !run || run.time < WAIT || run.over || run.hush > 0 || !!run.boss || run.p.hurtT > 0;
     if (save.taught.thumbs || this.t > GIVE_UP) { if (this.on) this.set(false); if (!save.taught.thumbs && !run?.time) this.t = 0; return; }
     if (run && !quiet) {
       this.t = (this.t || 0) + dt; const s = touch.stick, a = touch.aim;

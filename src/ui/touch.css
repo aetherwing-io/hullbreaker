@@ -6,6 +6,8 @@
 #touch .btn.pause{left:50%;top:max(6px,env(safe-area-inset-top))}.tablet #touch .btn.pause{width:46px;height:46px;margin-left:-23px}
 /* THROW is dim while there's nothing to throw, and wears its cell's colour once there is. */
 #touch .btn.purge[class*=" c"]{background:var(--c);opacity:.95}#touch .btn.purge[class*=" c"].dn svg{fill:var(--ink)}
+/* Something he needs to see is behind it. See thin() in touch.js. */
+#touch .btn,#touch .zone{transition:opacity .2s}#touch .btn.dn,#touch .zone.dn{transition:none}#touch .btn.thin,#touch .btn.purge[class*=" c"].thin{opacity:.32}#touch .zone.thin{opacity:.18}
 /* A thumb hides what it's on, so it gets a ring it can't cover. */
 .spot{background:rgba(255,154,60,.75);opacity:0;transition:opacity .18s}.spot:before{content:"";position:absolute;inset:3px;background:rgba(7,18,24,.55);clip-path:inherit}.spot.on{opacity:.8;transition:none}
 .aimer{opacity:0;transition:opacity .12s}.aimer.on{opacity:1;transition:none}.aimer svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--orange);stroke-width:4.5}.aimer .tip{fill:var(--orange);stroke:none}
@@ -41,6 +43,11 @@ body:not(.tablet)[data-scheme=touch] .line:not(.high){margin-left:23vw;margin-ri
 .moves{display:grid;grid-template-columns:auto auto auto;align-items:center;justify-content:start;gap:.5em 1.3em;margin:0;font-size:min(1.4rem,3.3vh);letter-spacing:.08em;white-space:nowrap}
 .moves dt{font-size:1em;letter-spacing:.08em}.moves dd{margin:0;opacity:.7}.moves .k{display:flex;align-items:center;gap:.25em;opacity:1}.moves .k i{font-style:normal;font-size:1.4em;line-height:1;opacity:.85}.moves .k .then{font-size:.72em}
 .moves .key,.moves .pad{font-size:.85em;letter-spacing:0}.moves .mouse{height:1.9em}.moves .way{width:1.5em;height:1.5em;fill:var(--orange)}
+/* Very wide screens have height to spare for it. */
+@media (min-aspect-ratio:2/1) and (min-height:700px){.moves{font-size:min(2rem,3.55vh);gap:.25em .9em}.news.news{font-size:min(1.8rem,4.1vh)}.news.news .clip{width:28.5vh}#pause .how .pm{zoom:1.25}}
+/* A page to read wants a quieter picture behind it. And while the game waits, the titan's words do too. */
+#pause.book:before{background:linear-gradient(98deg,rgba(4,11,15,.95) 0 40%,rgba(4,11,15,.84) 40.200%)}#pause.book .moves dd:not(.k),#pause.book .moves dt{opacity:.88}
+[data-ui=paused] #say{opacity:0}
 /* NEW MOVES: five of them, filmed in the game, 14 frames each in one picture. See news() in glyphs.js. */
 .news{display:grid;gap:1.1vh;font-size:min(1.5rem,3.5vh);letter-spacing:.08em;white-space:nowrap}.news>div{display:flex;align-items:center;gap:1.2em}
 .news .clip{flex:none;width:min(13.2em,24vh);aspect-ratio:12/7;background-color:rgba(7,18,24,.6);background-size:1400% 500%;background-position:0 calc(var(--n)*25%);animation:clip 1.4s steps(14,jump-none) infinite}

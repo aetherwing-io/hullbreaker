@@ -142,6 +142,13 @@ export class Touch {
   // ---- Prompts light up the thing they're about.
   point(k) { this.hint(k === 'up' || k === 'right' || k === 'left' || k === 'down' ? 'stick' : k); }
   hint(k) { if (this.hinted) this.b[this.hinted]?.classList.remove('hint'); this.hinted = k; if (k) this.b[k]?.classList.add('hint'); }
+  // A button with something behind it that he needs to see is only an outline, unless a thumb is on it.
+  thin(run, dt, at) {
+    if ((this.look = (this.look || 0) - dt) > 0) return; this.look = .1; const pts = this.behind ||= [], S = run.boss?.soft; pts.length = 0;
+    const m = Math.abs(at(run.p.x, run.p.y + 1).y - at(run.p.x, run.p.y).y), add = (x, y, r) => { const q = at(x, y); pts.push(q.x, q.y, r * m); };
+    if (S?.kind) add(S.x, S.y, S.r || 1); for (const f of run.foes) if (!f.dead && !f.ghost && !f.part && !f.shape && pts.length < 60) add(f.x, f.y + (f.h || 1) * .5, Math.max(f.w || 1, f.h || 1) * .5);
+    for (const k of PADS) { const a = this.at[k], e = this.b[k].classList, busy = e.contains('dn') || e.contains('hint'), room = this.thinned?.[k] ? 1.25 : 1; let hit = false; if (!busy) for (let i = 0; i < pts.length && !hit; i += 3) hit = hypot(pts[i] - a.x, pts[i + 1] - a.y) < a.r * room + pts[i + 2]; (this.thinned ||= {})[k] = hit; e.toggle('thin', hit); }
+  }
   frame(run, dt = 0) {
     this.ghosts?.frame(run, dt, this);
     // THROW wears the colour of the cell it would throw.

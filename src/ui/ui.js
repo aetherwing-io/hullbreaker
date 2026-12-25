@@ -181,7 +181,8 @@ export class Ui {
     this.body.classList.toggle('ending', !!run?.ending); this.voice.frame(run, dt); this.cards.frame(dt);
     if (!run || this.state !== 'play') return;
     const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain;
-    this.hud.frame(run, dt); this.touch.frame(run, dt); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
+    const L = this.voice.line; this.hud.said = L?.el.classList.contains('high') ? L.box : null;
+    this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     const at = (x, y) => this.screen(run, x, y); this.teach.frame(run, dt, view.shoulder(run), at); this.offer.frame(run, last || hushed(run), at);
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
@@ -197,7 +198,7 @@ export class Ui {
   // Every key on screen follows whatever was touched last.
   dress() {
     const { input } = this.game; this.scheme = input.scheme; this.padKind = input.padKind; this.body.dataset.scheme = input.scheme;
-    $('#title .keys').innerHTML = line(input); $('#pause .how').innerHTML = !this.up ? picture(input) : this.fresh ? news(input) : moves(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
+    $('#title .keys').innerHTML = line(input); $('#pause').classList.toggle('book', !!this.up); $('#pause .how').innerHTML = !this.up ? picture(input) : this.fresh ? news(input) : moves(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
     $('#pause .menu').classList.toggle('touch', input.scheme === 'touch');
   }
 

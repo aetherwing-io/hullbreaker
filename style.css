@@ -132,19 +132,24 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 /* ---- The titan. Enormous, quiet. */
 #say{display:grid;place-items:end center}
 .line{grid-area:1/1;box-sizing:border-box;max-width:92vw;padding:6rem 4vw calc(6vh + env(safe-area-inset-bottom));margin:0;text-align:center;text-wrap:balance;font-family:"Hull Breath";font-size:min(calc(var(--size)*1vw),12vh);line-height:1.22;letter-spacing:.1em;
-  color:#f2f3df;-webkit-text-stroke:.012em currentColor;text-shadow:0 0 .1em rgba(7,18,24,.9),0 0 .5em rgba(7,18,24,.75),0 0 1.3em rgba(7,18,24,.7)}
+  position:relative;--ink:#f2f3df;color:var(--ink);-webkit-text-stroke:.012em currentColor;will-change:transform}
+/* The copies of a line (see voice.js). Soft and mist are the letters' own glow: a blur that is drawn once. */
+.line i{display:block;font-style:normal;will-change:opacity}.line :is(.shade,.soft,.mist){position:absolute;inset:0;padding:inherit;color:transparent}
+.line .shade{text-shadow:0 0 .1em rgba(7,18,24,.9),0 0 .5em rgba(7,18,24,.75),0 0 1.3em rgba(7,18,24,.7)}.line .soft{text-shadow:0 0 .1em var(--ink);opacity:.004}.line .mist{text-shadow:0 0 .28em var(--ink);opacity:.004}   /* not 0: a browser draws what it can't see only when it's needed, and that would be all at once */
 [data-scheme=touch] .line{max-width:70vw;margin-right:26vw;padding-left:3vw;padding-right:0;font-size:min(calc(var(--size)*.76vw),12vh)}
 /* Up top: under the armor and the boss's name, over the fight. */
 .line.high{align-self:start;padding-top:calc(17.5vh + env(safe-area-inset-top));padding-bottom:0}[data-scheme=touch] .line.high{margin-right:0;max-width:78vw;padding-left:4vw;padding-right:4vw}
 .line span{display:inline-block;opacity:0;animation:inhale 1.1s cubic-bezier(.2,.6,.3,1) both paused;animation-delay:calc((var(--at) - var(--t))*1s)}   /* never runs by itself: see voice.js */
 @keyframes inhale{0%{opacity:0;filter:blur(.18em);transform:translateY(.09em) scale(1.03)}45%{filter:blur(0)}to{opacity:.96;filter:none;transform:none}}
-.line.out{animation:exhale var(--len) cubic-bezier(.4,0,.7,1) both paused;animation-delay:calc(var(--o)*-1s)}
-/* The shadow goes first, or it is left as a smudge when the picture behind turns pale. */
-@keyframes exhale{35%{text-shadow:none}to{text-shadow:none;opacity:0;filter:blur(.14em);transform:translateY(-.28em);letter-spacing:.14em}}
+.line.whole span{animation:none;opacity:.96}
+.line.out{animation:say-rise var(--len) cubic-bezier(.4,0,.7,1) both paused;animation-delay:calc(var(--o)*-1s)}.line.out i{animation:var(--len) linear both paused;animation-delay:calc(var(--o)*-1s)}
+.line.out .ink{animation-name:say-ink}.line.out .soft{animation-name:say-soft}.line.out .mist{animation-name:say-mist}.line.out .shade{animation-name:say-shade}
+@keyframes say-rise{to{transform:translateY(-.28em) scaleX(var(--wide,1.04))}}
+@keyframes say-ink{0%{opacity:.996}8.3%{opacity:.980}16.7%{opacity:.920}25%{opacity:.607}33.3%{opacity:.270}41.7%{opacity:.055}50%{opacity:.000}58.3%{opacity:.000}66.7%{opacity:.000}75%{opacity:.000}83.3%{opacity:.000}91.7%{opacity:.000}to{opacity:.000}}@keyframes say-soft{0%{opacity:.000}8.3%{opacity:.000}16.7%{opacity:.040}25%{opacity:.454}33.3%{opacity:.704}41.7%{opacity:.711}50%{opacity:.483}58.3%{opacity:.239}66.7%{opacity:.094}75%{opacity:.030}83.3%{opacity:.006}91.7%{opacity:.004}to{opacity:.000}}@keyframes say-mist{0%{opacity:.000}8.3%{opacity:.000}16.7%{opacity:.000}25%{opacity:.000}33.3%{opacity:.000}41.7%{opacity:.000}50%{opacity:.142}58.3%{opacity:.250}66.7%{opacity:.248}75%{opacity:.175}83.3%{opacity:.093}91.7%{opacity:.023}to{opacity:.000}}@keyframes say-shade{0%{opacity:.994}8.3%{opacity:.881}16.7%{opacity:.533}25%{opacity:.170}33.3%{opacity:.000}41.7%{opacity:.000}50%{opacity:.002}58.3%{opacity:.000}66.7%{opacity:.001}75%{opacity:.000}83.3%{opacity:.000}91.7%{opacity:.000}to{opacity:.000}}
 .line.rig{font-family:"Hull Heavy";font-size:2.2rem;letter-spacing:.02em;-webkit-text-stroke:0}.line.rig span{animation-duration:.05s}
 
 /* Daylight: thin letters need more dark behind them. */
-.ending .line{color:#fff;-webkit-text-stroke:.022em currentColor;text-shadow:0 0 .06em rgba(24,16,10,.95),0 0 .22em rgba(24,16,10,.8),0 0 .7em rgba(24,16,10,.75),0 0 1.6em rgba(24,16,10,.7)}
+.ending .line{--ink:#fff;-webkit-text-stroke:.022em currentColor}.ending .shade{text-shadow:0 0 .06em rgba(24,16,10,.95),0 0 .22em rgba(24,16,10,.8),0 0 .7em rgba(24,16,10,.75),0 0 1.6em rgba(24,16,10,.7)}
 .ending .line.rig{-webkit-text-stroke:0}
 
 /* ---- Level words */
@@ -263,8 +268,8 @@ dt{letter-spacing:.14em;opacity:.72;font-size:1.35rem}dd{margin:0;position:relat
 }
 @media (prefers-reduced-motion:reduce){
   .stamp b,#near .empty{animation-name:hold!important;animation-duration:1.8s!important}
-  *:not(.line):not(.line span),*:before,*:after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01s!important}
-  .line span{animation-name:plain;animation-duration:.4s}.line.out{animation-name:plainout}@keyframes plain{to{opacity:.96}}@keyframes plainout{to{opacity:0}}
+  *:not(.line):not(.line i):not(.line span),*:before,*:after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01s!important}
+  .line span{animation-name:plain;animation-duration:.4s}.line.out{animation-name:none}.line.out :is(.ink,.shade){animation-name:plainout;animation-timing-function:cubic-bezier(.4,0,.7,1)}.line.out :is(.soft,.mist){animation-name:none}@keyframes plain{to{opacity:.96}}@keyframes plainout{to{opacity:0}}
   #hud .name.go,#hud .word.go:not(.stay){animation:hold 2s both!important}#hud .word.stay b{animation:none!important}@keyframes hold{0%,85%{opacity:1}to{opacity:0}}
 }
 .stuck{position:fixed;left:0;right:0;bottom:12vh;text-align:center;font:1.4rem system-ui,sans-serif;color:var(--bone)}

@@ -24,10 +24,10 @@ export class Voice {
   // The recording leads whenever there is sound. Without it, the words go alone.
   cue(id) { const q = this.sound; if (!(q?.awake && q.man?.voice[id])) this.show(id); }
   // Low, unless that would sit on the fight and high would not. Decided once: the words never move.
-  high(id, p) {
+  high(id, p, ink) {
     const run = this.run; if (!run || !this.look || run.ending || run.over) return false;
     if (HIGH.has(id)) return true;
-    const cover = () => covers(run, (x, y) => this.look(run, x, y), extent(p));
+    const cover = () => covers(run, (x, y) => this.look(run, x, y), extent(ink));
     const low = cover(); if (low <= TOO_MUCH) return false;
     p.classList.add('high'); const top = cover(); p.classList.remove('high');
     return low - top > EMPTIER;
@@ -44,7 +44,7 @@ export class Voice {
     // In the ending a line stays a while, and takes its time going.
     const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : 1.8;
     if (out >= len) return this.clear();
-    L.el.style.setProperty('--t', L.t.toFixed(3));
+    if (!L.whole) L.el.style.setProperty('--t', L.t.toFixed(3)); if (!L.whole && L.t > L.all) { L.whole = true; L.el.classList.add('whole'); }
     if (out > 0) { L.el.style.setProperty('--len', len + 's'); L.el.style.setProperty('--o', out.toFixed(3)); L.el.classList.add('out'); }
   }
   show(id, dur, clip) {
@@ -55,9 +55,15 @@ export class Voice {
     const p = el(id.startsWith('rig') ? 'line rig' : 'line'), n = text.length, rows = n > 24 ? 2 : 1;
     p.style.setProperty('--size', Math.min(rows > 1 ? 4.2 : 6.4, 80 / (n / rows * 1.12)).toFixed(2)); p.style.setProperty('--t', 0);
     let at = 0;
-    words.forEach((w, i) => { const q = el('', w, 'span'); q.style.setProperty('--at', (L.words?.[i] ?? at / all * dur * .92).toFixed(2)); at += size[i]; p.append(q, ' '); });
-    this.root.replaceChildren(p); if (this.high(id, p)) p.classList.add('high'); const box = extent(p);
+    const when = words.map((w, i) => { const t = (L.words?.[i] ?? at / all * dur * .92).toFixed(2); at += size[i]; return t; });
+    // Four copies on top of each other: the shadow, the letters, and the same letters breathed
+    // on, twice. Each is drawn once. Fading a line with its shadow and a blur on it meant drawing
+    // those huge letters anew in every picture; now only how much you see of each copy changes.
+    const copy = k => { const c = el(k, '', 'i'); if (k !== 'ink') c.setAttribute('aria-hidden', 'true'); words.forEach((w, i) => { const q = el('', w, 'span'); q.style.setProperty('--at', when[i]); c.append(q, ' '); }); return c; };
+    const ink = copy('ink'); p.append(copy('shade'), ink, copy('soft'), copy('mist'));
+    this.root.replaceChildren(p); if (this.high(id, p, ink)) p.classList.add('high'); const box = extent(ink);
+    p.style.setProperty('--wide', (1 + (id.startsWith('rig') ? .12 : .04) * parseFloat(getComputedStyle(p).fontSize) * (n / rows) / Math.max(1, box.width)).toFixed(4));   // letters drift apart as they go
     // The last question stays up until it's answered.
-    this.line = { id, el: p, clip, box, t: 0, end: id === 'ear_1' ? 60 : dur + .9, stay: Math.max(3.5, dur + 1.6) };
+    this.line = { id, el: p, clip, box, t: 0, all: Math.max(...when) + 1.1, end: id === 'ear_1' ? 60 : dur + .9, stay: Math.max(3.5, dur + 1.6) };
   }
 }
