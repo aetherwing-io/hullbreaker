@@ -3,10 +3,11 @@
 // you off a ledge. Each of these was broken once, and a newcomer paid for it.
 //   node tools/promises.mjs
 import { Run, DT } from '../src/sim/run.js';
-import { LEVELS } from '../src/levels/index.js';
+import { LEVELS, ORDER } from '../src/levels/index.js';
+const IDS = process.argv.length > 2 ? process.argv.slice(2) : ORDER;   // node tools/promises.mjs nausea: only that one
 const broken = [];
 let ok = 0, all = 0;
-for (const id of ['itch', 'rash', 'fever', 'sepsis']) { const L0 = LEVELS[id]();
+for (const id of IDS) { const L0 = LEVELS[id]();
   for (const r of (L0.rungs || [])) { const x = (r.x0 + r.x1) / 2, fl = L0.floors.filter(f => !f.mv && f.x0 < x && f.x1 > x).map(f => f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0)).filter(y => y > r.y0 - 1.4 && y < r.y1 - 3).sort((a, b) => a - b)[0]; if (fl === undefined) continue; all++;
     const run = new Run(LEVELS[id](), { seed: 1, from: { x, y: fl + .05, i: -1 } }); run.god = true; for (let i = 0; i < 40; i++) run.step({ x: 0, y: 0 }); const y0 = run.p.y; for (let i = 0; i < 60; i++) run.step({ x: 0, y: 1 }); const good = run.p.y > y0 + 1; ok += good; if (!good) console.log('  ladder not taken:', id, x.toFixed(1), fl.toFixed(1), run.p.st, run.p.y.toFixed(1)); } }
 if (ok < all) broken.push('a ladder ignores up'); console.log(`ladders taken from the ground by holding up: ${ok} of ${all}`);
@@ -23,7 +24,7 @@ for (const at of ['ground', 'air']) for (const dir of [-1, 1]) for (let s = 1; s
 if (off < n || stay < n || hurt) broken.push('shaking off a wing fails, hurts or moves RIG'); console.log(`thrown off ${off} of ${n}, still where he was ${stay} of ${n}, hurt ${hurt}`);
 }
 // Up and toward a wall takes hold of it from the ground.
-{ let ok = 0, n = 0; for (const id of ['itch', 'rash', 'fever', 'sepsis']) { const L = LEVELS[id](); for (const b of L.blocks) { if (b.mv || b.hp || b.slick || b.loose || b.y1 - b.y0 < 2.4) continue; for (const s of [1, -1]) { const x = s > 0 ? b.x0 - 1.2 : b.x1 + 1.2, f = L.floors.find(f => !f.mv && !f.loose && f.x0 < x - .4 && f.x1 > x + .4 && f.y0 === f.y1 && f.y0 >= b.y0 - .4 && f.y0 < b.y1 - 2.2); if (!f) continue;
+{ let ok = 0, n = 0; for (const id of IDS) { const L = LEVELS[id](); for (const b of L.blocks) { if (b.mv || b.hp || b.slick || b.loose || b.y1 - b.y0 < 2.4) continue; for (const s of [1, -1]) { const x = s > 0 ? b.x0 - 1.2 : b.x1 + 1.2, f = L.floors.find(f => !f.mv && !f.loose && f.x0 < x - .4 && f.x1 > x + .4 && f.y0 === f.y1 && f.y0 >= b.y0 - .4 && f.y0 < b.y1 - 2.2); if (!f) continue;
   const run = new Run(LEVELS[id](), { seed: 1, from: { x, y: f.y0 + .05, i: -1 } }); run.god = true; for (let i = 0; i < 20; i++) run.step({ x: 0, y: 0 }); if (Math.abs(run.p.y - f.y0) > .3) continue; const y0 = run.p.y; let top = y0; for (let i = 0; i < 110; i++) { run.foes.length = 0; run.step({ x: s, y: 1 }); top = Math.max(top, run.p.y); } n++; const good = top > y0 + 1.2; ok += good; if (!good) console.log('  not climbed', id, x.toFixed(1), f.y0.toFixed(1), run.p.st); } } }
 if (ok < n) broken.push('a wall ignores up'); console.log(`walls climbed from the ground by holding up and toward: ${ok} of ${n}`); }
 // Nobody leaps from the last arena to the ear while the Face lives.
@@ -34,7 +35,7 @@ for (let a = 0; a < 40; a += 2) for (let b = 4; b < 90; b += 3) for (let c = 2; 
   let j = -1, top = 0; for (let t = 0; t < 230; t++) { const edge = p.x > 418.9 - a * .1; if (j < 0 && edge && p.on) j = t; const k = j < 0 ? -1 : t - j; run.step({ x: 1, y: up && k >= c ? 1 : 0, jump: j >= 0 && (k < b - 1 || (k >= b && k < b + 40)), dash: k >= c && k < c + 4 }); run.events.length = 0; if (p.x > 421 && p.y > best.y) best = { y: p.y, x: p.x }; if (p.y > 256 && p.x > far.x) far = { x: p.x, y: p.y }; if (p.x > 427 && p.y > 255.9 && p.on) { ok++; break; } if (p.y < 244) break; } }
   if (ok) broken.push('the living Face can be skipped'); console.log(`leaps past the living Face ${ok} of ${Math.ceil(n / 97)}`); }
 // Come back at any checkpoint, touch nothing for two seconds: you're still standing there.
-{ let n = 0, fell = 0; for (const id of ['itch', 'rash', 'fever', 'sepsis']) for (const [i, c] of LEVELS[id]().points.entries()) { n++; const run = new Run(LEVELS[id](), { seed: 1, from: { x: c.x, y: c.y, i } }); let f = 0; for (let t = 0; t < 240; t++) { run.foes.length = 0; run.bolts.length = 0; run.step({ x: 0, y: 0 }); for (const e of run.events) if (e.type === 'hurt' && e.why === 'fall') f = 1; run.events.length = 0; } fell += f; if (f) console.log(`  ${id}: checkpoint ${i} drops you`); }
+{ let n = 0, fell = 0; for (const id of IDS) for (const [i, c] of LEVELS[id]().points.entries()) { n++; const run = new Run(LEVELS[id](), { seed: 1, from: { x: c.x, y: c.y, i } }); let f = 0; for (let t = 0; t < 240; t++) { run.foes.length = 0; run.bolts.length = 0; run.step({ x: 0, y: 0 }); for (const e of run.events) if (e.type === 'hurt' && e.why === 'fall') f = 1; run.events.length = 0; } fell += f; if (f) console.log(`  ${id}: checkpoint ${i} drops you`); }
   if (fell) broken.push('a checkpoint drops you'); console.log(`checkpoints you can stand still at: ${n - fell} of ${n}`); }
 // Jump at the duel room from below, anywhere: it never starts with RIG outside.
 { const FLOOR = 122.8, A = new Run(LEVELS.sepsis(), { seed: 1 }).level.arena; let n = 0, out = 0;
@@ -43,6 +44,6 @@ for (let a = 0; a < 40; a += 2) for (let b = 4; b < 90; b += 3) for (let c = 2; 
     if (run.duel) { n++; out += run.p.y < FLOOR - .3; } }
   if (out) broken.push('the duel can start with RIG outside'); console.log(`duels begun from below ${n}, locked out ${out}`); }
 // Hold up at the foot of any ladder and nothing else: you end up standing at the top.
-{ let n = 0, ok = 0; for (const id of ['itch', 'rash', 'fever', 'sepsis']) for (const g of LEVELS[id]().rungs) { n++; const run = new Run(LEVELS[id](), { seed: 1, from: { x: (g.x0 + g.x1) / 2, y: g.y0 + .3, i: 90 } }); run.god = true; let up = 0; for (let t = 0; t < 700 && !up; t++) { run.foes.length = 0; run.bolts.length = 0; run.tide = null; run.step({ x: 0, y: 1 }); run.events.length = 0; up = +!!(run.p.on && run.p.y > g.y1 - 1.2 && run.p.st !== 'rungs'); } ok += up; if (!up) console.log(`  ${id}: ladder at ${g.x0.toFixed(1)} ends short`); }
+{ let n = 0, ok = 0; for (const id of IDS) for (const g of LEVELS[id]().rungs) { n++; const run = new Run(LEVELS[id](), { seed: 1, from: { x: (g.x0 + g.x1) / 2, y: g.y0 + .3, i: 90 } }); run.god = true; let up = 0; for (let t = 0; t < 700 && !up; t++) { run.foes.length = 0; run.bolts.length = 0; run.tide = null; run.step({ x: 0, y: 1 }); run.events.length = 0; up = +!!(run.p.on && run.p.y > g.y1 - 1.2 && run.p.st !== 'rungs'); } ok += up; if (!up) console.log(`  ${id}: ladder at ${g.x0.toFixed(1)} ends short`); }
   if (ok < n) broken.push('a ladder that ends short'); console.log(`ladders that take you to the top by holding up: ${ok} of ${n}`); }
 if (broken.length) { console.log('BROKEN: ' + broken.join('; ')); process.exit(1); }

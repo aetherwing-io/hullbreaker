@@ -40,7 +40,7 @@ THEMES.knee = H => {
 };
 
 // A face as a flat stage: x from its left edge, y absolute, d out toward us.
-function stage(H, i) {
+export function stage(H, i) {
   const f = H.path.faces[i], L = H.level.faces[i], q = H.path.span((f.x0 + f.x1) / 2), e = f.x0 - q.x, px = q.px + e * q.c, pz = q.pz - e * q.s;
   const P = { bends: [], span: () => ({ x: 0, px, pz, c: q.c, s: q.s }), mitre: (x, y, d, o) => o.set(px + x * q.c + d * q.s, y, pz - x * q.s + d * q.c) };
   const S = {
@@ -57,7 +57,7 @@ function stage(H, i) {
   };
   return S;
 }
-const FLAT = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) };
+export const FLAT = { bends: [], span: () => ({ x: 0, px: 0, pz: 0, c: 1, s: 0 }), mitre: (x, y, d, o) => o.set(x, y, d) };
 
 // Muscle: a slow swell runs up every membrane in the place.
 const BEAT = { value: 1 };
@@ -74,18 +74,18 @@ function breathe(mat) {
 
 // ---------------------------------------------------------------- pieces
 // A skin of anything over a box of wall. shape(x, y) gives its depth.
-function skin(m, k, x0, x1, y0, y1, shape, o = {}) {
+export function skin(m, k, x0, x1, y0, y1, shape, o = {}) {
   const sx = o.sx || 1, sy = o.sy || 1.1, nx = Math.max(2, Math.ceil((x1 - x0) / sx)), ny = Math.max(2, Math.ceil((y1 - y0) / sy)), rows = [], T = [];
   for (let j = 0; j <= ny; j++) { const row = [], t = []; for (let i = 0; i <= nx; i++) { const x = lerp(x0, x1, i / nx), y = lerp(y0, y1, j / ny), d = shape(x, y); row.push([x, y, d]); t.push(o.tint ? o.tint(x, y, d) : 1); } rows.push(row); T.push(t); }
   const was = m.uvk; if (k === 'gullet') m.uvk = was * 2 / 3;   // one ring a metre
   const g = m.grid(k, rows, { shade: (r, c) => T[r][c], du: o.du, dv: o.dv, hue: o.hue }); m.uvk = was; return g;
 }
 // Folds: vertical ropes of muscle with cinched waists.
-const folds = (seed, w = 2.6, amp = .8, waist = 5) => (x, y) => {
+export const folds = (seed, w = 2.6, amp = .8, waist = 5) => (x, y) => {
   const u = x / w + seed + Math.sin(y * .21 + seed * 3) * .35, r = Math.abs(Math.sin(u * Math.PI)), c = Math.cos((y + seed * 2 + Math.floor(u) * 1.7) / waist * Math.PI * 2);
   return amp * (Math.pow(r, .55) - .6) - (c > .86 ? (c - .86) * 3.2 * amp : 0);
 };
-const crease = (seed, w = 2.6) => (x, y) => { const u = x / w + seed + Math.sin(y * .21 + seed * 3) * .35; return .35 + .85 * Math.pow(Math.abs(Math.sin(u * Math.PI)), .7); };
+export const crease = (seed, w = 2.6) => (x, y) => { const u = x / w + seed + Math.sin(y * .21 + seed * 3) * .35; return .35 + .85 * Math.pow(Math.abs(Math.sin(u * Math.PI)), .7); };
 
 export function gear(m, R, o = {}) {
   const n = o.teeth || Math.max(10, Math.round(R * 2.6)), t = o.t ?? Math.max(.3, R * .09), k = o.k || 'bronze', kd = o.kd || 'plate_dark', h = o.h ?? Math.min(1.3, R * .13), seg = Math.max(20, Math.min(56, n * 2)), tint = o.tint ?? 1;

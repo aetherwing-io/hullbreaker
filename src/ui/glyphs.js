@@ -1,3 +1,5 @@
+import { save } from './save.js';
+
 // Pictures of the controls: single keys for prompts, and one drawing per scheme.
 const S = (box, body, cls = '') => `<svg viewBox="${box}" class="${cls}" aria-hidden="true">${body}</svg>`;
 const key = (t, w = '') => `<kbd class="key ${w}">${t}</kbd>`;
@@ -35,7 +37,7 @@ export const press = input => ({ touch: 'TAP', mouse: 'CLICK' })[input.scheme] |
 
 // One line of controls for the title.
 export function line(input) {
-  const w = { mouse: [['move', 'MOVE'], ['aim', 'AIM'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']] }[input.scheme] || [['move', 'MOVE'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']];
+  const w = { touch: [['move', 'MOVE'], ['fire', 'DRAG TO AIM'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']], mouse: [['move', 'MOVE'], ['aim', 'AIM'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']] }[input.scheme] || [['move', 'MOVE'], ['fire', 'FIRE'], ['jump', 'JUMP'], ['dash', 'DASH'], ['purge', 'THROW CELL']];
   return w.map(([a, t]) => { const g = a === 'move' && input.scheme === 'touch' ? '<kbd class="pad"><i class="thumb"></i></kbd>' : glyph(input, a); return `<span>${g}${t}</span>`; }).join('');
 }
 
@@ -54,6 +56,9 @@ export function picture(input) {
       ${c.map(([x, y], i) => `<text class="in" x="${x}" y="${y + 5}" text-anchor="middle">${k[i]}</text>`).join('')}`, 'pic');
   }
   const b = (x, y, r, a) => `<path class="ln" d="M${x - r} ${y - r * .45}l${r * .55} ${-r * .55}h${r * .9}l${r * .55} ${r * .55}v${r * .9}l${-r * .55} ${r * .55}h${-r * .9}l${-r * .55} ${-r * .55}z"/><svg x="${x - r * .5}" y="${y - r * .5}" width="${r}" height="${r}" viewBox="0 0 48 48" class="fill">${ICON[a].replace(/<\/?svg[^>]*>/g, '')}</svg>`;
-  return S('0 0 620 300', `<path class="ln" d="M70 40h480l20 20v180l-20 20H70l-20-20V60z"/><path class="ln" d="M130 158l22-22h38l22 22v38l-22 22h-38l-22-22z"/><path class="on" d="M176 146l12-12h16l12 12v16l-12 12h-16l-12-12z"/>${t(171, 100, 'MOVE, CLIMB, AIM', 'middle')}
-    ${b(504, 196, 34, 'jump')}${b(424, 206, 25, 'dash')}${b(500, 112, 25, 'fire')}${b(424, 136, 22, 'purge')}${t(504, 250, 'JUMP', 'middle')}${t(424, 250, 'DASH', 'middle')}${t(500, 78, 'FIRE', 'middle')}${t(392, 141, 'THROW CELL', 'end')}`, 'pic');
+  // Two thumbs on a tablet, or its mirror.
+  const L = save.set.lefty, X = x => (L ? 620 - x : x), way = a => (L ? { start: 'end', end: 'start' }[a] || a : a), T = (x, y, w, a = 'middle') => t(X(x), y, w, way(a)), O = (x, y, r, on) => `<path class="${on ? 'on' : 'ln'}" d="M${X(x) - r} ${y - r * .42}l${r * .58} ${-r * .58}h${r * .84}l${r * .58} ${r * .58}v${r * .84}l${-r * .58} ${r * .58}h${-r * .84}l${-r * .58} ${-r * .58}z"/>`, I = (x, y, r, a) => `${O(x, y, r)}<svg x="${X(x) - r * .5}" y="${y - r * .5}" width="${r}" height="${r}" class="in">${ICON[a]}</svg>`;
+  return S('0 0 620 300', `<path class="ln" d="M40 14h540l20 20v190l-20 20H40l-20-20V34z"/>${O(112, 138, 38)}${O(126, 128, 17, true)}${T(112, 200, 'MOVE, CLIMB')}
+    ${O(470, 74, 34)}${O(492, 58, 14, true)}${T(424, 64, 'DRAG:', 'end')}${T(424, 84, 'AIM, FIRE', 'end')}${I(512, 156, 32, 'jump')}${T(512, 214, 'JUMP')}${I(434, 164, 23, 'dash')}${T(434, 214, 'DASH')}${I(372, 134, 20, 'purge')}${T(362, 178, 'THROW')}
+    ${t(310, 270, 'PRESS JUMP AND DRAG: AIM IN THE AIR', 'middle')}${t(310, 294, 'FLICK: DASH THAT WAY', 'middle')}`, 'pic');
 }

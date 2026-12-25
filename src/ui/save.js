@@ -1,6 +1,10 @@
+import { ORDER } from '../levels/index.js';
+
 // What we remember between visits. Storage may be full, blocked or absent
 // (private windows); then everything still works and is forgotten on close.
 const KEY = 'hullbreaker.titan.1';
+// How far we got is kept by name, so new levels may come in between. FIRST: version 1.0 counted.
+const FIRST = ['itch', 'rash', 'fever', 'sepsis'];
 const blank = () => ({ far: 0, done: false, best: {}, taught: {}, climb: null, set: { sfx: 1, music: .8, voice: 1, auto: true } });
 // A half-finished climb: { level, from: { x, y, i } or null for its start, cells,
 // score, flags, seed, heat, tally, carry }. Anything odd is dropped, not repaired.
@@ -10,13 +14,13 @@ function load() {
   const d = blank();
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s === 'object') { d.far = s.far | 0; d.done = !!s.done; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.set, s.set); d.climb = sane(s.climb); }
+    if (s && typeof s === 'object') { d.far = Math.max(0, ORDER.indexOf(s.at || FIRST[s.far | 0])); d.done = !!s.done; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.set, s.set); d.climb = sane(s.climb); }
   } catch {}
   return d;
 }
 export const save = {
   ...load(),
-  put() { try { localStorage.setItem(KEY, JSON.stringify({ far: this.far, done: this.done, best: this.best, taught: this.taught, climb: this.climb, set: this.set })); } catch {} },
+  put() { try { localStorage.setItem(KEY, JSON.stringify({ at: ORDER[this.far], done: this.done, best: this.best, taught: this.taught, climb: this.climb, set: this.set })); } catch {} },
   hold(climb) { try { this.climb = climb && JSON.parse(JSON.stringify(climb)); } catch { this.climb = null; } this.put(); },
   reach(i) { if (i > this.far) { this.far = i; this.put(); } },
   taughtOne(k) { if (!this.taught[k]) { this.taught[k] = 1; this.put(); } },

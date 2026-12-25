@@ -5,6 +5,7 @@ import { ACID } from '../mesher.js';
 import { damp, clamp, angDiff } from '../../core/math.js';
 import { STAR, RING, ORB, GLOW, SMOKE } from '../draw.js';
 import { when } from '../events.js';
+import { shake } from '../../sim/foes/cold.js';
 import { poseLimb, thrift, outline } from './bones.js';
 
 // Killer T: RIG's proportions grown instead of built. Ivory husks over dark
@@ -90,16 +91,17 @@ VIEWS.killer = {
     return { g, edge, body, tor, head, gun, legs, arms, boots, pads, parts: body.children.slice(), face: f.dir, eye: 1.2, lean: 0, pitch: 0, sq: 0, feet: [new THREE.Vector3(.2, 0, .12), new THREE.Vector3(-.2, 0, -.12)], tail: [], kick: 0, roll: 0, slump: 0, ghosts: [], blink: 0 };
   },
   update(v, f, o, dt) {
-    const b = f.b, D = v.draw, S = f.st, st = S === 'arrive' || S === 'reel' ? 'line' : b.hurtT > 0 && S !== 'dying' ? 'hurt' : b.st, down = S === 'dying' || S === 'stagger' || S === 'mend', wind = S === 'ram' && b.st !== 'dash';
+    const b = f.b, D = v.draw, S = f.st, st = S === 'arrive' || S === 'reel' ? 'line' : b.hurtT > 0 && S !== 'dying' ? 'hurt' : b.st, seat = S === 'sit' || S === 'look' || S === 'share', bow = S === 'honor' || S === 'honor2', down = S === 'dying' || S === 'stagger' || S === 'mend', wind = S === 'ram' && b.st !== 'dash';
     const face = st === 'dash' ? (b.dx ? Math.sign(b.dx) : b.dir) : Math.cos(f.look) >= 0 ? 1 : -1; o.face = damp(o.face, face, 26, dt); const F = o.face < 0 ? -1 : 1;
-    o.off = damp(o.off || 0, b.st === 'cling' ? -(b.side || 0) * .2 : 0, 20, dt); v.place(o.g, b.x + o.off, b.y, .05); /* room for the sacs on its back */ o.g.rotateY((1 - Math.min(1, Math.abs(o.face))) * -1.2 * F); o.body.scale.set(F * BIG, BIG, BIG);
+    const cold = f.mode === 'truce' || seat ? .012 + .05 * shake(v.run).k : 0; o.sit = damp(o.sit || 0, seat ? 1 : 0, 8, dt);
+    o.off = damp(o.off || 0, b.st === 'cling' ? -(b.side || 0) * .2 : 0, 20, dt); v.place(o.g, b.x + o.off + Math.sin(v.t * 71) * cold, b.y, .05); /* room for the sacs on its back */ o.g.rotateY((1 - Math.min(1, Math.abs(o.face))) * -1.2 * F); o.body.scale.set(F * BIG, BIG, BIG);
     // Aim, in the frame it's facing.
     let al = Math.atan2(Math.sin(f.look), Math.cos(f.look) * F); al = clamp(al, -1.75, 1.75);
     o.sq = damp(o.sq, 0, 13, dt); o.kick = damp(o.kick, 0, 14, dt); o.slump = damp(o.slump, S === 'dying' ? 1 : down ? .55 : 0, S === 'dying' ? 3.5 : 9, dt);
     const run = st === 'ground' && Math.abs(b.vx) > 1.2, way = Math.sign(b.vx) * F || 1, ph = b.stride / 2.35, air = st === 'air' || st === 'hurt';
-    const eyeY = wind ? .92 : down ? .88 - .16 * o.slump : b.crouch ? .72 : st === 'hang' || st === 'line' ? 1.05 : 1.2; o.eye = damp(o.eye, eyeY, 22, dt);
+    const eyeY = seat ? .84 : wind ? .92 : down ? .88 - .16 * o.slump : b.crouch ? .72 : st === 'hang' || st === 'line' ? 1.05 : 1.2; o.eye = damp(o.eye, eyeY, 22, dt);
     const breath = Math.sin(v.t * 2.4) * .012, bob = run ? Math.abs(Math.sin(ph * Math.PI * 2)) * .06 - .05 : breath, sq = o.sq;
-    const lean = st === 'dash' ? -1.05 : wind ? .38 : run ? -.26 * way : air ? clamp(-b.vx * F * .018, -.25, .25) - (b.vy < -8 ? .1 : 0) : st === 'cling' ? .12 : down ? -.42 * o.slump : -.09; o.lean = damp(o.lean, lean, 15, dt);
+    const lean = seat ? -.3 : bow ? .02 : st === 'dash' ? -1.05 : wind ? .38 : run ? -.26 * way : air ? clamp(-b.vx * F * .018, -.25, .25) - (b.vy < -8 ? .1 : 0) : st === 'cling' ? .12 : down ? -.42 * o.slump : -.09; o.lean = damp(o.lean, lean, 15, dt);
     o.pitch = damp(o.pitch, al, 30, dt);
     // Hips hang below the shoulder that carries the gun.
     const hx = Math.sin(o.lean) * -.3 - (run ? .04 : 0), sy = o.eye + .04 + bob + sq * .18, hy = Math.max(.3, sy - .46 * Math.cos(o.lean)), sx = hx + Math.sin(-o.lean) * .46;
@@ -113,12 +115,12 @@ VIEWS.killer = {
     o.head.crack.visible = f.phase > 1 || f.worn > .05; const blink = S === 'dying' ? (f.stT > 1.75 ? 0 : Math.sin(f.stT * 40) > -.3 ? 1 : 0) : S === 'stagger' ? (Math.sin(v.t * 50) > 0 ? 1 : 0) : 1; o.head.visor.visible = !!blink;
 
     // Your gun, held like you hold it. One hand if the other is busy.
-    const rec = o.kick * .12, ca = Math.cos(o.pitch), sa = Math.sin(o.pitch), jeer = S === 'gloat', low = down ? -.95 * o.slump : -.8 * (o.vent = damp(o.vent || 0, f.vent > 0 && S === 'fight' ? 1 : 0, 14, dt)), ga = spin ? .5 : o.pitch + low, gx = sx * .5 - ca * rec, gy = o.eye - (down ? .14 : 0) - sa * rec; o.gun.position.set(gx, gy, .2); o.gun.rotation.z = ga;
+    const rec = o.kick * .12, ca = Math.cos(o.pitch), sa = Math.sin(o.pitch), jeer = S === 'gloat', low = down ? -.95 * o.slump : -.8 * (o.vent = damp(o.vent || 0, f.vent > 0 && S === 'fight' ? 1 : 0, 14, dt)), ga = spin ? .5 : o.pitch + low, gx = sx * .5 - ca * rec, gy = o.eye - (down ? .14 : 0) - sa * rec; o.gun.position.set(gx + (-.35 - gx) * o.sit, gy + (.13 - gy) * o.sit, .2 + .32 * o.sit); o.gun.rotation.z = ga * (1 - o.sit) + (bow ? -.9 : 0);
     const at = (x, y, out) => out.set(gx + Math.cos(ga) * x - Math.sin(ga) * y, gy + Math.sin(ga) * x + Math.cos(ga) * y, .2);
     const line = st === 'line' || st === 'hang', climb = st === 'cling' || st === 'rungs', shY = hy + Math.cos(tilt) * .42, shX = hx - Math.sin(tilt) * .42;
     o.arms.forEach((l, i) => {
       const z = i ? -.24 : .26; A.set(shX - .02, shY, z); if (i) at(.72, -.06, B); else at(.2, -.12, B); B.z = i ? .13 : .24;
-      if (i && line) B.set(.04, 1.95, 0); else if (i && climb) { const k = b.stride * 2.4; B.set((b.side || F) * F * (st === 'cling' ? .5 : .1), 1.35 + Math.sin(k) * .22, -.1); } else if (i && S === 'dying') B.set(shX + .28, .12, -.2); else if (i && S === 'mend') B.set(hx + .22, hy + .22, .2); else if (i && jeer) { const w = Math.sin(f.stT * 13); B.set(shX + .5 + w * .1, shY + .22 + w * .14, -.3); } // come on, then
+      if (i && line) B.set(.04, 1.95, 0); else if (i && climb) { const k = b.stride * 2.4; B.set((b.side || F) * F * (st === 'cling' ? .5 : .1), 1.35 + Math.sin(k) * .22, -.1); } else if (i && S === 'dying') B.set(shX + .28, .12, -.2); else if (i && S === 'mend') B.set(hx + .22, hy + .22, .2); else if (seat) { const rub = Math.sin(v.t * 6 + i * 2.6) * .035; B.set(shX + .52 + rub, shY - .24 + rub * .6, z * .45); } else if (i && bow) B.set(nx + .2, ny + .16, -.2); else if (i && jeer) { const w = Math.sin(f.stT * 13); B.set(shX + .5 + w * .1, shY + .22 + w * .14, -.3); } // come on, then
       P.set(-.45, -1, z * .9); poseLimb(l, A, B, P); o.pads[i].position.set(shX - .01, shY + .02, z * 1.12); o.pads[i].rotation.set(i ? .25 : -.25, 0, tilt * .6 + (i ? .1 : -.05));
     });
 
@@ -130,13 +132,14 @@ VIEWS.killer = {
       else if (climb) { const k = b.stride * 2.4 + i * Math.PI, sd = st === 'cling' ? (b.side || F) * F : .2; fx = sd * (st === 'cling' ? .46 : .3); fy = .28 + Math.sin(k) * .2 + i * .12; toe = sd > 0 ? 1.2 : -1.2; }
       else if (line) { fx = hx - .08 - i * .14; fy = .12 + i * .1 + Math.sin(v.t * 6 + i) * .03; toe = -.6; rate = 14; }
       else if (air) { const up = clamp(b.vy / 14, -1, 1); fx = hx + (i ? -.3 - up * .12 : .24 + up * .05); fy = hy - (i ? .74 + up * .06 : .52 - up * .1); toe = i ? -.7 : -.2; rate = 18; }
+      else if (seat) { fx = hx + (i ? .3 : .5); fy = i ? .02 : .05; toe = i ? .2 : -.1; rate = 12; }
       else if (down) { fx = hx + (i ? -.42 : .26); fy = i ? .06 : 0; toe = i ? -1.1 : 0; rate = 12; }
       else if (run) {
         const u = ((ph * way + (i ? .5 : 0)) % 1 + 1) % 1, dty = .36; if (u < dty) { fx = .43 * (1 - 2 * u / dty) * way; fy = 0; } else { const w = (u - dty) / (1 - dty); fx = (-.43 + .86 * w * w * (3 - 2 * w)) * way - Math.sin(w * Math.PI) * .12 * way; fy = Math.sin(Math.min(1, w * 1.15) * Math.PI) * .42 * (1 - w * .35); toe = -Math.sin(Math.min(1, w * 1.6) * Math.PI) * .9 * way; }
         fx += hx; rate = 60;
       } else { fx = hx + (i ? -.3 : .27) + (b.crouch ? (i ? -.08 : .06) : 0); fy = 0; rate = 22; }
       foot.x = damp(foot.x, fx, rate, dt); foot.y = damp(foot.y, fy, rate, dt); foot.z = z * 1.25;
-      A.set(hx, hy - .06, z); B.set(foot.x, foot.y + .13, foot.z); P.set(1, down && i ? -.6 : .25, z * .6); poseLimb(o.legs[i], A, B, P);
+      A.set(hx, hy - .06, z); B.set(foot.x, foot.y + .13, foot.z); P.set(seat ? .35 : 1, seat ? 1 : down && i ? -.6 : .25, z * .6); poseLimb(o.legs[i], A, B, P);
       o.boots[i].position.set(B.x, B.y, B.z); const bt = o.boots[i]; bt.rotation.z = damp(bt.rotation.z, toe, 22, dt);
     }
     flash(o.g, f); o.edge(); o.g.visible = !(S === 'dying' && f.stT > 2.25);
@@ -144,10 +147,10 @@ VIEWS.killer = {
     // ---- light
     const cx = Math.cos(f.look), sn = Math.sin(f.look), ey = b.y + o.eye * BIG, mx = b.x + cx * 1.36, my = ey + sn * 1.36, hdx = b.x + (nx + .16) * F * BIG, hdy = b.y + (ny + .06) * BIG;
     if (blink) D.glow(hdx, hdy, f.wary > 0 ? .3 : .22, [.5, 1.5, .1], S === 'watch' ? .75 : .4, .45);
-    f.key.split('').forEach((e, i, l) => { const q = l.length > 1 ? [.3, .47][i] : .385, x = b.x + (gx + Math.cos(ga) * q + Math.sin(ga) * .05) * F * BIG, y = b.y + (gy + Math.sin(ga) * q - Math.cos(ga) * .05) * BIG; if (!spin && S !== 'watch') { const h = v.hue[e]; D.glow(x, y, .15, h, .75, .62); D.glow(x, y, .3, h, .22, .62); } });
+    f.key.split('').forEach((e, i, l) => { const q = l.length > 1 ? [.3, .47][i] : .385, G0 = o.gun.position, gA = o.gun.rotation.z, x = b.x + (G0.x + Math.cos(gA) * q + Math.sin(gA) * .05) * F * BIG, y = b.y + (G0.y + Math.sin(gA) * q - Math.cos(gA) * .05) * BIG; if (!spin && S !== 'watch') { const h = v.hue[e]; D.glow(x, y, .15, h, .75, .62); D.glow(x, y, .3, h, .22, .62); } });
     const G = f.g;
-    if (S === 'fight' && (G.st === 'tell' || G.st === 'wait') || S === 'salute') {
-      const k = S === 'salute' ? clamp(f.stT * 2, 0, 1) : G.k || 0, q = cast(v.run, mx, my, f.look, 24), lock = G.lock && S !== 'salute';
+    if (S === 'fight' && (G.st === 'tell' || G.st === 'wait') || S === 'salute' || S === 'warned') {
+      const k = S === 'salute' || S === 'warned' ? clamp(f.stT * 2, 0, 1) : G.k || 0, q = cast(v.run, mx, my, f.look, 24), lock = G.lock && S !== 'salute';
       D.beam(mx, my, q.x, q.y, lock ? .035 + .02 * Math.sin(v.t * 80) : .014 + k * .014, lock ? [1.2, 2.7, .3] : [.7, 1.9, .16], lock ? .95 : .25 + .35 * k, .15); D.glow(q.x, q.y, .22 + k * .2, [.9, 2.2, .2], .6 * k, .2);
       D.sprite(STAR, mx, my, .15 + k * .45, [1.1, 2.6, .3], k, .35, v.t * 7); D.sprite(RING, mx, my, .75 - k * .55, [.6, 1.8, .15], k * .6, .35, 0, .8);
     }
@@ -156,6 +159,8 @@ VIEWS.killer = {
       if (Math.random() < .5 * o.vent) v.fx.smoke(bx, by, 1, [.5, .52, .46], .5, { vy: 2.6, w: .3, op: .6, life: .7 });
     }
     if (jeer) D.sprite(STAR, hdx, hdy, .14 + .05 * Math.sin(f.stT * 13), [1.1, 2.6, .3], .6, .5, v.t * 3);
+    // Its breath. It has one.
+    if ((seat || bow) && f.mode !== 'duel' && Math.sin(v.t * 2.1) > .985) v.fx.smoke(hdx + F * .12, hdy - .08, 1, [.8, .87, 1], .3, { vx: F * .7, vy: .5, w: .16, op: .55, life: .9 });
     if (wind) { const u = clamp(f.stT / .4, 0, 1); D.sprite(RING, b.x, b.y + 1, 1.9 - u * 1.3, [.5, 1.5, .12], u * .6, .3, 0, .95); D.sprite(STAR, hdx, hdy, .12 + u * .22, [1.1, 2.6, .3], u, .5, v.t * 9); }
     if (f.beam) { const q = f.beam, k = Math.min(1, q.k * 9) * Math.min(1, (1 - q.k) * 9), j = 1 + Math.sin(v.t * 90) * .14; D.beam(q.x0, q.y0, q.x1, q.y1, .26 * k * j, [.35, 1.1, .08], .8, .1); D.beam(q.x0, q.y0, q.x1, q.y1, .1 * k * j, [.9, 1.8, .25], 1, .2); D.sprite(STAR, q.x1, q.y1, .8 * k, [1, 2.5, .3], .9, .3, v.t * 11); if (q.wall) v.fx.burst(q.x1, q.y1, 2, [1.2, 2.4, .3], 8, { a: f.look + Math.PI, arc: 1.1, life: .3 }); }
     if (o.rail) { const r = o.rail, k = 1 - r.t / .22; r.t += dt; if (k <= 0) o.rail = null; else { D.beam(r.x0, r.y0, r.x1, r.y1, .3 * k * k, [.5, 1.6, .12], k, .15); D.beam(r.x0, r.y0, r.x1, r.y1, .09 * k, [1.2, 2.2, .6], k, .2); } }

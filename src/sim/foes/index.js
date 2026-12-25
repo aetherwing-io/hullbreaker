@@ -12,10 +12,15 @@ import { phage } from './phage.js';
 import { ywing } from './ywing.js';
 import { carrier } from './carrier.js';
 import { killer } from './killer.js';
+import { kite } from './kite.js';
+import { whitecell } from './whitecell.js';
+import { casket } from './casket.js';
+import { lodger } from './lodger.js';
+import { shoal } from './shoal.js';
 
 // An enemy kind is { hp, w, h, points, heat, touch, init?(run,f,o), step(run,f,dt), ... }.
 // f.x is its centre, f.y its feet. Kinds register here by name.
-Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer });
+Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, phage, ywing, carrier, killer, lodger, shoal, kite, whitecell, casket });
 
 export function addFoe(run, k, x, y, o = {}) {
   const K = FOES[k];
@@ -45,7 +50,7 @@ export function stepFoes(run, dt) {
     if (f.stun > 0) f.stun -= dt;
     K.step(run, f, dt);
     if (f.touch && !f.dead && !(f.stun > 0) && overlap(f, p)) run.hurt(f.touch, f.x, f.y, f.k);
-    if (run.tide && f.y < run.tide.y - .5 && !f.part) run.slay(f);
+    if (run.tide && !run.level.pools && f.y < run.tide.y - .5 && !f.part) run.slay(f);   // a level with pools drowns its own
     // Left far below or behind: gone. The climb never waits for stragglers.
     if (!f.keep && !run.boss && (f.y < p.y - 30 || Math.abs(f.x - p.x) > 60)) f.dead = f.lost = true;
   }

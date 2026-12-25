@@ -1,6 +1,7 @@
 // Is it safe to commit? Syntax of every module, the sim on every level, the same
 // seed giving the same game, and the real page starting every level in a browser. All at once, about ten seconds.
 //   node tools/check.mjs
+import { ORDER } from '../src/levels/index.js';
 import { chromium } from './browser.mjs';
 import { execFile } from 'node:child_process';
 import { readdirSync, existsSync } from 'node:fs';
@@ -14,7 +15,7 @@ const run = (args, o = {}) => new Promise(done => execFile(process.execPath, arg
 const js = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? js(join(d, e.name)) : e.name.endsWith('.js') ? [join(d, e.name)] : []));
 const syntax = async () => { const all = js(join(root, 'src')); for (let i = 0; i < all.length; i += 8) await Promise.all(all.slice(i, i + 8).map(async f => { const r = await run(['--check', f]); if (!r.ok) bad.push('syntax ' + f.slice(root.length + 1) + ': ' + (r.out.match(/SyntaxError.*/) || [''])[0]); })); return `${all.length} modules`; };
 const sim = async () => { const r = await run(['tools/smoke.mjs']); if (!r.ok) bad.push('sim: ' + r.out.trim().split('\n').slice(-3).join(' ')); return 'sim ran'; };
-const same = async () => { for (const r of await Promise.all(['itch,rash', 'fever,sepsis'].map(l => run(['tools/same.mjs', '40', '1', l])))) if (!r.ok) bad.push('not repeatable: ' + r.out.trim().split('\n').filter(l => /differ|Error/.test(l)).join(' ').slice(0, 400)); return 'same seed, same game'; };
+const same = async () => { for (const r of await Promise.all(ORDER.map((l, i) => i % 2 ? 0 : ORDER.slice(i, i + 2).join(',')).filter(Boolean).map(l => run(['tools/same.mjs', '40', '1', l])))) if (!r.ok) bad.push('not repeatable: ' + r.out.trim().split('\n').filter(l => /differ|Error/.test(l)).join(' ').slice(0, 400)); return 'same seed, same game'; };
 const kind = async () => { const r = await run(['tools/promises.mjs']); if (!r.ok) bad.push('promise ' + r.out.trim().split('\n').filter(l => /BROKEN|Error/.test(l)).join(' ').slice(0, 300)); return 'promises kept'; };
 const duel = async () => { const r = await run(['tools/overduel.mjs', root, '120']); if (!r.ok) bad.push('Killer T can be skipped: ' + r.out.trim().slice(0, 300)); return 'nobody skips the duel'; };
 const page = async () => {
@@ -22,7 +23,7 @@ const page = async () => {
   const { port, srv } = await own();
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   try {
-    const queue = ['', 'itch', 'rash', 'fever', 'sepsis'], lane = async () => { for (let level; (level = queue.shift()) !== undefined; ) {   // two pages at a time
+    const queue = ['', ...ORDER], lane = async () => { for (let level; (level = queue.shift()) !== undefined; ) {   // two pages at a time
       const p = await b.newPage({ viewport: { width: 640, height: 360 } }), at = level || 'title', say = m => bad.push(`page ${at}: ${m.slice(0, 220)}`);
       p.on('pageerror', e => say(e.message)); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) say(m.text()); });
       await p.goto(`http://127.0.0.1:${port}/${level ? '?manual&god&level=' + level : ''}`);

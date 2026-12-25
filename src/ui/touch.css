@@ -1,0 +1,25 @@
+/* ---- Two thumbs. Sizes and places are set in centimetres by touch.js. */
+#touch .btn,#touch .zone,.spot,.aimer{position:absolute;left:0;top:0}
+#touch .zone,.zone i,.spot{clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%)}
+.zone{display:grid;place-items:center;background:rgba(239,230,210,.16);opacity:.42;transition:opacity .2s}.zone:before{content:"";position:absolute;inset:2px;background:rgba(7,18,24,.34);clip-path:inherit}.zone.dn{opacity:1;transition:none}
+.zone i{position:absolute;width:44%;height:44%;left:28%;top:28%;background:rgba(239,230,210,.6)}.zone svg{position:relative;width:46%;height:46%;fill:var(--bone)}.zone.fire i{opacity:0}.zone.fire.dn i{opacity:1;background:var(--orange)}.zone.fire.dn svg{opacity:0}
+#touch .btn.pause{left:50%;top:max(6px,env(safe-area-inset-top))}.tablet #touch .btn.pause{width:46px;height:46px;margin-left:-23px}
+/* A thumb hides what it's on, so it gets a ring it can't cover. */
+.spot{background:rgba(255,154,60,.75);opacity:0;transition:opacity .18s}.spot:before{content:"";position:absolute;inset:3px;background:rgba(7,18,24,.55);clip-path:inherit}.spot.on{opacity:.8;transition:none}
+.aimer{opacity:0;transition:opacity .12s}.aimer.on{opacity:1;transition:none}.aimer svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--orange);stroke-width:3}.aimer .tip{fill:var(--orange);stroke:none}
+.zone.hint{opacity:1;animation:none}.zone.hint i{opacity:1;animation:hint .6s steps(2) infinite}
+/* On a tablet the thumbs are halfway up, so the titan has the whole low third. */
+.tablet[data-scheme=touch] .line{max-width:92vw;margin-right:0;padding-left:4vw;padding-right:4vw;font-size:min(calc(var(--size)*1vw),12vh)}
+/* From the home screen: down to the very edge. See index.html. */
+@media (display-mode:standalone),(display-mode:fullscreen){
+  html,body{position:relative;height:100lvh}   /* anything fixed is cut off at the short height */
+  html canvas#c,body>#hud,body>#near,body>#say,body>#card,body>#cut,body>#title,body>#done,body>#pause,body>#turn,body>#touch{position:absolute;height:100lvh;bottom:auto}
+}
+/* Nearly square is wide enough. */
+@media (min-aspect-ratio:17/20){#turn{display:none!important}}
+
+/* ---- MOVE THE BUTTONS */
+[data-ui=arrange] #touch{display:block}[data-ui=arrange] #touch .zone,[data-ui=arrange] #touch .btn{opacity:1}[data-ui=arrange] #touch .btn.pause{opacity:0}#touch .grab{background:var(--orange)}
+.arrange{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:1.7rem;letter-spacing:.08em}
+.arrange b{display:block;font-family:"Hull Heavy";font-weight:400;font-size:2.3rem;letter-spacing:0;line-height:1.1;white-space:nowrap;text-shadow:0 .1em 0 rgba(7,18,24,.85),0 0 .6em rgba(7,18,24,.9)}
+.arrange div{display:flex;justify-content:center;gap:.8rem;margin-top:1.4rem}.arrange button{min-height:44px;padding:.75em 1em .65em;background:rgba(7,18,24,.86);color:var(--bone)}.arrange button.dn{background:var(--orange);color:var(--ink)}

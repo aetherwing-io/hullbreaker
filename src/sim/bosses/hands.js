@@ -1,0 +1,452 @@
+import { clamp, lerp, smooth, hypot } from '../../core/math.js';
+import { dropCell } from '../cells.js';
+import { FINGERS } from './hand.js';
+
+// BOTH HANDS. The titan hugs itself to get warm, and you are on the shoulder it
+// hugs. One rule holds the whole fight together: each hand hits whatever you are
+// standing on, and that may be the other hand. Their ice hardly notices a gun.
+// It cracks when they hit each other; then the knuckles show, and you shoot.
+// Hull space as in hand.js: x along the path, y up, d out of the wall. A hand's
+// own axes: F to the knuckles, U out of its back, S to the little finger. The two
+// are mirror images, so S turns round with the hand it belongs to.
+const DT = 1 / 120;
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+
+const HP = 2600, CRASH = 115, DOWN = [0, -1, -.06], OUT = [0, .1, 1];
+const X = (b, x) => b.map.x0 + x;
+
+export const hands = {
+  start(run, o) {
+    const m = o.map, lost = run.flags.lost?.hands || 0, ease = Math.max(.7, 1 - lost * .1), hp = HP * ease;
+    const b = {
+      name: 'BOTH HANDS', hp, max: hp, ease, gates: [hp * .66, hp * .32], lost, map: m, t: 0, hitT: -9, since: 0, care: {}, phase: 'arrive', act: '', done: false,
+      view: 8, focus: null, dark: 0, strip: null, clap: null, cage: null, cup: null, lift: 0, fed: false, marks: [], n: 0,
+    };
+    b.h = [-1, 1].map((side, i) => makeHand(run, b, i, side));
+    if (run.chill) run.chill.hold = true;
+    b.gate = Object.fromEntries(run.T.blocks.filter(q => q.hands).map(q => [q.hands, q]));
+    for (const h of b.h) drive(b, h, DT);
+    b.script = play(run, b);
+    return b;
+  },
+  step(run, b, dt) {
+    b.t += dt;
+    if (!b.script.over && b.script.next().done) b.script.over = true;
+    for (const h of b.h) { h.open = Math.max(0, h.open - dt); h.jolt = Math.max(0, h.jolt - dt * 3); drive(b, h, dt); }
+    contact(run, b, dt);
+  },
+  // What anyone could see coming at (x, y), t seconds from now.
+  danger(run, b, x, y, t) {
+    let k = 0; const Y = b.map.y;
+    for (const h of b.h) for (const f of h.f) {
+      if (!f.aim || f.soft && f.mode === 'slam' || !(f.warn > .15 || f.mode === 'slam')) continue;
+      const dx = Math.abs(x - f.aim[0]); if (dx > 2.6 || y < f.aim[1] - 1 || y > f.aim[1] + 11) continue;
+      const when = f.mode === 'slam' ? (1 - f.k) * f.time : f.eta;
+      if (t > when - .1 && t < when + .16) return 1;
+      if (t < when) k = Math.max(k, 1.6 * (1 - dx / 2.8));
+    }
+    if (b.strip) { // the low hand along the deck, and the high one over it
+      const q = b.strip, s = q.at(Math.max(0, t - q.eta)), tip = q.lo.O0 + q.lo.dir * (s + 27), root = q.lo.O0 + q.lo.dir * (s + 9);
+      if (y < Y + 2.6 && (x - root) * q.lo.dir > -14 && (tip - x) * q.lo.dir > -1.5) k = Math.max(k, t < q.eta ? .5 : 1);
+      const ht = q.hi.O0 + q.hi.dir * (s + 28); if (y > Y + 7 && y < Y + 14 && (ht - x) * q.hi.dir > -1) k = Math.max(k, 1);
+    }
+    if (b.scoop && y < Y + 3.4) { const q = b.scoop, fr = q.at ? q.at(t) : q.from, d = (x - fr) * q.A.dir; if (d > -3 && (x - q.end) * q.A.dir < 6) k = Math.max(k, q.on && d < 5 ? 1.6 : .7); }
+    if (b.clap && y < Y + 9.4) { const q = b.clap; if (Math.abs(x - q.x) < 13) k = Math.max(k, t > q.eta - .12 && t < q.eta + .2 ? 1 : 1.2 * clamp((Y + 9.4 - y) / 9.4, 0, 1)); }
+    return k;
+  },
+  // Where a person would be: up on something when they clap, on the far hand when the other one is looking for you.
+  stand(run, b) {
+    const Y = b.map.y, p = run.p;
+    if (b.clap) return { x: X(b, 32), y: Y + 12.6 };
+    if (b.strip || b.scoop) return { x: X(b, 32), y: Y + 4.3 };
+    if (b.pin) { const f = b.pin.f.filter((q, i) => i < 4).reduce((a, q) => (Math.abs(q.T[0] - p.x) < Math.abs(a.T[0] - p.x) ? q : a)); return { x: f.T[0] - b.pin.side * 1.2, y: Y }; }
+    if (b.cage) return { x: b.cage.x + b.cage.near * (b.cage.g - 1.4), y: Y };
+    return b.phase === 'calm' || b.phase === 'gone' || b.phase === 'arrive' ? null : { x: X(b, 32), y: Y + 4.3 };
+  },
+};
+
+function makeHand(run, b, i, side) {
+  const h = {
+    i, side, dir: -side, old: i === 0, O: [b.map.cx + side * 60, b.map.y + 30, 30], V: [0, 0, 0], F: [-side, 0, 0], U: [0, 0, 1], X: [0, 0, 1], G: [side, .3, .2], S: [0, -1, 0],
+    to: { O: [b.map.cx + side * 60, b.map.y + 30, 30], F: [-side, 0, 0], U: [0, 0, 1], G: norm([side, .3, .2]) }, hz: 3, turn: 3, roll: 0, lean: 0, curl: .3, tremor: 0, open: 0, ice: 1, jolt: 0, solid: '', floors: [], O0: 0,
+  };
+  h.f = FINGERS.map((q, j) => ({ ...q, i: j, h, T: [...h.O], V: [0, 0, 0], C: [0, -1, 0], N: [0, 0, 1], to: null, mode: 'free', hz: 6, k: 0, strain: 0, warn: 0, eta: 0, wound: 0, limp: 0, jolt: 0, tuck: 1, short: 1, J: null }));
+  for (const f of h.f) f.knuckle = run.addFoe('part', 0, 0, { w: 3.6, h: 3.6, hw: 1.8, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => disc(f.J[1][0], f.J[1][1], f.w * .66, ...a), onHit: (r, q, n) => { f.jolt = h.jolt = 1; harm(r, b, n * tired(b)); } });
+  h.body = run.addFoe('part', 0, 0, { w: 3, h: 3, hw: 1.5, touch: 0, armor: true, ghost: true, boss: b, shape: (...a) => trace4(h, a), onHit: (r, q, n) => harm(r, b, n * .1 * tired(b)) });
+  for (let k = 0; k < 13; k++) h.floors.push(run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, live: false, mv: {}, hand: true, of: h }));
+  return h;
+}
+
+// ---- the fight ------------------------------------------------------------
+
+function* play(run, b) {
+  yield* arrive(run, b);
+  b.phase = 'rub'; b.since = b.t; while (b.hp > b.gates[0]) yield* rub(run, b);
+  yield* notice(run, b);
+  b.phase = 'catch'; b.since = b.t; for (let n = 0; b.hp > b.gates[1]; n++) { if (n % 3 === 0) yield* clap(run, b); else if (n % 3 === 1) yield* scoop(run, b, run.p.x > b.map.cx ? 0 : 1); else yield* pin(run, b, run.p.x > b.map.cx ? 1 : 0); }
+  b.phase = 'cage'; b.since = b.t; yield* cage(run, b);
+  b.phase = 'calm'; yield* calm(run, b);
+}
+function* hold(t, fn) { for (let s = 0; s < t; s += DT) { if (fn && fn(s / t, s)) return true; yield; } return false; }
+const lead = run => Math.min(.18, .06 + run.diagnosis * .05);
+const pace = (run, b) => 1 - run.diagnosis * .04 + (run.p.hp <= 2 ? .25 : b.t - b.hitT < 4 ? .12 : 0);
+const place = (h, O, F, U, G, hz = 3, turn = 4) => { h.to.O = O; if (F) h.to.F = norm(F); if (U) h.to.U = norm(U); if (G) h.to.G = norm(G); h.hz = hz; h.turn = turn; };
+const look = (b, x, y, k = .7) => { b.focus = { x, y, k, ky: k }; };
+const other = (b, h) => b.h[1 - h.i];
+
+// It shivers when I say so. In a level without weather, only the ground does.
+const shiver = run => { const c = run.chill; if (c && !(c.shake > 0) && !(c.tell > 0)) c.t = c.period - 1.7; else if (!c) run.emit('handsShiver', { x: run.p.x, y: run.p.y }); };
+
+// Poses. Each is set again every step, so a pose can travel.
+const flat = (h, x, y, hz = 7, tilt = 0, d = 2.4) => { place(h, [x, y, d], [h.dir, tilt, 0], [0, 1, .16], [-h.dir * .95, .26, .16], hz, 7); };
+function lay(h, curl = 0, wave = 0) { for (const f of h.f) { if (f.mode !== 'free') continue; f.hz = 14; if (f.i === 4) { f.to = h.at(13, -1.4, -14); f.Ct = f.Nt = null; continue; } const w = Math.sin(wave + f.i * .9) * .5; f.to = h.at(f.fwd + 15.4 - curl * 6, -1.5 - curl * 4 + w, f.side * 1.25); f.Ct = norm(add(h.F, h.U, -.12 - curl)); f.Nt = h.U; } }
+const wall = (h, x, y, hz = 5, tuck = 0) => { place(h, [x, y, 1.6], [h.dir * .98, -.12, 0], [0, .46, .89], [-h.dir * .92, .34, .2], hz, 6); for (const f of h.f) { if (f.mode !== 'free') continue; f.hz = 13; if (f.i === 4) { f.to = h.at(15, -2.5, -10.5); f.Ct = f.Nt = null; continue; } if (hz > 20) f.hz = 40; f.to = h.at(f.fwd + 14.6 - tuck * 5, -2.4 - tuck * 3, f.side * 1.06); f.Ct = norm(add(h.F, h.U, -.55 - tuck)); f.Nt = h.U; } };
+const claw = (h, x, y, hz = 5) => place(h, [x, y + 25.4, 3.4], [h.dir * .06, -1, -.03], OUT, [-h.dir * .42, .9, .22], hz, 5);
+const away = (h, b, hz = 3) => { place(h, [b.map.cx + h.side * 58, b.map.y + 13, 9], [h.dir, -.1, 0], OUT, [-h.dir * .93, .3, .25], hz, 4); h.f.forEach(f => free(f)); h.curl = .35; h.solid = ''; };
+
+// It comes from outside, both arms across the lens like a hug, and settles down on
+// either side of you. For now you are nothing but the place where it is cold.
+function* arrive(run, b) {
+  const p = run.p, Y = b.map.y, cx = b.map.cx, g = b.gate.left, [L, R] = b.h; b.dark = 0;
+  run.emit('handsNear', { x: p.x, y: Y + 8 });
+  if (g) { yield* hold(.24, k => { g.dy = -g.drop * k * k - g.py; g.py += g.dy; }); g.dy = 0; g.py = -g.drop; if (p.x < g.x1 + .6) p.x = g.x1 + .7; run.emit('handGate', { x: (g.x0 + g.x1) / 2, y: Y }); run.shake(g.x1, Y, .4); }
+  if (!b.lost) {
+    // The shiver first. Then two shadows from either side.
+    shiver(run); yield* hold(1.7, k => { run.shake(p.x, Y, .006 + .022 * k); b.dark = .5 * k; });
+    run.emit('handsHug', { x: cx, y: Y + 9 });
+    for (const h of b.h) { h.O = [cx + h.side * 54, Y + 34, 34]; h.V = [0, 0, 0]; h.F = norm([h.dir, -.35, -.2]); h.X = [0, .2, 1]; h.G = norm([-h.dir, .45, .3]); h.curl = .15; h.f.forEach(f => { f.T = add(h.O, h.F, 24); f.V = [0, 0, 0]; }); }
+    yield* hold(1.7, k => { const u = smooth(0, 1, k); b.dark = .5 + .4 * Math.sin(k * Math.PI);
+      for (const h of b.h) place(h, [cx + h.side * lerp(54, h.i ? -2 : 3, u), Y + lerp(34, 11 + h.i * 5, u), lerp(34, 19 - h.i * 4, u)], [h.dir, -.2, -.1], [0, .1, 1], [-h.dir * .94, .28, .2], 5, 5);
+      run.shake(p.x, p.y, .01); });
+  }
+  // Down they come, one on each side, as gently as something that size can.
+  yield* hold(b.lost ? .9 : 1.35, k => { b.dark = lerp(b.dark, .3, .02); for (const h of b.h) { flat(h, cx + h.side * 41, Y + lerp(9, 2.6, smooth(.2, 1, k)), 3.4); lay(h, .25 * (1 - k)); } });
+  for (const h of b.h) run.emit('handTouch', { x: cx + h.side * 24, y: Y, f: 1 }); run.shake(cx, Y, .5);
+  if (!b.lost) run.emit('say', { id: 'both_1' });
+  yield* hold(b.lost ? .5 : 1.3, (k, s) => { for (const h of b.h) { flat(h, cx + h.side * 41 + Math.sin(s * 40 + h.i) * .1, Y + 2.6, 4); lay(h, .1); h.tremor = 1; } });
+  for (const h of b.h) h.tremor = 0;
+}
+
+// Act 1. Rubbing itself warm. One palm along the deck, the other over it, and a gap
+// between them just high enough for you. Ride the low one and the high one stops:
+// there is something under it. It feels, it strikes, and it strikes its own twin.
+const RUN = 42;
+function* rub(run, b) {
+  const p = run.p, Y = b.map.y, cx = b.map.cx, k0 = b.n++, lo = b.h[k0 % 2], hi = other(b, lo), first = k0 === 0, T = (first ? 1.7 : 1.2) * pace(run, b), S = first ? 4.2 : 3.3;
+  b.view = 10; lo.O0 = cx + lo.side * 50.5; hi.O0 = cx + hi.side * 50.5; for (const h of b.h) h.f.forEach(f => free(f));
+  const go = s => RUN * smooth(0, 1, clamp(s / S, 0, 1)), q = { lo, hi, eta: T + .6, at: go, k: 0, on: false };
+  const pose = (s, up = 0) => { const d = go(s); flat(lo, lo.O0 + lo.dir * d, Y + 2.5, 9); lay(lo, 0, s * 9); flat(hi, hi.O0 + hi.dir * d, Y + 10.3 + up, 9, 0, 1.6); lay(hi, .12, -s * 9); };
+  if (k0 && k0 % 2 === 0) shiver(run); yield* hold(.6, () => { pose(0); q.eta -= DT; });
+  b.strip = q; run.emit('handsRubTell', { x: lo.O0, y: Y, dir: lo.dir, t: T });
+  yield* hold(T, k => { pose(0, .5 * Math.sin(k * 20) * k); q.k = k; q.eta = T * (1 - k); lo.solid = 'flat'; look(b, lerp(p.x, cx, .5), Y + 7); });
+  q.eta = 0; q.on = true; run.emit('handsRub', { x: cx, y: Y, t: S });
+  let hot = 0, caught = false;
+  for (let s = 0; s < S; s += DT) {
+    q.at = t => go(s + t); q.s = s; pose(s); look(b, p.x, Y + 7, .5); run.shake(p.x, Y, .006);
+    shove(run, b, lo, first); press2(run, b, hi, Y + 7.6);
+    const on = p.on?.of === lo, under = (p.x - (hi.O[0] + hi.dir * 21)) * hi.dir < 0 && (p.x - hi.O[0]) * hi.dir > -2;
+    hot = on && under ? hot + DT : 0; if (hot > .12) { caught = true; break; }
+    yield;
+  }
+  b.strip = null;
+  if (caught) yield* feel(run, b, lo, hi);
+  else { run.emit('handsSpent', { x: cx, y: Y }); lo.open = 1.5; yield* hold(1.3, () => { flat(lo, lo.O[0], Y + 2.5, 5); lay(lo); flat(hi, hi.O[0], Y + 13, 4); lay(hi, .2); return b.hp <= b.gates[0]; }); }
+  lo.solid = ''; hi.solid = ''; lo.open = hi.open = 0; b.focus = null;
+  yield* hold(.75, () => { for (const h of b.h) { flat(h, cx + h.side * 51, Y + (h === lo ? 4 : 10), 4.4); lay(h, .3); } });
+}
+// It has stopped on top of you. A finger lifts, and comes down where you stand.
+function* feel(run, b, lo, hi) {
+  const p = run.p, Y = b.map.y, f = hi.f[1], T = 1.05 * pace(run, b), ox = lo.O[0], hx = hi.O[0]; let x = p.x, y = Y + 5;
+  run.emit('handTell', { x: p.x, y: Y + 5, f: 1 }); f.eta = T + .12; const span = () => { const s = segs(lo), a = s.map(q => [q[0][0], q[1][0]]).flat(); return [Math.min(...a) + 2, Math.max(...a) - 1]; };
+  yield* hold(T, k => {
+    flat(lo, ox + Math.sin(b.t * 33) * .06, Y + 2.5, 7); lay(lo); flat(hi, hx, Y + 12.4, 6, -.08); lay(hi, .3); look(b, x, Y + 8, .6);
+    if (k < .64) { const [a, c] = span(); x = clamp(p.x + p.vx * lead(run), a, c); y = topAt(lo, x) ?? y; }
+    f.warn = k; f.aim = [x, y, 0]; f.hz = 10; f.to = [x - hi.dir * 1.6, y + 6.4 + 2.6 * smooth(.3, .8, k), 1]; f.Ct = [hi.dir * .3, -.93, -.1]; f.Nt = [-hi.dir * .3, .9, .2];
+  });
+  press(f, x, y, { C: [hi.dir * .3, -.94, -.05], N: [-hi.dir * .4, .85, .2], on: lo });
+  yield* hold(.14);
+  yield* stunned(run, b, lo, hi, x, y);
+}
+// Hand on hand. The ice flies off, both of them let go of everything, and it hurts.
+function* stunned(run, b, hit, by, x, y, t = 2.6) {
+  crash(run, b, hit, by, x, y); const O = [hit.O[0], hit.O[1]], Q = [by.O[0], by.O[1]];
+  yield* hold(t, (k, s) => { const j = Math.exp(-s * 2.2); hit.to.O = [O[0] - hit.dir * 1.4 * j, O[1] - .3 * j, hit.to.O[2]]; by.to.O = [Q[0] - by.dir * 2 * j, Q[1] + 1.4 * smooth(0, .3, k), by.to.O[2]]; hit.tremor = by.tremor = .5 + j; look(b, run.p.x, b.map.y + 7, .5); return b.hp <= floorOf(b) + .02; });
+  hit.tremor = by.tremor = 0; for (const h of [hit, by]) { h.open = 0; h.f.forEach(f => free(f)); }
+}
+function crash(run, b, hit, by, x, y) {
+  hit.open = by.open = 9; hit.ice = Math.max(0, hit.ice - .2); by.ice = Math.max(0, by.ice - .1); hit.jolt = by.jolt = 1; hit.V[1] -= 9; by.V[1] += 12;
+  harm(run, b, CRASH * b.ease); b.crashes = (b.crashes || 0) + 1; run.stop = .06; run.score += 800; run.shake(x, y, .9); run.emit('handsCrash', { x, y, h: hit.i, by: by.i, n: b.crashes });
+}
+
+// They draw back. They have understood that you are not an itch.
+function* notice(run, b) {
+  const p = run.p, Y = b.map.y; run.emit('handsNotice', { x: p.x, y: p.y }); for (const h of b.h) away(h, b, 4);
+  yield* hold(.7);
+  // Both come back and lean in, fingers spread, one on each side. A good look.
+  run.emit('say', { id: 'both_2' });
+  yield* hold(1.25, (k, s) => { look(b, p.x, Y + 6, .6); for (const h of b.h) { place(h, [p.x + h.side * 27, Y + 12 + Math.sin(s * 3 + h.i * 2), 6], [h.dir * .9, -.42, 0], [0, .4, .9], [-h.dir * .85, .45, .25], 4, 4); h.curl = .15 + .15 * Math.sin(s * 7 + h.i); } });
+}
+
+// Act 2. Clap: a wall from either side, and the way out is up. They always hit each other.
+function* clap(run, b) {
+  const p = run.p, Y = b.map.y, T = 1.12 * pace(run, b), q = { x: p.x, k: 0, eta: T + .5 + .3 }; let hit = false; b.view = 11; for (const h of b.h) h.f.forEach(f => free(f));
+  const pose = (g, tuck, hz) => { for (const h of b.h) wall(h, q.x + h.side * (25.8 + g), Y + 3.6, hz, tuck); };
+  yield* hold(.5, () => { q.x = clamp(p.x, X(b, 15), X(b, 49)); pose(12, 0, 5); q.eta -= DT; });
+  b.clap = q; run.emit('handsClapTell', { x: q.x, y: Y, t: T });
+  yield* hold(T, k => { if (k < .6) q.x = clamp(p.x + p.vx * lead(run), X(b, 15), X(b, 49)); q.k = k; q.eta = T * (1 - k) + .3; pose(12 + 2.5 * smooth(.6, 1, k), 0, 7); look(b, q.x, Y + 7, .6); });
+  run.emit('handsClapGo', { x: q.x, y: Y });
+  yield* hold(.3, k => { q.eta = .3 * (1 - k); const g = 14.5 * (1 - k * k); for (const h of b.h) { wall(h, q.x + h.side * (25.8 + g), Y + 3.6, 26, 0); }
+    if (!hit && k > .35 && p.y < Y + 8 && Math.abs(p.x - q.x) < 12.5 && Math.abs(p.x - q.x) > g - 1.2) { hit = true; bump(run, b, q.x, p.y); p.vy = 23; p.vx = 0; p.on = null; } });
+  b.clap = null; for (const h of b.h) { h.O = [q.x + h.side * 25.8, Y + 3.6, 1.6]; h.V = [0, 0, 0]; h.solid = 'side'; drive(b, h, 0); wall(h, h.O[0], h.O[1], 26); for (const f of h.f) if (f.i < 4) { f.T = [...f.to]; f.V = [0, 0, 0]; } }
+  run.emit('handsClap', { x: q.x, y: Y + 4, hit });
+  yield* stunned(run, b, b.h[b.n++ % 2], b.h[b.n % 2], q.x, Y + 5, hit ? 1.6 : 2.7);
+  for (const h of b.h) h.solid = ''; if (b.hp > b.gates[1]) yield* hold(.8, () => { pose(16, 0, 4); });
+}
+
+// Scooping snow. One hand ploughs the deck clean and everything on it goes into the
+// other, held open at the far end. Over the top, or onto its back, or into the bowl.
+function* scoop(run, b, i) {
+  const p = run.p, Y = b.map.y, A = b.h[i], B = other(b, A), T = 1.15 * pace(run, b), end = clamp(p.x + A.dir * 17, X(b, 18), X(b, 46)), from = end - A.dir * 36, S = 2.5; let hit = false; b.view = 11;
+  for (const h of b.h) { h.f.forEach(f => free(f)); h.solid = ''; } const q = { A, B, k: 0, eta: T, end, from, front: from, on: false }; A.O0 = from - A.dir * 26;
+  const bowl = (g = 0) => { place(B, [end + B.side * (20 + g), Y + 3.8, 2.4], [B.dir * .96, -.1, 0], [B.side * -.12, .3, .95], [-B.dir * .92, .34, .2], 6, 6); for (const f of B.f) { f.hz = 11; f.to = f.i === 4 ? B.at(14, -5, -9) : B.at(f.fwd + 7.5 - g * .5, -8.2, f.side * 1.1); f.Ct = norm(add(B.F, B.U, -1.6)); f.Nt = norm(add(B.F, B.U, .7)); } };
+  const plough = d => { q.front = from + A.dir * d; flat(A, A.O0 + A.dir * d, Y + 2.7, 10, 0, 2.2); lay(A, .22, d * .6); };
+  yield* hold(.55, () => { plough(0); bowl(2); });
+  b.scoop = q; run.emit('handsScoopTell', { x: from, y: Y, dir: A.dir, t: T });
+  yield* hold(T, k => { q.k = k; q.eta = T * (1 - k); plough(-2.5 * smooth(.5, 1, k)); bowl(2 * (1 - k)); look(b, lerp(p.x, (from + end) / 2, .5), Y + 7, .6); });
+  q.on = true; A.solid = 'flat'; run.emit('handsScoop', { x: from, y: Y, dir: A.dir, t: S }); const at = s => (end - from) * A.dir * smooth(-.35, 1, clamp(s / S, 0, 1));
+  yield* hold(S, (k, s) => { q.eta = S - s; q.at = t => from + A.dir * at(s + t); plough(at(s)); bowl(0); look(b, lerp(p.x, q.front, .35), Y + 7, .6); run.shake(q.front, Y, .008);
+    // The heap takes you along. It doesn't hurt; where it's going does.
+    const lag = (q.front - p.x) * A.dir; if (lag > -.8 && lag < 5 && p.y < Y + 2.7 && p.st !== 'down' && p.on?.of !== A) { p.x = q.front + A.dir * .8; if (p.vx * A.dir < 14) p.vx = A.dir * 14; }
+  });
+  b.scoop = null; if (Math.abs(p.x - end) < 6.5 && p.y < Y + 5.4 && p.on?.of !== A) { hit = true; bump(run, b, end, p.y); p.vy = 22; p.vx = -A.dir * 9; p.on = null; }
+  run.emit('handsDump', { x: end, y: Y + 3, hit }); yield* stunned(run, b, B, A, end, Y + 3.6, hit ? 1.6 : 2.6);
+  for (const h of b.h) h.solid = ''; if (b.hp > b.gates[1]) yield* hold(.7, () => { for (const h of b.h) wall(h, clamp(p.x, X(b, 15), X(b, 49)) + h.side * 41, Y + 3.6, 4); });
+}
+
+// One hand holds the ground down while the other looks for you with a fingertip.
+function* pin(run, b, i) {
+  const p = run.p, Y = b.map.y, A = b.h[i], B = other(b, A), cA = clamp(p.x + A.side * 3, X(b, 14), X(b, 50)), T = 1.1 * pace(run, b), spot = f => cA - f.side * 1.8 * A.dir; b.view = 11;
+  for (const h of b.h) h.f.forEach(f => free(f)); A.solid = B.solid = ''; run.emit('handsPin', { x: cA, y: Y, h: i });
+  A.f.slice(0, 4).forEach((f, n) => { f.eta = T + .12 + n * .07; });
+  yield* hold(T, k => { claw(A, cA, Y); for (const f of A.f.slice(0, 4)) { f.warn = k; f.aim = [spot(f), Y, 0]; f.hz = 9; f.to = [spot(f), Y + 9.5 + 2 * k, 3.6]; f.Ct = [0, -.93, -.3]; f.Nt = [0, .4, .9]; } place(B, [p.x + B.side * 15, Y + 27, 9], [B.dir * .4, -.9, 0], OUT, [-B.dir * .6, .76, .25], 4); B.curl = .8; look(b, lerp(p.x, cA, .4), Y + 7, .6); });
+  for (const f of A.f.slice(0, 4)) { press(f, spot(f), Y, { C: [f.side * .03, -.98, -.05], N: [-.7 * A.dir, .62, .3] }); yield* hold(.07); }
+  A.solid = 'claw'; b.pin = A; yield* hold(.25);
+  const I = B.f[0]; let done = false;
+  for (let n = 0; n < 3 && !done && b.hp > b.gates[1]; n++) {
+    const t = (n ? .88 : 1.05) * pace(run, b); let x = p.x, y = Y, on = null; run.emit('handTell', { x, y, f: 0 }); I.eta = t + .13;
+    yield* hold(t, k => {
+      claw(A, cA, Y);
+      if (k < .64) { x = clamp(p.x + p.vx * lead(run), X(b, 6), X(b, 58)); const g = run.T.ground(p.x, p.y + .5); y = g ? g.y : Y; on = g?.o.of === A ? A : null; if (on) y = topAt(A, x) ?? y; else { const f = A.f.slice(0, 4).find(f => Math.abs(f.T[0] - x) < 2.4); if (f && y < Y + 1) { on = A; x = f.T[0]; y = Y + 1.4; } } }
+      place(B, [x + B.side * 7, y + 25.5, 5.4], [B.dir * .3, -.95, -.05], OUT, [-B.dir * .55, .8, .25], 6); B.curl = .85;
+      I.warn = k; I.aim = [x, y, 0]; I.hz = 10; I.to = [x + B.side * 2.2, y + 8 + 3 * smooth(.3, .8, k), 2.8]; I.Ct = [B.dir * .3, -.93, -.2]; I.Nt = [B.side * .6, .5, .6]; look(b, lerp(x, cA, .35), Y + 7, .6);
+    });
+    press(I, x, y, { C: [B.dir * .28, -.95, -.05], N: [B.side * .7, .6, .3], on }); yield* hold(.14);
+    if (on) { b.pin = null; A.solid = ''; yield* stunned(run, b, A, B, x, y); done = true; }
+    else { I.strain = 1; yield* hold(n < 2 ? .8 : 1.3, () => { claw(A, cA, Y); return b.hp <= b.gates[1]; }); free(I); }
+  }
+  b.pin = null; A.solid = ''; for (const h of b.h) h.f.forEach(f => free(f));
+  if (b.hp > b.gates[1]) yield* hold(.7, () => { for (const h of b.h) wall(h, clamp(p.x, X(b, 15), X(b, 49)) + h.side * 40, Y + 3.6, 4); });
+}
+
+// Act 3. Laced over you like a cage. The bars walk in, and the thumbs come looking.
+// Stand by a bar and the other hand's thumb breaks it for you.
+const GAP = [15, 11.4, 8, 5.4];
+function* cage(run, b) {
+  const p = run.p, Y = b.map.y; let c = clamp(p.x, X(b, 25), X(b, 39)), step = 0, first = true; b.view = 12;
+  for (const h of b.h) { h.f.forEach(f => free(f)); h.solid = ''; }
+  while (b.hp > 0) {
+    // Down come the bars, outermost first.
+    const bar = (h, f, g) => c + h.side * (g + [0, 3.7, 7.4, 10.7][f.i]), over = g => { for (const h of b.h) claw(h, c + h.side * (g + 6.6), Y, 5); }, T = (first ? 1.3 : 1) * pace(run, b), g0 = GAP[step];
+    run.emit('handsCage', { x: c, y: Y, g: g0, t: T }); for (const h of b.h) for (const f of h.f.slice(0, 4)) f.eta = T + .12 + (3 - f.i) * .09;
+    yield* hold(T, k => { over(g0); look(b, c, Y + 7, .8); for (const h of b.h) for (const f of h.f.slice(0, 4)) { f.warn = k; f.aim = [bar(h, f, g0), Y, 0]; f.hz = 9; f.to = [bar(h, f, g0), Y + 9.5 + 2 * k, 3.4]; f.Ct = [0, -.94, -.25]; f.Nt = [0, .4, .9]; } });
+    for (const i of [3, 2, 1, 0]) { for (const h of b.h) press(h.f[i], bar(h, h.f[i], g0), Y, { C: [0, -.99, -.06], N: [h.side * .6, .66, .35] }); yield* hold(.09); }
+    yield* hold(.1); first = false; const q = b.cage = { x: c, g: g0, near: 1, step }; for (const h of b.h) h.solid = 'claw';
+    if (p.x < c - g0 + .8 || p.x > c + g0 - .8) p.x = clamp(p.x, c - g0 + .8, c + g0 - .8);
+    let broke = false;
+    while (!broke && b.hp > 0) {
+      // A thumb. It comes from the hand farther from you, so it lands on the nearer one.
+      const near = p.x > c ? b.h[1] : b.h[0], far = other(b, near), Th = far.f[4], t = .98 * pace(run, b); q.near = near.side; let x = p.x, on = null; run.emit('handTell', { x, y: Y, f: 4 }); Th.eta = t + .13;
+      yield* hold(t, k => {
+        over(q.g); if (k < .64) { x = clamp(p.x + p.vx * lead(run), c - q.g + .4, c + q.g - .4); const f = near.f[0]; on = Math.abs(f.T[0] - x) < 2.7 || p.on?.of === near ? near : null; if (on) x = f.T[0] - near.side * .9; }
+        Th.warn = k; Th.aim = [x, Y + (on ? 1.2 : 0), 0]; Th.hz = 10; Th.to = [x - near.side * 1.8, Y + 8.5 + 2.6 * smooth(.3, .8, k), 2.2]; Th.Ct = [near.side * .2, -.95, -.15]; Th.Nt = [-near.side * .5, .7, .5]; look(b, c, Y + 7, .8);
+      });
+      press(Th, x, Y + (on ? 1.2 : 0), { C: [near.side * .2, -.97, -.05], N: [-near.side * .6, .7, .3], on }); yield* hold(.14);
+      if (on) { b.cage = null; for (const h of b.h) h.solid = ''; yield* stunned(run, b, near, far, x, Y + 2, 2.8); step = Math.max(0, step - 1); broke = true; }
+      else { // It missed, so the whole cage walks in.
+        Th.strain = 1; yield* hold(.95, () => over(q.g)); free(Th); if (b.hp <= 0) break;
+        if (step < 3) { step++; const g1 = GAP[step], a = q.g; run.emit('handsShut', { x: c, y: Y, g: g1 });
+          yield* hold(.7, k => { q.g = lerp(a, g1, smooth(.15, .9, k)); over(q.g); for (const h of b.h) for (const f of h.f.slice(0, 4)) { const x = bar(h, f, q.g); f.aim = [x, Y + 1.1 * Math.sin(clamp(k * 1.5 - (3 - f.i) * .12, 0, 1) * Math.PI), 0]; } });
+        } else { // As small as it gets: they clench. Up and out, or be squeezed.
+          b.cage = null; yield* clench(run, b, c); step = 0; broke = true;
+        }
+      }
+    }
+    b.cage = null; if (b.hp > 0) { c = clamp(p.x, X(b, 24), X(b, 40)); for (const h of b.h) { h.solid = ''; h.f.forEach(f => free(f)); } yield* hold(.6, () => { over(17); look(b, c, Y + 7, .6); }); }
+  }
+}
+function* clench(run, b, c) {
+  const p = run.p, Y = b.map.y, T = 1.45 * pace(run, b), q = b.clap = { x: c, k: 0, eta: T + .2 }; let hit = false; run.emit('handsClapTell', { x: c, y: Y, t: T }); for (const h of b.h) h.solid = '';
+  yield* hold(T, k => { q.k = k; q.eta = T * (1 - k) + .2; for (const h of b.h) { claw(h, c + h.side * (12 + 2 * k), Y, 5); h.tremor = k; } });
+  yield* hold(.2, k => { q.eta = .2 * (1 - k); for (const h of b.h) for (const f of h.f.slice(0, 4)) f.aim = [c + h.side * (lerp(5.4, .8, k) + [0, 3.2, 6.4, 9.2][f.i]), Y + 1.6 * k, 0]; if (!hit && k > .5 && p.y < Y + 7.6 && Math.abs(p.x - c) < 9) { hit = true; bump(run, b, c, p.y); p.vy = 23; p.on = null; } });
+  b.clap = null; run.emit('handsClap', { x: c, y: Y + 4, hit }); yield* stunned(run, b, b.h[0], b.h[1], c, Y + 4, 2.8);
+}
+
+// The end. They stop. They are cold, and they are tired, and you are warm.
+function* calm(run, b) {
+  const p = run.p, Y = b.map.y, cx = b.map.cx, [L, R] = b.h; b.strip = b.clap = b.cage = b.pin = b.scoop = null; run.bolts.length = 0;
+  for (const h of b.h) { h.solid = ''; h.open = 0; h.f.forEach(f => { free(f); f.limp = 1; f.knuckle.ghost = true; }); h.body.ghost = true; h.V[1] += 10; }
+  run.stop = .12; run.slow = .35; run.emit('handsBroken', { x: p.x, y: Y + 8 }); run.shake(p.x, p.y, 1);
+  yield* hold(1.6, (k, s) => { if (s > .3) run.slow = 1; for (const h of b.h) { flat(h, clamp(p.x, X(b, 24), X(b, 40)) + h.side * 36, Y + 6 + 6 * (1 - k), 3.2); h.curl = .5 + .3 * Math.sin(s * 9 + h.i); h.tremor = 1; } look(b, p.x, Y + 7, .6); });
+  // They lie where they fell, palms up, and shiver.
+  yield* hold(1.9, (k, s) => { for (const h of b.h) { place(h, [clamp(p.x, X(b, 24), X(b, 40)) + h.side * 35, Y + 2.2, 3], [h.dir, .06, 0], [0, -1, -.12], [-h.dir * .95, .22, .2], 3, 3); h.curl = .7 - .4 * k; h.tremor = 1.1 * (1 - k * .6); } });
+  run.emit('handsHush', { x: p.x, y: Y });
+  yield* hold(1.1, () => { for (const h of b.h) h.tremor = .3; });
+  // And then, very slowly, they come. Nothing you do can hurt them now, or you.
+  b.phase = 'cup'; const Q = b.cup = { x: clamp(p.x, X(b, 22), X(b, 42)), y: Y, k: 0, g: 9 };
+  const cup = (k, tip = 0) => { for (const h of b.h) { place(h, [Q.x + h.side * lerp(26, 13.2, k), Q.y - lerp(-1.4, 1.4, k), 1.4 + tip * 3], [h.dir * .97, lerp(.05, -.16, k) - tip * .4, 0], [h.dir * -.05, -1, -.22], [-h.dir * .93, -.05 - .3 * k, .3], 4, 3); h.tremor = .12;
+    for (const f of h.f) { f.hz = 7; f.limp = 0; const w = f.i === 4 ? 0 : Math.sin(b.t * 1.3 + f.i) * .15; f.to = f.i === 4 ? h.at(12.5, -4 - 4.5 * k, -6.5) : h.at(f.fwd + 9.5 - 2.5 * k, -2 - 7.5 * k + w, f.side * 1.05); f.Ct = norm(add(h.F, h.U, -.5 - 1.4 * k)); f.Nt = norm(add(h.F, h.U, .5)); } } };
+  yield* hold(2.7, k => { const u = smooth(0, 1, k); cup(u); Q.g = lerp(13, 5, u); Q.k = k; look(b, Q.x, Q.y + 6, .7); b.view = lerp(11, 4, u); });
+  run.emit('handsCup', { x: Q.x, y: Q.y }); Q.on = true;
+  for (const o of run.T.floors) if (!o.hand && o.y0 > Y - 1 && o.x1 > b.map.x0 && o.x0 < b.map.x1) o.live = false;   // their fingers are all there is to stand on now
+  yield* hold(.7, () => cup(1));
+  // Up, past the collar, past the jaw.
+  const top = b.map.mouth, y0 = Y, x0 = Q.x; run.emit('handsLift', { x: Q.x, y: Q.y, t: 7 });
+  yield* hold(7, (k, s) => { const u = smooth(0, 1, k); Q.y = lerp(y0, top.y + 4.4, u); Q.x = lerp(x0, top.x, smooth(.15, .95, k)); b.lift = u; cup(1); b.view = lerp(4, 13, smooth(.2, .8, k)); look(b, Q.x, Q.y + lerp(5, 3, u), 1); });
+  run.emit('say', { id: 'both_3' });
+  yield* hold(2.3, () => { cup(1); look(b, Q.x, Q.y + 1, 1); });
+  // "Down you go."
+  run.emit('say', { id: 'both_4' }); b.fed = true; run.emit('handsOpen', { x: Q.x, y: Q.y });
+  yield* hold(1.5, k => { cup(1 - .25 * smooth(.3, 1, k), smooth(0, 1, k)); Q.g = lerp(5, 1.6, k); });
+  Q.on = false; b.phase = 'gone'; for (const h of b.h) { h.f.forEach(f => free(f)); h.curl = .45; } run.emit('handsDrop', { x: p.x, y: p.y }); p.on = null; p.vy = -4; p.st = 'air';
+  yield* hold(2.6, k => {
+    if (!b.eaten) { p.x += (top.x - p.x) * DT * 6; if (p.y < top.y + 1.6) { b.eaten = b.t; run.emit('handsSwallow', { x: p.x, y: p.y }); } }
+    if (b.eaten) { p.y = top.y; p.vx = p.vy = 0; p.st = 'air'; }
+    for (const h of b.h) place(h, [Q.x + h.side * lerp(14, 46, smooth(0, .7, k)), Q.y - 2 - 26 * smooth(.05, .8, k), 9], null, null, null, 4);
+    b.view = lerp(13, -3, smooth(.25, 1, k)); look(b, top.x, top.y + 4.6, 1);
+  });
+  b.done = true; run.won = true;
+}
+
+// ---- fingers --------------------------------------------------------------
+
+function free(f) { f.eta = 0; f.soft = false; f.on = null; f.mode = 'free'; f.to = null; f.warn = 0; f.strain = 0; f.hz = 6; f.Ct = f.Nt = null; }
+function press(f, x, y, o = {}) { f.mode = 'slam'; f.from = [...f.T]; f.aim = [x, y, 0]; f.k = 0; f.time = o.time ?? .12; f.soft = !!o.soft; f.on = o.on || null; f.warn = 1; f.done = false; f.Ct = norm(o.C || [0, -1, -.06]); f.Nt = norm(o.N || [0, .5, .8]); }
+const spring = (p, v, to, w, z, dt) => { for (let i = 0; i < 3; i++) { v[i] += (w * w * (to[i] - p[i]) - 2 * z * w * v[i]) * dt; p[i] += v[i] * dt; } };
+const turnTo = (a, to, r, dt) => norm(mix(a, to, 1 - Math.exp(-r * dt)));
+
+function drive(b, h, dt) {
+  spring(h.O, h.V, h.to.O, h.hz, .8, dt);
+  if (h.tremor) for (let i = 0; i < 3; i++) h.O[i] += Math.sin(b.t * (43 + i * 11 + h.i * 5)) * .045 * h.tremor;
+  h.F = turnTo(h.F, h.to.F, h.turn, dt); h.X = turnTo(h.X, h.to.U, h.turn, dt); h.G = turnTo(h.G, h.to.G, h.turn * .8, dt);
+  const F = h.F; let U = add(h.X, F, -dot(h.X, F)); U = dot(U, U) < 1e-4 ? h.U : norm(U);
+  h.U = U; const S = cross(F, U); h.S = [S[0] * h.dir, S[1] * h.dir, S[2] * h.dir];
+  const at = h.at = (x, y, z) => add(add(add(h.O, F, x), U, y), h.S, z);
+  for (const f of h.f) {
+    f.B = at(f.fwd, f.i === 4 ? -2.6 : 0, f.side);
+    f.jolt = Math.max(0, f.jolt - dt * 3); f.eta = Math.max(0, f.eta - dt); f.tuck += (f.short - f.tuck) * Math.min(1, dt * 6);
+    const c = clamp(h.curl + Math.sin(b.t * 2.1 + f.i * 1.3 + h.i * 2) * .07 + f.limp * .3, 0, 1), th = f.i === 4;
+    if (f.mode === 'free') {
+      const loose = !f.to, to = f.to || (th ? at(lerp(12, 9, c), lerp(-1, -6.5, c), lerp(-17.5, -3, c)) : at(f.fwd + lerp(15, 3, c), lerp(1, -8, c) - (1 - c) * 4, f.side * lerp(1.7, .9, c)));
+      spring(f.T, f.V, to, f.hz, loose ? .6 : .85, dt);
+      const L = f.Ct || (th ? norm(add(add([0, 0, 0], F, lerp(.75, .3, c)), h.S, lerp(-.6, .7, c))) : norm(add(add([0, 0, 0], F, lerp(.75, -.6, c)), U, lerp(-.6, -.8, c))));
+      f.C = turnTo(f.C, L, 12, dt); f.N = turnTo(f.N, f.Nt || (th ? norm(add(U, h.S, -.8)) : U), 12, dt);
+    } else if (f.mode === 'slam') {
+      f.k = Math.min(1, f.k + dt / f.time); f.T = mix(f.from, f.aim, f.k ** 2.2); f.V = [0, 0, 0]; f.C = turnTo(f.C, f.Ct, 30, dt); f.N = turnTo(f.N, f.Nt, 24, dt);
+      if (f.k >= 1) { f.mode = 'stuck'; f.landed = true; h.V[1] -= f.soft ? 1 : 5; }
+    } else { const j = .05 + f.jolt * .2 + h.tremor * .05; f.T = [f.aim[0] + Math.sin(b.t * 61 + f.i) * j, f.aim[1] + Math.sin(b.t * 53) * j * .4, f.aim[2]]; f.C = turnTo(f.C, f.Ct || f.C, 14, dt); f.N = turnTo(f.N, f.Nt || f.N, 14, dt); }
+    solve(f);
+  }
+}
+function solve(f) {
+  let [a, c, e] = f.len; a *= f.tuck; c *= f.tuck; const D = add(f.T, f.C, -e), q0 = sub(D, f.B), l = Math.sqrt(dot(q0, q0)) || .01, n = [q0[0] / l, q0[1] / l, q0[2] / l];
+  f.stretch = Math.max(1, l * 1.004 / (a + c)); a *= f.stretch; c *= f.stretch;
+  let q = add(f.N, n, -dot(f.N, n)); if (dot(q, q) < 1e-4) q = cross(n, [0, 0, 1]); q = norm(q);
+  const k = clamp((a * a + l * l - c * c) / (2 * l), -a, a), s = Math.sqrt(Math.max(0, a * a - k * k));
+  f.J = [f.B, add(add(f.B, n, k), q, s), D, [...f.T]]; f.pole = q;
+}
+
+// ---- touching things ------------------------------------------------------
+
+// The line along the top of a finger, claw to big knuckle.
+const THICK = [.52, .56, .5, .06];
+function ridge(f) {
+  const J = f.J, side = J[0][0] > J[3][0] ? 1 : -1, n = [0, 1, 2].map(i => { const x = J[i][0] - J[i + 1][0], y = J[i][1] - J[i + 1][1], l = hypot(x, y) || 1; return [-y / l * side, x / l * side]; });
+  return J.map((q, i) => { const a = n[Math.max(0, i - 1)], c = n[Math.min(2, i)], x = a[0] + c[0], y = a[1] + c[1], l = hypot(x, y) || 1; return [q[0] + x / l * f.w * THICK[i], q[1] + y / l * f.w * THICK[i]]; });
+}
+// What you can stand on, as pairs of points: the back of a flat hand, the thumb
+// side of a raised one, or every finger that is planted.
+function segs(h) {
+  const out = [], run = P => { for (let i = 0; i < P.length - 1; i++) out.push([P[i], P[i + 1]]); };
+  if (h.solid === 'flat') { const r = ridge(h.f[1]).reverse(); run([...r, h.at(12.4, 2.75, 0), h.at(1, 3, 0), add(h.at(0, 2.7, 0), h.G, 15)]); }
+  else if (h.solid === 'side') { const r = ridge(h.f[0]).reverse(); run([...r, h.at(12.6, 0, -6.9), h.at(1, 0, -7.4), add(h.at(0, 0, -6.4), h.G, 14)]); }
+  else if (h.solid === 'claw') for (const f of h.f.slice(0, 4)) if (f.mode === 'stuck') run(ridge(f));
+  return out;
+}
+function topAt(h, x) { let y = null; for (const [P, Q] of segs(h)) { const a = P[0] < Q[0] ? P : Q, c = a === P ? Q : P; if (x >= a[0] && x <= c[0]) { const v = lerp(a[1], c[1], (x - a[0]) / (c[0] - a[0] || 1)); if (y === null || v > y) y = v; } } return y; }
+
+function contact(run, b, dt) {
+  const p = run.p, Y = b.map.y, live = !['calm', 'cup', 'gone'].includes(b.phase);
+  for (const h of b.h) {
+    h.body.x = h.O[0] + h.F[0] * 14; h.body.y = h.O[1] + h.F[1] * 14 - 1.5; h.body.ghost = !live || h.open > 0 || Math.abs(h.O[2]) > 8 || b.phase === 'arrive';
+    for (const f of h.f) {
+      const [, P, D, T] = f.J, open = h.open > 0 && f.i < 4 || f.strain > .9; f.knuckle.x = P[0]; f.knuckle.y = P[1] - 1.8; f.knuckle.ghost = !live || !open; f.lit = open;
+      if (f.mode === 'slam' && !f.soft && !f.done && f.k > .3 && near(p.x, p.y + .9, D, T) < 1.45) { f.done = true; bump(run, b, T[0], T[1]); }
+      if (f.landed) {
+        f.landed = false; f.warn = 0; run.emit('handSlam', { x: f.aim[0], y: f.aim[1], f: f.i, self: !!f.on }); run.shake(f.aim[0], f.aim[1], .5);
+        if (!f.done && p.on && Math.abs(p.x - f.aim[0]) < 1.9 && Math.abs(p.y - f.aim[1]) < 2) bump(run, b, f.aim[0], f.aim[1]);
+      }
+    }
+  }
+  footing(run, b); if (live) tend(run, b);
+  const l = b.gate.left, r = b.gate.right; let lo = l && l.py < -2 ? l.x1 + p.hw : -Infinity, hi = r ? r.x0 - p.hw : Infinity;
+  // Inside the cage the bars are bars, until you're over the knuckles.
+  if (b.cage && p.y < Y + 11) { lo = Math.max(lo, b.cage.x - b.cage.g + 1); hi = Math.min(hi, b.cage.x + b.cage.g - 1); }
+  if (b.cup) { lo = Math.max(lo, b.cup.x - b.cup.g); hi = Math.min(hi, b.cup.x + b.cup.g); if (b.cup.on && p.y < b.cup.y) { p.y = b.cup.y + .03; p.vy = Math.max(0, p.vy); } if (b.cup.on && p.y > b.cup.y + 6) p.vy = Math.min(p.vy, 0); }
+  if (p.st !== 'down') { if (p.x < lo) { p.x = lo; p.vx = Math.max(0, p.vx); } if (p.x > hi) { p.x = hi; p.vx = Math.min(0, p.vx); } }
+  // Nobody drops through this deck in a fight.
+  const o = p.drop; if (o && !o.hand && o.y0 === o.y1 && o.y0 === Y && p.y > Y - .5) { p.drop = null; if (!p.on && p.vy <= 0) { p.on = o; p.y = Y; p.vy = 0; } }
+  if (b.phase === 'cup' || b.phase === 'gone') { p.safe.x = p.x; p.safe.y = p.y; run.arenaKill = -1e9; }
+}
+function footing(run, b) {
+  const p = run.p, Y = b.map.y + .02;
+  for (const h of b.h) {
+    const S = segs(h);
+    if (b.cup?.on && h.i === 0) { S.length = 0; S.push([[b.cup.x - 9, b.cup.y + .02], [b.cup.x + 9, b.cup.y + .02]]); }
+    h.floors.forEach((o, i) => {
+      const s = S[i]; if (!s) { o.live = false; o.dx = o.dy = 0; return; }
+      const [P, Q] = s[0][0] < s[1][0] ? s : [s[1], s[0]], x0 = P[0], y0 = Math.max(Y, P[1]), x1 = Q[0], y1 = Math.max(Y, Q[1]);
+      if (x1 - x0 < .3 || Math.abs((y1 - y0) / (x1 - x0)) > 6) { o.live = false; o.dx = o.dy = 0; return; }
+      if (o.live) { const k = clamp((p.x - o.x0) / (o.x1 - o.x0), 0, 1); o.dx = lerp(x0 - o.x0, x1 - o.x1, k); o.dy = lerp(y0 - o.y0, y1 - o.y1, k); } else o.dx = o.dy = 0;
+      o.x0 = x0; o.x1 = x1; o.y0 = y0; o.y1 = y1; o.live = true;
+    });
+  }
+}
+// The low palm meets you at the ankles: hop on, or it knocks you up onto its back.
+function shove(run, b, h, kind = false) {
+  const p = run.p, y = topAt(h, p.x); if (y === null || p.on?.of === h || p.st === 'down') return;
+  if (p.y < y - 1.3 && y - b.map.y > 2.3 && p.y < b.map.y + 3) { if (kind) { p.y = y + .05; p.vx = h.dir * 8; p.vy = 5; p.on = null; p.st = 'air'; run.emit('handsUp', { x: p.x, y: p.y }); return; } bump(run, b, p.x - h.dir * 2, p.y); p.y = Math.max(p.y, y - .6); p.vy = 13; p.vx = h.dir * 6; p.on = null; p.st = 'air'; }
+}
+function press2(run, b, h, bottom) {
+  const p = run.p, tip = h.f[1].T[0], x = p.x; if (p.st === 'down' || (tip - x) * h.dir < -.5 || (x - h.O[0]) * h.dir < -12) return;
+  if (p.y + p.h > bottom && p.y < h.O[1] + 1.5) { bump(run, b, x + h.dir * 2, p.y + 2); p.vy = Math.min(p.vy, -9); p.vx = h.dir * 7; p.on = null; }
+}
+function bump(run, b, x, y) { if (run.hurt(1, x, y, 'hand')) { b.hitT = b.t; run.emit('handSwat', { x: run.p.x, y: run.p.y }); } }
+const near = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], k = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * k, y - A[1] - dy * k); };
+function trace(x0, y0, x1, y1, fn) { const n = Math.max(1, Math.ceil(hypot(x1 - x0, y1 - y0) / .7)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (fn(x, y)) return { x, y }; } return null; }
+const disc = (cx, cy, R, x0, y0, x1, y1, r) => trace(x0, y0, x1, y1, (x, y) => hypot(x - cx, y - cy) < R + r);
+const trace4 = (h, [x0, y0, x1, y1, r]) => trace(x0, y0, x1, y1, (x, y) => { for (const f of h.f) { const R = f.w * .46 + r, J = f.J; if (Math.abs(J[1][2]) < 7 && (near(x, y, J[2], J[3]) < R * .75 || near(x, y, J[1], J[2]) < R || near(x, y, J[0], J[1]) < R)) return true; } return near(x, y, h.O, h.at(12, 0, 0)) < 2.4 + r; });
+
+// ---- wear and tear --------------------------------------------------------
+
+const floorOf = b => (b.phase === 'arrive' || b.phase === 'rub' ? b.gates[0] : b.phase === 'catch' ? b.gates[1] : 0);
+const tired = b => 1 + clamp((b.t - b.since - 28) / 28, 0, 1.6);
+function harm(run, b, n) { b.hp = Math.max(Math.min(b.hp, floorOf(b)), b.hp - n); }
+function tend(run, b) {
+  const p = run.p; if (p.hp > 2 || b.care[b.phase] || !p.on || !['rub', 'catch', 'cage'].includes(b.phase) || b.t - b.hitT < .5) return;
+  b.care[b.phase] = true; const x = clamp(p.x + (p.x > b.map.cx ? -5 : 5), X(b, 7), X(b, 57)), c = dropCell(run, x, b.map.y + 1.3, 'R', { cap: true }); c.heal = 1;
+}

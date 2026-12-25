@@ -500,3 +500,6 @@ when('handCloud', (v, e, run, fx) => {
   const B = mine(v), p = B ? B.M.palm.position.clone().setFromMatrixPosition(B.M.palm.matrix) : fx.at(e.x, e.y, e.d), c = [.24, .56, .64], lit = [.8, .6, .42];
   for (let i = 0; i < 64; i++) { const a = R(0, 6.283), r = R(0, 30), q = p.clone(); q.x += Math.cos(a) * r; q.z += Math.sin(a) * r; q.y += R(-26, 6); fx.puff(q, new THREE.Vector3(Math.cos(a) * R(1, 6), R(1, 7), Math.sin(a) * R(1, 6)), i % 5 ? c : lit, R(3, 5), R(9, 17), .7, .55); }
 });
+
+// Borrowed by the pair in hands.js.
+export { pierce, drum, shield, wheels, sleeve, Piston, Cable, WRIST };

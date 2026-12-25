@@ -7,9 +7,18 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="art/ui/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="art/ui/icon.png"><link rel="manifest" href="art/ui/app.webmanifest">
 <link rel="preload" href="art/ui/hull-heavy.woff" as="font" type="font/woff" crossorigin><link rel="preload" href="art/ui/hull-breath.woff" as="font" type="font/woff" crossorigin><link rel="preload" href="art/ui/hull-plate.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="style.css"></head>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="src/ui/touch.css"></head>
 <body data-ui="boot">
 <canvas id="c"></canvas>
+<script>
+// Opened from an iPad's home screen, Safari reports a height that leaves out the status bar, and a dark strip shows
+// along the bottom. The largest viewport is the real one.
+if (navigator.standalone) (() => {
+  const p = document.createElement('div'); p.style.cssText = 'position:fixed;top:0;width:0;height:100lvh;visibility:hidden'; document.body.append(p);
+  const own = Object.getOwnPropertyDescriptor(window, 'innerHeight').get, see = () => { h = Math.max(own.call(window), p.offsetHeight); }; let h = 0; see();
+  addEventListener('resize', see, true); Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => h });
+})();
+</script>
 <div id="touch"></div>
 <div id="hud"></div>
 <div id="near"></div>

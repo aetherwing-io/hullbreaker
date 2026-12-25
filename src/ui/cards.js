@@ -2,7 +2,7 @@ import { $, el, clock, commas } from './dom.js';
 import { save } from './save.js';
 import { DIAGNOSIS } from '../sim/run.js';
 
-export const PLACE = { itch: 'THE LEG', rash: 'THE KNEE', fever: 'THE RIBS', sepsis: 'THE THROAT' };
+export const PLACE = { itch: 'THE LEG', rash: 'THE KNEE', nausea: 'THE GUT', fever: 'THE RIBS', chills: 'THE SHOULDER', sepsis: 'THE THROAT' };
 export const GRADES = DIAGNOSIS;
 const ARTICLE = ['A', 'AN', 'A', 'THE'];
 

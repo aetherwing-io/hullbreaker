@@ -395,5 +395,131 @@
    1.01,
    1.93
   ]
+ },
+ "nausea_1": {
+  "text": "Something I ate.",
+  "dur": 2.7,
+  "words": [
+   0.0,
+   1.51,
+   2.11
+  ]
+ },
+ "nausea_2": {
+  "text": "That was a lighthouse.",
+  "dur": 3.39,
+  "words": [
+   0.0,
+   0.71,
+   1.6,
+   2.42
+  ]
+ },
+ "nausea_3": {
+  "text": "I was hungry once.",
+  "dur": 3.06,
+  "words": [
+   0.0,
+   0.86,
+   1.45,
+   2.68
+  ]
+ },
+ "tenant_1": {
+  "text": "I have asked it to leave.",
+  "dur": 4.15,
+  "words": [
+   0.0,
+   0.67,
+   1.23,
+   2.2,
+   2.75,
+   3.29
+  ]
+ },
+ "tenant_2": {
+  "text": "Hold on.",
+  "dur": 1.77,
+  "words": [
+   0.0,
+   1.27
+  ]
+ },
+ "tenant_3": {
+  "text": "Thank you.",
+  "dur": 1.79,
+  "words": [
+   0.0,
+   0.88
+  ]
+ },
+ "tenant_4": {
+  "text": "Now you.",
+  "dur": 1.73,
+  "words": [
+   0.0,
+   0.97
+  ]
+ },
+ "chills_1": {
+  "text": "Cold.",
+  "dur": 1.25,
+  "words": [
+   0.0
+  ]
+ },
+ "chills_2": {
+  "text": "I cannot hold still.",
+  "dur": 3.07,
+  "words": [
+   0.0,
+   0.43,
+   1.79,
+   2.44
+  ]
+ },
+ "chills_3": {
+  "text": "Are you cold?",
+  "dur": 2.67,
+  "words": [
+   0.0,
+   1.05,
+   1.81
+  ]
+ },
+ "both_1": {
+  "text": "You are warm.",
+  "dur": 2.5,
+  "words": [
+   0.0,
+   0.79,
+   1.43
+  ]
+ },
+ "both_2": {
+  "text": "Come here.",
+  "dur": 1.89,
+  "words": [
+   0.0,
+   0.96
+  ]
+ },
+ "both_3": {
+  "text": "There you are.",
+  "dur": 2.61,
+  "words": [
+   0.0,
+   0.92,
+   1.77
+  ]
+ },
+ "both_4": {
+  "text": "Down you go.",
+  "dur": 2.47,
+  "words": [
+   0.0,
+   1.21,
+   1.93
+  ]
  }
 }

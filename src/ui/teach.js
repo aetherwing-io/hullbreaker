@@ -165,7 +165,8 @@ export class Teach {
     // A stick is one thing to hold, however many ways it goes: for a climb, show which way.
     const row = [...new Set(keys.map(g))].length < keys.length && k !== 'spin' ? [g(keys[0])] : keys.map(g);
     if (k === 'climb' && (touch || this.input.scheme === 'pad')) row.push(way(step === 'up' ? 0 : this.side * 45));
-    this.box.innerHTML = `<div>${row.join('')}<b>${LESSONS[k].word}</b></div>${k === 'cell' ? AIM : ''}`;
+    const word = touch && k === 'fire' ? 'DRAG TO AIM AND FIRE' : LESSONS[k].word;
+    this.box.innerHTML = `<div>${row.join('')}<b>${word}</b></div>${k === 'cell' ? AIM : ''}`;
     this.box.className = 'teach on' + (k === 'climb' ? ' hold' : '') + (k === 'cell' ? ' cell' : '');
   }
 }

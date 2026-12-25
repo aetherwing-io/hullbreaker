@@ -28,7 +28,7 @@ import { guard } from './load.js';
 const mixc = (a, b) => a.map((v, i) => (v + b[i]) / 2);
 export const gunHue = els => (els.length > 1 && els[0] !== els[1] ? mixc(HUE[els[0]], HUE[els[1]]) : HUE[els[0]]);
 
-const BOSSES_OF = { itch: [['hand']], rash: [['macrophage']], fever: [['wyrm']], sepsis: [['face', { stage: 1 }]] };
+const BOSSES_OF = { itch: [['hand']], rash: [['macrophage']], fever: [['wyrm']], nausea: [['tenant']], tenant: [['tenant']], chills: [['hands']], hands: [['hands']], sepsis: [['face', { stage: 1 }]] };
 export class View {
   constructor(canvas) {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });

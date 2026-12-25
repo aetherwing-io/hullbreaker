@@ -1664,6 +1664,487 @@
    "pitchVar": 0,
    "loop": null,
    "max": 1
+  },
+  "amb_gut": {
+   "files": [
+    "sfx/amb_gut.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    16.12
+   ],
+   "max": 1
+  },
+  "acid_loop": {
+   "files": [
+    "sfx/acid_loop.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    8.12
+   ],
+   "max": 2
+  },
+  "acid_burn": {
+   "files": [
+    "sfx/acid_burn_1.m4a",
+    "sfx/acid_burn_2.m4a"
+   ],
+   "gain": 0.7,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "acid_splash": {
+   "files": [
+    "sfx/acid_splash_1.m4a",
+    "sfx/acid_splash_2.m4a",
+    "sfx/acid_splash_3.m4a"
+   ],
+   "gain": 0.65,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 3
+  },
+  "bob": {
+   "files": [
+    "sfx/bob_1.m4a",
+    "sfx/bob_2.m4a",
+    "sfx/bob_3.m4a"
+   ],
+   "gain": 0.4,
+   "pitchVar": 0.08,
+   "loop": null,
+   "max": 2
+  },
+  "hull_groan": {
+   "files": [
+    "sfx/hull_groan_1.m4a",
+    "sfx/hull_groan_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 2
+  },
+  "flare": {
+   "files": [
+    "sfx/flare_1.m4a",
+    "sfx/flare_2.m4a",
+    "sfx/flare_3.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "hiccup": {
+   "files": [
+    "sfx/hiccup_1.m4a",
+    "sfx/hiccup_2.m4a",
+    "sfx/hiccup_3.m4a"
+   ],
+   "gain": 0.95,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "hiccup_tell": {
+   "files": [
+    "sfx/hiccup_tell.m4a"
+   ],
+   "gain": 0.7,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 1
+  },
+  "squeeze": {
+   "files": [
+    "sfx/squeeze_1.m4a",
+    "sfx/squeeze_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "squeeze_tell": {
+   "files": [
+    "sfx/squeeze_tell_1.m4a",
+    "sfx/squeeze_tell_2.m4a"
+   ],
+   "gain": 0.7,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "bell": {
+   "files": [
+    "sfx/bell.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.02,
+   "loop": null,
+   "max": 2
+  },
+  "ten_step": {
+   "files": [
+    "sfx/ten_step_1.m4a",
+    "sfx/ten_step_2.m4a",
+    "sfx/ten_step_3.m4a",
+    "sfx/ten_step_4.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 4
+  },
+  "ten_claw": {
+   "files": [
+    "sfx/ten_claw_1.m4a",
+    "sfx/ten_claw_2.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "ten_call": {
+   "files": [
+    "sfx/ten_call_1.m4a",
+    "sfx/ten_call_2.m4a",
+    "sfx/ten_call_3.m4a",
+    "sfx/ten_call_4.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.09,
+   "loop": null,
+   "max": 1
+  },
+  "ten_scuttle": {
+   "files": [
+    "sfx/ten_scuttle.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    6.12
+   ],
+   "max": 1
+  },
+  "shell_break": {
+   "files": [
+    "sfx/shell_break_1.m4a",
+    "sfx/shell_break_2.m4a"
+   ],
+   "gain": 1.0,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 1
+  },
+  "shell_on": {
+   "files": [
+    "sfx/shell_on_1.m4a",
+    "sfx/shell_on_2.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "lamp_loop": {
+   "files": [
+    "sfx/lamp_loop.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    6.12
+   ],
+   "max": 1
+  },
+  "foghorn": {
+   "files": [
+    "sfx/foghorn_1.m4a",
+    "sfx/foghorn_2.m4a"
+   ],
+   "gain": 0.95,
+   "pitchVar": 0.02,
+   "loop": null,
+   "max": 1
+  },
+  "amb_ice": {
+   "files": [
+    "sfx/amb_ice.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    16.12
+   ],
+   "max": 1
+  },
+  "ice_tell": {
+   "files": [
+    "sfx/ice_tell_1.m4a",
+    "sfx/ice_tell_2.m4a",
+    "sfx/ice_tell_3.m4a"
+   ],
+   "gain": 0.65,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 3
+  },
+  "ice_break": {
+   "files": [
+    "sfx/ice_break_1.m4a",
+    "sfx/ice_break_2.m4a",
+    "sfx/ice_break_3.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 3
+  },
+  "icicle": {
+   "files": [
+    "sfx/icicle_1.m4a",
+    "sfx/icicle_2.m4a",
+    "sfx/icicle_3.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.08,
+   "loop": null,
+   "max": 3
+  },
+  "ice_slide": {
+   "files": [
+    "sfx/ice_slide_1.m4a",
+    "sfx/ice_slide_2.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "frost": {
+   "files": [
+    "sfx/frost_1.m4a",
+    "sfx/frost_2.m4a",
+    "sfx/frost_3.m4a"
+   ],
+   "gain": 0.45,
+   "pitchVar": 0.08,
+   "loop": null,
+   "max": 2
+  },
+  "ice_melt": {
+   "files": [
+    "sfx/ice_melt_1.m4a",
+    "sfx/ice_melt_2.m4a",
+    "sfx/ice_melt_3.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "quake": {
+   "files": [
+    "sfx/quake_1.m4a",
+    "sfx/quake_2.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "quake_tell": {
+   "files": [
+    "sfx/quake_tell_1.m4a",
+    "sfx/quake_tell_2.m4a"
+   ],
+   "gain": 0.75,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 1
+  },
+  "gust": {
+   "files": [
+    "sfx/gust_1.m4a",
+    "sfx/gust_2.m4a",
+    "sfx/gust_3.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 2
+  },
+  "snow_step": {
+   "files": [
+    "sfx/snow_step_1.m4a",
+    "sfx/snow_step_2.m4a",
+    "sfx/snow_step_3.m4a"
+   ],
+   "gain": 0.4,
+   "pitchVar": 0.09,
+   "loop": null,
+   "max": 3
+  },
+  "ice_zap": {
+   "files": [
+    "sfx/ice_zap_1.m4a",
+    "sfx/ice_zap_2.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 2
+  },
+  "hands_rub": {
+   "files": [
+    "sfx/hands_rub.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    8.12
+   ],
+   "max": 1
+  },
+  "hands_clap": {
+   "files": [
+    "sfx/hands_clap_1.m4a",
+    "sfx/hands_clap_2.m4a",
+    "sfx/hands_clap_3.m4a"
+   ],
+   "gain": 1.1,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 2
+  },
+  "hands_lace": {
+   "files": [
+    "sfx/hands_lace_1.m4a",
+    "sfx/hands_lace_2.m4a"
+   ],
+   "gain": 0.95,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 1
+  },
+  "hands_close": {
+   "files": [
+    "sfx/hands_close_1.m4a",
+    "sfx/hands_close_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "hands_scoop": {
+   "files": [
+    "sfx/hands_scoop_1.m4a",
+    "sfx/hands_scoop_2.m4a"
+   ],
+   "gain": 0.95,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "slide": {
+   "files": [
+    "sfx/slide_1.m4a",
+    "sfx/slide_2.m4a"
+   ],
+   "gain": 0.55,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 1
+  },
+  "wallrun": {
+   "files": [
+    "sfx/wallrun_1.m4a",
+    "sfx/wallrun_2.m4a",
+    "sfx/wallrun_3.m4a"
+   ],
+   "gain": 0.45,
+   "pitchVar": 0.08,
+   "loop": null,
+   "max": 3
+  },
+  "dive": {
+   "files": [
+    "sfx/dive_1.m4a",
+    "sfx/dive_2.m4a",
+    "sfx/dive_3.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "dive_hit": {
+   "files": [
+    "sfx/dive_hit_1.m4a",
+    "sfx/dive_hit_2.m4a",
+    "sfx/dive_hit_3.m4a"
+   ],
+   "gain": 0.85,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 1
+  },
+  "bounce": {
+   "files": [
+    "sfx/bounce_1.m4a",
+    "sfx/bounce_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
+  },
+  "mantle": {
+   "files": [
+    "sfx/mantle_1.m4a",
+    "sfx/mantle_2.m4a",
+    "sfx/mantle_3.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 1
+  },
+  "tram_bell": {
+   "files": [
+    "sfx/tram_bell.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.015,
+   "loop": null,
+   "max": 3
+  },
+  "ice_ride": {
+   "files": [
+    "sfx/ice_ride.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    1.82
+   ],
+   "max": 1
   }
  },
  "music": {
@@ -1875,6 +2356,126 @@
    "loop": [
     0.25,
     16.25
+   ]
+  },
+  "nausea_hi": {
+   "file": "music/nausea_hi.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    65.48655
+   ],
+   "bpm": 117.7254,
+   "beats": 128,
+   "first_beat": 0.3095,
+   "hooks": [
+    8.46,
+    41.08
+   ]
+  },
+  "nausea_lo": {
+   "file": "music/nausea_lo.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    65.48655
+   ],
+   "bpm": 117.7254,
+   "beats": 128,
+   "first_beat": 0.3095,
+   "hooks": [
+    8.46,
+    41.08
+   ]
+  },
+  "chills_hi": {
+   "file": "music/chills_hi.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    45.55617
+   ],
+   "bpm": 148.3242,
+   "beats": 112,
+   "first_beat": 0.2972,
+   "hooks": [
+    7.58,
+    22.95
+   ]
+  },
+  "chills_lo": {
+   "file": "music/chills_lo.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    45.55617
+   ],
+   "bpm": 148.3242,
+   "beats": 112,
+   "first_beat": 0.2972,
+   "hooks": [
+    7.58,
+    22.95
+   ]
+  },
+  "tenant_hi": {
+   "file": "music/tenant_hi.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    58.36908
+   ],
+   "bpm": 132.1425,
+   "beats": 128,
+   "first_beat": 0.303,
+   "hooks": [
+    9.38,
+    38.44
+   ]
+  },
+  "tenant_lo": {
+   "file": "music/tenant_lo.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    58.36908
+   ],
+   "bpm": 132.1425,
+   "beats": 128,
+   "first_beat": 0.303,
+   "hooks": [
+    9.38,
+    38.44
+   ]
+  },
+  "hands_hi": {
+   "file": "music/hands_hi.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    61.82526
+   ],
+   "bpm": 124.7254,
+   "beats": 128,
+   "first_beat": 0.3061,
+   "hooks": [
+    9.45,
+    40.23
+   ]
+  },
+  "hands_lo": {
+   "file": "music/hands_lo.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    61.82526
+   ],
+   "bpm": 124.7254,
+   "beats": 128,
+   "first_beat": 0.3061,
+   "hooks": [
+    9.45,
+    40.23
    ]
   }
  },
@@ -2165,6 +2766,104 @@
    "text": "There it is.",
    "gain": 1.0,
    "speech": 2.42
+  },
+  "nausea_1": {
+   "file": "voice/nausea_1.m4a",
+   "who": "titan",
+   "text": "Something I ate.",
+   "gain": 1.0,
+   "speech": 2.7
+  },
+  "nausea_2": {
+   "file": "voice/nausea_2.m4a",
+   "who": "titan",
+   "text": "That was a lighthouse.",
+   "gain": 1.0,
+   "speech": 3.39
+  },
+  "nausea_3": {
+   "file": "voice/nausea_3.m4a",
+   "who": "titan",
+   "text": "I was hungry once.",
+   "gain": 1.0,
+   "speech": 3.06
+  },
+  "tenant_1": {
+   "file": "voice/tenant_1.m4a",
+   "who": "titan",
+   "text": "I have asked it to leave.",
+   "gain": 1.0,
+   "speech": 4.15
+  },
+  "tenant_2": {
+   "file": "voice/tenant_2.m4a",
+   "who": "titan",
+   "text": "Hold on.",
+   "gain": 1.0,
+   "speech": 1.77
+  },
+  "tenant_3": {
+   "file": "voice/tenant_3.m4a",
+   "who": "titan",
+   "text": "Thank you.",
+   "gain": 1.0,
+   "speech": 1.79
+  },
+  "tenant_4": {
+   "file": "voice/tenant_4.m4a",
+   "who": "titan",
+   "text": "Now you.",
+   "gain": 1.0,
+   "speech": 1.73
+  },
+  "chills_1": {
+   "file": "voice/chills_1.m4a",
+   "who": "titan",
+   "text": "Cold.",
+   "gain": 1.0,
+   "speech": 1.25
+  },
+  "chills_2": {
+   "file": "voice/chills_2.m4a",
+   "who": "titan",
+   "text": "I cannot hold still.",
+   "gain": 1.0,
+   "speech": 3.07
+  },
+  "chills_3": {
+   "file": "voice/chills_3.m4a",
+   "who": "titan",
+   "text": "Are you cold?",
+   "gain": 1.0,
+   "speech": 2.67
+  },
+  "both_1": {
+   "file": "voice/both_1.m4a",
+   "who": "titan",
+   "text": "You are warm.",
+   "gain": 1.0,
+   "speech": 2.5
+  },
+  "both_2": {
+   "file": "voice/both_2.m4a",
+   "who": "titan",
+   "text": "Come here.",
+   "gain": 1.0,
+   "speech": 1.89
+  },
+  "both_3": {
+   "file": "voice/both_3.m4a",
+   "who": "titan",
+   "text": "There you are.",
+   "gain": 1.0,
+   "speech": 2.61
+  },
+  "both_4": {
+   "file": "voice/both_4.m4a",
+   "who": "titan",
+   "text": "Down you go.",
+   "gain": 1.0,
+   "speech": 2.47
   }
  }
 }

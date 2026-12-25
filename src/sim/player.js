@@ -4,20 +4,22 @@ import { move } from './body.js';
 // RIG. Everything here is tuned for one feeling: scrambling up something huge,
 // fast, without ever fighting the controls. Generous coyote time, buffered
 // jumps, automatic mantles, and every grab wants to become another launch.
+// A leap goes a touch faster than a run and doesn't hang at the top: as high and as
+// far as ever, in less time. Every level is built on that reach, so never less of it.
 export const TUNE = {
-  run: 10.2, accel: 105, brake: 130, air: 72,
-  gravity: 60, fall: 27, jump: 21, cut: .46, boost: 18.6,
-  coyote: .1, buffer: .13,
+  run: 10.2, kick: 4, accel: 130, brake: 200, turn: 240, sky: 11.3, drag: 22, air: 115, calm: 80,
+  gravity: 60, fall: 27, jump: 21.45, cut: .45, boost: 19.1,
+  coyote: .1, buffer: .13, early: .1,
   dash: 25, dashTime: .16, dashWait: .34,
-  climb: 7.4, slip: 1.4, wallX: 10.5, wallY: 19.5, wallLock: .13,
-  rung: 6.8, bar: 7,
+  climb: 7.4, slip: 1.4, wallX: 11.3, wallY: 20.1, wallLock: .13,
+  rung: 6.8, step: 9, bar: 7,
   hurtTime: .26, grace: 1.35, armor: 5,
 };
 
 export function makePlayer(x, y) {
   return {
     x, y, vx: 0, vy: 0, hw: .36, h: 1.7, dir: 1, st: 'air', on: null, wall: 0,
-    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, lock: 0,
+    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0,
     dashT: 0, dashWait: 0, dx: 1, dy: 0, hp: TUNE.armor, grace: 0, hurtT: 0, stride: 0,
     crouch: false, spin: 0, stT: 0, safe: { x, y }, safeT: 0, held: {}, recoil: 0,
   };
@@ -34,10 +36,14 @@ export function stepPlayer(run, i, dt) {
   p.press = { jump, dash, purge: press('purge'), fire: press('fire'), unfire: !i.fire && p.held.fire };
   p.held = { jump: !!i.jump, dash: !!i.dash, purge: !!i.purge, fire: !!i.fire };
   p.stT += dt;
+  // Something else is pushing him (a breath, a blast, his own gun): how hard, lately.
+  // His hands are quick against his own speed, not against that.
+  p.push = damp(p.push, Math.abs(p.vx - p.vxWas) / dt, 14, dt);
   p.grace = Math.max(0, p.grace - dt);
   p.dashWait = Math.max(0, p.dashWait - dt);
   p.lock = Math.max(0, p.lock - dt);
   p.buffer = jump ? K.buffer : Math.max(0, p.buffer - dt);
+  p.soon = dash ? K.early : Math.max(0, p.soon - dt); p.kickT = Math.max(0, p.kickT - dt); p.dropT = Math.max(0, p.dropT - dt);
   p.recoil = damp(p.recoil, 0, 14, dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt);
 
@@ -53,16 +59,16 @@ export function stepPlayer(run, i, dt) {
   // Dash goes wherever you're pointing the stick. Untouchable while it lasts.
   // With a wing on RIG's back, dash is a spin on the spot: it must never carry him off a ledge.
   if (dash && p.st !== 'dash' && p.hurtT <= 0 && run.foes.some(f => f.st === 'latch' && !f.dead)) {
-    p.spin = .42; p.vx = 0; p.vy = Math.max(p.vy, p.on ? 9 : 7); p.on = null; p.coyote = 0; p.cutable = false; p.grace = Math.max(p.grace, .3); p.dashWait = .2; if (p.st !== 'air') set(p, 'air');
+    p.spin = .42; p.vx = 0; p.vy = Math.max(p.vy, p.on ? 9 : 7); p.on = null; p.coyote = p.soon = 0; p.cutable = false; p.grace = Math.max(p.grace, .3); p.dashWait = .2; if (p.st !== 'air') set(p, 'air');
     run.emit('spin', { x: p.x, y: p.y });
-  } else if (dash && p.dashWait <= 0 && p.hurtT <= 0 && (p.on || p.st !== 'air' || p.airDash > 0)) {
+  } else if (p.soon > 0 && p.st !== 'dash' && p.dashWait <= 0 && p.hurtT <= 0 && (p.on || p.st !== 'air' || p.airDash > 0)) {
     let dx = ix, dy = p.on && iy < 0 ? 0 : iy;
     if (p.st === 'cling') dx = -p.wall || dx;
     if (!dx && !dy) dx = p.dir;
     const n = Math.hypot(dx, dy);
     p.dx = dx / n; p.dy = dy / n;
     if (!p.on) p.airDash--;
-    set(p, 'dash'); p.dashT = K.dashTime; p.dashWait = K.dashWait + K.dashTime;
+    set(p, 'dash'); p.soon = 0; p.dashT = K.dashTime; p.dashWait = K.dashWait + K.dashTime;
     p.grace = Math.max(p.grace, K.dashTime + .07);
     if (dx) p.dir = Math.sign(dx);
     p.on = null; p.spin = 0;
@@ -80,6 +86,7 @@ export function stepPlayer(run, i, dt) {
     if (p.dashT <= 0) {
       set(p, p.on ? 'ground' : 'air');
       p.vx = p.dx * K.run * 1.12; p.vy = p.dy > 0 ? p.dy * 11 : p.dy * 6;
+      if (ix && ix * p.dx > 0) p.vx = ix * Math.max(Math.abs(p.vx), p.on ? K.run : K.sky);   // a slanted dash still comes out running
       if (p.on) p.coyote = K.coyote;
     }
     return finish(run, p, dt);
@@ -105,16 +112,18 @@ export function stepPlayer(run, i, dt) {
   p.crouch = grounded && (p.low || (iy < 0 && !ix));
   p.h = p.crouch ? 1.05 : 1.7;
   if (p.lock <= 0) {
-    const want = p.crouch && !p.low ? 0 : ix * K.run * (p.low ? .6 : 1);
-    const over = Math.abs(p.vx) > K.run && Math.sign(p.vx) === ix;
-    const rate = grounded ? (ix && Math.sign(p.vx) !== -ix ? K.accel : K.brake) : K.air * (ix ? 1 : .55);
-    p.vx = approach(p.vx, want, (over ? 12 : rate) * dt);
+    const top = grounded || p.vy < -K.drag ? K.run : K.sky, want = p.crouch && !p.low ? 0 : ix * top * (p.low ? .6 : 1), along = p.vx * ix;
+    const rate = Math.abs(p.vx) > top && along > 0 ? 12 : grounded ? (!ix ? K.brake : along < 0 ? K.turn : K.accel) : ix ? K.air : K.calm;
+    p.vx = approach(p.vx, along < 0 && grounded ? 0 : want, (rate <= 12 ? rate : Math.max(grounded ? 120 : ix ? 72 : 40, rate - p.push)) * dt);
+    if (grounded && want && p.vx * ix >= 0 && p.vx * ix < K.kick) p.vx = ix * K.kick;   // the first step is a step, not a slow start
     if (ix) p.dir = ix;
   }
 
   if (p.buffer > 0) {
-    if (grounded && iy < 0 && isFloor(T, p.on)) {
-      p.drop = p.on; p.on = null; p.coyote = 0; p.buffer = 0; p.vy = -3;
+    if (p.kickT > 0 && !grounded && ix !== p.side) {
+      kick(run, p, p.side, ix, iy);   // just let go of a wall: still a kick off it
+    } else if (grounded && iy < 0 && isFloor(T, p.on)) {
+      p.drop = p.dropO = p.on; p.dropT = .7; p.on = null; p.coyote = 0; p.buffer = 0; p.vy = -3;
       run.emit('drop', { x: p.x, y: p.y });
     } else if (p.coyote > 0 && !p.low) {
       p.vy = K.jump + (p.on?.dy > 0 ? Math.min(7, p.on.dy / dt * .5) : 0);
@@ -129,10 +138,11 @@ export function stepPlayer(run, i, dt) {
   if (release && p.vy > 0 && p.cutable) { p.vy *= K.cut; p.cutable = false; }
 
   const g = p.vy > 0 ? K.gravity : K.gravity * 1.12;
-  p.vy = Math.max(p.vy - g * (Math.abs(p.vy) < 3 && i.jump ? .55 : 1) * dt, -K.fall * (iy < 0 ? 1.25 : 1));
+  p.vy = Math.max(p.vy - g * dt, -K.fall * (iy < 0 ? 1.25 : 1));
   if (grounded && p.on) p.vy = Math.min(p.vy, 0);
 
   const fell = p.vy, floor = p.on;
+  if (p.vy > 0) nudge(T, p, dt);
   move(T, p, dt);
   if (p.on) {
     if (!floor) {
@@ -153,6 +163,20 @@ export function stepPlayer(run, i, dt) {
 }
 
 const isFloor = (T, o) => T.floors[o.id] === o;
+
+// A helmet that only clips the corner of something overhead slips round it.
+function nudge(T, p, dt) {
+  const y = p.y + p.h + p.vy * dt, l = T.solid(p.x - p.hw * .88, y), r = T.solid(p.x + p.hw * .88, y); if (!l === !r) return;
+  const q = l || r, x = l ? q.x1 + q.px + p.hw * .92 : q.x0 + q.px - p.hw * .92; if (Math.abs(x - p.x) > .34 || p.vx * (x - p.x) < -1 || p.y + p.h > q.y0 + q.py + .05) return;
+  if (!T.solid(x + (l ? 1 : -1) * p.hw, y) && !T.solid(x + (l ? 1 : -1) * p.hw, p.y + .1)) p.x = x;
+}
+function kick(run, p, side, ix, iy) {
+  const K = TUNE; p.buffer = p.kickT = 0; p.cutable = true;
+  if (ix === side && iy > 0) { p.vy = K.boost; p.vx = side * 1.5; p.lock = .16; }
+  else { p.vx = -side * K.wallX; p.vy = K.wallY; p.lock = K.wallLock; p.dir = -side; }
+  set(p, 'air');
+  run.emit('kick', { x: p.x + side * p.hw, y: p.y + .5, side });
+}
 
 // Eight directions aren't enough for things that fly. Without a mouse or a right
 // stick, the gun leans toward the best visible target near the line you chose.
@@ -183,7 +207,7 @@ function aim(run, p, i, ix, iy, dt) {
     const c = Math.cos(a);
     if (c * p.wall > .2) a = Math.atan2(Math.sin(a) || 1, .2 * p.wall);
   }
-  p.aim = angTo(p.aim, a, 30 * dt * (i.aim ? 2 : 1));
+  p.aim = angTo(p.aim, a, (i.aim ? 60 : 46) * dt);
   const c = Math.cos(p.aim);
   if (Math.abs(c) > .12) p.aimDir = Math.sign(c); else p.aimDir = p.dir;
 }
@@ -193,7 +217,7 @@ function grabs(run, p, ix, iy) {
   // A boot that nearly made the ledge makes the ledge.
   if (p.vy < 7 && ix) {
     const lip = T.ground(p.x + ix * .34, p.y + .62, 0);
-    if (lip && lip.y > p.y + .02 && lip.y - p.y < .62 && lip.o !== p.drop && !T.solid(p.x, lip.y + 1) && !T.solid(p.x + ix * (p.hw + .17), lip.y + .9)) {
+    if (lip && lip.y > p.y + .02 && lip.y - p.y < .62 && lip.o !== p.drop && !(p.dropT > 0 && lip.o === p.dropO) && !T.solid(p.x, lip.y + 1) && !T.solid(p.x + ix * (p.hw + .17), lip.y + .9)) {
       p.y = lip.y + .01; p.x += ix * .16; p.vy = 0; p.on = lip.o; p.vx = Math.max(Math.abs(p.vx), 7) * ix;
       run.emit('mantle', { x: p.x, y: p.y });
       return;
@@ -226,7 +250,7 @@ function cling(run, p, ix, iy, dt) {
   p.x = side > 0 ? q.x0 + q.px - p.hw : q.x1 + q.px + p.hw;
   const top = q.y1 + q.py, bottom = q.y0 + q.py;
   const v = iy > 0 ? K.climb : iy < 0 ? -K.climb * 1.7 : p.stT > .5 ? -K.slip : 0;
-  p.vy = approach(p.vy, v, 90 * dt); p.vx = 0;
+  p.vy = approach(p.vy, v, 160 * dt); p.vx = 0;
   const was = p.y;
   p.y += p.vy * dt;
   const roof = T.solid(p.x, p.y + p.h);
@@ -238,19 +262,15 @@ function cling(run, p, ix, iy, dt) {
     const next = T.solid(p.x + side * (p.hw + .1), p.y + .8);
     if (next && !next.slick) p.holdO = next;
     else if (p.vy > 0 && p.y + .7 > top) {
-      set(p, 'air'); p.y = Math.max(p.y, top - .55); p.vy = 11.5; p.vx = side * 6.5; p.lock = .1; p.dir = side; p.cutable = false;
+      set(p, 'air'); p.y = Math.max(p.y, top - .55); p.vy = 9.8; p.vx = side * 9; p.lock = .1; p.dir = side; p.cutable = false; p.coyote = .12;
       run.emit('mantle', { x: p.x, y: p.y }); return finish(run, p, dt);
     } else if (p.vy < 0) { set(p, 'air'); return finish(run, p, dt); }
   }
   const g = T.ground(p.x, was + .02, .02);
   if (p.vy < 0 && g && p.y <= g.y) { p.y = g.y; p.on = g.o; p.vy = 0; set(p, 'ground'); return finish(run, p, dt); }
-  if (p.buffer > 0) {
-    p.buffer = 0; p.cutable = true;
-    if (ix === side && iy > 0) { p.vy = K.boost; p.vx = side * 1.5; p.lock = .16; }
-    else { p.vx = -side * K.wallX; p.vy = K.wallY; p.lock = K.wallLock; p.dir = -side; }
-    set(p, 'air');
-    run.emit('kick', { x: p.x + side * p.hw, y: p.y + .5, side });
-  } else if (ix === -side && p.stT > .07) { p.away = (p.away || 0) + dt; if (p.away > .1) { set(p, 'air'); p.vx = -side * 3; p.away = 0; } }
+  if (p.buffer > 0) kick(run, p, side, ix, iy);
+  // Away is away at once. The kick still works for a moment after, so nobody has to be quick.
+  else if (ix === -side && p.stT > .05) { p.away = (p.away || 0) + dt; if (p.away > .03) { set(p, 'air'); p.vx = -side * K.kick; p.away = 0; p.kickT = .14; } }
   else p.away = 0;
   p.dir = -side;
   finish(run, p, dt);
@@ -259,18 +279,18 @@ function cling(run, p, ix, iy, dt) {
 function rungs(run, p, ix, iy, dt) {
   const K = TUNE, T = run.T;
   p.h = 1.7; p.crouch = false; p.on = null;
-  p.vx = approach(p.vx, ix * K.rung, 80 * dt); p.vy = approach(p.vy, iy * K.rung, 80 * dt);
+  p.vx = approach(p.vx, ix * (iy ? K.rung : K.step), 150 * dt); p.vy = approach(p.vy, iy * K.rung, 150 * dt);
   const under = T.ground(p.x, p.y + .02, .02);
   p.x += p.vx * dt; p.y += p.vy * dt;
   if (ix) p.dir = ix;
   const s = p.stride; p.stride += (Math.abs(p.vx) + Math.abs(p.vy)) * dt;
   if (Math.floor(p.stride / 1.1) !== Math.floor(s / 1.1)) run.emit('climb', { x: p.x, y: p.y + 1 });
   if (p.buffer > 0) {
-    p.buffer = 0; p.vy = iy < 0 ? -4 : K.jump * .95; p.vx = ix * K.run; p.cutable = true; set(p, 'air'); p.stT = iy < 0 ? -.3 : -.18;
+    p.buffer = 0; p.vy = iy < 0 ? -4 : K.jump * .96; p.vx = ix * K.run; p.cutable = true; set(p, 'air'); p.stT = iy < 0 ? -.3 : -.18;
     run.emit('jump', { x: p.x, y: p.y });
   } else if (p.vy < 0 && under && p.y <= under.y) { p.y = under.y; p.on = under.o; p.vy = 0; set(p, 'ground'); }
   else if (!T.rungAt(p.x, p.y + 1)) {
-    set(p, 'air');
+    set(p, 'air'); if (ix && !iy) p.vx = ix * K.run;
     // Out at the top, as high as the edge above needs. Up is up: nobody should have to know about a jump.
     if (p.vy > 0) { let h = Infinity; for (const f of T.floorsNear(p.x)) if (f.live && p.x >= f.x0 + f.px && p.x <= f.x1 + f.px) { const y = T.height(f, p.x); if (y > p.y - .2 && y < h) h = y; }
       p.vy = Math.max(13, h < p.y + 4.6 ? Math.sqrt(124 * (h - p.y + .45)) : 0); p.cutable = false;
@@ -283,18 +303,19 @@ function rungs(run, p, ix, iy, dt) {
 function hang(run, p, ix, iy, dt) {
   const K = TUNE, b = p.barO;
   p.h = 1.7; p.crouch = false; p.on = null;
-  p.vx = approach(p.vx, ix * K.bar, 60 * dt); p.vy = 0;
+  p.vx = approach(p.vx, ix * K.bar, 120 * dt); p.vy = 0;
   p.x += p.vx * dt; p.y = b.y - 1.95;
   if (ix) p.dir = ix;
   p.stride += Math.abs(p.vx) * dt;
   if (p.buffer > 0) {
     p.buffer = 0; p.cutable = true; set(p, 'air'); p.lock = .12;
-    if (iy < 0) p.vy = -4; else { p.vy = K.jump * .98; p.vx = ix * K.run; run.emit('jump', { x: p.x, y: p.y }); }
+    if (iy < 0) p.vy = -4; else { p.vy = K.jump; p.vx = ix * K.run; run.emit('jump', { x: p.x, y: p.y }); }
   } else if (p.x < b.x0 || p.x > b.x1) { set(p, 'air'); p.vy = 5; p.vx = p.dir * K.run; }
   finish(run, p, dt);
 }
 
 function finish(run, p, dt) {
+  p.vxWas = p.vx;
   if (p.st !== 'dash') p.x = clamp(p.x, .6, run.path.length - .6);
   const stable = p.on && !p.on.mv && !p.on.hp && !p.on.loose;
   if (stable && p.hurtT <= 0) {

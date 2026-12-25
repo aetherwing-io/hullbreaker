@@ -1,10 +1,11 @@
-import { clamp, hypot, angDiff, angTo, lerp } from '../../core/math.js';
+import { clamp, damp, hypot, angDiff, angTo, lerp } from '../../core/math.js';
 import { to, bolt, BOLTS } from './index.js';
 import { askToken, giveToken } from '../director.js';
 import { makePlayer, stepPlayer, reel, eye } from '../player.js';
 import { gunKey } from '../guns/index.js';
 import { dropCell } from '../cells.js';
 import { route, RIG, role, mind } from '../brain.js';
+import { shake } from './cold.js';
 
 // Killer T. The titan made this one from you: RIG's body, run by RIG's own code
 // (stepPlayer) through the same buttons, holding the two cells you use most.
@@ -14,7 +15,8 @@ import { route, RIG, role, mind } from '../brain.js';
 // picks the one it likes. It only knows what a person would: shots it has had
 // time to see (.18-.3 s), your aim a beat ago. And it slips up.
 //
-// opts: mode 'watch' | 'skirmish' | 'duel', cells 'RA', arena { x0, y0, x1, y1 }
+// In the cold it does something else (mode 'truce', below).
+// opts: mode 'watch' | 'skirmish' | 'duel' | 'truce', cells 'RA', arena { x0, y0, x1, y1 }
 // (or [x0, y0, x1, y1]) to keep it in.
 // What it learns is kept in run.flags.nemesis, so it carries from level to level.
 export const killer = {
@@ -24,7 +26,7 @@ export const killer = {
     const D = run.diagnosis, m = f.mem = memory(run);
     f.mode = o.mode || (o.duel ? 'duel' : 'skirmish'); f.box = room(o.box || o.arena); f.jolt = false; f.keep = f.mode === 'duel'; f.met = m.met++;
     f.key = gunKey((o.cells || favourites(run)).split('')); f.phase = 1;
-    f.hp = f.max = { watch: 60, skirmish: 330, duel: 640 }[f.mode] * (1 + D * .1);
+    f.hp = f.max = { watch: 60, skirmish: 330, duel: 640, truce: 330 }[f.mode] * (1 + D * .1);
     // Whatever worked on it last time works less well now.
     f.lesson = Object.keys(m.how).reduce((a, k) => (m.how[k] > (m.how[a] || 20) ? k : a), ''); f.plate = m.scars.at(-1);
     f.b = makePlayer(f.x, f.y); f.b.dir = f.dir; f.look = f.dir > 0 ? 0 : Math.PI; f.b.aim = f.look; f.hands = {};
@@ -33,6 +35,7 @@ export const killer = {
     f.onHit = struck;
     f.home = perch(run, f); f.b.x = f.x = f.home.x;
     if (f.mode === 'watch') { f.y = f.b.y = f.home.y; to(f, 'watch'); }
+    else if (f.mode === 'truce') { f.y = f.b.y = f.home.y; f.vent = o.vent ?? f.x; f.trust = f.warm = f.alone = 0; f.shy = true; to(f, 'sit'); }
     else { f.ghost = true; to(f, 'arrive'); f.b.y = f.y = f.home.y + 11; }
     run.emit('nemesis', { f, mode: f.mode, key: f.key, met: f.met, lesson: f.lesson, plate: f.plate });
   },
@@ -48,7 +51,8 @@ export const killer = {
       if (b.y <= f.home.y) { b.vy = 0; const duel = f.mode === 'duel'; f.ghost = duel; to(f, duel ? 'meet' : 'fight'); f.still = -.35; run.emit('ktLand', { x: b.x, y: b.y, f }); run.shake(b.x, b.y, .35); }
       return sync(f, dt);
     }
-    if (f.st === 'meet') { meet(run, f, dt); return sync(f, dt); }
+    if (f.st === 'meet' || f.st === 'honor') { meet(run, f, dt); return sync(f, dt); }
+    if (f.mode === 'truce') { truce(run, f, dt); return sync(f, dt); }
     pride(run, f);
     if (f.st === 'reel') { // and up it again
       b.st = 'hang'; b.vx = 0; b.vy = Math.min(34, -4 + f.stT * 70); b.y += b.vy * dt; f.b.stT += dt;
@@ -104,6 +108,7 @@ function struck(run, f, hurt, at) {
   m.how[b.st === 'air' ? 'air' : b.stT < .18 ? 'landing' : d < 5 ? 'close' : 'far'] += hurt;
   f.hurtSum += hurt; f.poise += hurt;
   if (f.mode === 'watch') { f.hp = Math.max(f.hp, 1); if (f.st !== 'reel') leave(run, f); return; }
+  if (f.mode === 'truce') return stung(run, f);
   if (f.mode === 'skirmish') { if (f.hp < f.max * .4) { f.hp = Math.max(f.hp, 1); if (f.st !== 'reel') withdraw(run, f, true); } return flinch(run, f, at); }
   const floor = f.max * (1 - f.phase / 3);
   if (f.hp <= floor && f.phase < 3) { if (f.age - (f.phaseAt || 0) < QUICK) { scar(f); f.plate = m.scars.at(-1); } f.phaseAt = f.age; f.ego = Math.max(f.base, f.ego * .5); f.boast = 0; f.vent = 0; f.hp = floor; f.phase++; giveToken(f); f.g = { st: 'ready', t: 1, n: 0 }; f.ghost = true; to(f, 'stagger'); b.vx = Math.sign(at.vx || 1) * 9; b.vy = 9; b.on = null; run.emit('nemesisPhase', { f, phase: f.phase, x: b.x, y: b.y });
@@ -118,15 +123,64 @@ function flinch(run, f, at) {
   const b = f.b; f.poise = 0; f.steady = f.age + 3.2 + f.phase * .5; b.hurtT = .3; b.vx = Math.sign(at.vx || 1) * 8; b.vy = 8; b.on = null; b.st = 'air'; b.stT = 0; giveToken(f); f.g = { st: 'ready', t: .7, n: 0 }; f.beam = null; if (f.st === 'mend' || f.st === 'gloat') to(f, 'fight');
   run.emit('ktFlinch', { x: b.x, y: b.y + 1, f });
 }
+// ------------------------------------------------------------------- the vent
+
+// There's one warm place up here and it got there first. It won't start anything: it's
+// as cold as you are. Come up without shooting and it moves over. Sit out a shiver
+// beside it and it gets up, salutes, and goes. One stray shot it will forgive: it's on
+// its feet with the gun up, and waits to see if there's another.
+//   run.flags.truce: 'kept' or 'broken'. The duel in the throat goes by it.
+// f.shy: nothing should shoot at this by itself (see the touch controls' auto-fire).
+//   states: sit, look (at you), shift (over), share (the fire), warned (up, aiming, waiting), rise, honor
+const SEAT = 2.7;
+function truce(run, f, dt) {
+  const b = f.b, p = run.p, dx = p.x - b.x, d = hypot(dx, p.y - b.y), S = shake(run), armed = !!run.gun.firing || run.gun.charge > .1, near = Math.abs(p.x - f.vent) < 4.4 && Math.abs(p.y - b.y) < 2 && !!p.on, eyes = Math.atan2(p.y + 1 - b.y - .8, dx), i = { x: 0, y: -1 }; let look = b.x > f.vent + .3 ? Math.PI + .5 : b.x < f.vent - .3 ? -.5 : dx > 0 ? -.5 : Math.PI + .5;
+  f.trust = armed ? 0 : d < 9.5 ? f.trust + dt : Math.max(0, f.trust - dt); f.hold = Math.max(0, (f.hold || 0) - dt);
+  if (S.k > .5 && near && (f.st === 'share')) f.shook = true;
+  // The storm stays outside, and so does the band.
+  f.hush = damp(f.hush || 0, d < 11 && f.st !== 'warned' ? 1 : 0, 1.6, dt); run.hush = Math.max(f.hush, 0);
+  switch (f.st) {
+    case 'sit': if (d < 14 && run.sees(b.x, b.y + 1, p.x, p.y + 1)) { to(f, 'look'); run.emit('ktNotice', { f, x: b.x, y: b.y + 1 }); } break;
+    case 'look': look = eyes; if (d > 17) to(f, 'sit'); else if (f.trust > 1.2 && d < 8.5) { f.way = -Math.sign(p.x - f.vent) || 1; to(f, 'shift'); run.emit('ktShift', { f, x: b.x, y: b.y }); } break;
+    case 'shift': { const gx = f.vent + f.way * SEAT, e = gx - b.x; i.y = 0; b.vx = damp(b.vx, clamp(e * 3, -2.4, 2.4), 9, dt); look = f.way > 0 ? -.3 : Math.PI + .3; if (Math.abs(e) < .12 || f.stT > 2.6) { b.vx = 0; to(f, 'share'); } break; }
+    case 'share':
+      if (d < 9 && Math.sin(f.t * .9) > .8) look = eyes;                  // now and then it has a look at you
+      if (near) { f.warm += dt; f.alone = 0; } else f.alone += dt;
+      if (f.warm > 2.2 && !f.asked) { f.asked = true; run.emit('truceAsk', { x: f.vent, y: b.y }); }
+      if (S.k < .05 && (f.shook && f.warm > 5 && (f.calmT = (f.calmT || 0) + dt) > 1.1 || f.alone > 5 && f.warm > 1)) to(f, 'rise');
+      break;
+    case 'warned': i.y = 0; look = eyes; if (armed && f.stT > .5) f.again = true; if (armed) f.stT = Math.min(f.stT, .9); if (f.stT > 2) { f.hurtSum = 0; f.trust = 0; to(f, 'look'); } break;
+    case 'rise': i.y = 0; look = eyes; if (f.stT > .7) { to(f, 'honor2'); run.emit('ktHonor', { f, x: b.x, y: b.y + 1.6 }); } break;
+    case 'honor2': i.y = 0; look = eyes; if (f.stT > 1.15) { run.flags.truce = 'kept'; run.hush = 0; f.mode = 'watch'; leave(run, f); run.emit('truceKept', { x: b.x, y: b.y }); } break;
+  }
+  // You went by. That's all right too.
+  if (Math.abs(p.x - f.vent) > 20 && f.st !== 'warned' && f.t > 4 && (f.seenHim ||= false)) { run.flags.truce = 'kept'; run.hush = 0; f.dead = f.lost = true; }
+  if (d < 12) f.seenHim = true;
+  f.look = angTo(f.look, look, 6 * dt); if (f.st === 'reel') return;
+  i.aim = dir(f.look); const vx = b.vx; stepPlayer(f.env, i, dt); f.hands = i; if (f.st === 'shift') b.vx = vx;
+}
+function stung(run, f) {
+  f.hp = f.max; if (f.st === 'warned' && f.again) {
+    run.flags.truce = 'broken'; run.hush = 0; f.shy = false; f.mode = 'skirmish'; f.hurtSum = 0; f.g = { st: 'ready', t: .6, n: 0 }; to(f, 'fight'); run.emit('truceBroken', { f, x: f.b.x, y: f.b.y + 1 }); return;
+  }
+  // Whatever it was, once is once: only what you fire after it's up counts, not what was still in the air. It pulls out what's still sticking in it, too.
+  if (f.st !== 'warned') { f.b.vx = 0; f.again = false; to(f, 'warned'); for (const q of mineNails(run, f)) { q.f = null; q.o = null; q.hull = true; q.t = q.life; } run.emit('ktWarned', { f, x: f.b.x, y: f.b.y + 1.2 }); }
+}
+
 // The two of you, one look, before anything flies. It turns to face you, and
 // its gun turns into the one in your hands. Shorter once you've met here before.
-const MEET = { first: 1.05, again: .55 };
+const MEET = { first: 1.05, again: .55 }, HONOR = { bow: .9, wait: 4 };
 function meet(run, f, dt) {
-  const b = f.b, p = run.p, T = f.base ? MEET.again : MEET.first;
+  const b = f.b, p = run.p, T = f.base ? MEET.again : MEET.first, word = f.mode === 'duel' && !f.base && run.flags.truce;
+  if (f.st === 'honor') { // you sat at the same fire once. It lets you go first.
+    f.look = angTo(f.look, b.dir > 0 ? -.7 : Math.PI + .7, 7 * dt); stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); f.ghost = f.stT < HONOR.bow;
+    if (f.stT > HONOR.bow && (run.gun.firing || f.stT > HONOR.wait)) begins(run, f); return;
+  }
   f.look = angTo(f.look, Math.atan2(p.y + 1 - b.y - 1.2, p.x - b.x), 7 * dt); stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt);
   if (!f.copied && f.stT > T * .45) { const was = f.key; f.copied = true; if (G[run.gun.key]) f.key = run.gun.key; run.emit('ktGun', { f, key: f.key, was }); }
-  if (f.stT > T) { f.ghost = false; f.g = { st: 'ready', t: 1, n: 0 }; to(f, 'fight'); run.emit('ktBegin', { f, x: b.x, y: b.y + 1 }); }
+  if (f.stT > T) { if (word === 'kept') { to(f, 'honor'); run.emit('ktHonor', { f, x: b.x, y: b.y + 1.6 }); } else begins(run, f); }
 }
+function begins(run, f) { f.ghost = false; f.g = { st: 'ready', t: 1, n: 0 }; to(f, 'fight'); run.emit('ktBegin', { f, x: f.b.x, y: f.b.y + 1 }); }
 // It learned from you, and it knows it. Landing one, or having put you down
 // before, goes to its head: it salutes and stands there, reads you later, shows
 // its hand longer, aims carelessly, picks worse. Hurt it for that and it sharpens up again.
@@ -426,7 +480,7 @@ export const duel = {
     return { f, hp: f.hp, max: f.max, name: 'Killer T', phase: 1, view: 1.5, focus: { x, y: y + 1, k: .3 }, pair: f, still: true, quiet: true, then: o.then, end: 0 };
   },
   step(run, b, dt) {
-    const f = b.f; b.still = b.quiet = f.st === 'arrive' || f.st === 'meet'; if (f.dead) b.pair = null; b.hp = f.dead ? 0 : Math.max(f.hp, .02 * (f.st !== 'dying')); b.phase = f.phase;
+    const f = b.f; b.quiet = ['arrive', 'meet', 'honor'].includes(f.st); b.still = b.quiet && !(f.st === 'honor' && f.stT > HONOR.bow); if (f.dead) b.pair = null; b.hp = f.dead ? 0 : Math.max(f.hp, .02 * (f.st !== 'dying')); b.phase = f.phase;
     b.focus.x = f.x; b.focus.y = f.y + 1; b.focus.k = f.dead ? 0 : f.st === 'dying' ? .5 : .3;
     if (f.dead && (b.end += dt) > 1.4) { run.boss = null; b.then?.(run); }
   },

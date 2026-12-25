@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), [out, , old] = process.argv.slice(2);
 if (!out) { console.error('node tools/site.mjs <out>'); process.exit(2); }
 if (existsSync(out) && readdirSync(out).length) { console.error(`${out} isn't empty`); process.exit(2); }
-const PARTS = ['src', 'art', 'sound', 'vendor', 'style.css'], SKIP = /(^|\/)\.|\.(md|map|psd|wav|py)$/i;
+const PARTS = ['src', 'art', 'sound', 'vendor', 'style.css'], SKIP = /(^|\/)\.|_preview\.|\.(md|map|psd|wav|py)$/i;
 const files = d => (statSync(d).isDirectory() ? readdirSync(d).sort().flatMap(n => files(join(d, n))) : [d]), all = PARTS.flatMap(p => files(join(root, p))).filter(f => !SKIP.test(relative(root, f)));
 const h = createHash('sha256'); for (const f of [...all, join(root, 'index.html'), fileURLToPath(import.meta.url)]) h.update(relative(root, f)).update(readFileSync(f));
 const id = h.digest('hex').slice(0, 10), base = `g/${id}/`; let bytes = 0;
@@ -47,7 +47,7 @@ for (const [f, c] of Object.entries(code)) for (const [, , k] of c.matchAll(/(\b
 writeFileSync(join(out, base, 'code.json'), JSON.stringify(code));
 if (!page.includes('<link rel="stylesheet" href="style.css">')) throw new Error('index.html: style.css not where we expect it');   // inline: a style sheet that gets stuck holds up everything after it
 if (!page.includes('<script type="module" src="src/main.js"></script>')) throw new Error('index.html: main.js not where we expect it');
-writeFileSync(join(out, 'index.html'), page.replace('<head>', `<head><base href="${base}">`).replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${readFileSync(join(root, 'style.css'), 'utf8')}</style>`).replace('<script type="module" src="src/main.js"></script>', () => `<script data-release="${id}">\n${FETCH}\n('src/main.js');\n</script>`));
+writeFileSync(join(out, 'index.html'), page.replace('<head>', `<head><base href="${base}">`).replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => `<style>\n${readFileSync(join(root, f), 'utf8')}</style>`).replace('<script type="module" src="src/main.js"></script>', () => `<script data-release="${id}">\n${FETCH}\n('src/main.js');\n</script>`));
 if (existsSync(join(root, 'art/ui/share.jpg'))) cpSync(join(root, 'art/ui/share.jpg'), join(out, 'share.jpg'));
 writeFileSync(join(out, '404.html'), '<!doctype html><meta charset="utf-8"><title>HULLBREAKER</title><meta http-equiv="refresh" content="0;url=/">');
 writeFileSync(join(out, 'release.json'), JSON.stringify({ id, files: all.length, bytes }) + '\n');

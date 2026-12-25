@@ -7,7 +7,8 @@ import { Teach, hushed } from './teach.js';
 import { Offer } from './offer.js';
 import { Cards, GRADES, PLACE, grade } from './cards.js';
 import { Menu, way } from './menu.js';
-import { Touch } from './touch.js';
+import { Touch, TABLET, auto } from './touch.js';
+import { Arrange } from './arrange.js';
 import { Attract } from './attract.js';
 import { glyph, line, picture, press } from './glyphs.js';
 
@@ -33,7 +34,9 @@ export class Ui {
     this.menu = new Menu($('#title .menu'), sound); this.sheetMenu = new Menu($('#pause .menu'), sound);
     this.scheme = null; this.state = 'boot'; this.dead = 0;
     const size = () => { this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize); }; size(); addEventListener('resize', size);
-    this.touch = input.touch = new Touch($('#touch'), input); this.touch.game = game;
+    this.touch = input.touch = new Touch($('#touch'), input); this.touch.game = game; this.arrange = new Arrange(this.touch, sound); body.classList.toggle('tablet', TABLET);
+    // Turned upright, or squeezed into a narrow window: nothing goes on without you.
+    const upright = matchMedia('(max-aspect-ratio:17/20) and (pointer:coarse)'), turn = () => { $('#turn b').textContent = /^land/.test(screen.orientation?.type || '') ? 'MAKE THIS WINDOW WIDER' : 'TURN IT SIDEWAYS'; if (upright.matches) game.pause(true); }; upright.addEventListener?.('change', turn); addEventListener('resize', turn); setTimeout(turn);
     this.cards.onGone = () => { this.hud.root.classList.add('live'); for (const k of ['armor', 'gun', 'tr']) this.hud.show(k, 3.4); };
     this.hud.onDry = run => this.dry(run);
     this.hud.onCrust = (run, bad, late) => { if (late) sound.ui?.('crust'); this.crust(run, bad); };
@@ -213,7 +216,15 @@ export class Ui {
     const { sound, input } = this.game, S = save.set, bar = k => ({ get: () => S[k], set: v => { S[k] = v; save.put(); sound.mix?.({ [k]: v }); } });
     const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.taught = {}; save.put(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
     return [{ label: 'SOUND', gap: true, bar: bar('sfx') }, { label: 'MUSIC', bar: bar('music') }, { label: 'VOICE', bar: bar('voice') },
-      ...(input.scheme === 'touch' ? [{ label: 'AUTO FIRE', flag: { get: () => S.auto, set: v => { S.auto = v; save.put(); } } }] : []), hints];
+      ...(input.scheme === 'touch' ? [{ label: 'CONTROLS', go: () => this.controls() }] : []), hints];
+  }
+  // Only for thumbs. Opens in place of the sheet it was on, and goes back to it.
+  controls() {
+    const S = save.set, from = this.state, back = this.up = () => { this.up = null; if (from === 'paused') { this.set('paused'); this.sheet(); } else this.options(true); };
+    this.sheetMenu.open([{ label: 'MOVE THE BUTTONS', go: () => { this.set('arrange'); this.arrange.show(() => { this.set(from); this.controls(); }); } },
+      { label: 'LEFT-HANDED', flag: { get: () => !!S.lefty, set: v => { S.lefty = v; save.put(); this.touch.place(); this.scheme = null; } } },
+      { label: 'AUTO FIRE', flag: { get: auto, set: v => { S.autofire = v; save.put(); } } }, { label: 'BACK', gap: true, go: back }]);
+    $('#pause .where').innerHTML = '<b>CONTROLS</b>'; this.scheme = null;
   }
   options(on) {
     this.set(on ? 'options' : 'title');
@@ -222,8 +233,10 @@ export class Ui {
     $('#pause .where').innerHTML = '<b>OPTIONS</b>'; this.scheme = null; kick($('#pause'), 'in');
   }
   pause(on) {
-    this.set(on ? 'paused' : 'play'); this.game.sound.hush?.(on);
-    if (!on) return;
+    if (this.arrange.open) { this.arrange.done = null; this.arrange.hide(); } this.up = null;
+    this.set(on ? 'paused' : 'play'); this.game.sound.hush?.(on); if (on) this.sheet();
+  }
+  sheet() {
     const g = this.game, run = g.run, again = g.input.scheme === 'touch' ? 'TAP AGAIN.' : 'PRESS AGAIN.', saved = !!save.climb;
     this.restart = { label: 'RESTART LEVEL', ask: { label: 'RESTART LEVEL?', note: `${again} YOU LOSE THIS CLIMB.` }, go: () => { g.pause(false); if (!this.carry.score && g.level === g.order[0]) save.hold(null); else this.advance = true; this.cutTo(g.level, false, this.carry); } };
     this.sheetMenu.open([
@@ -240,6 +253,8 @@ export class Ui {
   key(k) {
     const w = way(k), s = this.state;
     if (s === 'title') { if (k === 'Click') { if (this.first()) this.menu.rows[0].go(); return true; } if (w === 'start') { this.menu.ok(); return true; } return this.menu.key(k); }
+    if (s === 'arrange') { if (w === 'back' || w === 'start') this.arrange.act('done'); return true; }
+    if (this.up && w === 'back') { this.game.sound.ui?.('back'); this.up(); return true; }
     if (s === 'paused') { if (w === 'back' || w === 'start') { this.game.sound.ui?.('back'); this.game.pause(false); } else if (k === 'KeyR') this.sheetMenu.press(this.restart); else this.sheetMenu.key(k); return true; }
     if (s === 'options') { if (w === 'back' || w === 'start') { this.game.sound.ui?.('back'); this.options(false); } else this.sheetMenu.key(k); return true; }
     if (s === 'done') { if (w === 'ok' || w === 'start' || k === 'Click') this.next?.(); return true; }

@@ -3,7 +3,7 @@
 // plays them together. Position comes from the event, or from e.f, whoever did it.
 // options: far (carries this many times further), self (RIG's own: no pan or
 // falloff), at (seconds late), gap (seconds before it may sound again), cut.
-const self = { self: true }, wide = { far: 3 }, vast = { far: 9 }, miles = { far: 30 };
+const NEAR = { near: true, gap: .015 }, self = { self: true }, wide = { far: 3 }, vast = { far: 9 }, miles = { far: 30 };
 // Damage that arrives many times a second already has a loop to its name.
 const TICK = new Set(['burn', 'fire', 'flame', 'sun', 'web', 'wisp', 'saw']);
 // Killer T's copies: the same guns, too low and too rough.
@@ -39,7 +39,7 @@ function kill(S, e) {
 }
 export const CUES = {
   // ---- RIG
-  step: ['step', .8, 1, self], climb: ['climb', .8, 1, self], jump: ['jump', .9, 1, self], spin: ['spin_jump', .9, 1, self], drop: ['jump', .4, .8, self], land: (S, e) => S.play('land', e, Math.min(1, .35 + e.v * .03), 1, self),
+  step: (S, e, run) => { const k = run?.p?.on?.look; S.play(k === 'snow' || k === 'frost' ? 'snow_step' : 'step', e, k === 'snow' || k === 'frost' ? 1 : .8, 1, self); }, climb: ['climb', .8, 1, self], jump: ['jump', .9, 1, self], spin: ['spin_jump', .9, 1, self], drop: ['jump', .4, .8, self], land: (S, e) => S.play('land', e, Math.min(1, .35 + e.v * .03), 1, self),
   landHard: ['land_hard', 1, 1, self], mantle: ['climb', .8, .85, self], cling: ['cling', .8, 1, { ...self, gap: .12 }], kick: ['jump', .9, 1.1, self], dash: ['dash', 1, 1, self], reel: ['dash', .8, .7, self],
   heal: [['revive', .55, 1.5, self], ['plate_in', .8, 1, self]], checkpoint: [['ui_ok', 1, .9, self], ['plate_in', .8, 1, { ...self, at: .12 }], ['plate_in', .8, 1.06, { ...self, at: .2 }]],
   hurt: (S, e) => { S.play('hurt', e, 1, 1, self); S.jolt(.5); }, down: (S, e) => { S.play('down', e, 1, 1, self); S.jolt(.8); },
@@ -101,7 +101,7 @@ kill, crash: (S, e) => {
   flood: S => { S.play('valve', null, .9, 1, self); S.play('alert', null, .7, .8, self); S.jolt(.6); }, surge: ['vent', .7, .6, vast], ebb: S => { S.play('ebb', null, 1, 1, self); S.jolt(.3); }, hammerTell: ['hammer_tell', .7], say: (S, e) => S.say(e.id),
   shake: (S, e) => { if (e.power > .7) S.jolt(e.power * .3); },
   // ---- the Hand
-  handNear: [['groan', 1, .8, self], ['breath_out', .8, .7, self]], handGate: ['door_slam', 1, .8, wide], handTell: (S, e) => S.play('servo', e, 1, [1.12, 1.04, .97, 1.2, .8][e.f] || 1, wide), handTouch: ['bulwark_step', .8, .7, wide], handRoll: [['servo', 1, .88, wide], ['servo', .7, 1.02, { ...wide, at: .12 }], ['servo', .6, 1.18, { ...wide, at: .24 }]],
+  handNear: [['groan', 1, .8, self], ['breath_out', .8, .7, self]], handGate: ['door_slam', 1, .8, wide], handTell: (S, e, run) => { const ice = run?.boss?.k === 'hands'; S.play('servo', e, ice ? .8 : 1, ([1.12, 1.04, .97, 1.2, .8][e.f] || 1) * (ice ? .68 : 1), wide); if (ice) S.play('ice_tell', e, .8, .8, wide); }, handTouch: ['bulwark_step', .8, .7, wide], handRoll: [['servo', 1, .88, wide], ['servo', .7, 1.02, { ...wide, at: .12 }], ['servo', .6, 1.18, { ...wide, at: .24 }]],
   handSlam: (S, e) => { S.play('hand_slam', e, [.92, .97, 1, .82, 1.1][e.f] ?? 1, [1.06, 1, .95, 1.16, .84][e.f] ?? 1, wide); if (e.self) S.play('eye_hurt', e, .6, 1.35, wide); S.jolt(.45); }, handSwat: [['hand_whoosh', 1, 1.3, wide], ['bulwark_step', 1, .8, wide]], handPhase: [['groan', 1, 1.25, self], ['roar', .7, .8, self]], handHook: ['claw', 1, .9, wide], handSnag: [['door_slam', 1, .8, wide], ['knuckle', 1, .8, wide]],
   handFree: ['rip', 1, 1, wide], handYelp: ['eye_hurt', .8, 1.2, wide], handClang: (S, e) => { S.play('turn_clank', e, 1, .9, { ...wide, pick: 1 }); S.jolt(.6); }, handReach: ['hand_whoosh', 1, .9, wide], handRide: ['land_hard', .6, .9, self],
   handRollTell: [['alert', .8, .75, wide], ['alert', .8, .8, { ...wide, at: .42 }], ['servo', 1, .8, wide]], handFlip: [['hand_whoosh', 1, .8, wide], ['groan', .8, 1.1, wide]], handBuck: ['knuckle', .9, .8, wide], handHeave: ['hand_whoosh', 1, 1.1, wide], handValve: ['valve', .8, 1.1, wide], handPop: [['knuckle', 1, 1, wide], ['steam', .8, .8, wide]],
@@ -175,6 +175,59 @@ kill, crash: (S, e) => {
   // ---- the ending
   endLower: ['plate_in', .4, .7, self], endHold: () => {}, endRise: () => {}, endBrow: () => {}, endTitle: () => {}, endDone: () => {}, endSit: ['sit_groan', 1, 1, self], endSitDown: S => { S.play('sit_down', null, 1, 1, self); S.jolt(1.6); },
 };
+// ---- NAUSEA, CHILLS and who lives there.
+Object.assign(CUES, {
+  // The hiccup is the level's drum: the gulp of air a second ahead, then everything jumps.
+  hicTell: (S, e) => S.play('hiccup_tell', null, e.big ? 1.4 : 1, e.big ? .72 : 1, self), hic: S => { S.play('hiccup', null, 1, 1, self); S.jolt(.35); }, hicLeap: [['bounce', .9, 1.15, self], ['jump', .8, 1.1, self]],
+  squeezeTell: ['squeeze_tell', 1, 1, { ...wide, gap: .2 }], squeeze: (S, e) => S.play('squeeze', e, e.boss ? 1.3 : 1, e.boss ? .75 : 1, { ...(e.boss ? vast : wide), gap: .2 }), squeezeEnd: ['splat', .5, .7, { ...wide, gap: .1 }],
+  plop: (S, e) => S.play('acid_splash', e, .35 + .5 * (e.big || 1), 1.25 - .3 * (e.big || 1), { gap: .05 }), acidEat: [['acid_burn', 1, .9, { gap: .08 }], ['acid_splash', .7, .9, { gap: .08 }]],
+  // Lodgers: a claw in a tin can.
+  rear: ['mite_chitter', .9, .7], lunge: ['mite_leap', 1, .7], shut: ['shell_on', .3, 1.7, { gap: .06 }], shove: ['scrape', .5, 1.2, { gap: .12 }], clank: (S, e) => S.play('nailed', e, .3 + .45 * (e.v || .5), 1.25 - .2 * (e.v || .5), { gap: .06 }),
+  kickShell: [['nailed', 1, 1.1], ['land_hard', .7, 1.2]], cooked: [['acid_burn', .8, 1.1], ['yelp', .7, 1.2]], crackShell: [['dent', 1.1, .7], ['debris', .8, 1.2], ['yelp', .5, 1.4, { at: .08 }]], lodgerDie: (S, e) => { S.play('splat', e, .9, 1.15); if (!e.bare) S.play('debris', e, .6, 1.1); },
+  // Fish. The boil is the warning.
+  boil: ['acid_burn', .75, .7, { ...wide, gap: .06 }], fishUp: ['acid_splash', .7, 1.2, { gap: .05 }], flop: ['splat', .35, 1.7, { gap: .09 }], fishDie: ['splat', .6, 1.5], feast: [['acid_splash', 1, .85], ['maw_crunch', .4, 1.5, { at: .1 }]],
+  // ---- the Tenant
+  tenPhase: () => {}, tenGone: () => {}, tenDing: (S, e) => S.play('bell', e, .14 + .16 * e.v, 1.35, { gap: .09, cut: .8 }),
+  tenStir: ['hull_groan', 1, .8, vast], tenWake: (S, e) => { S.play('shell_on', e, 1, .72, vast); S.play('hull_groan', e, 1, .65, { ...vast, at: .25 }); S.play('acid_splash', e, 1, .6, { ...vast, at: .4 }); S.jolt(.6); },
+  // Out of its house it's a frightened little thing, and it sounds like one.
+  tenSqueak: (S, e) => S.play('ten_call', e, [.65, .6, .5, .55][e.k] ?? .6, [1.08, 1.2, .95, 1.28][e.k] ?? 1.1, vast), tenScurry: (S, e) => { if (!e.back) S.play('ten_call', e, .3, e.hurt ? 1.34 : 1.22, { ...vast, gap: 3 }); }, tenHop: ['ten_step', .9, 1.3, wide], tenLand: ['ten_step', 1, .95, wide], tenKick: ['ten_call', .45, 1.3, { ...vast, at: .25 }],
+  tenLift: ['hull_groan', 1, 1.15, vast], tenSee: [['gaze_warn', .8, .85, vast], ['ten_call', .9, .85, vast]], tenDrop: (S, e) => { S.play('hand_slam', e, 1, .72, vast); S.play('shell_on', e, .7, .8, vast); S.jolt(.85); }, tenWave: ['debris', .8, .8, vast],
+  tenHorn: ['foghorn', .95, 1.32, { ...vast, cut: .95 }], tenShove: ['hand_whoosh', 1, .7, vast], tenCrash: (S, e) => { S.play('shell_break', e, .85, .82, vast); S.play('hand_slam', e, .8, .8, vast); S.jolt(1); },
+  tenReach: ['servo', 1, .8, wide], tenPinch: (S, e) => { S.play('ten_claw', e, .95, 1.05, vast); S.jolt(.4); }, tenBuck: ['hull_groan', 1, 1.35, vast], tenHeave: [['hand_whoosh', 1, 1.1, vast], ['land_hard', .8, .8, vast]],
+  tenSnap: (S, e) => { S.stop(.05); S.play('shell_break', e, 1, 1, vast); S.hole = 1.6; S.jolt(1); }, tenRoad: (S, e) => { S.play('debris', e, 1.2, .7, { ...vast, at: .25 }); S.play('acid_splash', e, 1.1, .6, { ...vast, at: .6 }); S.play('acid_splash', e, .9, .75, { ...vast, at: .78 }); },
+  // The church bell: too small for it, and it can't see.
+  tenBell: ['bell', .35, 1.18, vast], tenGong: (S, e) => { S.play('bell', e, 1, 1, vast); S.jolt(.6); }, tenHide: ['bell', .3, 1.18, vast], tenSplash: ['acid_splash', 1.2, .65, vast], tenDon: (S, e) => { S.play('shell_on', e, 1, e.shell === 'light' ? .75 : .95, vast); S.play('acid_splash', e, 1, .7, { ...vast, at: .1 }); S.jolt(.5); },
+  // Ding. Ding. Ding. Each a little louder than the last.
+  tenDing2: (S, e) => S.play('tram_bell', e, .7 + .15 * (e.n || 0), 1, { ...vast, gap: .05 }), tenLock: ['cycle', .9, .6, vast], tenSting: (S, e) => { S.play('ten_claw', e, 1, .85, vast); S.play('shell_on', e, .5, 1.1, vast); S.jolt(.5); }, tenFree: ['hull_groan', .5, 1.5, vast], tenDrag: ['hand_whoosh', .8, .8, vast],
+  tenCouple: (S, e) => { S.play('shell_break', e, .8, 1.2, vast); S.play('plate_pop', e, 1, .8, vast); S.jolt(.8); }, tenSink: [['acid_splash', 1.1, .6, vast], ['hull_groan', .8, .9, vast]],
+  // Every light goes out, and the band with them. Then one comes on.
+  tenDark: (S, e) => { S.stop(.1); S.play('cycle', e, 1, .45, miles); S.play('hull_groan', e, .7, .6, { ...miles, at: .3 }); S.hole = 2.6; }, tenLamp: [['cycle', 1, .7, miles], ['spinup', .5, .6, miles]],
+  tenFog: (S, e) => S.play('foghorn', e, e.first ? 1 : e.guess ? .7 : .9, e.first ? .86 : 1, e.first ? miles : { ...miles, cut: 1.15 }), tenClaw: (S, e) => { S.play('ten_claw', e, 1, e.wreck ? .9 : 1, vast); if (e.wreck) S.play('shell_on', e, .8, 1.15, vast); S.jolt(.5); }, tenStuck: ['hull_groan', .9, 1.3, { ...vast, at: .2 }],
+  tenCrack: (S, e) => { S.play('icicle', e, 1.6, .7, miles); S.play('ten_call', e, .7, 1.1, { ...miles, at: .1 }); S.jolt(.6); }, tenOut: (S, e) => { S.stop(.05); S.play('shell_break', e, 1, .85, miles); S.play('icicle', e, 1.6, .6, { ...miles, at: .05 }); S.play('foghorn', e, .6, .55, { ...miles, at: .3, cut: 1.2 }); S.hole = 4; S.jolt(1); },
+  tenSwallow: (S, e) => { S.play('maw_groan', null, .7, .7, self); S.play('gulp', null, 1.2, .62, { ...self, at: 1.95 }); S.jolt(.5); }, tenToll: (S, e) => { S.tender = S.clock + 7; S.play('bell', null, .75, .8, { ...self, clear: true }); }, tenGate: ['door_slam', 1, .7, vast],
+  // ---- CHILLS. A tremor you hear coming, teeth first.
+  chillTell: ['quake_tell', 1, 1, self], chillShake: S => { S.play('quake', null, 1, 1, self); S.jolt(.45); }, frostDrop: [['frost', 1, 1, NEAR], ['ice_tell', .7, .9, NEAR]], iceDrop: (S, e) => e.big ? S.play('ice_break', e, .6, 1.25, { ...NEAR, far: 2 }) : S.play('ice_tell', e, .8, 1.15, NEAR),
+  iceBreak: (S, e) => { S.play(e.big ? 'ice_break' : 'icicle', e, e.big ? 1.1 : .8, e.big ? .9 : 1, { ...NEAR, far: e.big ? 2.4 : 1 }); if (e.big) S.play('icicle', e, .8, .8, { ...NEAR, far: 2, at: .06 }); }, iceLand: (S, e) => { if (!e.big) return S.play('icicle', e, .8, 1.05, NEAR); S.play('ice_break', e, 1.2, .72, { ...NEAR, far: 2.4 }); S.play('land_hard', e, .8, .7, { ...NEAR, far: 2.4 }); if (Math.abs(e.x - (S.run?.p.x ?? e.x)) < 22) S.jolt(.3); },
+  sheetGo: (S, e) => { S.play('ice_break', e, 1.2, .7, vast); S.play('ice_slide', e, 1, .9, { ...vast, at: .1 }); S.jolt(.5); }, sheetEnd: [['ice_break', 1.2, .8, vast], ['icicle', 1, .7, { ...vast, at: .1 }]],
+  // It breathes, every two seconds, somewhere in the snow. When it stops, it has seen you.
+  whiteBreath: ['breath_out', .16, 2.6, { cut: .4 }], whiteHush: ['breath_in', .35, 3, { cut: .3 }], whiteLeap: [['gust', 1, 1.2], ['mite_leap', .8, .75]], whiteSplat: [['snow_step', 1.4, .8], ['splat', .5, 1.1]], whiteFound: [['snow_step', 1.2, 1], ['yelp', .6, 1.3]],
+  casketChip: ['ice_tell', .5, 1.2, { gap: .07 }], casketCrack: ['ice_tell', 1.1, .75, wide], casketThud: [['ice_break', .6, 1.1], ['land_hard', .7, .9]], casketOpen: [['ice_break', 1, 1.05, wide], ['icicle', .9, .9, { at: .06 }]],
+  kiteAim: ['gaze_warn', .5, 1.5, wide], kiteRide: [['hand_whoosh', .9, 1.7, wide], ['gust', 1.2, .9, wide]], kiteBoard: ['land_hard', .5, 1.2], kiteBuck: ['hand_whoosh', .8, 1.4, wide], kiteCrash: [['snow_step', 1.4, .7, wide], ['debris', .9, 1, wide], ['yelp', .7, .8, wide]],
+  // Two of you, one fire. Hardly a sound.
+  ktNotice: ['cycle', .3, .75], ktShift: ['land', .4, .75], truceAsk: () => {}, ktHonor: ['cycle', .35, .85], truceKept: () => {}, ktWarned: [['cycle', .9, .65, wide], ['alert', .5, .75, { ...wide, at: .1 }]], truceBroken: (S, e) => { S.play('alert', e, 1, .75, wide); S.play('cycle', e, 1, .7, { ...wide, at: .12 }); S.jolt(.4); },
+  // ---- BOTH HANDS
+  handsNear: [['groan', 1, .75, self], ['breath_out', .8, .65, self]], handsHug: [['hand_whoosh', 1, .5, self], ['hands_scoop', .6, .7, { ...self, at: .5 }]], handsRubTell: [['hands_scoop', .8, .85, miles], ['hand_whoosh', .8, .7, miles]], handsRub: S => S.jolt(.3), handsSpent: ['breath_out', .6, .8, self], handsNotice: ['groan', .9, .7, self],
+  // They always hit each other. The clap has the blow; the crash that follows in the same instant has only the ice.
+  handsClapTell: [['hand_whoosh', 1, .55, miles], ['servo', 1, .8, vast]], handsClapGo: ['hand_whoosh', 1.1, 1.3, miles], handsClap: (S, e) => { S.clapped = S.clock; S.play('hands_clap', e, 1.1, 1, miles); S.jolt(1); },
+  handsCrash: (S, e) => { if (S.clock - (S.clapped ?? -9) > .1) S.play('hands_clap', e, .75, 1.25, miles); S.play('ice_break', e, 1.3, .7, vast); S.play('icicle', e, 1, .75, { ...vast, at: .08 }); S.play('eye_hurt', e, .5, .8, { ...vast, at: .18 }); S.jolt(.9); },
+  // Ploughing snow, and the heap goes into the other palm.
+  handsScoopTell: [['hand_whoosh', .9, .65, miles], ['ice_slide', .5, .7, vast]], handsScoop: S => S.jolt(.35), handsDump: (S, e) => { S.play('ice_break', e, 1, .8, vast); S.play('snow_step', e, 2, .55, vast); S.jolt(.5); }, handsUp: ['land_hard', .5, 1.1, self], handsShiver: ['quake', .7, 1, self],
+  handsPin: ['hand_whoosh', 1, .8, vast], handsCage: ['hands_lace', 1, 1, miles], handsShut: ['hands_lace', .9, 1.2, miles],
+  handsBroken: (S, e) => { S.stop(.05); S.play('hands_clap', e, 1, .8, miles); S.play('ice_break', e, 1.2, .6, miles); S.play('groan', null, 1, .6, { ...self, at: .5 }); S.hole = 4; S.jolt(1); },
+  // And then it's only cold, and tired. RIG is lifted past the jaw, and there's nothing to hear but its breath and the wind.
+  handsHush: S => { S.tender = S.clock + 26; S.calm = 3.5; S.play('breath_out', null, .5, .66, { ...self, clear: true }); }, handsCup: S => S.play('hands_close', null, 1.1, 1, { ...self, clear: true }), handsLift: S => S.play('groan', null, .4, .55, { ...self, clear: true }), handsOpen: S => S.play('hands_close', null, .9, 1.15, { ...self, clear: true }),
+  handsDrop: S => { S.tender = 0; S.play('hand_whoosh', null, .7, .9, self); }, handsSwallow: S => { S.play('gulp', null, 1.3, .6, self); S.play('maw_groan', null, .5, .6, { ...self, at: .1 }); S.jolt(1); },
+});
 // A level still being built can play anything by name: run.emit('sfx', { n: 'roar', x, y, g, r }).
 CUES.sfx = (S, e) => S.play(e.n, e.x === undefined ? null : e, e.g ?? 1, e.r ?? 1, e.x === undefined ? self : { far: e.far || 1 });
 
