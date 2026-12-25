@@ -22,7 +22,7 @@ export const TUNE = {
 export function makePlayer(x, y) {
   return {
     x, y, vx: 0, vy: 0, hw: .36, h: 1.7, dir: 1, st: 'air', on: null, wall: 0,
-    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0, swing: 0, duck: 0, slide: 0, slideT: 0, flat: 0, hot: 0, slam: 0, rush: 0, dive: false, diveT: 0,
+    aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0, swing: 0, duck: 0, slide: 0, slideT: 0, dip: false, flat: 0, hot: 0, slam: 0, rush: 0, dive: false, diveT: 0,
     dashT: 0, dashWait: 0, dx: 1, dy: 0, hp: TUNE.armor, grace: 0, hurtT: 0, stride: 0,
     crouch: false, spin: 0, stT: 0, safe: { x, y }, safeT: 0, held: {}, recoil: 0,
   };
@@ -63,6 +63,7 @@ export function stepPlayer(run, i, dt) {
 
   p.held.down = iy < 0 && i.y < -.5 && -i.y > Math.abs(i.x) * .55;   // a stick that sags a little while he runs is not a slide
   p.duck = p.held.down && !p.held.down0 ? K.buffer : Math.max(0, p.duck - dt);
+  p.dip = p.held.down && !p.on && (p.dip || !p.held.down0);   // down pressed in the air, not left over from a slide
 
   aim(run, p, i, ix, iy, dt);
 
@@ -72,8 +73,9 @@ export function stepPlayer(run, i, dt) {
   if (dash && p.st !== 'dash' && p.hurtT <= 0 && run.foes.some(f => f.st === 'latch' && !f.dead)) {
     p.spin = .42; p.vx = 0; p.vy = Math.max(p.vy, p.on ? 9 : 7); p.on = null; p.coyote = p.soon = 0; p.cutable = false; p.grace = Math.max(p.grace, .3); p.dashWait = .2; if (p.st !== 'air') set(p, 'air');
     run.emit('spin', { x: p.x, y: p.y });
-  } else if (p.soon > 0 && p.st === 'air' && !p.on && iy < 0 && Math.abs(i.x) < Math.abs(i.y) * .8 && p.dashWait <= 0 && p.hurtT <= 0 && p.airDash > 0) {
-    // Heels first, till something stops him.
+  } else if (p.soon > 0 && p.st === 'air' && !p.on && iy < 0 && (Math.abs(i.x) < Math.abs(i.y) * .8 || i.keys && p.dip) && p.dashWait <= 0 && p.hurtT <= 0 && p.airDash > 0) {
+    // Heels first, till something stops him. On keys a direction is nearly always down as
+    // well: there it steers the dive. A stick can say which it means, slanted or straight.
     p.airDash--; p.soon = 0; p.dive = true; p.diveT = 0; p.vy = -K.dive; p.spin = 0; p.flat = 0; p.dashWait = K.dashWait; p.grace = Math.max(p.grace, .1);
     run.emit('rigDive', { x: p.x, y: p.y });
   } else if (p.soon > 0 && p.st !== 'dash' && p.dashWait <= 0 && p.hurtT <= 0 && (p.on || p.st !== 'air' || p.airDash > 0)) {
@@ -255,7 +257,7 @@ function rush(run, p, v, fell = 0) {
 // put him there: a hand's breadth or less, and he's back outside.
 function shoved(T, p) {
   for (const q of T.blocksNear(p.x)) {
-    if (!q.live || q.mv || q.driven || p.y + .3 >= q.y1 + q.py || p.y + p.h - .05 <= q.y0 + q.py) continue;
+    if (!q.live || q.mv || q.driven || p.y + (p.on ? .5 : .3) >= q.y1 + q.py || p.y + p.h - .05 <= q.y0 + q.py) continue;
     const l = p.x + p.hw - q.x0 - q.px, r = q.x1 + q.px - p.x + p.hw, s = l < r ? -1 : 1, d = Math.min(l, r);
     if (d > .001 && d < .12 && !T.solid(p.x + s * (p.hw + d), p.y + p.h * .5)) { p.x += s * d; if (p.vx * s < 0) p.vx = 0; }
   }
