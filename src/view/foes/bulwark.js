@@ -91,7 +91,7 @@ VIEWS.bulwark = {
 let slab = null;
 BOLT_VIEWS.slab = (v, b) => {
   if (!slab) { slab = new THREE.Group(); const q = new THREE.Group(); q.add(once('bul.frame', v, frame), ...[0, 1, 2].map(i => once('bul.wall' + i, v, wall(i)))); slab.add(q); slab.userData.q = q; }
-  const flat = Math.min(1, b.t / .32), end = Math.min(1, (b.life - b.t) * 3); v.place(slab, b.x, b.y + .02 + (1 - flat * flat) * 1.1, 0);
+  const flat = Math.min(1, b.t / .32), end = Math.max(0, Math.min(1, (b.life - b.t) * 3)); v.place(slab, b.x, b.y + .02 + (1 - flat * flat) * 1.1, 0);
 slab.scale.x = b.dir < 0 ? -1 : 1; slab.userData.q.rotation.set(0, 0, Math.PI / 2 * flat * (2 - flat)); slab.userData.q.scale.setScalar(.92 * end + .001); stampAt(v, slab);
   if (b.hot && Math.abs(b.vx) > 3) { if (!b.air && Math.random() < .8) v.fx.burst(b.x - Math.sign(b.vx) * .8, b.y, 3, [2.6, 1.5, .4], 9, { a: Math.atan2(1, -Math.sign(b.vx)), arc: .5, life: .22 }); v.draw.streak(b.x - b.vx * .09, b.y + .1, b.x, b.y + .1, .1, .3, [.5, 1.2, .1], .3, .3); }
 };

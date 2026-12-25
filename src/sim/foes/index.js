@@ -74,7 +74,8 @@ export function stepBolts(run, dt) {
   for (const b of run.bolts) {
     const K = BOLTS[b.k];
     b.t += dt; b.px = b.x; b.py = b.y;
-    if (K?.step && K.step(run, b, dt) === false) continue;
+    const own = K?.step && K.step(run, b, dt) === false;   // it moves itself; its time runs out all the same
+    if (own) { if (b.t > b.life && !b.gone) { b.gone = true; if (K.end) K.end(run, b); } continue; }
     if (!b.still) { b.x += b.vx * dt; b.y += b.vy * dt; }
     if (!b.through) {
       const q = run.path.bendBetween(b.px, b.x);

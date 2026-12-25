@@ -4,6 +4,7 @@
 //   node tools/promises.mjs
 import { Run, DT } from '../src/sim/run.js';
 import { LEVELS, ORDER } from '../src/levels/index.js';
+import { bolt } from '../src/sim/foes/index.js';
 const IDS = process.argv.length > 2 ? process.argv.slice(2) : ORDER;   // node tools/promises.mjs nausea: only that one
 const broken = [];
 let ok = 0, all = 0;
@@ -46,4 +47,7 @@ for (let a = 0; a < 40; a += 2) for (let b = 4; b < 90; b += 3) for (let c = 2; 
 // Hold up at the foot of any ladder and nothing else: you end up standing at the top.
 { let n = 0, ok = 0; for (const id of IDS) for (const g of LEVELS[id]().rungs) { n++; const run = new Run(LEVELS[id](), { seed: 1, from: { x: (g.x0 + g.x1) / 2, y: g.y0 + .3, i: 90 } }); run.god = true; let up = 0; for (let t = 0; t < 700 && !up; t++) { run.foes.length = 0; run.bolts.length = 0; run.tide = null; run.step({ x: 0, y: 1 }); run.events.length = 0; up = +!!(run.p.on && run.p.y > g.y1 - 1.2 && run.p.st !== 'rungs'); } ok += up; if (!up) console.log(`  ${id}: ladder at ${g.x0.toFixed(1)} ends short`); }
   if (ok < n) broken.push('a ladder that ends short'); console.log(`ladders that take you to the top by holding up: ${ok} of ${n}`); }
+// A shield knocked out of its bearer's hands lies there for a moment and goes. It used to stay, and was drawn larger every second.
+{ let stay = 0; for (const id of IDS) { const run = new Run(LEVELS[id](), { seed: 3 }); run.god = true; for (let i = 0; i < 60; i++) run.step({ x: 0, y: 0 }); const b = bolt(run, 'slab', run.p.x + 1, run.p.y + .12, 0, 0, { r: .1, life: 9, through: true, stay: true, harmless: true, air: true, dir: 1, rot: 0, w: 1.15, seed: 1 }); for (let i = 0; i < 1300; i++) { run.step({ x: 0, y: 0 }); run.events.length = 0; } if (run.bolts.includes(b)) stay++; }
+  if (stay) broken.push('a dropped shield never goes'); console.log(`dropped shields gone in time: ${IDS.length - stay} of ${IDS.length}`); }
 if (broken.length) { console.log('BROKEN: ' + broken.join('; ')); process.exit(1); }
