@@ -1,6 +1,7 @@
 # Working on this codebase
 
 How to run it, land something and build a level is in `docs/`: [start](docs/start.md), [levels](docs/levels.md), [testing](docs/testing.md).
+What you build has a page each: [enemies](docs/enemies.md), [bosses](docs/bosses.md), [guns](docs/guns.md), [view](docs/view.md). A whole new monster: [monsters](docs/monsters.md). To have somebody new play it: [newcomers](docs/newcomers.md). What went wrong before, and what stops it now: [mistakes](docs/mistakes.md).
 What the game is and how it should feel is in DESIGN.md. This page is the rest: how the code fits together, until each part has its own page.
 
 ## Simulation (`src/sim`)
@@ -14,14 +15,14 @@ or clocks: use `run.rng` and `run.time`. `Run` in `run.js` holds everything:
 - `run.foes`, `run.shots` (ours), `run.bolts` (theirs), `run.pickups`, `run.boss`.
 - `run.strike(foe, dmg, els, at)`, `run.hurt(n, x, y, why)`, `run.burst(x, y, r, dmg, els)`,
   `run.landing()` (where RIG will come down), `run.sees(x0, y0, x1, y1)`, `run.shake(x, y, power)`.
-- Whoever is put down where he could be seen comes in by a door: `greet(run, foe)` in `foes/enter.js`, called by the
+- Whoever is put down where he could be seen comes in by a door: `bring(run, () => run.addFoe(...))` in `foes/enter.js`, called by the
   director for waves and visitors. A script that puts one down in the open by itself calls it too, right after `run.addFoe()`.
 - `askToken(run, foe)` / `giveToken(foe)` from `director.js`: hold a token to attack.
 - `run.emit(type, data)` tells the view and the sound something happened.
 - `run.emit('say', { id })`, or `.say(box, id)` in a level, is the titan talking. Always ask for the known line;
   `src/audio/script.js` swaps in what he says the second time, or keeps him quiet. What he remarks on by himself
   (falls, guns, standing about) is in `src/audio/sound.js`, `QUIPS`. Words and word times: `sound/voice/lines.json`. A theme in `sound/manifest.json` is one recording, two (`_lo`, `_hi`), or a band (`shock_1` to `shock_8`): one player for every leg in SHOCK, and `band()` reads off the level who is still playing. FIVE has no recording at all: `five()` plays its five notes one by one, and a hook that lets go takes its note along.
-- `x` runs along the path around the body. Nothing sees or shoots round a corner
+- `x` runs along the path around the body. Nothing sees or shoots round a corner, except RIG: what he sees up to 10 m past an outer one, his shots reach (`sim/guns/round.js`). Enemies don't
   (`run.path.bendBetween`). Walking things use `move()` from `body.js`.
 
 Every attack needs a tell the player can read (at least .3 s, longer for bigger
@@ -33,32 +34,12 @@ RIG's reach, and how much of it a level may ask for, is in [docs/levels.md](docs
 
 Reads the sim, never writes to it.
 
-- `Mesher` (`mesher.js`) builds painted geometry in hull space: x along the path,
-  y up, d out toward the camera. Bent by default; `m.at(x, y, d, rz, scale, ry, rx)` places
-  a rigid piece. `box plate grid lathe tube hub bolt lamp poly`. Materials: plate,
-  plate_dark, guts, deck, trim, bronze, painted, bone, membrane, crust, glow (light),
-  dark. Vertex tint and `hue` colour it. Outlines are counter-clockwise from the front.
-- `H` in a theme is the `Hull`: `H.batch()` gives a Mesher, `H.add(m)` puts it in the
-  world, `H.scute(...)`, `H.used(box)`, `H.cuts(x0, x1, step)`, `H.live.push(fn)`,
-  `H.pumps`. Batches are culled as units, so keep each one local (about a screen).
-- Small machines: `foes/parts.js` (`mesher`, `shell`, `orb`, `Limb` with foot IK, `gait`,
-  `flash`, `resist`). `foes/mite.js` is the worked example. Real 3D bodies, planted feet.
-- `view.draw` is immediate-mode light, pushed each frame in hull space:
-  `streak, beam, glow, sprite(shape, ...)`. Colours above 1 bloom.
-- `view.fx`: `burst, smoke, boom, chunks, ring, flash, light, spark, puff, ember`.
-- `when('event', (view, e, run, fx, cam, near) => {})` from `events.js` reacts to events.
-- The camera cuts away everything more than 7 m in front of the play plane.
-
+The tools, the rules and the mistakes that come back are in [docs/view.md](docs/view.md). Only here:
+- Also on `H`: `H.scute(...)`, `H.used(box)`, `H.cuts(x0, x1, step)`, `H.pumps`. Batches are culled as units, so keep each one local (about a screen).
 - The beast's mouth is `mouth.js`: `tusk`, `molar`, `flesh`, and `saying(t)`, which opens on every word it speaks. `Mouth` is the low end of the head
   from outside (CHILLS): tusks that swing one by one, a ring that splits in two. `themes/throat.js` builds the inside from the same parts. The Face is what
   it always was. In SEPSIS inside (`sets.mouth`) and outside (`sets.front`) are never shown together: they swap as the camera turns the corner. The plates
   of the head are laid with `H.rng`: whatever is built before `skull()` has to draw as many numbers as before, or the Face changes.
-
-Look: ivory and acid green for the immune system, rust and gunmetal for the titan,
-warm lamps, cyan and orange for RIG, magenta only for mutation. Keep glows small
-and tight; bloom does the rest. RIG and incoming fire must always read first.
-Budget: 60 fps at 2560x1440 on a laptop. Merge geometry, reuse materials, no
-per-frame allocation in hot loops, at most a few hundred draw calls.
 
 ## How a level ends, and begins
 `src/sim/leave.js`. Whoever ends a level sets `run.won = true`. From that step on the player's input does
@@ -72,8 +53,8 @@ shows through walls: behind one, he's gone.
 
 RIG is painted, and lit by the place he's in (`view/rig.light.js`): the bright edge round him is the level's key light, on its side
 only, and closes round him the smaller he is on the screen. On walls, rungs and bars he's one whole picture out of eight
-(`art/sprites/rig_climb`), chosen by how high or how far along he is, so his holds stay put; with the gun out its arm is a piece of its own and turns
-to any aim. New moves: pose the dummy in `studio/rig/climb`, have it painted, pack it. Killer T has the old climb and his own outline.
+(`art/sprites/rig_climb`), chosen by how high or how far along he is, so his holds stay put. Up over an edge there are twelve more (`over_0` to `over_11`) that hang on the edge itself. With the gun out its arm is a piece of its own and turns
+to any aim. New moves: pose the dummy in `studio/rig/climb`, have it painted, pack it. His legs in the air are eleven steps, chosen by how fast he rises or falls (`AIR` in `rig.js`), and the rifle has nine angles (`AIM`); `air.py` puts what was painted later into the ground sheet. Killer T has the old climb and his own outline.
 `src/ui/save.js` keeps progress by name. Change the order of the levels and somebody is in the middle of it: see `moved()`.
 `far` is what's open to him, `here` is where he is. Nobody loses a level he could start.
 
@@ -122,6 +103,13 @@ shows. `--quick` takes about a minute, for in between; `--only touch,saves` trie
 - Once a level is won, nobody steers RIG: the end of each climb is lived again with nobody at the controls, with everything held and with
   keys hammered, and he has to be in the same place at every step, and get out (`tools/won.mjs`, or `full.mjs --won`). And whoever goes on
   hitting jump when the results or the menu after the film come up must not start anything.
+- In a boss fight nobody loses the controls for more than .3 s, unless he's been hit, is being held, or it's over (`tools/hands.mjs`, every
+  boss to its end, in Node). A new boss has to be fought there, or the test says so. Never use `boss.still` to move the camera.
+- Whoever is hit lights up, and nobody turns black in a white glow (`tools/flashes.mjs`, every kind of enemy once, in Chrome). The whole
+  games look too: the raw picture may hold no value that's no number or without end.
+- Nothing large flickers: more than three flashes within a second on more than 2 % of the picture is dangerous for people with
+  photosensitive epilepsy (`node tools/strobe.mjs rash`, the bot plays, every picture is measured). A light that answers hits rises
+  at once and sinks slowly.
 - `tools/fast.mjs` plays the page about ten times as fast: its own loop, every step and every frame of view, words and sound, only most
   pictures aren't drawn. A twin without picture or sound plays along with the same inputs; if they part ways, something that draws
   writes to the sim. An error, a warning, a missing file, black or a standing picture for seconds, or anything without a place (NaN) is a NO.
@@ -147,13 +135,3 @@ shows. `--quick` takes about a minute, for in between; `--only touch,saves` trie
 - The title (`ui/attract.js`) is ITCH with nobody at the controls: RIG stands on the ledge at its first corner
   (x 45.6), seen along the hull. That ledge has to stay a floor with open air past it. The titan out in the
   weather is a painting in pieces that walks (`view/strider.js`, cut by `studio/title/pack.py` out of the side view in `studio/beast`); ITCH uses its legs.
-
-## Drawing never changes the game
-The same level, seed and inputs always give the same run, in Node and in the browser. View, UI and sound read the sim and never write to it. The one exception is `run.stop = Math.max(run.stop, seconds)`, a freeze-frame on a big hit: the whole sim holds and no input is used up, so nothing after it changes. In `src/sim`, use `run.rng`, never `Math.random` or a clock. Because of this, `tools/film.mjs` shows exactly the run `tools/bot.mjs` reports for the same `--seed`, `--skill`, `--at` and `--god`.
-
-## Bosses tell the bot what a player can see
-`run.flags.ktAt = 2` or `3` starts Killer T's duel at that part, for pictures.
-
-A boss may export `danger(run, b, x, y, t)` next to `step`: how dangerous the point (x, y) is, t seconds from now (0 to about 1.6), from 0 (safe) to 1 (a hit). Report only what a player can already see: an attack whose tell is showing, a beam and where it is sweeping, a body moving in. Nothing before its tell starts. It must be pure and cheap (called thousands of times a second): no events, no `run.rng`, no writes. The bot then dodges like someone who reads tells, so its win rate says something about fairness.
-
-A level may export the same `level.danger(run, x, y, t)` for hazards that belong to no boss. A boss may also export `stand(run, b)` returning `{ x, y }` (or null): where a sensible player would be right now, to hide, to reach a weak spot or to climb. The bot heads there while the boss lives.

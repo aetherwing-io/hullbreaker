@@ -1,6 +1,6 @@
 import { clamp } from '../core/math.js';
 import { dropCell } from './cells.js';
-import { greet } from './foes/enter.js';
+import { bring } from './foes/enter.js';
 
 // Hands out the level's authored encounters as RIG reaches them, adds pressure
 // to match the diagnosis, and rations attacks so a crowd stays fair to fight.
@@ -29,7 +29,7 @@ export function stepDirector(run, dt) {
     if (w.do) w.do(run);
     for (const [k, x, y, o] of w.foes || []) if (k !== 'iris' || !run.flags.fell?.[spot(x, y)]) d.pending.push({ t: o?.wait || 0, k, x, y, o });
   }
-  for (const q of d.pending) { q.t -= dt; if (q.t <= 0) { q.gone = true; greet(run, run.addFoe(q.k, q.x, q.y, q.o)); } }
+  for (const q of d.pending) { q.t -= dt; if (q.t <= 0) { q.gone = true; bring(run, () => run.addFoe(q.k, q.x, q.y, q.o)); } }
   if (d.pending.length) d.pending = d.pending.filter(q => !q.gone);
   for (const q of d.items) if (!q.done && Math.abs(q.x - p.x) < 26 && Math.abs(q.y - p.y) < 20) {
     q.done = true;
@@ -43,7 +43,7 @@ export function stepDirector(run, dt) {
     if (d.ambient <= 0) {
       d.ambient = run.level.ambient.every || 7;
       const cap = 3 + run.diagnosis * 2;
-      if (run.foes.filter(f => !f.dead && f.k !== 'iris').length < cap) { const n = run.foes.length; run.level.ambient.spawn(run); for (const f of run.foes.slice(n)) greet(run, f); }
+      if (run.foes.filter(f => !f.dead && f.k !== 'iris').length < cap) bring(run, () => run.level.ambient.spawn(run));
     }
   }
 }

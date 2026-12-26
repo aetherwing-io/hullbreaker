@@ -141,7 +141,7 @@ BOSS_VIEWS.hands = {
           }
         });
         // Breath of cold, and snow shaken loose.
-        if (h.tremor > .2 && Math.random() < h.tremor * .5) fx.smoke(h.O[0] + h.F[0] * R(0, 26), h.O[1] + R(1, 4), 1, SNOW, 1.2, { vy: -5, w: .35, op: .4, life: 1.2, d: h.O[2] });
+        if (h.tremor > .2 && Math.random() < h.tremor * .5) { const x = h.O[0] + h.F[0] * R(0, 26); if (Math.abs(x - run.p.x) > 3) fx.smoke(x, h.O[1] + R(1, 4), 1, SNOW, 1.2, { vy: -5, w: .35, op: .4, life: 1.2, d: h.O[2] }); }
       },
       // It is looking for you: a wide mark, and a shaft of light from the claw to the place.
       shaft(f, T, sh, D, fx, pulse) {
@@ -207,9 +207,14 @@ when('handsRoar', (v, e, run, fx, cam) => {
 });
 when('handsClap', (v, e, run, fx, cam) => { for (let i = 0; i < 5; i++) { fx.smoke(e.x, e.y - 3 + i * 2.6, 3, SNOW, 12, { w: .8, op: .34, life: .8, grow: 2.2, d: -.5 }); fx.burst(e.x, e.y - 3 + i * 2.6, 16, HOT, 22, { life: .5, d: 2.4 }); } cam.kick = 1; });
 when('handsSet', (v, e, run, fx) => { const d = v.boss?.b?.map && e.y > v.boss.b.map.y + 1.5 ? 8 : .8; fx.ring(fx.at(e.x, e.y + .3, d), 4.6, 1.2, AMBER, .22); fx.flash(fx.at(e.x, e.y + .3, d), 2.2, AMBER, .07); });
+// The first time they catch each other: the ice flies off every ring, toward you, and what's under it glows.
+when('handsCatch', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, 15), 2, 20, [.8, 1.05, 1.35], .5, .9); for (const h of run.boss.h) for (const f of h.f.slice(0, 4)) { const P = f.J[1]; fx.burst(P[0], P[1], 12, ICE, 20, { life: .55, d: P[2] + 2 }); if (Math.hypot(f.eye[0] - run.p.x, f.eye[1] - run.p.y) > 8) for (let i = 0; i < 4; i++) fx.puff(fx.at(P[0] + R(-2, 2), P[1] + R(-1.5, 2), P[2] + R(0, 2)), fx.dir(P[0], Math.sign(P[0] - run.p.x || 1) * R(0, 13), R(0, 14), R(0, 4)), SNOW, R(.45, .8), R(.35, .7), 2, .36); } fx.chunks(e.x, e.y, 16, 18, .5); cam.kick = 1; });
 when('handsUp', (v, e, run, fx) => { fx.smoke(e.x, e.y, 8, SNOW, 4, { w: .6, op: .45, life: .8 }); });
 when('handsShut', (v, e, run, fx, cam) => { for (const s of [-1, 1]) fx.smoke(e.x + s * e.g, e.y + .4, 8, SNOW, 4, { vx: -s * 5, w: .9, op: .5, life: 1 }); cam.kick = Math.max(cam.kick, .4); });
 when('handsBroken', (v, e, run, fx, cam) => { const B = v.boss; if (B?.pair) for (const h of B.b.h) for (const f of h.f) { const P = f.J[1]; fx.boom(P[0], P[1], 2.6, [.9, 1.4, 2], { chunks: 8 }); } fx.flash(fx.at(e.x, e.y, 3), 8, [.6, .8, 1], .12); cam.kick = 1; });
+// The deck under him: snow runs off it while it groans, and then it goes, from the middle outward.
+when('handsGroan', (v, e, run, fx, cam) => { for (let i = 0; i < 26; i++) fx.puff(fx.at(e.x + R(-11, 11), e.y + R(-.3, .2), R(.4, 1.8)), fx.dir(e.x, R(-1, 1), R(-7, -2), R(0, 2)), SNOW, R(.5, .9), R(.2, .5), 1.6, .4); cam.shake(.12); });
+when('handsGive', (v, e, run, fx, cam) => { for (let i = 0; i < 30; i++) { const q = i % 2 ? 1 : -1; fx.puff(fx.at(e.x + q * R(1.8, 6), e.y + R(-.6, .4), R(0, 2)), fx.dir(e.x, q * R(1, 8), R(-6, 3), R(0, 5)), SNOW, R(.6, 1.1), R(.3, .8), 2, .5); } fx.burst(e.x, e.y, 12, [1.4, 1.6, 2], 9, { life: .5, g: 30 }); cam.shake(.45); });
 when('handsBrush', (v, e, run, fx) => { const n = 5 + (e.x1 - e.x0 | 0); for (let i = 0; i < n * 2; i++) fx.puff(fx.at(R(e.x0, e.x1), e.y + R(-.4, .5), R(-1.5, 2)), fx.dir(e.x0, R(-2, 2), R(-7, 1), R(0, 3)), SNOW, R(.5, 1), R(.4, .9), 2, .5); });
 when('handsRob', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, 2), .4, 4.5, HOT, .3, .9); fx.burst(e.x, e.y, 24, HOT, 15, { a: e.dir > 0 ? .4 : PI - .4, arc: 1.2, life: .45, d: 1 }); fx.smoke(e.x, e.y, 8, SNOW, 4, { vx: e.dir * 10, w: .6, op: .5, life: .7 }); cam.kick = Math.max(cam.kick, .5); });
 when('handsCup', (v, e, run, fx) => { for (const i of [-1, 1]) fx.smoke(e.x + i * 7, e.y + .6, 6, SNOW, 3, { w: .7, op: .35, life: 1 }); });   // off the rims, never around him

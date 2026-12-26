@@ -46,6 +46,7 @@ The owner plays on the computer you work on, so everything heavy goes through th
 ## When something stops you
 - A command is refused: don't work around it, tell the lead.
 - A test fails in somebody else's file: tell them, wait, run it again.
+- Something odd that somebody may have run into before: [mistakes](mistakes.md).
 - You aren't sure it's good, or you got something wrong: say so, and give the doubt a ticket. An honest mistake said early has never been a problem here. It happened six times in one day, and each time it saved somebody an hour.
 
 Every landing is a commit of its own, made by `safe.mjs`. All other commits, tags and releases are the lead's.

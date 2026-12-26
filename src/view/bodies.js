@@ -20,7 +20,8 @@ const { sin, cos, abs, min, max, hypot, sign, PI, random } = Math, R = (a, b) =>
 
 // Same kind of material as the hit flash, so no new shader is ever built mid-fight.
 const lit = (color, emissive, k) => new THREE.MeshLambertMaterial({ color, emissive, emissiveIntensity: k });
-const CHAR = lit('#17130f', '#3a0e03', .55), INK = lit('#020406', '#04141c', .5), CUT = [lit('#30100a', '#ff8a2a', 1.6), lit('#200c08', '#d8380c', .8), lit('#160c0a', '#5a1206', .35)];
+// Coal, but ash on it that takes the light, and still warm inside: pure black looked like a hole in the picture.
+const CHAR = lit('#4a443f', '#3a1206', .45), INK = lit('#020406', '#04141c', .5), CUT = [lit('#30100a', '#ff8a2a', 1.6), lit('#200c08', '#d8380c', .8), lit('#160c0a', '#5a1206', .35)];
 
 // The dead lose their colour in three quick steps: dark cold grey, no glow of their
 // own, no rim light. The living keep all three, so you can tell at a glance. Each

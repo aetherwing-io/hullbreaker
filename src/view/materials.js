@@ -1,6 +1,7 @@
-import { KEY } from '../core/finale.js';
+import { KEY, MENU } from '../core/finale.js';
 import { THREE, U, hook } from './shared.js';
 import { get, picture } from '../core/net.js';
+import { FIRST as TITAN, beastOf } from '../levels/beasts.js';
 
 // Painted tiling surfaces. size = metres covered by one tile.
 export const SIZE = { plate: 6, plate_b: 6, plate_dark: 6, guts: 5, deck: 3, deck_calm: 6, trim: 3, trim_long: 12, trim_brass: 6, trim_flesh: 6, gullet: 6, lung: 5, shell: 12, enamel: 6, enamel_b: 6, bone_plain: 6, bronze: 3, painted: 6, bone: 6.5, membrane: 5, crust: 4,
@@ -30,6 +31,7 @@ const PLAN = {
   five: [`${BASE} bone_plain guts painted scales wire`, 'sky/sky_tower sky/brittle sky/brittle_near sky/cloud_1 sky/cloud_2 sky/cloud_4 sky/sky_dawn'],
   ending: ['', 'ending/stand ending/plain ending/storm ending/gaze ending/morning ending/claw ending/far ending/fall ending/skull ending/dust_a ending/dust_b ending/hound'],
   dawn: ['', 'ending/morning ending/claw ending/far ending/hound'],   // the title, once he has fallen (view/ending.js)
+  menu: ['', 'sky/sky_tower sky/cloud_2 menu/tower menu/stand menu/sea menu/fin menu/dock'],   // and what lies to the right of it (view/pages.js): fetched once the morning is there
 };
 const HOME = { hand: 'itch', tenant: 'nausea', hands: 'chills' };   // the test arenas
 PLAN.shock[1] += ' ' + PLAN.ending[1];   // it ends in the ending: what's there already stays there
@@ -48,8 +50,8 @@ const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.spli
 const ask = new URLSearchParams(globalThis.location?.search || ''), first = ask.get('level') || 'itch', MANUAL = ask.has('manual');
 const SMALL = ask.has('small') || !!globalThis.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iP/.test(navigator.platform));
 // He's down and nobody has begun again: then the title is the morning after (the same question as in ui.js).
-const FALLEN = !ask.has('level') && (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return !!s.done && !s.climb; } catch { return false; } })();
-const half = url => url.replace(/^(art\/(?:tex|sky|ending|sprites)\/)/, '$1half/'), best = url => (SMALL && !url.startsWith('art/sprites/') ? half(url) : url);
+const FALLEN = !ask.has('level') && (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return !!s.done && (MENU || beastOf(s.climb?.level)?.id !== TITAN); } catch { return false; } })();
+const half = url => url.replace(/^(art\/(?:tex|sky|ending|menu|sprites)\/)/, '$1half/'), best = url => (SMALL && !url.startsWith('art/sprites/') ? half(url) : url);
 const FIRST = new Set(FALLEN ? plan('dawn')[1].map(k => `art/${k}.webp`) : ['sprites/rig', ...plan(first)[1], ...plan(first)[0].filter(k => k !== 'guts' && k !== 'membrane').map(k => 'tex/' + k)].map(k => `art/${k}.webp`));
 const jobs = new Map(), early = new Map(), waiting = new Set(), files = new Map(), kept = new Set(); let line = [], open = 0, up = false;
 export const pending = [];
@@ -151,13 +153,17 @@ export function tex(url, { srgb = true, repeat = true, fall } = {}) {
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = fall || 'rgba(0,0,0,0)'; g.fillRect(0, 0, 4, 4); t.image = c; t.needsUpdate = true;
-  const job = { url, t, blank: c, n: 0, on: {}, life: 0, wanted: false, own: false }; jobs.set(url, job);
+  const job = { url, t, blank: c, n: 0, on: {}, life: 0, wanted: false, own: false }; jobs.set(url, job); JOB.set(t, job);
   // It's on the graphics card now. If that was only the plain colour: ask. If not: done with the unpacked copy.
   t.onUpdate = () => { if (!job.n) want(job); else if (t.image !== c) t.image.close?.(); };
   t.addEventListener('dispose', () => { if (!job.own && job.n) blank(job); });   // someone else threw it out: start over when it's drawn again
   if (early.has(url)) { t.image = early.get(url); t.flipY = !(globalThis.ImageBitmap && t.image instanceof ImageBitmap); t.needsUpdate = true; job.n = 1; early.delete(url); want(job); } else if (FIRST.has(url)) pending.push(want(job));
   return t;
 }
+// Is a painting there, at least its half? (Its image says nothing: that's let go of once it's on the graphics card.)
+// Whoever asks wants it: nothing that isn't drawn yet would come by itself.
+const JOB = new WeakMap();   // not in userData: three copies that, and can't copy this
+export const there = t => { const j = JOB.get(t); if (j && !j.n) want(j); return !j || j.n > 0; };
 function blank(job) { job.life++; job.n = 0; job.on = {}; job.wanted = false; waiting.delete(job); job.t.image = job.blank; job.t.flipY = true; job.t.needsUpdate = true; }
 function letGo(job) { if (!job.n && !job.wanted) return; job.own = true; job.t.dispose(); job.own = false; blank(job); }
 
@@ -190,8 +196,9 @@ export class Materials {
   // what only other levels use is let go.
   hold(r, level, dawn) {
     if (!card) r.domElement.addEventListener('webglcontextrestored', () => { for (const j of jobs.values()) letGo(j); });   // a tablet can come back from sleep with an empty graphics card
-    const [ks, more] = plan(level), mine = new Set([...urls(ks), ...[...more, ...(dawn ? plan('dawn')[1] : [])].map(k => `art/${k}.webp`)]); card = { r, since: 0, fresh: true };
-    for (const [url, job] of jobs) if (!mine.has(url) && /^art\/(tex\/(?!decals)|sky\/sky_|ending\/)/.test(url)) letGo(job);
+    const [ks, more] = plan(level), pics = l => l.map(k => `art/${k}.webp`), mine = new Set([...(dawn ? pics([...plan('dawn')[1], ...plan('menu')[1]]) : []), ...urls(ks), ...pics(more)]);   // in the morning first what he sees, then what lies to the right of it, then the level
+    card = { r, since: 0, fresh: true };
+    for (const [url, job] of jobs) if (!mine.has(url) && /^art\/(tex\/(?!decals)|sky\/sky_|ending\/|menu\/)/.test(url)) letGo(job);
     line = [...mine, ...line.filter(u => !mine.has(u))];
     for (const u of mine) if (jobs.has(u)) want(jobs.get(u));
     next();

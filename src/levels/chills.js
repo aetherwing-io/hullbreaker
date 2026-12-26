@@ -3,6 +3,7 @@ import { handsArena } from './arenas/hands.js';
 import { fill } from './chills.foes.js';
 import { settle } from '../sim/foes/settle.js';
 import { stepChill, chillDanger, TELL } from '../sim/chill.js';
+import { stepOrgan, FALLS } from '../sim/organ.js';
 import { stepWind, carry } from '../sim/wind.js';
 import { TUNE } from '../sim/player.js';
 import { clamp, damp } from '../core/math.js';
@@ -84,18 +85,19 @@ export function chills() {
   // 5. The overhang. What hangs there comes down in order.
   f = lift(L.face(56, 60), 4);
   snow(f, -1, 18.4, 96); f.point(4, 96); pillar(f, 14.6, 2.4, 96, 7.8, 118);
-  snow(f, 20, 45, 107.6); spikes(f, 117, 1.6, 27, 29, 31, 33); pillar(f, 41, 2.4, 107.6, 7.8, 130);
+  snow(f, 20, 45, 107.6); spikes(f, 117, 1.6, 27, 29, 31, 33); pillar(f, 41, 2.4, 107.6, 7.8, 125.9); warm(f, 39.6, 46.9, 126.6);   // warm: whoever drops off the last slabs lands here, not two pillars further down
   snow(f, 17.6, 38.8, 119.4); f.point(24, 119.4).item(34, 110.2, 'R').item(51.5, 136, null, { heal: 1 }); pillar(f, 25.6, 2.4, 119.4, 7.4, 142); frost(f, [31, 36, 129.4], [39, 44, 131.6]); warm(f, 46, 57, 133.4);
   rock(f, 47, 96, 57, 133.4); view(f, 44, 128, 57, 152, 25);
 
-  // 6. The crevasse. Too wide for any leap. One good shiver is enough for both bridges.
+  // 6. The crevasse. Too wide for any leap: a shiver makes the bridge. And behind it a well
+  // with no way up: a shiver makes that too, and takes it back (sim/organ.js).
   f = lift(L.face(64, 60), 4);
-  snow(f, -1, 14, 133.4); f.point(5, 133.4); rock(f, 2, 108, 14, 133.2); bridge(f, 14, 32, 133.4, 146.4); snow(f, 32, 47, 133.4); rock(f, 32, 108, 46, 133.2); rock(f, 47, 133.2, 65, 159.55);
-  warm(f, 40.6, 46.4, 136.6); frost(f, [33.4, 38, 139.8]); warm(f, 40.6, 46.4, 143); frost(f, [33.4, 38, 146.2]); snow(f, 40.6, 46.4, 149); snow(f, 32, 38, 149.4);
-  bridge(f, 14, 32, 149.4, 167); snow(f, 4, 14, 149.4); f.point(9, 149.4).item(43.5, 145.6, 'S'); warm(f, 5, 10.4, 152.6); frost(f, [9, 14, 155.4]); warm(f, 15.6, 20.4, 157.2); frost(f, [24.8, 29.6, 158.6]); snow(f, 32.6, 47, 160); f.point(35, 160);
-  view(f, -1, 128, 33, 146, 25); view(f, 1, 147.5, 44, 171, 24);
+  snow(f, -1, 14, 133.4); f.point(5, 133.4); rock(f, 2, 108, 14, 133.2); bridge(f, 14, 32, 133.4, 146.4); warm(f, 32, 35.3, 133.4); snow(f, 35.3, 47, 133.4); f.point(33.4, 133.4); rock(f, 32, 108, 46, 133.2); rock(f, 47, 133.2, 65, 159.55);
+  for (let n = 0; n < 7; n++) { const h = 3.4 * (n + 1); pillar(f, 36.2 + n * 1.65, 1.6, 133.4, h, 133.4 + h + FALLS); L.ice.at(-1).pipe = n; }
+  L.organ = { x0: f.X(33), x1: f.X(47), y: 133.4 + f.up, top: 160 + f.up }; f.item(10, 135.8, 'S');
+  view(f, -1, 128, 32.4, 146, 25); view(f, 32.4, 130, 47, 160, 27);
   // Out of the weather: one warm vent under a roof, and room for two.
-  warm(f, 47, 60, 160); snow(f, 60, 65, 160); rock(f, 45, 172, 62, 177); snow(f, 48.5, 53, 163.9); snow(f, 55.4, 59.6, 163.9); snow(f, 51.4, 56.8, 167.4);
+  warm(f, 47, 60, 160); f.point(48.2, 160); snow(f, 60, 65, 160); rock(f, 47.2, 172, 62, 177); snow(f, 48.5, 53, 163.9); snow(f, 55.4, 59.6, 163.9); snow(f, 51.4, 56.8, 167.4);
   L.vent = { x: f.X(53.5), y: 164, x0: f.X(47), x1: f.X(60) }; L.shelter = { x0: f.X(46), x1: f.X(61), y0: 163, y1: 176 }; f.prop('vent', 53.5, 160);
 
   // 7. The sheet. Stand on it, and soon enough it goes: down the old rail, off the end
@@ -141,9 +143,12 @@ export function chills() {
   // always comes down in front of you.
   // Nothing is too high once there are heads to bounce on, so the hug has a lid, until it lifts you itself.
   const lid = run => { const p = run.p, b = run.boss; if (b?.k === 'hands' && !['calm', 'cup', 'gone'].includes(b.phase) && p.st !== 'recover' && p.y > map.y + 29) { p.y = map.y + 29; p.vy = Math.min(p.vy, 0); } };
-  const pit = L.faces[0].w + 30; L.step = (run, input, dt) => { lid(run); const c = run.chill, x = run.p.x; if (c && c.first === undefined && x > pit) { c.first = c.hold = false; if (x < pit + 8) c.t = c.period - 1.9; }
+  const pit = L.faces[0].w + 30, hollow = L.faces[0].w + L.faces[1].w; L.step = (run, input, dt) => { lid(run); const c = run.chill, x = run.p.x; if (c && c.first === undefined && x > pit) { c.first = c.hold = false; if (x < pit + 8) c.t = c.period - 1.9; }
+    // The second one is a lesson: the first slabs you ever see let go in front of you, not under
+    // you. The clock waits at the bottom of the hollow until you're on your way to them.
+    if (c && !c.shown) { const at = x - hollow; if (at > 0 && at < 57 && run.p.y < 37) { if (at < 26 || c.shake > 0) c.hold = true; else { c.shown = true; c.hold = false; if (!(c.tell > 0)) { c.t = c.period - TELL; c.near = 12; } } } else if (at > 0) { c.shown = true; c.hold = false; } }
     if (x > L.dome && x < L.dome + 35 && !run.flags.asked) { run.flags.asked = true; run.emit('say', { id: 'chills_3' }); }   // once: the truce at the vent may have asked already
-    settle(run); passed(run); tilt(run); anchor(run); slide(run, dt); stepChill(run, dt); if (run.chill.tell > 0 && !run.chill.n && !run.cold && run.checkpoint.i < 1) { run.cold = true; run.emit('say', { id: 'chills_1' }); } gust(run, L); stepWind(run, dt); L.view = zone(L, run.p) * (1 - .3 * (run.hush || 0)); now.ride = run.ride; now.t = run.time; now.sheet = run.sheet; return steer(run, input); };
+    settle(run); passed(run); tilt(run); anchor(run); slide(run, dt); stepChill(run, dt); stepOrgan(run, dt); if (run.chill.tell > 0 && !run.chill.n && !run.cold && run.checkpoint.i < 1) { run.cold = true; run.emit('say', { id: 'chills_1' }); } gust(run, L); stepWind(run, dt); L.view = zone(L, run.p) * (1 - .3 * (run.hush || 0)); shut(L, run.p); now.ride = run.ride; now.t = run.time; now.sheet = run.sheet; return steer(run, input); };
   L.tick = (run, dt) => { melt(run); grip(run, dt); };
   // For whoever plans ahead: where the sheet will be, and the ride it gives you.
   L.push = (run, dt, time) => {
@@ -290,5 +295,10 @@ function melt(run) {
 function passed(run) {
   const p = run.p; if (!p.on || p.on.mv || p.on.hp || p.on.loose || p.on.driven || p.safeT < .12) return;
   for (const q of run.director.points) if (q.i < run.checkpoint.i) q.done = true; else if (!q.done && p.x > q.x + 2 && p.x < q.x + 40 && p.y > q.y - 2.4) { q.x = p.safe.x; q.y = p.safe.y; }
+}
+// Beside a tall wall the picture ends a little way into it: what's inside is nothing to look at.
+function shut(L, p) {
+  const B = L.bound ||= { x0: -1e9, x1: 1e9 }, W = L.tall ||= L.blocks.filter(b => b.slick && b.y1 - b.y0 > 12 && b.pillar === undefined && !b.ice); B.x0 = -1e9; B.x1 = 1e9;
+  for (const b of W) if (p.y > b.y0 - 1 && p.y < b.y1 - 5) { if (b.x0 >= p.x - .1 && b.x0 < p.x + 40) B.x1 = Math.min(B.x1, b.x0 + 4.5); else if (b.x1 <= p.x + .1 && b.x1 > p.x - 40) B.x0 = Math.max(B.x0, b.x1 - 4.5); }
 }
 function zone(L, p) { for (const v of L.views) { const b = v.box; if (p.x > b[0] && p.x < b[2] && p.y > b[1] && p.y < b[3]) return v.v; } return 18; }

@@ -104,7 +104,24 @@ export function phalanx(i, seg, r) {
   }
   return m;
 }
-export function palm(r, signs = true) {
+// What hangs under the edge you can walk on, along both sides of the palm: a dark recess with ribs and pipes in it, four plates
+// lapping over that, none as long as the next, and in front the wheel the outer finger turns on. z(x): how far out the edge is.
+function flank(m, s, z, f, r) {
+  const q = s > 0 ? 0 : PI, Z = x => Math.abs(z(x)), end = f.fwd - 1.35, k = (end - .1) / 10; m.at(0, 0, 0, 0, 1, q);
+  const box = (c, x0, y0, d0, x1, y1, d1, b, o) => m.box(c, s > 0 ? x0 : -x1, y0, d0, s > 0 ? x1 : -x0, y1, d1, b, o), pipe = (c, pts, w, o) => m.tube(c, pts.map(p => [s * p[0], p[1], p[2]]), w, 7, o);
+  for (let i = 0; i < 3; i++) { const a = lerp(.3, end + .4, i / 3), b = lerp(.3, end + .4, (i + 1) / 3), d = Z((a + b) / 2); box('plate_dark', a, -1.6, d - 1.3, b, .76, d - .62, .05, { tint: .75 }); }
+  for (let x = 1; x < end; x += 1.18) box('plate_dark', x - .1, -1.5 - .3 * r.next(), Z(x) - .7, x + .1, .76, Z(x) - .2, .05, { tint: 1.5 });
+  pipe('bronze', [[.2, .1, Z(0) - 1.2], [.9, -.45, Z(1) - .3], [end * .5, -.55, Z(6) - .28], [end - .3, -.45, Z(end) - .3], [end + .6, -.9, Z(end) - .9]], .16, { tint: 1.5 });
+  pipe('plate_dark', [[.1, -.8, Z(0) - 1.3], [1.1, -1.12, Z(1) - .34], [end * .45, -1.22, Z(5) - .3], [end - .5, -1.05, Z(end) - .34], [end + .5, -1.5, Z(end) - 1]], .23, { tint: 1.6 });
+  [[0, 3.9, 2.15, 1.5, 'plate'], [3.5, 5.3, .7, 1.05, 'painted'], [4.9, 8.4, 1.35, 2.1, 'plate'], [8, 10, 1.3, .6, 'painted']].forEach(([a, b, u, v, c], i) => {
+    a = .1 + a * k; b = .1 + b * k; const d = Z((a + b) / 2) - i % 2 * .13, pts = [[a + .3, -u], [b - .4, -v], [b, -v + .5], [b - .05, .5], [b - .35, .84], [a + .25, .84], [a, .45], [a, -u + .45]];
+    m.plate(c, s > 0 ? pts : pts.map(p => [-p[0], p[1]]).reverse(), d - .16, d + .1, .08, { tint: r.range(.95, 1.15) }); for (const [x, y] of [[a + .3, .5], [b - .4, .45], [a + .4, -u + .5]]) m.bolt(s * x, y, d + .12, .11);
+  });
+  m.at(0, 0, 0); windows(m, .8 * k, 2 * k, -.35, Z(1.4) + .12, r, s, 3);
+  m.at(f.fwd, -.02, s * (Z(f.fwd) - .35)); drum(m, 'plate_dark', 1.26, .42, { tint: 1.5, seg: 22 }); m.at(f.fwd, -.02, s * (Z(f.fwd) + .06), 0, 1, q); m.hub('bronze', 1.12, { depth: .16 }); m.at(0, 0, 0);
+}
+// walk: false where nobody can stand on it, up on the Face. No white edge there, thorns instead.
+export function palm(r, signs = true, walk = true) {
   const m = mesher(1.05);
   // Frame, then the hollow of the hand: pads, ribs, a drain that glows.
   sleeve(m, 'plate_dark', -.6, 12.2, [2, 1.4, 5.7, 1.1], [1.8, 1.3, 7, 1], { tint: 1.3, b: .3 });
@@ -131,9 +148,11 @@ export function palm(r, signs = true) {
   for (const s of [-1, 1]) {
     const z = q => s * (s < 0 ? lerp(7.4, 6.9, (q - 1) / 11.6) : lerp(6.6, 7.3, (q - 1) / 11.6));
     for (let x = .4; x < 12; x += 1.95) {
-      const a = [x, z(x)], b = [x + 1.95, z(x + 1.95)], top = [[a[0], -1.5, a[1]], [a[0], 1.3, a[1]], [b[0], 1.3, b[1]], [b[0], -1.5, b[1]]], lip = [[a[0], 1.3, a[1]], [a[0], 1.36, a[1] - s * .55], [b[0], 1.36, b[1] - s * .55], [b[0], 1.3, b[1]]], bot = [[a[0], -1.5, a[1] - s * .6], [a[0], -1.5, a[1]], [b[0], -1.5, b[1]], [b[0], -1.5, b[1] - s * .6]];
-      m.poly('deck', s < 0 ? top : top.slice().reverse(), { tint: 1.2 }); m.poly('trim', s < 0 ? lip : lip.slice().reverse(), { uv: s < 0 ? [[x / 4, 1], [x / 4, .05], [x / 4 + .49, .05], [x / 4 + .49, 1]] : [[x / 4 + .49, 1], [x / 4 + .49, .05], [x / 4, .05], [x / 4, 1]], tint: 1.5 }); m.poly('plate_dark', s < 0 ? bot : bot.slice().reverse());
+      const a = [x, z(x)], b = [x + 1.95, z(x + 1.95)], top = [[a[0], .74, a[1]], [a[0], 1.3, a[1]], [b[0], 1.3, b[1]], [b[0], .74, b[1]]], lip = [[a[0], 1.3, a[1]], [a[0], 1.36, a[1] - s * .55], [b[0], 1.36, b[1] - s * .55], [b[0], 1.3, b[1]]], bot = [[a[0], .74, a[1] - s * .7], [a[0], .74, a[1]], [b[0], .74, b[1]], [b[0], .74, b[1] - s * .7]];
+      m.poly(walk ? 'deck' : 'plate_dark', s < 0 ? top : top.slice().reverse(), { tint: walk ? 1.2 : .9 }); if (!walk) horn(m, [x + .9, -.1, z(x + .9) - s * .2], [-.35, .1, s], [1, .1, 0], 1.5, 1.05, { bow: .2, n: Math.round(x), rows: 7, sides: 8 });
+      m.poly(walk ? 'trim' : 'plate_dark', s < 0 ? lip : lip.slice().reverse(), { uv: s < 0 ? [[x / 4, 1], [x / 4, .05], [x / 4 + .49, .05], [x / 4 + .49, 1]] : [[x / 4 + .49, 1], [x / 4 + .49, .05], [x / 4, .05], [x / 4, 1]], tint: walk ? 1.5 : .8 }); m.poly('plate_dark', s < 0 ? bot : bot.slice().reverse());
     }
+    flank(m, s, z, FINGERS[s < 0 ? 0 : 3], new Rng(8 + s));   // dice of its own, or everything built after it would change
     // Arrows to the valve, long worn: only paint. The lamps in them are ways() below.
     if (s < 0 && signs) for (const q of WAY) { m.at(...q, 0, 1.7, 0, -PI / 2); for (const c of CHEVRON) m.poly('plate_dark', c.map(p => [...p, .02]), { hue: [1.5, 1.25, .85], tint: .8 }); m.at(0, 0, 0); }
     for (let i = 0; i < 26; i++) if (r.chance(.7)) { m.at(.9 + i * .43, 1.38, z(.9 + i * .43) - s * .95, 0, 1, 0, -PI / 2); m.lamp(0, 0, .02, .16, .22, WARM, r.range(1.5, 3.5)); m.at(0, 0, 0); }
@@ -143,7 +162,7 @@ export function palm(r, signs = true) {
 // From the knuckles back to the wrist, in the order they light up.
 const WAY = [[10.4, 2.08, -6.1], [8.3, 2.14, -6.1], [5.6, 2.78, -4.1], [1.6, 2.5, -3.5]], CHEVRON = [[[-.3, 0], [-.1, 0], [.3, .3], [.1, .3]], [[-.3, 0], [.1, -.3], [.3, -.3], [-.1, 0]]];
 const WRIST = 2.5;
-export function forearm(r) {
+export function forearm(r, walk = true) {
   const m = mesher(1), N = 8, W = x => lerp(5.7, 8.6, clamp(x / 44, 0, 1)), H = x => lerp(3.1, 6.4, clamp(x / 44, 0, 1));
   sleeve(m, 'plate_dark', 1.6, 47, [2.4, 2.4, 4.9, 1.4], [5, 5, 7.4, 2.4], { tint: 1.2 });
   m.at(0, 0, 0); drum(m, 'bronze', 2.2, 4.6, { seg: 22, tint: 1.2 }); drum(m, 'plate_dark', 1.7, 5.3, { seg: 18, tint: 1.6 }); wheels(m, 0, 0, 5, 1.62, { k: 'bronze', depth: .3 });   // you look into its ends when the hands are cupped
@@ -169,7 +188,7 @@ export function forearm(r) {
   // Thorns along the outer edge, longer toward the elbow.
   for (let i = 0; i < 6; i++) { const x = 9 + i * 6.2, L = 2.4 + i * .55; horn(m, [x, .4, -W(x) + .2], [.62, .25, -1], [-1, .2, 0], L, 1.3 + i * .14, { bow: L * .1, n: i, rows: 9, sides: 10 }); }
   // The walkway carries on along the cuff. Local +z is the thumb side here.
-  for (let x = -.5; x < 14.5; x += 1.9) { const z = 6.42; m.poly('deck', [[x, -1.5, z], [x + 1.9, -1.5, z], [x + 1.9, 1.3, z], [x, 1.3, z]], { tint: 1.2 }); m.poly('trim', [[x, 1.3, z], [x + 1.9, 1.3, z], [x + 1.9, 1.38, z - .55], [x, 1.38, z - .55]], { uv: [[x / 4, 1], [x / 4 + .48, 1], [x / 4 + .48, .05], [x / 4, .05]], tint: 1.5 }); }
+  for (let x = -.5; x < 14.5; x += 1.9) { const z = 6.42; if (!walk) horn(m, [x + .9, -.1, z - .2], [.35, .1, 1], [-1, .1, 0], 1.6, 1.1, { bow: .2, n: Math.round(x), rows: 7, sides: 8 }); m.poly(walk ? 'deck' : 'plate_dark', [[x, -1.5, z], [x + 1.9, -1.5, z], [x + 1.9, 1.3, z], [x, 1.3, z]], { tint: walk ? 1.2 : .9 }); m.poly(walk ? 'trim' : 'plate_dark', [[x, 1.3, z], [x + 1.9, 1.3, z], [x + 1.9, 1.38, z - .55], [x, 1.38, z - .55]], { uv: [[x / 4, 1], [x / 4 + .48, 1], [x / 4 + .48, .05], [x / 4, .05]], tint: walk ? 1.5 : .8 }); }
   return m;
 }
 function valve() {
@@ -261,15 +280,18 @@ function pierce(m, cold) {
   const c = m.clone(), was = m.onBeforeCompile, key = m.customProgramCacheKey();
   c.onBeforeCompile = (s, r) => {
     was.call(m, s, r); Object.assign(s.uniforms, HOLE);
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec3 uRig; uniform float uHole;
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec3 uRig; uniform float uHole; float hk, hd;
       void main() {
         { vec3 q = vWorld - cameraPosition, r = uRig - cameraPosition; float L = length(r); r /= L; float t = dot(q, r), s = length(q - r * t);
-          float H = uHole * max(.3, t / L), k = smoothstep(H, H * .5, s) * smoothstep(L + .1, L - .9, t), b = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (k * .94 > b) discard; }`);
+          float H = uHole * max(.3, t / L), k = (1. - smoothstep(H * .5, H, s)) * (1. - smoothstep(L + .3, L + 1.2, t)), b = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+          hk = max(k, (1. - smoothstep(1.1, 1.9, s / (.001 + min(1., uHole * .5)))) * step(t, L + .8) * step(uRig.y - .85, vWorld.y)); hd = max(hk, (1. - smoothstep(H * .45, H * .9, s)) * (1. - smoothstep(L + 2., L + 5., t))); if (hk * 1.02 > b) discard; }`);   // nothing at all lies over RIG; what's under his boots stays
     if (cold) {
       Object.assign(s.uniforms, COLD);
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uCold;\n void main() {').replace('#include <opaque_fragment>', `
         { float f = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), k = smoothstep(.1, .85, dot(normal, vec3(.33, .77, -.54)));
-          outgoingLight = outgoingLight * mix(vec3(1.), vec3(.8, .94, 1.06), .7 * uCold) + vec3(.2, .72, .86) * uCold * min(.62, pow(f, 3.) * .55 + k * f * .72); }
+          // It comes from above, so nothing that faces down gets any; and the plate's own marks stay visible in it, or a flat face turns into blue paper.
+          float up = smoothstep(-.55, .05, normal.y), own = clamp(.34 + 2.6 * dot(diffuseColor.rgb, vec3(.333)), .34, 1.);
+          outgoingLight = outgoingLight * mix(vec3(1.), vec3(.8, .94, 1.06), .7 * uCold) + vec3(.2, .72, .86) * uCold * up * own * min(.62, pow(f, 3.) * .55 + k * f * .72); outgoingLight *= 1. - .75 * hd; }   // around RIG it goes dark, lines and all
         #include <opaque_fragment>`);
     }
   };
@@ -525,6 +547,9 @@ when('handSlam', (v, e, run, fx, cam) => {
   for (const s of [-1, 1]) { fx.smoke(x + s, y + .4, 9, DUST, 3, { vx: s * 13, w: 1, op: .6, life: 1, grow: 2.4 }); fx.burst(x + s * .5, y + .2, 14, HOT, 17, { a: s > 0 ? .35 : PI - .35, arc: .5, life: .45, w: .06 }); }
   fx.smoke(x, y - .8, 8, DUST, 2, { vy: -3, w: .7, op: .5, life: 1.1, d: 2.2, r: 2 }); fx.chunks(x, y + .2, 14, 11, .42); cam.kick = Math.max(cam.kick, .55); cam.roll += .006 * Math.sign(cam.x - x || 1);
 });
+// A shot at what can't be hurt: a small pale ring that closes at once, and grey chips. No flash, no light, nothing that looks like a hit.
+let dulled = 0;
+when('ping', (v, e, run, fx) => { if (!e.f?.dull || Math.abs(v.t - dulled) < .07) return; dulled = v.t; fx.ring(fx.at(e.x, e.y, .8), .55, .12, [.9, 1, 1.1], .16, .8); fx.burst(e.x, e.y, 4, [.5, .56, .62], 7, { a: Math.atan2(-e.vy, -e.vx), arc: 1.3, life: .35, w: .06 }); fx.chunks(e.x, e.y, 1, 5, .1); });
 when('handPass', (v, e, run, fx) => { for (let i = 0; i < 46; i++) fx.puff(fx.at(e.x + R(-22, 26), e.y + R(-3, 13), R(-1.5, 5)), fx.dir(e.x, R(-34, -12), R(-3, 5), R(-3, 3)), DUST, 1, R(.5, 1.4), 2, .34); for (let i = 0; i < 40; i++) fx.spark(fx.at(e.x + R(-20, 24), e.y + R(0, 14), R(-1, 4)), fx.dir(e.x, R(-40, -16), R(-6, 6), 0), [.5, .4, .3], .7, .04, 12, .6); });
 when('handScrape', (v, e, run, fx) => { fx.burst(e.x - e.side, e.y + 13, 26, HOT, 16, { a: -PI / 2, arc: 2, life: .5 }); fx.smoke(e.x - e.side, e.y + 13, 8, DUST, 3, { vy: -4, w: .9, op: .5, life: 1.2 }); });
 when('handSweep', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y + .3, 10, DUST, 4, { vx: -e.side * 9, w: 1, op: .55, life: .9 }); cam.kick = Math.max(cam.kick, .3); });

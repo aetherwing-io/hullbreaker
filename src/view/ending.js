@@ -11,12 +11,16 @@ import { Draw, GLOW, BEAM } from './draw.js';
 import { Falling } from './fall.js';
 import { AT, ALL, REST, LATE } from '../levels/last.js';
 import { FINALE } from '../core/finale.js';
+import { Pages } from './pages.js';
 import { muzzle } from '../sim/guns/index.js';
 import { lerp, clamp, damp, smooth, Rng } from '../core/math.js';
 
 const H = 84, W = H * 4013 / 2675, BIG = W / 1536;   // the standing painting in the world, and one of its pixels
 const GOLD = [1, .78, .5], HOT = [1.5, 1.15, .7], rnd = (a, b) => a + (b - a) * Math.random(), ease = k => k * k * (3 - 2 * k), dip = (t, a, w) => Math.max(0, 1 - Math.abs(t - a) / w);
 const art = k => tex(`art/ending/${k}.webp`, { repeat: false });
+const SOIL = '#c2a06c', DAY = '#eef0ea';   // the dust he raised, and the light before the morning
+// The first birds: when, from where, to where (in views, from the middle), and how big they begin.
+const FLOCK = [[0, -.34, -.3, .16, .2, .085], [.22, -.47, -.2, .1, .23, .062], [.4, -.2, -.42, .2, .175, .1], [.75, -.55, -.33, .06, .19, .07], [1.0, -.36, -.5, .13, .15, .08]];
 const DAWN = new Set(['morning', 'claw', 'far', 'hound']);
 let A = null; // paintings, loaded with everything else so nothing pops in at the end
 export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), storm: art('storm'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall'), skull: art('skull'), dust_a: art('dust_a'), dust_b: art('dust_b'), hound: art('hound') });
@@ -74,7 +78,13 @@ export class Ending {
 
     // In the dust, and the morning after. Flat pictures in layers.
     this.gaze = back(A.gaze, 1.5, -10); this.morning = back(A.morning, 1.5, -10); this.other = back(A.far, 683 / 907, -9); this.claw = back(A.claw, 1.5, 4); this.hound = back(A.hound, 950 / 432, 5);
-    this.layers = [this.plain, this.up, ...this.clouds, this.stand, this.fall.g, this.gaze, this.morning, this.other, this.claw, this.hound];
+    // What comes between two pictures. It was a flat colour once, for two seconds, and whoever saw it thought the game had hung.
+    // curtain: that colour, but in the picture. billows: painted dust, close by, that drifts past in front of it. Both ride on the camera.
+    this.soil = new THREE.Color(); this.near = new THREE.Group(); this.c.add(this.near); S.add(this.c);
+    this.curtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { c: { value: new THREE.Color() }, op: { value: 0 } }, vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 c; uniform float op; void main(){ gl_FragColor = vec4(c, op); }' }));
+    this.curtain.visible = false; this.near.add(this.curtain);
+    this.billows = Array.from({ length: 8 }, (_, i) => { const m = this.plane(A.dust_b, 900 / 697, 1), u = m.material.uniforms, far = i / 7; m.material.depthTest = false; m.visible = false; u.sat.value = .85; u.sun.value = 1; u.tint.value.set(1.1, .91, .74); u.air.value = this.soil; m.userData = { x: (i * .618) % 1, y: lerp(.3, -.42, (i * 5 % 8) / 7) + r.range(-.05, .05), s: lerp(.95, 1.9, far), v: lerp(.05, .15, far) * r.range(.85, 1.15), f: i % 2 ? 1 : -1, w: r.range(0, 6) }; this.near.add(m); return m; });
+    this.layers = [this.curtain, ...this.billows, this.plain, this.up, ...this.clouds, this.stand, this.fall.g, this.gaze, this.morning, this.other, this.claw, this.hound];
 
     this.veil = document.createElement('div'); this.veil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none'; view.r.domElement.after(this.veil);
     view.r.compile(S, this.c); for (const k in A) if (run.ending || !run.dawn || DAWN.has(k)) view.r.initTexture(A[k]);
@@ -98,15 +108,38 @@ export class Ending {
     if (c.aspect !== v.aspect) { c.aspect = v.aspect; c.updateProjectionMatrix(); } D.path = run.path;
     U.fogDepth.value.set(400, 900, 0, 0); this.trauma = Math.max(0, this.trauma - dt * .55);
     for (const o of this.layers) o.visible = false; for (const o of this.banks) o.visible = false; for (const o of this.skirt) o.visible = false;
-    if (t < AT.wide) this.body(t, dt); else if (t < AT.eye) this.wide(t, dt); else if (t < AT.morning) this.last(t, dt); else this.after(t, dt, run.flags.hound === 'alive');
-    this.smoke(dt); this.shards(dt);
+    if (t < AT.wide) this.body(t, dt); else if (t < AT.eye) this.wide(t, dt); else if (t < AT.morning) this.last(t, dt); else this.after(t, dt, run.flags.hound === 'alive', run.dawn);
+    this.between(t); this.smoke(dt); this.shards(dt);
     const s = this.trauma ** 2, k = U.time.value * 34; c.position.x += Math.sin(k) * s * this.jolt; c.position.y += Math.sin(k * 1.31 + 2) * s * this.jolt; c.updateMatrixWorld();
     // White after the shot, dust before the eye, light before the morning. From the knee to the plain it's a cut.
-    const white = 1 - smooth(AT.out, AT.out + 1.5, t), dust = ease(smooth(AT.eye - 3.2, AT.eye - .4, t) * (1 - smooth(AT.eye + .3, AT.eye + 2.6, t))), light = ease(smooth(AT.morning - 2.2, AT.morning - .2, t) * (1 - smooth(AT.morning + .2, AT.morning + 2.6, t)));
-    this.cover(white > 0 ? '#fff8ea' : light > 0 ? '#eef0ea' : '#c2a06c', Math.max(white, dust, light));
+    this.cover('#fff8ea', 1 - smooth(AT.out, AT.out + 1.5, t));
     u.time.value = v.t; u.kick.value = 0; u.hurt.value = 0; u.fever.value = 0; u.fade.value = 1; u.expo.value = 1.25; U.fever.value = 0;
     D.flush(); if (!skip) v.post.render(this.S, c);
     return true;
+  }
+  // The dust reaches whoever is watching: first the billows, from the side he fell on, then all of it, and then it thins. The first
+  // thing in it is his eye (last()). And in the light before the morning the first thing is a few birds, then the claw (after()).
+  between(t) {
+    const a = smooth(AT.eye - 3, AT.eye - .3, t), b = smooth(AT.eye + .1, AT.eye + 3.6, t), light = t < AT.morning ? ease(smooth(AT.morning - 2.2, AT.morning - .25, t)) : 0, still = t < AT.eye; this.pale = light;
+    this.h = 2 * 100 * Math.tan(this.c.fov * Math.PI / 360); this.w = this.h * this.c.aspect;
+    const dust = ease(smooth(AT.eye - 2, AT.eye - .25, t)) * (1 - ease(smooth(AT.eye + .05, AT.eye + 2.3, t))), k = Math.max(dust, light), q = this.curtain; q.visible = k > .002; q.renderOrder = still ? 30 : 12;
+    if (q.visible) { q.position.z = -100; q.scale.set(this.w * 1.1, this.h * 1.1, 1); q.material.uniforms.op.value = k; q.material.uniforms.c.value.set(light > 0 ? DAY : SOIL); if (light > 0 && dust <= 0) this.air.set(SOIL).lerp(q.material.uniforms.c.value, light); }
+    if (a <= 0 || b >= 1) return;
+    this.soil.set('#a9824f').lerp(tint.set('#b2946a'), a); const from = 1 - ease(smooth(AT.eye - 3, AT.eye - 1.1, t));   // it comes over him from the right
+    for (const [i, m] of this.billows.entries()) {
+      const e = m.userData, u = m.material.uniforms, s = e.s * (1 + .05 * (t - AT.eye + 3)), wide = s * 900 / 697 * this.h, span = this.w + wide, x = ((e.x - e.v * (t - AT.eye) + 9) % 1 - .5) * span + from * (this.w * 1.25 + wide * .3) * (1 + e.v * 3);
+      m.visible = true; m.renderOrder = (still ? 30.1 : 12.1) + i * .01; m.scale.set(s * this.h * e.f, s * this.h, 1); m.position.set(x, (e.y + .015 * Math.sin(t * .7 + e.w)) * this.h, -100);
+      u.gain.value = lerp(.27, .55, a); u.haze.value = lerp(.08, .34, a); u.op.value = Math.min(1, a * 5) * (1 - ease(smooth(i * .03, .62 + i * .035, b))) * .9;
+    }
+  }
+  // They fly out of the light, away from whoever is watching, toward where he lies.
+  birds(t) {
+    const s = t - AT.morning + 1.35; if (s < 0 || s > 7) return; const M = this.draw.mix, ink = [.16, .19, .21];
+    for (const [i, [d, x0, y0, x1, y1, big]] of FLOCK.entries()) {
+      const u = (s - d) / 5; if (u < 0 || u > 1) continue; const go = 1 - (1 - u) ** 2.2, x = lerp(x0, x1, go) * this.w, y = (lerp(y0, y1, go) + .02 * Math.sin(u * 7 + i)) * this.h, k = big * lerp(1, .13, go) * this.h, f = Math.sin(t * (7.5 + i * .6) + i * 1.9) * (1 - .5 * smooth(.35, .6, (u * 3 + i * .3) % 1)), al = .95 * smooth(0, .1, u) * (1 - smooth(.82, 1, u));
+      for (const z of [-1, 1]) { const wx = x + z * .5 * k, wy = y + (.16 + .34 * f) * k, tx = x + z * (1.02 - .12 * Math.abs(f)) * k, ty = y + (.05 + .72 * f) * k; M.push(x, y, -98, wx, wy, -98, ...ink, al, .17 * k, .15 * k, BEAM, 1); M.push(wx, wy, -98, tx, ty, -98, ...ink, al, .15 * k, .03 * k, BEAM, 1); }
+      M.push(x - .16 * k, y - .05 * k, -98, x + .24 * k, y + .05 * k, -98, ...ink, al, .15 * k, .1 * k, BEAM, 1);
+    }
   }
   cover(colour, k) { if (this.hue !== colour) this.veil.style.background = this.hue = colour; this.veil.style.opacity = k.toFixed(3); }
   look(m, k, x) { m.material.uniforms[k].value = x; }
@@ -199,28 +232,33 @@ export class Ending {
   last(t, dt) {
     this.flat(); const k = (t - AT.eye) / (AT.morning - AT.eye), D = this.draw, fit = Math.max(1.06, this.w / this.h / 1.5 * 1.03) * lerp(1, 1.09, ease(k)), m = this.gaze.material.uniforms, s = t - AT.last;
     this.put(this.gaze, 1.5, .5, .95, .5, 1, fit); m.gain.value = .74; m.sun.value = .55; m.sat.value = .92;   // RIG's feet stay in the picture, however wide it is
-    const on = s < 0 ? .72 + .1 * Math.sin(t * 1.9) + .05 * Math.sin(t * 7.3) : Math.max(0, 1 - s / 2.6) ** 1.6 * .75, X = (u, v) => tv.set(this.gaze.position.x + (u - .5) * 1.5 * fit * this.h, this.gaze.position.y + (.5 - v) * fit * this.h, -99);
+    const seen = ease(smooth(AT.eye + .05, AT.eye + 1.5, t)), on = seen * (s < 0 ? .72 + .1 * Math.sin(t * 1.9) + .05 * Math.sin(t * 7.3) : Math.max(0, 1 - s / 2.6) ** 1.6 * .75), X = (u, v) => tv.set(this.gaze.position.x + (u - .5) * 1.5 * fit * this.h, this.gaze.position.y + (.5 - v) * fit * this.h, -99);
     const [u, v, r] = GAZE, R = r * fit * this.h; D.world(GLOW, X(u, v), R * 1.05, [1.5, .72, .2], on); D.world(GLOW, X(u, v), R * .5, [2.2, 1.5, .7], on); D.world(GLOW, X(u, v), R * 4.2, [1, .55, .2], on * .34);
-    for (let i = 0; i < 2; i++) if (Math.random() < .4) this.puffs.length < 60 && this.puff(rnd(-.6, .6) * this.w, rnd(-.5, .1) * this.h, -98, rnd(-1.2, -.2), rnd(0, .5), 0, rnd(9, 20), rnd(5, 9), .1);
-    this.air.set('#b2946a'); this.dots(t, .8);
+    this.birds(t); for (let i = 0; i < 2; i++) if (Math.random() < .4 && t < AT.morning - 2) this.puffs.length < 60 && this.puff(rnd(-.6, .6) * this.w, rnd(-.5, .1) * this.h, -98, rnd(-1.2, -.2), rnd(0, .5), 0, rnd(9, 20), rnd(5, 9), .1);
+    if (!this.pale) this.air.set('#b2946a'); this.dots(t, .8 * (1 - this.pale));
   }
 
   // The next morning.
-  after(t, dt, hound) {
+  // menu: it's the title now, and the other monsters' pages come in over it (view/pages.js). view.page says which one he's on.
+  after(t, dt, hound, menu) {
     this.flat(); const s = t - AT.morning, p = 1 - Math.exp(-s * .09), fit = Math.max(1.09, this.w / this.h / 1.5 * 1.05), tall = smooth(1.15, .8, this.w / this.h); if (this.shot !== 'after') { this.shot = 'after'; this.puffs.length = 0; }
     const m = this.morning.material.uniforms, x = .5 + .01 * p; this.put(this.morning, 1.5, .5, .46, x, .5, fit); m.gain.value = .74; m.sun.value = .7; m.sat.value = .92;
+    // Out of the light, one thing after the other: the claw with him on it, then the land.
+    const mist = 1 - ease(smooth(-.15, 1.8, s)), land = 1 - ease(smooth(.5, 3.1, s)); m.haze.value = land; this.birds(t);
     // Where the sky ends: a third down the painting. Whatever is out there stands on that line.
-    const sea = .5 + (.335 - .46) * fit, o = this.other.material.uniforms; this.air.set('#d9dedb'); this.put(this.other, 683 / 907, .47, 1, .7 + .01 * p, sea - .02, .6); o.tint.value.set(.29, .36, .41); o.haze.value = .04; o.gain.value = 1; o.sat.value = 1; o.op.value = .9 * smooth(1.6, 4.5, s) * (1 - tall * smooth(AT.title - .8, AT.title + .2, t));   // never under the name, which is all across an upright picture
+    const sea = .5 + (.335 - .46) * fit, o = this.other.material.uniforms; this.air.set(DAY).lerp(tint.set('#d9dedb'), smooth(.5, 3.5, s)); this.put(this.other, 683 / 907, .47, 1, .7 + .01 * p, sea - .02, .6); o.tint.value.set(.29, .36, .41); o.haze.value = .04; o.gain.value = 1; o.sat.value = 1; o.op.value = .9 * smooth(1.6, 4.5, s) * (1 - tall * smooth(AT.title - .8, AT.title + .2, t));   // never under the name, which is all across an upright picture
      o.low.value.set(-.04, .34);   // its foot is behind the ridge
     // Every ten seconds it pulls itself a little tighter round its line, from the bottom up. That's all it does.
     const c = (s - 5) % 10 / 4; o.coil.value.set(.47, -.1 + 1.1 * c, s > 5 && c < 1 ? .1 * Math.sin(Math.PI * c) : 0);
-    const q = this.claw.material.uniforms; const edge = 1.015 + .05 * p + .25 * tall; this.put(this.claw, 1.5, 1, 1, edge, 1.03, .86); q.gain.value = .74; q.sun.value = .75; q.sat.value = .95;
+    const q = this.claw.material.uniforms; const edge = 1.015 + .05 * p + .25 * tall;
+    if (menu) { const P = this.pages; if (P) P.go(this.v.page || 0); else (this.pages = new Pages(this, this.v)).go(this.v.page || 0, true); this.pages.frame(dt, [1, 1, edge, 1.03, .86], this.v.cam.still); this.v.pageAt = this.pages.p; if (this.pages.over) { this.morning.visible = this.other.visible = false; return; } } else if (this.pages) { this.pages.dispose(); this.pages = null; }
+    this.put(this.claw, 1.5, 1, 1, edge, 1.03, .86); q.gain.value = .74; q.sun.value = .75; q.sat.value = .95; q.haze.value = mist;
     if (hound) { // the one that ran with him in SHOCK: asleep behind his back, the end of his scarf across its shoulders (studio/beast/hound.py). A breath every four seconds, and the light on its tail goes with it
       const b = .5 - .5 * Math.cos(t * 1.5), z = this.hound, u = z.material.uniforms; this.put(z, 950 / 432, .5, 1, edge - .3435 * this.h / this.w, .6974, .1209); const k = z.scale.x, x = z.position.x, y = z.position.y;
-      z.position.y += .009 * k * b; z.scale.y = k * (1 + .018 * b); u.gain.value = .74; u.sun.value = .75; u.sat.value = .95; this.draw.world(GLOW, tv.set((x - .5353 * k) * .97, (y - .2337 * k) * .97, -97), 1.1, [.5, 1.3, .3], .14 + .3 * b);
+      z.position.y += .009 * k * b; z.scale.y = k * (1 + .018 * b); u.gain.value = .74; u.sun.value = .75; u.sat.value = .95; u.haze.value = mist; this.draw.world(GLOW, tv.set((x - .5353 * k) * .97, (y - .2337 * k) * .97, -97), 1.1, [.5, 1.3, .3], (.14 + .3 * b) * (1 - mist));
     }
-    for (let i = 0; i < 9; i++) { const a = t * .22 + i * .8, bx = lerp(-.02, .3, (Math.sin(i * 3.7) + 1) / 2) * this.w + 6 * Math.cos(a), by = (.17 + .1 * Math.sin(i * 5.1)) * this.h + 2 * Math.sin(a * 1.7), f = .5 + .5 * Math.sin(t * (5 + i % 3) + i * 2); for (const z of [-1, 1]) this.draw.mix.push(bx, by, -98, bx + z * .62, by + .1 + .34 * f, -98, .1, .12, .14, .9, .1, .04, BEAM, 1); }
-    this.dots(t, .35);
+    for (let i = 0; i < 9; i++) { const a = t * .22 + i * .8, bx = lerp(-.02, .3, (Math.sin(i * 3.7) + 1) / 2) * this.w + 6 * Math.cos(a), by = (.17 + .1 * Math.sin(i * 5.1)) * this.h + 2 * Math.sin(a * 1.7), f = .5 + .5 * Math.sin(t * (5 + i % 3) + i * 2); for (const z of [-1, 1]) this.draw.mix.push(bx, by, -98, bx + z * .62, by + .1 + .34 * f, -98, .1, .12, .14, .9 * (1 - land), .1, .04, BEAM, 1); }
+    this.dots(t, .35 * (1 - land));
   }
   dots(t, k) { for (const [x, y, z, a] of this.motes) { const X = ((x + t * .008 * z + 3) % 2) - 1, Y = ((y + t * .005 * z + 3) % 2) - 1; this.draw.world(GLOW, tv.set(X * this.w * .55, Y * this.h * .55, -97), .16 * (1 + z), GOLD, (.2 + .2 * Math.sin(t * 1.4 + a)) * k); } }
 
@@ -240,7 +278,7 @@ export class Ending {
   puff(x, y, z, vx, vy, vz, s, life, a) { if (this.puffs.length < 900) this.puffs.push({ x, y, z, vx, vy, vz, s, life: life * rnd(.7, 1.2), t: 0, a, r: rnd(0, 6), k: Math.random() }); }
   smoke(dt) {
     let n = 0; const D = this.draw, c = this.air, q = this.shot === 'wide' ? [.62, .46, .33] : [1.2, .96, .78];   // out there it's soil
-    for (const p of this.puffs) { p.t += dt; if (p.t > p.life) continue; this.puffs[n++] = p; const f = Math.exp(-dt * .75); p.vx *= f; p.vy *= f; p.vz *= f; p.x += p.vx * dt; p.y += (p.vy - .25) * dt; p.z += p.vz * dt; const u = p.t / p.life, l = .5 + .32 * clamp(p.y / 30, 0, 1); D.worldSmoke(p, p.s * (.6 + 1.5 * Math.sqrt(u)), [c.r * l * q[0], c.g * l * q[1], c.b * l * q[2]], p.a * (1 - u) ** 1.2 * Math.min(1, p.t * 3), p.r + u * .5, p.k); }
+    for (const p of this.puffs) { p.t += dt; if (p.t > p.life) continue; this.puffs[n++] = p; const f = Math.exp(-dt * .75); p.vx *= f; p.vy *= f; p.vz *= f; p.x += p.vx * dt; p.y += (p.vy - .25) * dt; p.z += p.vz * dt; const u = p.t / p.life, l = .5 + .32 * clamp(p.y / 30, 0, 1); D.worldSmoke(p, p.s * (.6 + 1.5 * Math.sqrt(u)), [c.r * l * q[0], c.g * l * q[1], c.b * l * q[2]], p.a * (1 - (this.pale || 0)) * (1 - u) ** 1.2 * Math.min(1, p.t * 3), p.r + u * .5, p.k); }
     this.puffs.length = n;
   }
   // What flies off: plates as big as houses, so they take their time.
@@ -253,7 +291,7 @@ export class Ending {
     const c = this.c, D = this.draw, h = c.position.z * .3, T = U.time.value;
     for (const [x, y, z, a] of this.motes) { const X = ((x + T * .006 * z + 3) % 2) - 1, Y = ((y + T * .004 * z + 3) % 2) - 1; tv.set(c.position.x + X * h * 1.9, c.position.y + Y * h * 1.1, c.position.z * (1 - z * .6)); D.world(GLOW, tv, h * .006 * (1 + z), GOLD, (.25 + .25 * Math.sin(T * 1.4 + a)) * sun); }
   }
-  dispose() { READY = null; this.veil.remove(); this.v.hull && (this.v.hull.group.visible = true); this.v.cam.hold = null; if (this.front) this.v.post.front = this.front; this.S.traverse(o => o.geometry?.dispose()); }
+  dispose() { READY = null; this.pages?.dispose(); this.pages = null; this.veil.remove(); this.v.hull && (this.v.hull.group.visible = true); this.v.cam.hold = null; if (this.front) this.v.post.front = this.front; this.S.traverse(o => o.geometry?.dispose()); }
 }
 const GAZE = [.632, .426, .165];   // the last eye in its picture: where, and how big
 
@@ -271,4 +309,4 @@ function spline(K, t) { // Catmull-Rom through the keys, eased only by where the
   for (let n = 1; n < b.length; n++) { const m0 = i ? (c[n] - a[n]) / (c[0] - a[0]) * h : 0, m1 = i < K.length - 2 ? (d[n] - b[n]) / (d[0] - b[0]) * h : 0; out.push((2 * k3 - 3 * k2 + 1) * b[n] + (k3 - 2 * k2 + k) * m0 + (-2 * k3 + 3 * k2) * c[n] + (k3 - k2) * m1); }
   return out;
 }
-const tv = new THREE.Vector3(), rx = new THREE.Vector3(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), pd = new THREE.Vector3();
+const tint = new THREE.Color(), tv = new THREE.Vector3(), rx = new THREE.Vector3(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), pd = new THREE.Vector3();

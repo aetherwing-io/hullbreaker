@@ -6,12 +6,24 @@ import { damp } from '../../core/math.js';
 // code moves it, and its sheet is RIG's, frame for frame, painted again as bone and tendon
 // (studio/killer). So the finished one is him, pose for pose.
 const S = await sheet('copy');
-// The slit in the helmet lights itself.
-function slit(m) {
-  const was = m.onBeforeCompile; m.onBeforeCompile = (q, r) => { was(q, r); q.fragmentShader = q.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float k = smoothstep(.12, .3, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)); totalEmissiveRadiance += vec3(.5, 1.5, .08) * k * 2.2; }'); };
+// The slit in the helmet lights itself. scar: how cracked he is, 0 to 3; the light in him comes through there.
+const CRACK = `
+uniform float uScar;
+vec2 ktH(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float ktCrack(vec2 p) {
+  vec2 n = floor(p), f = fract(p), near = vec2(0.); float d = 8., e = 8.;
+  for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 g = vec2(float(i), float(j)), r = g + ktH(n + g) - f; float q = dot(r, r); if (q < d) { d = q; near = r; } }
+  for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 g = vec2(float(i), float(j)), r = g + ktH(n + g) - f, w = r - near; if (dot(w, w) > 1e-5) e = min(e, dot(.5 * (near + r), normalize(w))); }
+  return e;
+}
+`;
+function slit(m, scar) {
+  const was = m.onBeforeCompile; m.onBeforeCompile = (q, r) => { was(q, r); q.uniforms.uScar = scar; q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\n' + CRACK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n vec3 ktGlow = vec3(0.);\n { float k = smoothstep(.12, .3, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)); totalEmissiveRadiance += vec3(.5, 1.5, .08) * k * 2.2;\n if (uScar > .02) { vec2 p = vMapUv * vec2(SIZE); float w = smoothstep(0., .12, min(uScar, 1.) * .16 + uScar * .13 - (.5 + .5 * sin(p.x * 5.1 + 1.3) * sin(p.y * 4.3 + .7))); if (w > .01) { float e = ktCrack(p * 2.3); diffuseColor.rgb *= 1. - .85 * w * (1. - smoothstep(.07, .13, e)); ktGlow = vec3(.45, 1.45, .1) * w * (1. - smoothstep(.02, .075, e)); } } }'.replace('SIZE', `${(S.width / S.ppu).toFixed(3)}, ${(S.height / S.ppu).toFixed(3)}`))
+    .replace('outgoingLight = mix(outgoingLight, uTintUp.rgb', 'outgoingLight += ktGlow; outgoingLight = mix(outgoingLight, uTintUp.rgb'); };   // after RIG's own exposure, which would even it out
   m.customProgramCacheKey = () => 'twin'; m.needsUpdate = true;
 }
 const GUNS = { R: 'rivet', RR: 'hammerstorm', RA: 'nailbomb', RB: 'flak', SB: 'firefly', BS: 'firefly', A: 'bolt', AA: 'railsplitter', S: 'dart', SS: 'swarm', RS: 'ripsaw', AS: 'swarm' }, GREEN = [.62, 2.1, .25];
+const WHOLE = new Set(['hurt', 'down', 'die_0', 'die_1', 'victory', 'warm', 'mantle_0', 'mantle_1']);   // painted in one piece
 const EDGE = new THREE.Color('#a8d84a'), CALM = new THREE.Color('#5b5a4a'), RAG = [.78, .56, .44], WOOD = [.2, .03, .03];
 
 export class Twin extends RigView {
@@ -21,9 +33,11 @@ export class Twin extends RigView {
     const green = c => (c[2] > c[0] * 1.3 ? [c[1] * .4, c[1], c[1] * .1] : c), D = Object.create(draw);
     D.sprite = (k, x, y, s, c, ...o) => draw.sprite(k, x, y, s, green(c), ...o); D.streak = (a, b, c, d, w0, w1, h, ...o) => draw.streak(a, b, c, d, w0, w1, green(h), ...o);
     super(scene, S, D);
-    for (const s of [this.lo, this.hi, this.rifle]) { slit(s.mat); slit(s.over.material); }
+    const cut = this.scar = { value: 0 }, legs = { value: 0 }; for (const s of [this.lo, this.hi, this.rifle]) { const q = s === this.hi ? cut : s === this.lo ? legs : { value: 0 }; slit(s.mat, q); slit(s.over.material, q); }
+    { const show = this.lo.show.bind(this.lo); this.lo.show = (n, ...r) => { legs.value = WHOLE.has(n) ? cut.value : 0; return show(n, ...r); }; }   // on legs alone it would jump about from painting to painting
     const torso = 'copy_' + v; if (S.frames[torso]) { const show = this.hi.show.bind(this.hi); this.hi.show = (n, flip, a, ...r) => show(torso, flip, a * .35, ...r); }   // one torso for everything: it can't aim
-    this.lie = null; this.quiet = 0;
+    { const show = this.hi.show.bind(this.hi), P = this.hi.geo.attributes.position; this.hi.show = (n, flip, a, ...r) => { const f = show(n, flip, a - this.sag * .5, ...r); if (f && this.sag > .002) for (let i = 0; i < 4; i++) P.setY(i, P.getY(i) - this.sag); return f; }; }   // the limp goes into the painting itself, so the outline goes with it
+    this.lie = null; this.quiet = this.sag = 0;
     scene.traverse(q => { if (q.geometry) q.geometry.userData.own = true; });   // cut for this one alone, so they go when he goes (see FoesView.drop)
   }
   // The run as he sees it: himself in RIG's place, and nobody else in it.
@@ -32,7 +46,9 @@ export class Twin extends RigView {
     if (!this.lie || Object.getPrototypeOf(this.lie) !== run) { this.lie = Object.create(run); const own = (k, value) => Object.defineProperty(this.lie, k, { value, writable: true }); own('p', b); own('gun', { firing: false }); own('foes', []); own('out', null); own('ending', null); own('boss', null); own('over', null); own('mutate', 0); own('arrival', null); }
     const L = this.lie, k = o.deep || 0; L.p = b; L.gun.firing = !!o.firing; L.out = o.crow ? { pose: true } : null; L.ending = o.bow ? { t: 2 } : null; b.grace = 0;
     this.like = o.like; if (o.looks) this.lookT = .1; this.holds = o.holds;
-    if (dt > 0 || !this.p) this.update(L, cam, dt);
+    this.scar.value = damp(this.scar.value, o.scars || 0, 9, dt);
+    { const w = o.scars && b.on && Math.abs(b.vx) > 1.5 ? Math.max(0, Math.sin(b.x * Math.PI * 2 / (S.run_stride_m || 3))) : 0; this.sag = damp(this.sag, w * (.05 + .055 * (o.scars || 0)), 45, dt); }   // one leg doesn't carry him any more
+    const moved = dt > 0 || !this.p; if (moved) this.update(L, cam, dt);   // what's turned over or turned further below must only be done after this: in the pause he'd jump about
     this.quiet = damp(this.quiet, o.calm ? 1 : 0, 5, dt);
     for (const s of [this.lo, this.hi, this.rifle]) { if (s.ghost) s.ghost.visible = s.thru.visible = false; s.edgeMat.color.copy(EDGE).lerp(CALM, this.quiet); s.edgeMat.opacity = .9 * (1 - k); }
     const w = o.skin || WOOD; for (const s of [this.lo, this.hi]) o.white > .03 ? s.tint(1.3, 1.35, 1, .5) : k > .02 ? s.tint(w[0], w[1], w[2], Math.min(1, k * 1.15)) : s.tint(0, 0, 0, 0);
@@ -40,8 +56,9 @@ export class Twin extends RigView {
     for (const m of this.ribbons) m.visible = k < .5; this.shade.visible = k < .1; this.shade.material.uniforms.k.value = .5;
     this.star.tint(...GREEN, 1); for (const j of this.jets) j.tint(...GREEN, 1);
     this.g.visible = k < .97; if (k >= .97) for (const m of this.ribbons) m.visible = false;
-    this.g.scale.y = 1; for (const m of this.ribbons) { m.scale.y = 1; m.position.y = 0; }
-    if (o.over !== undefined) { this.g.scale.y = -1; this.g.position.y = 2 * o.over - this.g.position.y; this.g.rotation.z *= -1; for (const m of this.ribbons) { m.scale.y = -1; m.position.y = 2 * o.over; } }
+    this.g.scale.y = 1; for (const m of this.ribbons) { m.scale.y = 1; m.position.y = -this.sag; }
+    const big = o.size || 1; this.g.scale.x = big; this.g.scale.y = big; if (o.turn && moved) this.g.rotation.z += o.turn; if (big > 1.05 || o.turn) for (const m of this.ribbons) m.visible = false;   // far off (afar): the scarf is drawn in the world's own metres and wouldn't grow with him
+    if (o.over !== undefined) { this.g.scale.y = -big; if (moved) { this.g.position.y = 2 * o.over - this.g.position.y; this.g.rotation.z *= -1; } for (const m of this.ribbons) { m.scale.y = -1; m.position.y = 2 * o.over; } }
   }
   // At the vent he sits exactly as you sit, finger for finger.
   vent(run, p, dt) { const is = super.vent(run, p, dt); if (is && this.like?.satT > 0 && this.like.seat.startsWith('warm')) { this.seat = this.like.seat; this.rubs = this.like.rubs; } return is; }

@@ -12,7 +12,7 @@ const touches = (p, c, x, y, r) => hypot(c.x - x, c.y - clamp(c.y, y + .3, y + p
 // key itself makes him duck, and that mustn't take him out from under it. People stop beside a ring, not
 // in it: standing, he reaches further. On the run he doesn't, or every slide near one would cost him his gun.
 // more: a ring bobs, so the key goes a hand further than what's shown.
-export const inReach = (p, c, more = 0) => !c.lock && hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + 1.6)) < RING + (p.on && Math.abs(p.vx) < 3 ? 1 : .3) + p.hw + more;
+export const inReach = (p, c, more = 0) => !c.lock && !c.same && hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + 1.6)) < RING + (p.on && Math.abs(p.vx) < 3 ? 1 : .3) + p.hw + more;
 function nearly(p, c) {
   const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < SURE || c.hold > 0 && d < SURE + 1) return true;
   // From his first step he counts as running: he will be, before he's there.
@@ -35,6 +35,7 @@ export function stepCells(run, dt) {
   if (run.fusing > 0 && (run.fusing -= dt) <= 0) run.slow = 1;
   for (const c of run.pickups) {
     c.t += dt; c.swap = Math.max(0, c.swap - dt); c.wait = Math.max(0, (c.wait || 0) - dt); if (c.wait < HELD - AGAIN && run.time - c.lit > .25) c.wait = 0;
+    c.same = !c.heal && full(run) && c.el === run.cells[Math.max(0, run.adapted ? run.cells.indexOf(run.adapted) : 0)];   // it would push out its own kind: nothing to be had, so no arrow and no key
     if (c.lock) { c.y = c.y0; continue; }   // it holds a gate shut (sim/lock.js)
     // The first one of his life isn't left behind: jump past it, and it comes after him.
     if (c.come && able && (c.gift || !full(run)) && p.x > c.x + .6 && p.x < c.x + 12) { c.cap = c.come = false; c.seek = true; c.t = 1; c.life = 99; }
@@ -47,7 +48,7 @@ export function stepCells(run, dt) {
     }
     else {
       c.vy = Math.max(c.vy - 26 * dt, -7); c.vx *= 1 - 1.4 * dt;
-      const g = run.T.ground(c.x, c.y + .1, .1);
+      const g = run.T.ground(c.x, c.y + .1, .1); if (c.vy > 0 && run.T.solid(c.x, c.y + .5) && !run.T.solid(c.x, c.y)) c.vy = -2;   // off a ceiling, not through it: on top of a closed lid nobody can fetch it
       c.x += c.vx * dt; c.y += c.vy * dt;
       if (g && c.y < g.y + .75) { c.y = g.y + .75; c.vy = Math.abs(c.vy) > 5 ? -c.vy * .35 : 0; c.vx *= .9; }
       if (c.t > c.life) c.gone = true;
@@ -56,7 +57,9 @@ export function stepCells(run, dt) {
     // His body, from boots to helmet, against the ring you see (view/shots.js). Armor he has no
     // room for waits for him. With a free slot, what he touches he takes.
     if (c.heal ? p.hp < TUNE.armor : c.gift || !full(run)) { if (touches(p, c, p.x, p.y, RING)) take(run, c); continue; }
-    if (c.heal || !inReach(p, c, .25)) continue;
+    // Full already: it stays, and says so. Once each time he comes to it, or he takes it for broken.
+    if (c.heal) { const on = touches(p, c, p.x, p.y, RING); if (on && !c.met && run.time - (run.fullAt ?? -9) > 1) { run.fullAt = run.time; run.emit('healFull', { x: c.x, y: c.y }); } c.met = on; continue; }
+    if (!inReach(p, c, .25)) continue;
     const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < bd) { bd = d; at = c; }
   }
   // A full gun gives nothing away by itself. Not in passing, and not while he stands there and
@@ -71,6 +74,14 @@ export function stepCells(run, dt) {
   run.pickups = run.pickups.filter(c => !c.gone);
 }
 const full = run => run.cells.length > 1;
+// Nobody is after him: no boss, no duel, no shot near him, and nobody awake who's right beside him or sees him from near by. Then there's time to
+// look at something. Whoever crawls about under his floor doesn't count, unless he's nearer than `close`.
+export function alone(run, close = 3) {
+  if (run.boss && !run.boss.done || run.duel) return false; const p = run.p;
+  for (const b of run.bolts) if (hypot(b.x - p.x, b.y - p.y) < 14) return false;
+  for (const f of run.foes) { if (f.dead || f.ghost || f.part || f.asleep || f.den || f.shy === true) continue; const d = hypot(f.x - p.x, f.y - p.y); if (d < close || d < 12 && run.sees(f.x, f.y + (f.h || 1) * .5, p.x, p.y + .9)) return false; }
+  return true;
+}
 // How far the ring he stands in has filled, 0 to 1.
 export const filled = c => clamp(c.fill || 0, 0, 1);
 // Which cell to give up: the one the titan has antibodies for, else the older.
@@ -86,13 +97,15 @@ function take(run, c, asked = false) {
   if (run.cells.length > 2) out = spare(run, run.cells.length - 1);
   run.emit('cell', { x: c.x, y: c.y, el: c.el, out, asked });
   run.regun();
-  // Two halves, one gun. The first few times in his life the world waits for it: as long as the
+  // Two halves, one gun. For the very first of his life the world waits, whoever is there; for the next two if he's never had that
+  // gun and nobody is after him. Half a gun fetched back in a fight is nothing new: that one just slams into the corner. While the world waits: as long as the
   // big halves darken the picture (ui/fuse.js), or he'd run on blind. While run.fusing counts, nobody asleep
   // wakes up, and nothing hurts him until it's light and he's had half a second to look.
   if (out) run.emit('half', { x: run.p.x, y: run.p.y + 1.15, el: out, dir: run.p.dir });
   if (run.cells.length > 1) {
-    const [a, b] = run.cells, big = run.lessons > 0 && !run.boss; if (big) { run.lessons--; run.slow = SLOW; run.fusing = DARK * SLOW; run.p.grace = Math.max(run.p.grace, run.fusing + LOOK); }
-    run.emit('fuse', { x: c.x, y: c.y, a, b, key: run.gun.key, out, big });
+    // The card darkens the whole picture: then nobody at all may be near, seen or not. But what his first gate gives him is a lesson, whoever looks on.
+    const [a, b] = run.cells, key = run.gun.key, lesson = run.lessons > 0 && !run.boss, big = lesson && (!run.made.size || c.gift || !run.made.has(key) && alone(run, 12)); run.made.add(key); if (lesson) run.lessons--; if (big) { run.slow = SLOW; run.fusing = DARK * SLOW; run.p.grace = Math.max(run.p.grace, run.fusing + LOOK); }
+    run.emit('fuse', { x: c.x, y: c.y, a, b, key, out, lesson, big });
   }
   run.heat = Math.min(3.99, run.heat + .04);
 }

@@ -2,6 +2,8 @@ import { Level } from './kit.js';
 import { W, RISE, line, height, layArms, buildArms, stepArms } from '../sim/arm.js';
 import { ramp, stepFall, throwArm, driftPush, THROWN } from '../sim/bosses/grip.js';
 import { rodDanger, riderDanger } from '../sim/foes/armlodgers.js';
+import { stepFirst, firstDanger } from '../sim/hump.js';
+import { stepHoops, hoopDanger } from '../sim/hoop.js';
 
 // FIVE. BRITTLE's first level: the arm in the lift shaft, twice round the cable, five hooks, and
 // down again with the arm it throws away. (day/bestiary/five.md has the whole idea.)
@@ -26,7 +28,7 @@ export function five() {
     .wave([1, 8, 20, 22], [['mite', 15, 14.4], ['mite', 18, 15], ['ywing', 24, 24, { wait: .7 }], ['rider', 11, 14, { shy: true }]]);
 
   // 3. UP. The first piece that takes you to the next coil, and there's no other way: this has to be learned, or the end means nothing.
-  f = L.face(W, 60); steel(1, 8, 30); steel(13.6, 22, 31, { grid: 3 }); L.ups = [{ x: 75, to: { x: 78, y: 31 } }]; steel(25, 30, 34.8, { grid: 3 }); f.item(4, 32, '?', { heal: 1 })
+  f = L.face(W, 60); steel(13.6, 22, 31, { grid: 3 }); L.ups = [{ x: 75, to: { x: 78, y: 31 } }]; steel(25, 30, 34.8, { grid: 3 }); f.item(18.4, 32.9, '?', { heal: 1 })      // on the way: nobody has to earn it
     .wave([0, 14, 18, 27], [['mite', 16, 31.3, { den: 2 }], ['mite', 18, 31.3, { den: 2 }], ['mite', 20, 31.3, { den: 2 }], ['rod', 27.6, 34.8, { first: 1.1 }]]);
 
   // 4. THE BALCONIES. Bare steel, and who sits on it.
@@ -38,23 +40,24 @@ export function five() {
 
   // 6. ASK FOR IT. This piece doesn't feel you. Its hooks are lit, and again that's the only way.
   f = L.face(W, 60); mark(1, 1); steel(1, 7, 66.6); steel(12.6, 21, 67); L.ups.push({ x: 164, to: { x: 167, y: 67 } }); steel(23.6, 29, 71.2); f.item(4, 68.6, 'R')
-    .wave([14, 62, 30, 74], [['ywing', 20, 74], ['ywing', 27, 76, { wait: .5 }]]);       // nobody until you're up: here you learn something
+    .wave([14, 62, 30, 74], [['ywing', 20, 74]]);       // nobody until you're up: here you learn something. And from the last ledge it's one jump on to the road
 
-  // 7. ONCE ROUND. Straight below, very small: the lift.
-  f = L.face(W, 60); steel(0, 4.6, 74.6); arm(186, 218, 2); arm(228, 300, 2, [[241, 266, RISE, { numb: true }], [270, 300, RISE]]); mark(8, 2).item(20, 83, '?', { heal: 2 }); steel(17, 23, 84.6)
-    .wave([5, 74, 26, 90], [['bulwark', 24, 82], ['ywing', 14, 90, { wait: .5 }]]);
+  // (The road begins exactly three plates before 186: sim/hump.js counts them from there.)
+  // 7. ONCE ROUND. Straight below, very small: the lift. And a road that has lain still until now (sim/hump.js); the others only come after that.
+  f = L.face(W, 60); arm(186 - 96 / 11, 218, 2); arm(228, 300, 2, [[241, 266, RISE, { numb: true }], [270, 300, RISE]]); mark(8, 2).item(18.2, 86.5, '?', { heal: 2 }); steel(17, 23, 84.6)
+    .wave([18, 76, 38, 92], [['mite', 33, 84.2], ['mite', 35, 84.6], ['ywing', 22, 91, { wait: .5 }]], { hump: true });
   // 8. THE HOLE. Lightning has been here: three plates are gone.
-  f = L.face(W, 60); f.wave([1, 80, 28, 96], [['mite', 26, 88], ['mite', 20, 87], ['rider', 24, 87.4]]);
+  f = L.face(W, 60); f.wave([-9, 80, 28, 96], [['mite', 29.5, 90], ['mite', 33, 90.8], ['rider', 24, 87.4]], { hump: true });      // after the hump, there before he jumps, and not where he lands
 
   // 9. THE DOORMAN. He's standing on a piece whose hooks you can see.
   f = L.face(W, 60); steel(1, 6, 96.4); steel(10, 17, 100.6); f.item(13.4, 102.4, 'S'); mark(-2, 2)
     .wave([-6, 84, 20, 104], [['bulwark', 18, 92.8], ['mast', 13, 101, { post: 1 }]]);
   // 10. UP AGAIN, or round by the steel.
-  f = L.face(W, 60); f.rungs(3.7, 97.6, 6.5, 107.6); steel(1, 7.6, 108.2, { grid: 10 }); steel(13, 21.4, 109.2, { grid: 11 }); steel(24.6, 30, 113, { grid: 11 }); mark(1, 2)
-    .item(4, 110, 'A').wave([1, 92, 24, 104], [['ywing', 18, 110], ['rod', 2.4, 108.2, { first: 3 }], ['rod', 28.4, 113, { first: 1.6 }], ['rider', 24, 100]]);
+  f = L.face(W, 60); f.rungs(3.7, 97.6, 6.5, 107.6); steel(1, 7.6, 108.2, { grid: 10 }); steel(13, 21.4, 109.2, { grid: 11 }); steel(24, 29, 114.2, { grid: 11 }); mark(1, 2)
+    .item(4, 110, 'A').wave([1, 92, 24, 104], [['ywing', 18, 110], ['rod', 2.4, 108.2, { first: 3 }], ['rod', 27.4, 114.2, { first: 1.6 }], ['rider', 24, 100]]);
 
   // 11. THE TEA PLACE. Out of the wind. Nobody.
-  f = L.face(W, 60); steel(1, 6.4, 116.6); arm(306, 354, 3, [[326, 350, RISE]]); steel(11, 23, 125.6); mark(9, 3).item(15, 127.4, '?', { heal: 3 }).item(19, 127.4, 'B');
+  f = L.face(W, 60); arm(300, 354, 3, [[326, 350, RISE]]); steel(11, 23, 125.6); mark(9, 3).item(15, 127.4, '?', { heal: 3 }).item(19, 127.4, 'B');
   // 12. EVERYTHING.
   f = L.face(W, 60); steel(3, 13, 137.4, { grid: 12 }); f.item(8, 139.4, '?').wave([0, 120, 20, 142], [['hound', 26, 131, { every: 4 }], ['rod', 11.4, 137.4, { first: 2.4 }], ['scrap', 20, 130], ['ywing', 14, 142, { wait: .8 }]]);
 
@@ -73,7 +76,7 @@ function step(run, input, dt) {
   count(run, L);
   // The tea place. Somebody stops there and looks up at the lamp: it swings. That's all, and it's enough.
   if (!L.fall && run.p.on && run.p.y > 125 && run.p.x > 310 && run.p.x < 324) { const q = L.tea ||= { t: -9 }, look = input.y > 0 && Math.abs(run.p.vx) < .5; if (look && !q.look && run.time > q.t + 1.2) { q.t = run.time; run.emit('teaLamp', { x: 317, y: 125.6 }); } q.look = look; }
-  const own = L.fall ? stepFall(run, L, input, dt) : stepArms(run, L, dt);
+  const own = L.fall ? stepFall(run, L, input, dt) : stepArms(run, L, dt); if (!L.fall) stepFirst(run, L, dt); else stepHoops(run, L, dt);
   return own || firm(run.p, input);
 }
 // Red carries, also when he presses down and jump, which takes him through every other floor. There's nothing under it: he jumps.
@@ -82,11 +85,10 @@ const firm = (p, i) => (p.on?.plate && i.y < 0 && !(p.slide > 0) && (i.jump || p
 // throws the arm away, and "One." at the very end (sim/bosses/grip.js). Everything else its hands say.
 function count(run, L) {
   L.say ||= id => run.emit('say', { id });
-  const tip = L.spans[0]; if (!L.six && !L.fall && (tip.st === 'up' || run.p.x > tip.x1)) { L.six = true; if (run.checkpoint.i < 1 && run.p.x < 60) L.say('five_2'); }
 }
 function push(fake, dt, t) { driftPush(this, fake, dt, t); }
 // What anybody can see coming: a blue edge on the steel, a door about to shut.
-function danger(run, x, y, t) { return Math.max(rodDanger(run, x, y, t), riderDanger(run, x, y, t)); }
+function danger(run, x, y, t) { return Math.max(rodDanger(run, x, y, t), riderDanger(run, x, y, t), firstDanger(run, x, y, t), hoopDanger(run, x, y, t)); }
 // For the bots, once somebody asks a level too: on up the arm, some way ahead of him.
 function stand(run) {
   const F = this.fall, p = run.p;

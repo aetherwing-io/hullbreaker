@@ -21,7 +21,7 @@ import { scrap } from './scrap.js';
 import { rod } from './rod.js';
 import { rider } from './rider.js';
 import { washing } from './flee.js';
-import { comeOut, landed } from './enter.js';
+import { comeOut, hangBack, landed, outside } from './enter.js';
 
 // onLost(run, f): it left without dying (too far off, fell). Take your floors and blocks along.
 // An enemy kind is { hp, w, h, points, heat, touch, init?(run,f,o), step(run,f,dt), ... }.
@@ -31,10 +31,12 @@ Object.assign(FOES, { mite, iris, part, hound, bulwark, mast, pod, platelet, pha
 export function addFoe(run, k, x, y, o = {}) {
   const K = FOES[k];
   if (!K) { console.warn('no such foe', k); return null; }
+  const far = run.atDoor && outside(run, k, x, y); if (far) [x, y] = far;
   const f = {
     id: (run.uid = (run.uid || 0) + 1), k, x, y, vx: 0, vy: 0, w: K.w, h: K.h, hw: K.w / 2, hp: K.hp, points: K.points, heat: K.heat,
     dir: x > run.p.x ? -1 : 1, st: '', stT: 0, t: 0, flash: 0, token: 0, touch: K.touch ?? 1, ...o,
   };
+  if (far) f.came = 'in';
   f.hp *= 1 + run.diagnosis * .12; f.max = f.hp;
   if (run.adapted && K.adapts !== false && run.rng.chance(.75)) f.resist = run.adapted;
   if (K.onDie) f.onDie = K.onDie;
@@ -54,7 +56,7 @@ export function stepFoes(run, dt) {
     if (f.dead) { if (f.lost && !f.deadT) K.onLost?.(run, f); f.deadT = (f.deadT || 0) + dt; continue; }
     f.t += dt; f.stT += dt; f.flash = Math.max(0, f.flash - dt);
     if (f.stun > 0) f.stun -= dt;
-    if (f.lid) comeOut(run, f, dt); else if (f.flees) f.flees(run, f, dt); else K.step(run, f, dt);   // flees: a part to play, in place of its own mind (flee.js)
+    if (f.lid) comeOut(run, f, dt); else if (f.grit > 0) hangBack(f, dt); else if (f.flees) f.flees(run, f, dt); else K.step(run, f, dt);   // flees: a part to play, in place of its own mind (flee.js)
     if (f.meek) landed(run, f);
     if (f.touch && !f.meek && !f.dead && !(f.stun > 0) && overlap(f, p)) run.hurt(f.touch, f.x, f.y, f.k);
     if (run.tide && !run.level.pools && f.y < run.tide.y - .5 && !f.part) run.slay(f);   // a level with pools drowns its own

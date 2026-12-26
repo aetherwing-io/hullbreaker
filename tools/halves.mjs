@@ -3,7 +3,7 @@
 //   node tools/halves.mjs      mend with: python3 studio/tex/tools/half.py
 import { chromium } from './browser.mjs'; import { own } from './own.mjs';
 import { readdirSync, existsSync } from 'node:fs'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
-const art = join(dirname(fileURLToPath(import.meta.url)), '..', 'art'), all = ['tex', 'sky', 'ending', 'sprites'].flatMap(d => readdirSync(join(art, d)).filter(f => f.endsWith('.webp')).map(f => [d, f])), none = all.filter(([d, f]) => !existsSync(join(art, d, 'half', f))), two = all.filter(x => !none.includes(x));
+const art = join(dirname(fileURLToPath(import.meta.url)), '..', 'art'), all = ['tex', 'sky', 'ending', 'menu', 'sprites'].flatMap(d => readdirSync(join(art, d)).filter(f => f.endsWith('.webp')).map(f => [d, f])), none = all.filter(([d, f]) => !existsSync(join(art, d, 'half', f))), two = all.filter(x => !none.includes(x));
 if (!chromium) { console.log('no browser here, halves not compared'); process.exit(0); }
 const { port, srv } = await own(), b = await chromium.launch({ channel: 'chrome', headless: true }); let far = [];
 try {

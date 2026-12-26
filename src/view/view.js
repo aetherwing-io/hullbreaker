@@ -133,8 +133,9 @@ const away = o => { o.geometry?.dispose(); o.skeleton?.dispose(); for (const m o
 const DUST = [.3, .26, .22], STEAM = [.5, .62, .66];
 
 const ON = {
-  ping(v, e, run, fx) { if (e.f?.k === 'lodger') return;   // a shut shell has its own, duller answer
+  ping(v, e, run, fx) { if (e.f?.k === 'lodger' || e.f?.dull) return;   // a shut shell has its own, duller answer; so do the hands
     fx.burst(e.x, e.y, 6, [2, 2.2, 2.4], 13, { a: Math.atan2(-e.vy, -e.vx), arc: 1, life: .2 }); fx.flash(fx.at(e.x, e.y, .4), .8, HUE.white, .05); },
+  healFull(v, e, run, fx) { fx.ring(fx.at(e.x, e.y, .2), .8, 1.15, [.9, .9, .82], .22); },
   spark(v, e, run, fx) { fx.burst(e.x, e.y, 5, gunHue(e.els || 'R'), 9, { a: Math.atan2(e.ny, e.nx), arc: 1.1, life: .25 }); fx.flash(fx.at(e.x, e.y, .3), .5, gunHue(e.els || 'R'), .05); if (Math.random() < .4) fx.smoke(e.x, e.y, 1, DUST, 1, { w: .25, op: .35, life: .5 }); },
   fizz(v, e, run, fx) { fx.burst(e.x, e.y, 5, HUE.foe, 6, { life: .25 }); },
   stray(v, e, run, fx) { fx.stray(e.s, e.bend.x); },

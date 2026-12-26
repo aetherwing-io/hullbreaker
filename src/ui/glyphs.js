@@ -55,7 +55,7 @@ export function moves(input) {
   const aim = touch ? g('fire') : s === 'mouse' ? mouse('l') : g('fire');
   return `<dl class="moves">${[
     ['RUN', touch ? THUMBSTICK : s === 'pad' ? stick : g('left') + g('right'), ''], ['FIRE', aim, touch ? 'DRAG TO AIM' : s === 'mouse' ? 'POINT TO AIM' : s === 'pad' ? 'RIGHT STICK AIMS AND FIRES' : 'THE ARROWS AIM'],
-    ['JUMP', g('jump'), 'AGAIN IN THE AIR'], ['CLIMB', d('up'), 'AT A WALL OR LADDER'], ['DROP DOWN', d('down') + PLUS + g('jump'), 'THROUGH A THIN FLOOR'], ['DASH', g('dash'), 'UNTOUCHABLE WHILE IT LASTS'],
+    ['SHOOT DOWN', d('down') + PLUS + aim, 'IN THE AIR'], ['JUMP', g('jump'), 'AGAIN IN THE AIR'], ['CLIMB', d('up'), 'AT A WALL OR LADDER'], ['DROP DOWN', d('down') + PLUS + g('jump'), 'THROUGH A THIN FLOOR'], ['DASH', g('dash'), 'UNTOUCHABLE WHILE IT LASTS'],
     ['SLIDE', d('down'), 'WHILE RUNNING'], ['LONG JUMP', g('dash') + THEN + g('jump'), 'OR SLIDE, THEN JUMP'], ['DIVE', touch ? g('fire') + turn(180) : d('down') + PLUS + g('dash'), touch ? 'FLICK DOWN IN THE AIR' : 'IN THE AIR'], ['WALL RUN', d('right') + PLUS + g('jump'), 'INTO A WALL'],
     ['CATCH AN EDGE', d('right'), 'HOLD TOWARDS IT'], ['THROW CELL', g('purge'), 'WITH TWO CELLS'],
   ].map(([n, k, w]) => `<dt>${n}</dt><dd class="k">${k}</dd><dd>${w}</dd>`).join('')}</dl>`;

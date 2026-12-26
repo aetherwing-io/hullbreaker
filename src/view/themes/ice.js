@@ -55,7 +55,7 @@ function drift(m, f, back = -3.6, front = 1.05, y = slope(f), xs) {
 function walk(m, f) {
   if (f.arm || f.sheet) return;
   const y = slope(f), w = f.x1 - f.x0, c = (f.x0 + f.x1) / 2, xs = this.cuts(f.x0, f.x1, 2.4);
-  if (f.look === 'frost') return shelf(m, f, .5);
+  if (f.look === 'frost') return;   // slabs(): each in two halves
   const warm = f.look === 'warm', th = warm ? .5 : .95, back = -3.6, front = warm ? .95 : .82;
   for (let i = 0; i < xs.length - 1; i++) {
     const a = xs[i], b = xs[i + 1], ya = y(a), yb = y(b);
@@ -74,12 +74,30 @@ function walk(m, f) {
   if (legs.length === 1) { const x = legs[0], e = x > c ? f.x1 : f.x0; if (Math.abs(x - e) < 1 && this.level.floors.some(q => q !== f && !q.arm && !q.sheet && Math.min(Math.abs(q.x0 - e), Math.abs(q.x1 - e)) < .1 && Math.abs((Math.abs(q.x0 - e) < .1 ? q.y0 : q.y1) - y(e)) < .1)) legs.pop(); }   // the corner took its partner: alone it would end in the air, and the next piece has legs right beside it
   for (const x of legs) { m.at(x, y(x) - th, 0); m.poly('plate_dark', [[-.17, .05, front - .5], [.17, .05, front - .5], [.17, -2.1, back + .1], [-.17, -2.1, back + .1]].reverse(), { tint: .9 }); m.tube('plate_dark', [[0, -.1, front - .7], [0, -1.9, back + .4]], .11, 6); m.at(); this.feet.push({ x, y: y(x) - th - 1.9, d: back + .4, r: .11, of: f }); }
 }
-// A shelf of clear ice, ragged underneath.
-function shelf(m, f, th, back = -2.6) {
+// A shelf of clear ice, ragged underneath. part 0 or 1: only the left or the right half, up to the crack.
+function shelf(m, f, th, back = -2.6, part) {
   const y = slope(f), n = Math.max(4, Math.ceil((f.x1 - f.x0) / .42)), r = new Rng(Math.floor(f.x0 * 7 + f.y0 * 13) + 3), low = Array.from({ length: n + 1 }, (_, i) => th * (.7 + .7 * r.next()) * (i === 0 || i === n ? .4 : 1) + (r.chance(.25) ? .35 : 0));
   const rows = Array.from({ length: n + 1 }, (_, i) => { const u = i / n, x = lerp(f.x0, f.x1, u), e = Math.min(1, Math.min(u, 1 - u) * 7 + .55), fr = (.85 + .1 * Math.sin(x * 4)) * e, l = low[i]; return [[x, y(x), back * e], [x, y(x), fr - .12], [x, y(x) - .09, fr], [x, y(x) - l * .6, fr - .1], [x, y(x) - l, fr - .5], [x, y(x) - l * .6, back * e]]; });
-  m.grid('iceLoose', rows, { shade: (i, j) => [1.2, 3.2, 2.6, 1.1, .7, .5][j] });
-  for (const [i, s] of [[0, -1], [n, 1]]) m.poly('iceLoose', s < 0 ? rows[i].slice().reverse() : rows[i], { tint: 1.1 });
+  const k = crack(n, f), a = part === 1 ? k : 0, b = part === 0 ? k : n;
+  m.grid('iceLoose', rows.slice(a, b + 1), { shade: (i, j) => [1.2, 3.2, 2.6, 1.1, .7, .5][j] });
+  for (const [i, s] of [[a, -1], [b, 1]]) m.poly('iceLoose', s < 0 ? rows[i].slice().reverse() : rows[i], { tint: 1.1 });
+}
+const crack = (n, f) => Math.round(n * (.42 + .16 * Math.abs(Math.sin(f.x0 * 3.7 + f.y0))));
+// Two halves on one shelf. While it holds they're one slab, and tremble before it lets go.
+// Then it's broken, and looks it: the light goes out of it, and the halves fold inwards and drop.
+// Each turns about its outer end, so no corner of it ever rises to where the floor was.
+function halves(H, parent, make, pivot, axis) {
+  const M = H.mats.m, P = [0, 1].map(i => { const g = make(i), old = []; parent.add(g); g.traverse(o => { if (o.isMesh) old.push([o, o.material, o.material === M.iceLoose ? M.iceSkin : o.material]); }); return { g, old, c: pivot(i), s: i ? 1 : -1 }; });
+  const q = new THREE.Quaternion(), v = new V3(); let dead = false;
+  return (f, t) => { const u = f.live ? 0 : f.fall || 0, x = f.live ? CHILL.value.x : 0;
+    if (dead !== !f.live) { dead = !f.live; for (const p of P) for (const e of p.old) e[0].material = e[dead ? 2 : 1]; }
+    for (const p of P) { const a = p.s * (u > 0 ? Math.min(1.9, .1 + 3.4 * u) : x * x * .012); q.setFromAxisAngle(axis, a); v.copy(p.c).applyQuaternion(q); p.g.quaternion.copy(q); p.g.position.copy(p.c).sub(v); p.g.position.y += u > 0 ? -5 * u * u * (p.s > 0 ? 1 : 1.5) : x * Math.sin(t * 70 + p.s + f.x0) * .025; } };
+}
+function slabs(H) {
+  for (const q of H.movers) { const f = q.o; if (!f.frost || f.arm || q.block) continue;
+    const c = (f.x0 + f.x1) / 2, a = new V3(), b = new V3(); H.path.at(c, 0, 0, a); H.path.at(c, 0, 1, b); const axis = b.sub(a).normalize();
+    const move = halves(H, q.g, i => { const m = H.batch(); shelf(m, f, .5, -2.6, i); return m.build(H.mats); }, i => { const v = new V3(); H.path.at(i ? f.x1 : f.x0, f.y0, 0, v); return v; }, axis.clone());
+    H.live.push((run, t) => { if (q.g.visible) move(q.o, t); }); }
 }
 // What makes a wall a machine: hatches, louvres, pipes, rows of rivets, and a number
 // somebody stencilled on. z: how far out the plate is at (x, y).
@@ -140,6 +158,17 @@ function icicle(r, R, l, seg = 7, blunt = false, root = 1.5) { // hangs from the
   m.grid('iceTall', Array.from({ length: N + 1 }, (_, j) => { const u = j / N; return Array.from({ length: seg + 1 }, (_, i) => { const a = -i / seg * Math.PI * 2, k = R * prof(u) * off[i] * (j === 0 && !blunt ? root : 1); return [Math.cos(a) * k, -l * u, Math.sin(a) * k]; }); }), { flip: true, wrap: true, shade: j => lerp(1.5, .95, j / N), uv: (j, i) => [i / seg * Math.max(1, Math.round(R * 2.5)) / 3 + R, -l * j / N / 7.5] });
   return m;
 }
+// One pipe of the organ, hanging from its top like the others: a foot, a mouth, a long clear body, a collar.
+function pipe(r, w, h) {
+  const m = free(2.2), R = w * .5, seg = 14, F = 1.35, P = [[0, 1.05], [-.16, 1.08], [-.42, 1.06], [-.5, .95]]; for (let y = -1.4; y > -h + F + .2; y -= 1.3) P.push([y, .95 + r.range(-.025, .025)]);
+  P.push([-h + F, .96], [-h + F - .08, 1.04], [-h + F - .3, 1.02], [-h + .1, .66], [-h, .74]);
+  m.grid('iceTall', P.map(([y, k]) => Array.from({ length: seg + 1 }, (_, i) => { const a = -i / seg * Math.PI * 2, q = R * k * (1 + .035 * Math.cos(a * 7)); return [Math.cos(a) * q, y, Math.sin(a) * q]; })), { flip: true, wrap: true, shade: j => (j < 3 ? 2 : j > P.length - 5 ? 1.5 : 1.15), uv: (j, i) => [i / seg * 2, P[j][0] / 4] });
+  m.lathe('snowSkin', [[0, .06], [R * .6, .05], [R, -.03], [R * 1.1, -.2]], 14, { axis: 'y', flip: true, shade: () => 1.7 });
+  // The mouth: a dark slit with a bright lip over it.
+  const y = -h + F + .12, z = R * .99, u = R * .55; m.poly('plate_dark', [[-u, y, z * .93], [u, y, z * .93], [u, y + .34, z * .93], [-u, y + .34, z * .93]], { tint: .16 }); m.poly('iceLoose', [[-u * 1.15, y + .34, z * .95], [u * 1.15, y + .34, z * .95], [u * .8, y + .95, z * .9], [-u * .8, y + .95, z * .9]], { tint: 2.4 });
+  for (let i = 0; i < 6; i++) { const a = i * 1.05 + .3; m.at(Math.cos(a) * R * .8, -h + .05, Math.sin(a) * R * .8, r.range(-.5, .5), 1, 0, r.range(-.4, .4)); m.lathe('iceLoose', [[.26, 0], [.16, .3], [.02, r.range(.5, .9)]], 5, { axis: 'y', tint: 1.5 }); } m.at();
+  return m;
+}
 function icicles(H) {
   const run = H.run, L = H.level, path = H.path, r = new Rng(41), S = L.ice.filter(q => q.k === 'spike'), B = L.ice.filter(q => q.k === 'pillar'), mat = H.mats.m.iceTall;
   const geo = icicle(r, .3, 1, 7).build({ get: () => mat }).children[0].geometry, inst = new THREE.InstancedMesh(geo, mat, Math.max(1, S.length)); inst.frustumCulled = false; inst.castShadow = true; H.group.add(inst);
@@ -148,6 +177,7 @@ function icicles(H) {
     const b = (q.flat ? L.floors : L.blocks).find(k => k.pillar === q.id), w = q.w || b.x1 - b.x0, h = q.h || b.y1 - b.y0, hang = new THREE.Group(), stand = new THREE.Group();
     let m = icicle(r, w * .5, h * .72, 9, true); hang.add(m.build(H.mats)); m = icicle(r, w * .4, h * .46, 9, false, 1); const t = m.build(H.mats); t.position.y = -h * .69; hang.add(t); m = free(); m.lathe('iceLoose', [[w * .7, .02], [w * .62, -.28], [w * .5, -.66]], 9, { axis: 'y', flip: true, shade: () => 1.4 }); hang.add(m.build(H.mats));
     if (q.flat) { m = free(); const L2 = (b.x1 - b.x0) / 2, s = { x0: -L2 - .5, x1: L2 + .5, y0: 0, y1: 0 }; shelf(m, s, 1.5, -2); const o = icicle(r, 1.15, L2 * 2 + 2, 9, true).build(H.mats); o.rotation.z = Math.PI / 2; o.position.set(-L2 - 1, -1.05, -.5); stand.add(o); stand.add(m.build(H.mats)); }
+    else if (q.pipe !== undefined) stand.add(pipe(r, w, h).build(H.mats));
     else { m = icicle(r, w * .53, h, 10, true); m.lathe('snowSkin', [[0, .06], [w * .3, .05], [w * .5, -.05], [w * .56, -.25]], 12, { axis: 'y', flip: true, shade: () => 1.7 }); for (let y = -1.25; y > -h + .7; y -= 1.05) { m.at(0, y, 0, r.range(-.09, .09)); m.lathe('snowSkin', [[w * .46, .16], [w * .6, .1], [w * .67, -.02], [w * .6, -.13], [w * .44, -.2]], 11, { axis: 'y', flip: true, shade: i => [1.6, 1.8, 1.3, .7, .5][i] }); m.at(); } for (let i = 0; i < 7; i++) { const a = i * .9 + .3; m.at(Math.cos(a) * w * .5, -h + .1, Math.sin(a) * w * .5, r.range(-.5, .5), 1, 0, r.range(-.4, .4)); m.lathe('iceLoose', [[.32, 0], [.2, .5], [.02, r.range(.9, 1.5)]], 5, { axis: 'y', tint: 1.5 }); } stand.add(m.build(H.mats)); }
     for (const [g, y] of [[hang, q.y], [stand, b.y1]]) { path.at(q.x, y, 0, g.position); g.rotation.y = path.heading(q.x); H.group.add(g); }
     return { q, b, h, w, hang, stand };
@@ -156,13 +186,15 @@ function icicles(H) {
     const c = run.chill; if (!c) return; let n = 0, k = 0;
     const mark = (x, y, w, f, h = w) => { path.at(x, y + .05, .1, o.position); o.rotation.set(-Math.PI / 2, 0, path.heading(x), 'YXZ'); o.rotation.set(-1.25, path.heading(x), 0, 'YXZ'); o.scale.set(w, h, 1); o.updateMatrix(); marks.setMatrixAt(k, o.matrix); fill.array[k++] = f; };
     for (const i of c.ice) {
-      const near = Math.abs(i.x - cam.x) < 40, sh = i.st === 'fall' && i.stT < 0 ? .09 : (c.tell * .05 + c.k * .05) * (i.st === 'hang' ? 1 : 0), wx = Math.sin(t * 71 + i.x * 9) * sh, warn = i.st === 'hang' && c.tell > 0 ? c.tell : i.st === 'fall' || i.st === 'hang' && c.shake > 0 && i.hit !== c.n ? 1 : 0;
+      const near = Math.abs(i.x - cam.x) < 40, sh = i.st === 'fall' && i.stT < 0 ? .09 : (c.tell * .05 + c.k * .05) * (i.st === 'hang' ? 1 : 0), wx = Math.sin(t * 71 + i.x * 9) * sh, warn = i.idle && i.st === 'hang' ? 0 : i.st === 'hang' && c.tell > 0 ? c.tell : i.st === 'fall' || i.st === 'hang' && c.shake > 0 && i.hit !== c.n ? 1 : 0;
       if (i.k === 'spike') { if (!near) continue; path.at(i.x + wx, i.y + i.dy + .1, 0, o.position); o.rotation.set(0, path.heading(i.x) + i.x, wx * .8); const g = Math.max(.02, i.grow); o.scale.set(.55 + .75 * g, i.l * g, .55 + .75 * g); o.updateMatrix(); inst.setMatrixAt(n++, o.matrix); if (warn && i.grow > .3) mark(i.x, i.land, 1.5, warn); }
       else if (warn && near) i.flat ? mark(i.x, i.land, i.b.x1 - i.b.x0 + 1, warn, 4) : mark(i.x, i.land, i.w * 1.75, warn);
     }
     for (const G of big) {
       const i = c.ice.find(v => v.id === G.q.id && v.k === 'pillar'), grow = i.st === 'stand' ? clamp((c.t - 1) / (c.period - TELL - 1), 0, 1) : 1, sh = (i.st === 'hang' || i.st === 'stand') ? c.tell * .06 : .02;
       G.stand.visible = i.st === 'stand'; { const q = clamp((i.melt || 0) / 75, 0, 1), k = 1 - .15 * q; G.stand.scale.set(k, 1 - .02 * q, k); if (q > .04) for (const u of [.22, .5, .78]) H.view.draw.glow(i.x, i.land + i.h * u, 2.1, [1.5, 1, .95], .34 * q * (1 + .12 * Math.sin(t * 9 + u * 7)), .9); if (q > .04 && dt && Math.random() < dt * 55 * q) H.view.fx.smoke(i.x + (Math.random() - .5) * i.w, i.land + Math.random() * i.h * .8, 1, [.95, .92, 1.05], .6, { vy: 2 + Math.random() * 2, w: .6, grow: 2, op: .35, life: .9, d: Math.random() * 1.5 }); } G.hang.visible = Math.abs(i.x - cam.x) < 60 && grow > .04; path.at(i.x + Math.sin(t * 63 + i.x) * sh, i.y + (i.st === 'fall' ? i.dy : 0), 0, G.hang.position); const s = smooth(0, 1, grow); G.hang.scale.set(.35 + .65 * s, .08 + .92 * s, .35 + .65 * s);
+      // The next one to go shakes, and its foot is hot.
+      if (G.q.pipe !== undefined && G.stand.visible) { const O = run.organ, next = O?.st === 'break' && O.k === G.q.pipe; path.at(i.x + Math.sin(t * 66 + i.x) * (next ? .08 : c.tell * .03), G.b.y1, 0, G.stand.position); if (next) { H.view.draw.glow(i.x, i.land + .6, 2.6, AMBER, .8, 1.2); H.view.draw.glow(i.x, i.land + i.h * .5, 2, AMBER, .35, 1); } }
       if (G.q.flat) { const u = i.st === 'fall' ? clamp((i.y - tip(i) - G.h) / Math.max(1, i.y - G.h - i.land), 0, 1) : 0; G.hang.rotation.z = 1.35 * u * u; }
     }
     inst.count = n; inst.instanceMatrix.needsUpdate = true; marks.count = k; marks.instanceMatrix.needsUpdate = true; fill.needsUpdate = true;
@@ -212,7 +244,7 @@ function arms(H) {
       m = free(); m.tube('bronze', [L2(.44, -.62, 1.5), L2(.7, -.62, 1.5), L2(.93, -.62, 1.5)], .56, 12, { tint: 1.7 }); const [a2, b2, d2] = L2(.95, -.62, 1.5); m.at(a2, b2, d2); m.hub('plate_dark', 1.5, { depth: .7 }); m.at(0, 0, 0); rod.add(m.build(H.mats)); tiltG.add(rod); }
     // the road along it
     let m = free(); const ice = []; const loc = f => ({ x0: X(f.x0), x1: X(f.x1), y0: f.rest[0] - y0, y1: f.rest[1] - y0 });
-    for (const f of F) { const q = loc(f), y = slope(q), on = line.includes(f); if (f.frost) { const g = free(); shelf(g, q, .55, -3.2); const o = g.build(H.mats); tiltG.add(o); ice.push({ f: keep(H, f), o }); continue; }
+    for (const f of F) { const q = loc(f), y = slope(q), on = line.includes(f); if (f.frost) { const o = new THREE.Group(); tiltG.add(o); const move = halves(H, o, i => { const g = free(); shelf(g, q, .55, -3.2, i); return g.build(H.mats); }, i => new V3(i ? q.x1 : q.x0, i ? q.y1 : q.y0, 0), new V3(0, 0, 1)); ice.push({ f: keep(H, f), o, move }); continue; }
       m.poly('frost', [[q.x0, q.y0 - 1.1, .7], [q.x1, q.y1 - 1.1, .7], [q.x1, q.y1 - .05, .84], [q.x0, q.y0 - .05, .84]], { tint: .6, hue: FROST }); m.poly('plate_dark', [[q.x0, q.y0 - 1.1, -3.6], [q.x1, q.y1 - 1.1, -3.6], [q.x1, q.y1 - 1.1, .7], [q.x0, q.y0 - 1.1, .7]], { tint: .5 });
       for (const [x, s] of [[q.x0, -1], [q.x1, 1]]) { const v = [[x, y(x) - 1.1, -3.6], [x, y(x) - 1.1, .7], [x, y(x), .7], [x, y(x), -3.6]]; m.poly('plate_dark', s < 0 ? v : v.reverse(), { tint: .8 }); }
       drift(m, q); if (!on) for (const k of [.2, .8]) { const x = lerp(q.x0, q.x1, k), w = x + a.x; m.tube('plate_dark', [[x, y(x) - .6, -1.6], [x + .3, at(w) - 1, -2.4]], .26, 7, { tint: 1.1 }); } }
@@ -229,7 +261,7 @@ function arms(H) {
       const f = first(run), s = f.amp[2] ? (f.py / f.amp[2]) - 1 : 0; root.visible = cam.x > x0 - 60 && cam.x < x1 + 45; if (!root.visible) return;
       { const p = run.p, on = !still && p.x > x0 - 2 && p.x < x1 + 1 ? 1 : 0; if (on || Math.abs(lean) > .0005) { lean = damp(lean, on * a.A * s * .5, 2.6, dt || 1); cam.sway = lean; } }   // half of the swing is yours: the horizon tips (not for whoever asked for less motion)
       tiltG.matrix.elements[1] = -a.A * s; tiltG.matrixWorldNeedsUpdate = true; rod.position.set(Math.cos(ang) * s * 1.3, Math.sin(ang) * s * 1.3, 0); fore.rotation.z = a.A * s * .8 + .06 * Math.sin(t * .7);
-      for (const q of ice) { const v = q.f(run); q.o.visible = v.live || v.fall > 0 && v.fall < 1.2; q.o.position.y = v.live ? (CHILL.value.x > 0 ? Math.sin(t * 70 + v.id) * .03 * CHILL.value.x : 0) : -24 * (v.fall || 0) ** 2; }
+      for (const q of ice) { const v = q.f(run); q.o.visible = v.live || v.fall > 0 && v.fall < 1.2; q.o.position.y = v.live ? 0 : -(v.pull || 24) * (v.fall || 0) ** 2; if (q.o.visible) q.move(v, t); }
     });
   });
 }
@@ -326,14 +358,12 @@ function body(H) {
   // Eaves for the icicles: a lip of old ice on a steep slope, nothing to stand on. Where
   // there's a deck close above, a dark bracket under it instead: anything bright and level
   // would look like floor.
-  { const m = H.batch(), f = path.faces[6]; for (const b of L.blocks) if (b.x0 >= f.x0 && b.x1 <= f.x0 + 47 && b.y1 - b.y0 > 20) { m.at((b.x0 + b.x1) / 2, b.y0, 0); m.box('plate_dark', (b.x0 - b.x1) / 2 + .1, -75, -4.6, (b.x1 - b.x0) / 2 - .1, .1, .8, .1, { tint: .8 }); m.at(); } H.add(m); }   // the crevasse's towers, seen from the arm far below: they go down into the clouds
+  { const m = H.batch(), f = path.faces[6]; for (const b of L.blocks) if (b.x0 >= f.x0 && b.x1 <= f.x0 + 47 && b.y1 - b.y0 > 20 && b.pillar === undefined) { m.at((b.x0 + b.x1) / 2, b.y0, 0); m.box('plate_dark', (b.x0 - b.x1) / 2 + .1, -75, -4.6, (b.x1 - b.x0) / 2 - .1, .1, .8, .1, { tint: .8 }); m.at(); } H.add(m); }   // the crevasse's towers, seen from the arm far below: they go down into the clouds
   { const b = L.blocks.find(q => q.hands === 'right'), m = H.batch(); if (b) { block.call(H, m, { ...b, y0: b.y0 - 30, y1: b.y0 + .05 }); m.at((b.x0 + b.x1) / 2, b.y0 - 30, 0); m.box('plate_dark', (b.x0 - b.x1) / 2 + .1, -80, -4.6, (b.x1 - b.x0) / 2 - .1, .1, .8, .1, { tint: .8 }); m.at(); H.add(m); } }   // boss-hand's wall stops under its deck; the picture of it doesn't
-  const m = H.batch(), G = []; for (const q of [...L.ice].sort((a, b) => a.x - b.x)) { const w = q.k === 'pillar' ? 2.6 : 1.5, g = G.find(v => Math.abs(v.y - q.y) < .6 && q.x - w < v.x1 + 1.2); if (g) g.x1 = q.x + w; else G.push({ x0: q.x - w, x1: q.x + w, y: q.y, flat: q.flat }); }
+  const m = H.batch(), G = []; for (const q of L.ice.filter(q => q.pipe === undefined).sort((a, b) => a.x - b.x)) { const w = q.k === 'pillar' ? 2.6 : 1.5, g = G.find(v => Math.abs(v.y - q.y) < .6 && q.x - w < v.x1 + 1.2); if (g) g.x1 = q.x + w; else G.push({ x0: q.x - w, x1: q.x + w, y: q.y, flat: q.flat }); }
   for (const g of G) { const n = Math.max(6, Math.ceil((g.x1 - g.x0) / .5)), over = Math.min(1e4, ...L.floors.filter(q => !q.arm && q.x1 > g.x0 && q.x0 < g.x1 && q.y0 > g.y - .2).map(q => q.y0));
-    const frosty = L.floors.some(q => q.frost && q.x1 > g.x0 && q.x0 < g.x1 && q.y0 > g.y - .2 && q.y0 < g.y + 5.5);
     if (over < g.y + 5.5 && g.flat) { // out in the gap, with a bridge to come above it: it hangs on two cables, and comes to a point. Any edge there would be a step for whoever's in a hurry
       const c = (g.x0 + g.x1) / 2; m.at(c, g.y, 0); m.lathe('iceLoose', [[1.7, 0], [1.15, .55], [.5, 1.35], [.06, 2.2], [0, 2.2]], 9, { axis: 'y', flip: true, shade: i => [.7, .4, .3, .25, .2][i] }); for (const e of [-1, 1]) m.tube('plate_dark', [[e * 1.05, .3, -.1], [e * 1, 6, -1.6], [e * .9, 24, -4.6]], .1, 6, { tint: 1 }); m.at(); continue; }
-    if (over < g.y + 5.5 && frosty && !g.flat) { const e2 = over - .5; m.grid('iceSkin', Array.from({ length: n + 1 }, (_, i) => { const u = i / n, x = lerp(g.x0, g.x1, u), e = Math.sin(Math.PI * clamp(u, .03, .97)) ** .5, w = wob(x); return [[x, g.y - .4, -5], [x, g.y - (.35 + .2 * w) * e, -.3 * e], [x, lerp(g.y, e2, .35), (.85 + .12 * w) * e], [x, lerp(g.y, e2, .8), (.7 + .1 * w) * e], [x, e2, .1 * e], [x, e2 + .1, -5]]; }), { flip: true, shade: (i, j) => [.5, 1.3, 1.1, .9, .6, .3][j] }); continue; }
     if (over < g.y + 5.5 && !g.flat) { const c = (g.x0 + g.x1) / 2, w = (g.x1 - g.x0) * .5 - .5, h = clamp(over - g.y - .9, .5, 3.6); m.at(c, g.y - .15, 0); m.box('plate_dark', -w, 0, -5, w, h, .1, .12, { tint: .55 }); for (const x of [-w * .7, w * .7]) m.tube('plate_dark', [[x, h * .5, -.4], [x, h * .6 + .4, -5]], .16, 7, { tint: .8 }); m.at(); continue; }
     // Ice below, where the icicles come out of it. Above, a hood of dark iron, steep to all sides: whoever could stand on the one over the crevasse would be past its second bridge.
     const c = (g.x0 + g.x1) / 2, rim = (x, u) => Math.sin(Math.PI * clamp(u, .02, .98)) ** .4;
@@ -364,7 +394,7 @@ function weather(H) {
   H.live.push((run, t, dt, cam) => {
     const floors = run.T.floors; if (run !== of) { of = run; for (const s of G) s.t = 9; }
     { const p = run.p; if (dt && p.st === 'air' && p.wall && p.wallO?.slick && Math.random() < dt * 26) { const x = p.x + p.wall * p.hw; H.view.fx.burst(x, p.y + 1.1 + Math.random() * .5, 1, [1.1, 1.1, 1.6], 3, { a: 1.57 + p.wall * .7, arc: .8, life: .35 }); H.view.fx.smoke(x, p.y + .4, 1, [.9, .92, 1.15], .4, { w: .25, grow: 1.6, op: .4, life: .4 }); } }
-    const D = H.view.draw, c = run.chill, C = CHILL.value, cx = cam.x, cy = cam.y, g = run.gust; if (c) { const due = c.shake > 0 && (c.frost.some(f => f.live && f.hit !== c.n && Math.abs((f.x0 + f.x1) / 2 + f.px - cx) < 30) || c.ice.some(i => i.st === 'hang' && i.hit !== c.n && Math.abs(i.x - cx) < 30)); C.x = c.tell > 0 ? c.tell : due ? 1 : damp(C.x, 0, 5, dt || 1);   // it glows until the front has been, not just until it sets out
+    const D = H.view.draw, c = run.chill, C = CHILL.value, cx = cam.x, cy = cam.y, g = run.gust; if (c) { const due = c.shake > 0 && (c.frost.some(f => f.live && f.hit !== c.n && Math.abs((f.x0 + f.x1) / 2 + f.px - cx) < 30) || c.ice.some(i => i.st === 'hang' && !i.idle && i.hit !== c.n && Math.abs(i.x - cx) < 30)) || run.organ?.st === 'break'; C.x = c.tell > 0 ? c.tell : due ? 1 : damp(C.x, 0, 5, dt || 1);   // it glows until the front has been, not just until it sets out
       C.y = c.k; C.z = damp(C.z, .4 + .3 * Math.sin(t * .13) + .3 * c.k, 1.5, dt || 1); }
     still = damp(still, c?.tell > 0 ? .05 : 1, c?.tell > 0 ? 3 : 4, dt || 1);
     const blow = g ? Math.abs(g.v) : 0, want = blow > .02 ? g.v * 21 : g && g.soon < 1.1 ? g.dir * lerp(2.6, 0, g.soon / 1.1) : -1.6 - 5 * C.y; flow = damp(flow, want, blow > .02 ? 5 : 2.2, dt || 1);
@@ -431,5 +461,5 @@ function lesson(H) {
   });
 }
 THEMES.ice = H => { const fill = H.view.sky.fill.color, was = fill.getHex(); fill.set('#8d86e8'); const leave = H.leave; H.leave = () => { leave?.call(H); fill.set(was); };   // the light round the corners: every level shares it
-  skins(H); body(H); lights(H); icicles(H); arms(H); sheet(H); shell(H); moments(H); weather(H); opening(H); lesson(H); };
+  skins(H); body(H); lights(H); icicles(H); slabs(H); arms(H); sheet(H); shell(H); moments(H); weather(H); opening(H); lesson(H); };
 Object.assign(THEMES.ice, { walk(m, f) { skins(this); return walk.call(this, m, f); }, block(m, b) { skins(this); return block.call(this, m, b); } });

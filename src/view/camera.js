@@ -17,6 +17,15 @@ export function ratchet(t) {
 const PEEK = .24;   // how much of the turn you see beforehand
 const CALM = 2.5;
 
+// Does anything go on behind this corner, at his height? Not if a wall stands right there, and not if there's no floor he could
+// step, jump or drop to. Then the picture stays: a turn is a promise. (Really round it, by 1.4 m, it turns all the same.)
+function goesOn(run, x, way) {
+  const p = run.p, T = run.T; if (Math.abs(p.x - x) > 11.5) return false;
+  for (let d = 0; d < 2.4; d += .15) if (T.solid(x + way * d, p.y + .4) && T.solid(x + way * d, p.y + .9)) return false;   // a railing is an end too
+  for (let d = 2.8; d < 10; d += 1.2) { const g = T.ground(x + way * d, p.y + 6.5, 0); if (g && g.y > p.y - 15) return true; }
+  return false;
+}
+
 export class Camera {
   constructor(path) {
     this.path = path;
@@ -56,7 +65,7 @@ export class Camera {
       const next = P.corners.find(c => c.i === this.face), prev = P.corners.find(c => c.i === this.face - 1);
       // Just turned at this corner? Then a step or two back, fast or slow, is no reason to
       // swing the world round again: for CALM seconds it takes a real way back across it.
-      this.calm = Math.max(0, this.calm - dt); const fast = clamp(Math.abs(p.vx) * .16, 0, 1.9), lead = (c, on) => this.calm > 0 && c.x === this.calmX ? -1.4 : on ? fast : -.4;
+      this.calm = Math.max(0, this.calm - dt); const fast = clamp(Math.abs(p.vx) * .16, 0, 1.9), lead = (c, on) => this.calm > 0 && c.x === this.calmX || !goesOn(run, c.x, c === next ? 1 : -1) ? -1.4 : on ? fast : -.4;
       let way = 0;
       if (next && p.x > next.x - lead(next, p.vx > 1)) way = 1;
       else if (prev && p.x < prev.x + lead(prev, p.vx < -1)) way = -1;
@@ -66,7 +75,7 @@ export class Camera {
       } else {
         // Coming up to a corner, lean and look round it: nobody should have to jump to find out what's there.
         const c = this.lead > 0 ? next : prev, d = c ? Math.abs(c.x - p.x) : 99, home = P.faceHeading(this.face);
-        const k = c && !run.boss ? PEEK * smooth(11, 3, d) * Math.min(1, Math.abs(this.lead)) : 0;
+        const k = c && !run.boss && goesOn(run, c.x, this.lead > 0 ? 1 : -1) ? PEEK * smooth(11, 3, d) * Math.min(1, Math.abs(this.lead)) : 0;
         this.peek = damp(this.peek, k ? angDiff(home, P.faceHeading(this.face + (this.lead > 0 ? 1 : -1))) * k : 0, 2.6, dt); this.head = home + this.peek;
       }
     }
@@ -94,6 +103,7 @@ export class Camera {
     if (duo?.soft) tx = duo.x; else if (duo) { tx = duo.x; ty = duo.y - H * .02; }   // a little high in the picture: the words go underneath
     else if (run.boss?.focus) { const f = run.boss.focus; tx = lerp(tx, f.x, f.k ?? .35); ty = lerp(ty, f.y, f.ky ?? f.k ?? .35); }
     const eye = run.stay; if (eye) { tx = eye.x; ty = eye.y + H * .17; }   // he comes or goes by himself: the picture stays with the place (sim/leave.js)
+    const B = run.level.bound; if (B && !duo && !eye && !run.boss) tx = B.x1 - B.x0 < W ? (B.x0 + B.x1) / 2 : clamp(tx, B.x0 + W / 2, B.x1 - W / 2);   // how far there's anything to see
     const side = duo ? .43 : .36; if (!eye) tx = clamp(tx, p.x - W * side, p.x + W * side); if (!eye) ty = clamp(ty, p.y - H * .3, p.y + H * .36);
     this.x = damp(this.x, tx, 6.5, dt); this.y = damp(this.y, ty, 7.5, dt);
     if (!eye) this.y = clamp(this.y, p.y - H * .38, p.y + H * .42);

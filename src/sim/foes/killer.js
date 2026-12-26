@@ -370,7 +370,8 @@ function gun(run, f, d, dt) {
     if (g.n >= g.N && g.t > g.N * K.gap + .12) rest(run, f);
   }
 }
-function begin(run, f) { const g = f.g, w = Math.sign(angDiff(f.look, Math.atan2(run.p.y + 1 - f.b.y - 1.2, run.p.x + run.p.vx * .5 - f.b.x))) || run.rng.sign(); g.st = 'fire'; g.t = 0; g.n = 0; g.lock = false; g.a0 = f.look - w * .5; g.a1 = f.look + w * .45; }
+const sweep = (run, f) => Math.sign(angDiff(f.look, Math.atan2(run.p.y + 1 - f.b.y - 1.2, run.p.x + run.p.vx * .5 - f.b.x)));   // the way the beam will swing
+function begin(run, f) { const g = f.g, w = sweep(run, f) || run.rng.sign(); g.st = 'fire'; g.t = 0; g.n = 0; g.lock = false; g.a0 = f.look - w * .5; g.a1 = f.look + w * .45; }
 function rest(run, f) { giveToken(f); f.beam = null; f.g = { st: 'ready', t: run.rng.range(1.2, 2.2) * (1 - nerve(run) * .28) * 1.15, n: 0 }; }
 
 export function reachTo(run, x, y, a, len) {
@@ -390,6 +391,30 @@ function lance(run, f, g) {
   if (k >= 1) rest(run, f);
 }
 
+// How a shot turns after you and falls. One place, because the line he draws beforehand flies by it too.
+function bend(b, p, dt) {
+  if (b.home && b.t > .12) { const v = hypot(b.vx, b.vy) + (b.rush || 0) * dt, a = angTo(Math.atan2(b.vy, b.vx), Math.atan2(p.y + .9 - b.y, p.x - b.x), b.home * dt); b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; }
+  if (b.grav) b.vy = Math.max(b.vy - b.grav * dt, -26);
+}
+// What he's about to fire, for the guns that don't shoot straight: the gun itself fires, into a run that isn't
+// there, and those shots fly `sec` ahead as if you stayed where you are. ways[i] is one shot: x, y, x, y ...
+// It changes nothing in the game and draws no dice. How many there are, or 0: this one shoots straight.
+const BENT = new Set(['S', 'SS', 'SB', 'RA', 'RS', 'AS', 'AB']), EVEN = { range: (a, b) => (a + b) / 2, next: () => .5, sign: () => 1, chance: () => false }, OWN = v => ({ value: v, writable: true });
+export function foresee(run, f, ways, sec = .75) {
+  if (!BENT.has(f.key)) return 0; const K = G[f.key], T = run.T, q = muzzle(f), way = i => { const w = ways[i] ||= []; w.length = 0; w.push(q.x, q.y); return w; };
+  if (K.lance) { if (f.mode === 'duel' && f.phase < 3) return 0; const s = sweep(run, f) || 1, A = f.st === 'there' ? [.4, .4] : [.5, .45];   // while he copies you, his beam stays on your line
+    for (const [i, a] of [f.look - s * A[0], f.look + s * A[1]].entries()) { const e = reachTo(run, q.x, q.y, a, 17); way(i).push(e.x, e.y); } return 2; }
+  const shot = [], r = Object.create(run, { bolts: OWN(shot), emit: OWN(() => {}), rng: OWN(EVEN) }), him = Object.create(f, { b: OWN(Object.create(f.b)), road: OWN(null) }); for (let i = 0; i < (f.g.N || K.n); i++) K.fire(r, him, f.look, i);
+  if (K.marks) { const w = way(0); for (const b of shot) w.push(b.x, b.y); return 1; }
+  const dt = 1 / 60, n = Math.round(sec / dt);
+  for (const [i, b] of shot.entries()) {
+    const w = way(i); for (let k = 1; k <= n; k++) {
+      const x = b.x, y = b.y; b.t += dt; bend(b, run.p, dt); b.x += b.vx * dt; b.y += b.vy * dt; const g = b.grav && b.vy < 0 && T.ground(x, y, .05), hit = g && b.y <= g.y ? { x: b.x, y: g.y } : T.ray(x, y, b.x, b.y);
+      if (hit) { w.push(hit.x, hit.y); break; } if (k % 5 === 0) w.push(b.x, b.y);
+    }
+  }
+  return shot.length;
+}
 const shots = {
   step(run, b, dt) {
     const p = run.p;
@@ -400,8 +425,7 @@ const shots = {
       if (b.t > b.wait && b.t < b.wait + .5) { const n = run.bolts.find(q => q !== b && q.stuck && q.nail === b.nail && q.x > b.x && hypot(q.x - b.x, q.y - b.y) < 7 && !run.bolts.some(z => z.stuck && z.nail === b.nail && z.x > b.x && z.x < q.x)); b.arc = n || null; if (n) burnLine(run, b.x, b.y + .3, n.x, n.y + .3, .1, 'nail'); }
       else b.arc = null; if (b.t > b.wait + .6) { b.gone = true; } return;
     }
-    if (b.home && b.t > .12) { const v = hypot(b.vx, b.vy) + (b.rush || 0) * dt, a = angTo(Math.atan2(b.vy, b.vx), Math.atan2(p.y + .9 - b.y, p.x - b.x), b.home * dt); b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; }
-    if (b.grav) b.vy = Math.max(b.vy - b.grav * dt, -26);
+    bend(b, p, dt);
     if (b.push && hypot(b.x - p.x, b.y - p.y - .9) < 1 && p.st !== 'dash') p.vx += Math.sign(b.vx) * b.push * dt * 9;
     if (b.soft) for (const s of run.shots) if (!s.gone && !s.harmless && hypot(s.x - b.x, s.y - b.y) < b.r + s.r + .35) { b.gone = true; if (!(s.pierce > 0)) s.gone = true; run.emit('orbPop', { x: b.x, y: b.y }); return false; }
     if (b.grav && b.vy < 0) { // decks stop anything that falls

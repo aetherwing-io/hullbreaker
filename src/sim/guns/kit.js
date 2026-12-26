@@ -1,5 +1,6 @@
 import { clamp, hypot, angDiff } from '../../core/math.js';
 import { pokeCell, settled } from '../cells.js';
+import { stop, clear } from './round.js';
 import { hits, spawn } from './index.js';
 
 // What the guns share: finding things, touching things, burning things, and
@@ -40,12 +41,13 @@ export function flinch(run, f, dir, push) {
   if (f.on && due(run, f, 'flinch', .32)) f.stun = Math.max(f.stun || 0, .07);
 }
 export function ignite(f, secs, dps) {
+  if (f.proof || f.armor && !f.soak && !f.onHit) return;   // what takes no harm doesn't burn: flames look like damage
   if (!(f.burn > 0)) f.burnDps = 0;
   f.burn = Math.max(f.burn || 0, secs); f.burnDps = Math.max(f.burnDps, dps);
 }
 export function stepBurns(run, dt) {
   for (const f of run.foes) {
-    if (!(f.burn > 0) || !alive(f)) continue;
+    if (!(f.burn > 0)) continue; if (!alive(f)) { f.burn = 0; continue; }   // out of reach it goes out, or it would hang in the air where he was
     f.burn -= dt;
     if (due(run, f, 'burn', .25)) nip(run, f, f.burnDps * .25, 'B', { x: f.x, y: mid(f), vx: 0, vy: 3, k: 'burn' });
   }
@@ -79,7 +81,7 @@ export function seek(run, x, y, a, o = {}) {
     const off = Math.abs(angDiff(a, Math.atan2(fy - y, f.x - x)));
     if (off > cone) continue;
     const s = d + off * turn + lure(f);
-    if (s < bs && run.sees(x, y, f.x, fy)) { bs = s; best = f; }
+    if (s < bs && clear(run, x, y, f, fy)) { bs = s; best = f; }
   }
   return best;
 }
@@ -88,7 +90,7 @@ export function targets(run, x, y, a, range, n) {
   const list = [];
   for (const f of run.foes) if (fair(run, f)) {
     const fy = mid(f), d = hypot(f.x - x, fy - y);
-    if (d < range && run.sees(x, y, f.x, fy)) list.push({ f, s: d + Math.abs(angDiff(a, Math.atan2(fy - y, f.x - x))) * 6 + lure(f) });
+    if (d < range && clear(run, x, y, f, fy)) list.push({ f, s: d + Math.abs(angDiff(a, Math.atan2(fy - y, f.x - x))) * 6 + lure(f) });
   }
   return list.sort((p, q) => p.s - q.s).slice(0, n).map(q => q.f);
 }
@@ -103,7 +105,7 @@ export function capsuleAt(run, x, y, a, range, cone = .13) {
 export function reach(run, x, y, a, len) {
   const c = Math.cos(a), s = Math.sin(a);
   let l = len, w = null, bend = null;
-  const b = run.path.bendBetween(x, x + c * len);
+  const b = stop(run, x, x + c * len, y, s / Math.max(.05, Math.abs(c)));
   if (b) { l = Math.max(0, Math.abs((b.x - x) / c) - .02); if (b.a > 0) bend = b; }
   let x1 = x + c * l, y1 = y + s * l;
   if (b && !bend) w = { o: null, x: x1, y: y1, nx: -Math.sign(c), ny: 0 };
@@ -114,11 +116,26 @@ export function reach(run, x, y, a, len) {
 // Something in the sights that can be broken: where the aim meets it, or null. Seekers,
 // saws and the thunderclap have to be told, or they'd leave a wall standing for ever.
 // Only where a level says { bore: true }: ITCH, RASH, FEVER and SEPSIS are tuned to guns
-// that leave walls to him, and got harder when these didn't.
+// that leave walls to him, and got harder when these didn't. What he plainly means goes everywhere (meant, below).
 // Things with { melts: true } give way to fire alone, however much hp they have; whoever
 // built them counts what the fire takes.
 export const brittle = (run, o, els = '') => !!o && o.live && o.hp > 0 && (o.hp < 1e6 ? !!run.level.bore : !!o.melts && els.includes('B'));
 export function obstacle(run, m, len, els) { const w = reach(run, m.ex, m.ey, m.a, len).w; return w && brittle(run, w.o, els) ? w : null; }
+// Right in front of him (6 m), in his sights and nobody to shoot at: then he means the thing itself, in any level.
+// Ask only once it's clear nobody's there.
+export function meant(run, m, els) {
+  const w = obstacle(run, m, 14, els) || reach(run, m.ex, m.ey, m.a, 6).w;
+  return w?.o ? w.o.live && w.o.hp > 0 ? w : beside(run, w.x, w.y) : null;
+}
+// He hits something solid, and a hand beside it is a thing that gives way: that's the one he means.
+export function beside(run, x, y) {
+  let best = null, bd = .8;
+  for (const o of run.T.blocks) if (o.live && o.hp > 0 && o.hp < 1e6) {
+    const X = clamp(x, o.x0 + o.px, o.x1 + o.px), Y = clamp(y, o.y0 + o.py, o.y1 + o.py), d = hypot(X - x, Y - y);
+    if (d < bd) { bd = d; best = { o, x: X, y: Y, nx: 0, ny: 0 }; }
+  }
+  return best;
+}
 export const near = (px, py, x0, y0, x1, y1) => {
   const dx = x1 - x0, dy = y1 - y0, k = clamp(((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1), 0, 1);
   return { x: x0 + dx * k, y: y0 + dy * k, k, d: hypot(px - x0 - dx * k, py - y0 - dy * k) };

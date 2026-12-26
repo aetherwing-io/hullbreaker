@@ -254,7 +254,7 @@ export class Hull {
       const o = q.o; q.g.visible = o.live || o.fall > 0 && o.fall < 1.4; q.g.rotation.z = 0;
       const s = this.path.span((o.x0 + o.x1) / 2);
       q.g.position.set(o.px * s.c, o.py, -o.px * s.s);
-      if (o.loose) { if (o.fall > 0) q.g.position.y -= 24 * o.fall ** 2; else if (o.wear > 0) q.g.position.y -= .05 + Math.abs(Math.sin(t * 60)) * .05 * (o.wear / o.loose); }
+      if (o.loose) { if (o.fall > 0) q.g.position.y -= (o.pull || 40) * o.fall ** 2; else if (o.wear > 0) q.g.position.y -= .05 + Math.abs(Math.sin(t * 60)) * .05 * (o.wear / o.loose); }
       if (o.lead && q.g.visible) { const wide = o.x1 - o.x0, hx = Math.floor(o.x0 * 7 + o.y0 * 13) % 2 ? o.x0 + .35 : o.x1 - .35; this.view.draw.glow(hx, o.y0 + 1.45 + q.g.position.y, 1.7, WARM, .34, -.5); this.view.draw.glow(o.x0 + wide / 2, o.y0 + .3 + q.g.position.y, wide * .8, WARM, .1, .6); }
       if (o.loose < 60 && !(o.wear > 0) && !(o.fall > 0) && run.p.on !== o) q.g.position.y += Math.sin(t * 1.9 + o.x0) * .035;   // it hangs, it doesn't stand
       if (o.flash > 0) { o.flash -= 1 / 60; q.g.position.x += Math.sin(t * 90) * .06; }

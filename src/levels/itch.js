@@ -31,7 +31,7 @@ export function itch() {
   f.ledge(-1, 11, 11, 11, { look: 'plate' }).point(2, 11)
     .lock(5.5, 11, 24, { el: 'A', want: 'B' }).block(5.05, 9.7, 11, 10.98, { slick: true, look: 'duct' }).prop('trace', 3, 17.1, { of: 'gate', w: 3.5, d: -1.7, rot: .03, hung: 1, lit: 1 })   // shoot it until it's the one you want. So high, and closed below, or a double jump gets by. The board no further left or forward: it would hang across the beast on the title
     .wave([-1, 10, 6, 14], [7.9, 8.6, 9.3, 10, 10.6].map(x => ['mite', x, 11.4, { den: 2, yard: .8, wake: 2.2, size: 1 }]))   // in a row, for SUNLANCE: they let him take the flame first
-    .rungs(7, 11.6, 10, 20.6).ledge(6, 11, 20.8).ledge(13.5, 19, 17.4)
+    .rungs(7, 11.6, 10, 20.6).prop('lampsUp', 8.5, 12.3, { to: 20, lock: 0 }).ledge(6, 11, 20.8).ledge(13.5, 19, 17.4)
     .ledge(14, 21, 23.4, 24.6, { look: 'rib' }).ledge(23.5, 29, 21.6).block(30, 17, 33.4, 29).ledge(29.6, 37, 29, 29, { look: 'plate' })
     .ledge(4, 10, 27).ledge(12.5, 18, 29.4).ledge(20, 26.5, 31, 32, { look: 'rib' })
     .prop('rope', 21.5, 31, { l: 12 }).prop('suit', 24.4, 21.6).prop('harpoons', 8.6, 23.9, { l: 1.1 }).prop('lantern', 6.8, 25.6)

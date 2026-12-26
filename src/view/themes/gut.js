@@ -368,7 +368,7 @@ function rose(H, S, x, y, d, R) {
 // The bell, still in its frame. Every hiccup swings it.
 function bell(H, S, x, y, d) {
   const m = S.mesh(), k = K('planks'), q = { tint: 1 }; for (const s of [-1, 1]) { m.at(x + s * 3.4, y - 7.2, d - .4, s * -.03); m.box(k, -.28, 0, -.6, .28, 8.2, 0, .06, q); m.box(k, -.2, 3, -.4, .2, 7.4, .1, .05, q); m.at(); }
-  m.at(x, y + .5, d - .3); m.box(k, -4.4, -.3, -.6, 4.4, .3, .3, .07, { tint: 1.2 }); m.at(); S.add(m);
+  m.at(x, y + .5, 0); m.box(k, -4.4, -.3, d - .9, 4.4, .3, .9, .07, { tint: 1.2 }); edge(m, -4.4, 4.4, .3, .94); m.at(); S.add(m);   // the beam comes forward to the line he walks on: it's a floor
   const g = S.part(b => { b.lathe('bronze', [[1.55, -3.1], [1.42, -2.9], [1.16, -2.2], [.98, -1.3], [.86, -.7], [.6, -.36], [.2, -.24], [0, -.22]], 22, { axis: 'y', tint: .75, hue: [.9, .95, .8] }); b.lathe('dark', [[0, -2.9], [1.38, -2.9]], 20, { axis: 'y' }); for (const [z, R] of [[-2.86, 1.45], [-1.5, 1.04], [-.72, .9]]) b.lathe('bronze', [[R, z - .07], [R + .09, z], [R, z + .07]], 22, { axis: 'y', tint: 1.2 }); b.box('dark', -.22, -.3, -.2, .22, .1, .2, .05); }, x, y, d, { cast: true });
   const c = S.part(b => { b.tube('dark', [[0, 0, 0], [0, -2.5, 0]], .06, 5); b.lathe('dark', [[0, -3.3], [.26, -3.15], [.3, -2.9], [.2, -2.6], [0, -2.5]], 10, { axis: 'y' }); }, x, y, d);
   const B = H.bell = { a: 0, v: 0, c: 0, cv: 0 }; H.live.push((run, t, dt) => { if (dt <= 0) return; const h = Math.min(dt, .03); B.v += (-7 * B.a - .35 * B.v) * h; B.a += B.v * h; B.cv += (-11 * (B.c - B.a * .4) - .5 * B.cv) * h; B.c += B.cv * h; if (Math.abs(B.c - B.a) > .3) { B.c = B.a + .3 * Math.sign(B.c - B.a); B.cv = B.v * 1.2; } g.rotation.z = B.a; c.rotation.z = B.c; });

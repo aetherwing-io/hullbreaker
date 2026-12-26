@@ -61,10 +61,13 @@ function shafts(H, col, count) {
     m.tube('plate_dark', [[2.7, 0, .1], [2.7, TURN, .1]], .28, 7, { hue: [1.3, 1.2, 1.1] }); m.tube('bronze', [[-2.6, 0, .1], [-2.6, TURN, .1]], .16, 6); }
   m.at(0, 0, 0); again(H, col, m, count, 0);
 }
+// The rings. They pass 4 metres behind the road, and as long as they had a level top and an edge people jumped for them (three falls in two
+// playtests). So they're eaves: steep, seams running down, no edge at the top. Nobody wants to stand on that.
 function rings(H, col, count) {
-  const m = free(), prof = [[18, -.4], [21.6, -1.2], [22.4, -1.1], [22.4, 1.1], [21.6, 1.2], [18, .4]];
-  m.lathe('plate_dark', prof, 60, { axis: 'y', shade: () => 1.3 }); for (const y of [-1.15, 1.15]) m.lathe('bronze', [[22.3, y - .16], [22.75, y - .16], [22.75, y + .16], [22.3, y + .16]], 60, { axis: 'y' });
-  for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832; m.at(Math.sin(a) * 22.42, 0, Math.cos(a) * 22.42, 0, 1, a); if (i % 3) m.bolt(0, 0, 0, .2); else { m.box('dark', -.42, -.62, -.1, .42, .62, .05, .06); m.lamp(0, 0, .07, .42, .8, AMBER, 2.3); } }
+  const m = free(), prof = [[18, -.4], [21.6, -1.3], [22.4, -1.15], [22.4, -.8], [19.6, 2.55], [18, 2.6]];
+  m.lathe('plate_dark', prof, 60, { axis: 'y', shade: () => 1.2 }); m.lathe('bronze', [[22.3, -1.3], [22.62, -1.3], [22.62, -1.08], [22.3, -1.08]], 60, { axis: 'y', tint: .6 });
+  for (let i = 0; i < 60; i++) { const a = (i + .5) / 60 * 6.2832, x = Math.sin(a), z = Math.cos(a); m.tube('plate_dark', [[x * 22.46, -.82, z * 22.46], [x * 21, .9, z * 21], [x * 19.6, 2.59, z * 19.6]], .085, 5, { tint: 1.7 }); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832; m.at(Math.sin(a) * 22.3, 0, Math.cos(a) * 22.3, 0, 1, a); m.box('dark', -.42, -.72, -1.7, .42, .58, .05, .06); m.poly('plate_dark', [[-.56, .56, .2], [.56, .56, .2], [.56, .86, -1.9], [-.56, .86, -1.9]], { tint: 1.4 }); m.lamp(0, -.06, .07, .42, .8, AMBER, 2.3); } m.at(0, 0, 0);
   for (let i = 0; i < 9; i++) { const a = i / 9 * 6.2832; m.at(0, 0, 0, 0, 1, a); m.box('plate_dark', -.5, -.7, 15, .5, .7, 21, .1, { tint: 1.1 }); } m.at(0, 0, 0);
   again(H, col, m, count, 9);
 }
@@ -73,14 +76,16 @@ function rings(H, col, count) {
 // Everything out there is a painting, and only light moves in it: a flash has a place, and what
 // lies round that place is lit from the inside. speed: how fast it all goes up past us.
 const UN = { value: new THREE.Matrix3() }, TURNED = { value: new THREE.Matrix3() };   // back out of the turn the world is in, and into it
+// How fast the world is turning. A sky that sweeps past is a blur, and it has to be: sharp clouds racing by one spot are light, dark, light, dark, more often than eyes are allowed to be shown.
+const SMEAR = { value: 0 };
 const LIT = { value: new THREE.Vector4(0, 0, 0, 1) };   // where the flash is: azimuth, height, strength
 function storm(H) {
   const sky = H.view.sky, g = new THREE.Group(), r = new Rng(17), SH = { value: 0 }, HIGH = { value: 0 }; H.group.add(g);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky.map('sky_tower') }, t2: { value: sky.map('sky_dawn') }, lit: LIT, un: UN, down: SH, high: HIGH, flash: U.flash },
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: sky.map('sky_tower') }, t2: { value: sky.map('sky_dawn') }, lit: LIT, un: UN, down: SH, high: HIGH, flash: U.flash, smear: SMEAR },
     vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-    fragmentShader: `varying vec3 w; uniform mat3 un; uniform sampler2D t, t2; uniform vec4 lit; uniform float down, high, flash;
+    fragmentShader: `varying vec3 w; uniform mat3 un; uniform sampler2D t, t2; uniform vec4 lit; uniform float down, high, flash, smear;
       void main(){ vec3 r = un * (w - cameraPosition); float e = r.y / max(length(r.xz), .001), a = atan(r.x, -r.z); vec2 q = vec2(a / 3.14159 + .18, clamp(.47 + e * .66 - down, .004, .996));
-        vec3 c = texture2D(t, q, -1.).rgb; float top = smoothstep(.42, .85, e); if (top > 0.) { vec2 z = r.xz / r.y * .3; c = mix(c, texture2D(t, vec2(.62, .56) + mat2(.8, -.6, .6, .8) * z).rgb * mix(.9, .55, smoothstep(1., 5., e)), top); } c = c * c * .55 + c * .62; float da = abs(mod(a - lit.x + 3.14159, 6.28318) - 3.14159), d = length(vec2(da, (e - lit.y) * 1.3));
+        vec3 c = texture2D(t, q, -1. + smear).rgb; float top = smoothstep(.42, .85, e); if (top > 0.) { vec2 z = r.xz / r.y * .3; c = mix(c, texture2D(t, vec2(.62, .56) + mat2(.8, -.6, .6, .8) * z, smear).rgb * mix(.9, .55, smoothstep(1., 5., e)), top); } c = c * c * .55 + c * .62; float da = abs(mod(a - lit.x + 3.14159, 6.28318) - 3.14159), d = length(vec2(da, (e - lit.y) * 1.3));
         c += (c * 2.6 + vec3(.05, .09, .1)) * lit.z * exp(-d * d * 7.); c *= 1. + flash * .25; if (high > 0.) c = mix(c, texture2D(t2, vec2(a / 3.14159 + .1, clamp(.44 + e * .62, .004, .996)), -1.).rgb * 1.1, smoothstep(0., 1., high * 1.5 - .5 + (e + .3) * .6)); gl_FragColor = vec4(c * 1.25, 1.); }` }));
   dome.renderOrder = -10; dome.frustumCulled = false; g.add(dome);
   const FRAG = AIR_GLSL + `varying vec2 v; varying float az; uniform sampler2D t; uniform float op, haze; uniform vec3 tint; uniform vec4 lit;
@@ -105,6 +110,7 @@ function storm(H) {
   // Lightning: every few seconds, somewhere behind it all.
   const bolt = { n: 0, t: 9, P: Array.from({ length: 40 }, () => [new V3(), new V3(), 0]), wait: 3 };
   const strike = H.strike = (cam, big = 1) => {
+    if (bolt.t < 1) return;      // never two within a second: a whole sky going light and dark that often can harm people
     const az = Math.PI - cam.head + (Math.random() - .5) * .95, e0 = .05 + Math.random() * .3, p = cam.c.position, R = 260, at = (a, e, out) => out.set(p.x + Math.sin(a) * R, p.y + e * R, p.z - Math.cos(a) * R);
     LIT.value.set(az, e0, big, 0); bolt.t = 0; bolt.n = 0; sky.strike = .5; sky.onBolt?.(); if (Math.random() < .3) return;     // sometimes only the cloud lights up
     const walk = (a, e, n, w) => { let da = (Math.random() - .5) * .03; for (let i = 0; i < n && bolt.n < 40; i++) { const q = bolt.P[bolt.n++]; at(a, e, q[0]); da = da * .5 + (Math.random() - .5) * .045; a += da; e -= .02 + Math.random() * .02; at(a, e, q[1]); q[2] = w; if (w > .6 && Math.random() < .2) walk(a, e, 4 + Math.random() * 4 | 0, w * .45); } };
@@ -112,7 +118,8 @@ function storm(H) {
   };
   H.live.push((run, t, dt, cam) => {
     bolt.t += dt; bolt.wait -= dt; if (bolt.wait < 0 && !H.high) { bolt.wait = 5 + Math.random() * 7; strike(cam); }
-    const s = bolt.t, k = s < .07 ? 1 : s < .13 ? .25 : s < .2 ? .9 : Math.max(0, .8 - (s - .2) * 1.4); LIT.value.z = k; if (s < .3) for (let i = 0; i < bolt.n; i++) { const q = bolt.P[i]; H.view.draw.worldStreak(H.turnAt(ta.copy(q[0])), H.turnAt(tb.copy(q[1])), q[2] * .9, q[2] * .8, BOLT, k, 7); }
+    const s = bolt.t, k = s < .05 ? s / .05 : Math.exp(-(s - .05) * 2.4); LIT.value.z = s < 3 ? k : 0;      /* one stroke that dies away. Twice up and down would be more than the eye should be shown in a second */
+    if (s < .3) for (let i = 0; i < bolt.n; i++) { const q = bolt.P[i]; H.view.draw.worldStreak(H.turnAt(ta.copy(q[0])), H.turnAt(tb.copy(q[1])), q[2] * .9, q[2] * .8, BOLT, k, 7); }
   });
 }
 const ta = new V3(), tb = new V3(), BOLT = [2.2, 3, 3.4], ONE = new THREE.Color();
@@ -178,8 +185,8 @@ function cabin(H) {
   const w = free(1); w.lathe('glow', [[.14, -.28], [.18, -.06], [.14, .16]], 10, { axis: 'y', hue: AMBER.map(q => q * 3.4) }); const lit = w.build(H.mats, { cast: false }); lamp.add(lit); lamp.position.set(0, T - .72, -.23); g.add(lamp); g.traverse(o => { o.frustumCulled = false; }); H.view.scene.add(g); H.loose.push(g);
   const S = { sw: 0, v: 0, on: 0, dip: 0 }; H.dip = () => { S.dip = .5; };
   return (run, t, dt) => { const F = run.level.fall, k = F?.cab, D = H.view.draw, off = H.off; let x = HOME.x, y = HOME.y, rz = 0;
-    if (k) { x = k.x; y = k.y; const to = F.stage === 'up' ? 0 : F.st === 'bite' ? -.02 : -.07 + .05 * Math.sin(t * 1.4); S.v += ((to - S.sw) * 30 - S.v * 4) * dt; S.sw += S.v * dt; rz = S.sw; S.on = Math.min(1, S.on + dt * 5); } else { S.on = S.sw = S.v = 0; }
-    H.path.at(x, y, 0, g.position); g.rotation.set(0, H.path.heading(x), rz, 'YXZ'); if (!k) { g.position.add(off); if (H.turned) { H.turnAt(g.position); g.quaternion.premultiply(H.q); } } g.visible = Math.abs(g.position.y - H.view.cam.y) < 60; lamp.rotation.z = k ? -rz * 3 + .1 * Math.sin(t * 2.3) : 0; S.dip = Math.max(0, S.dip - dt); lit.visible = S.on > .1 && !((S.on < 1 || S.dip > 0) && Math.sin(t * 90) > .2);
+    if (k) { x = k.x; y = k.y; const to = F.stage === 'up' ? 0 : F.st === 'bite' ? -.02 : -.07 + .05 * Math.sin(t * 1.4); S.v += ((to - S.sw) * 30 - S.v * 4) * dt; S.sw += S.v * dt; rz = S.sw + .022 * (H.lean || 0); S.on = Math.min(1, S.on + dt * 5); } else { S.on = S.sw = S.v = 0; }
+    H.path.at(x, y, 0, g.position); g.rotation.set(0, H.path.heading(x), rz, 'YXZ'); if (!k) { g.position.add(off); if (H.turned) { H.turnAt(g.position); g.quaternion.premultiply(H.q); } } g.visible = Math.abs(g.position.y - H.view.cam.y) < 60; lamp.rotation.z = k ? -rz * 3 + .1 * Math.sin(t * 2.3) + .22 * (H.lean || 0) : 0; S.dip = Math.max(0, S.dip - dt); lit.visible = S.on > .1 && !((S.on < 1 || S.dip > 0) && Math.sin(t * 90) > .2);
     if (S.on && g.visible) { D.glow(x, y + 3, 3.4, [1.6, .82, .28], .34 * S.on, -.4); D.glow(x, y + 1.4, 4.2, [1.4, .66, .2], .12 * S.on, -1.8); } };
 }
 const HOME = { x: 1.5, y: 0 };
@@ -250,6 +257,9 @@ when('hookTell', (v, e, run, fx) => { if (!mine(run)) return; fx.burst(e.x, e.y 
 when('hookShut', (v, e, run, fx, cam) => { if (!mine(run)) return; const y = e.y + 2.6; for (const a of [0, Math.PI]) fan(fx, e.x, y, 16, a); cam.shake(.2); if (e.flinch) for (const s of [-1, 1]) fx.smoke(e.x + s * .4, y - .4, 5, [.5, .5, .48], 3, { vx: s * 3, w: .3, op: .5, life: .6 }); });
 when('reachDown', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const s of [-1, 1]) { fx.smoke(e.x + s * 1.1, e.y + .1, 6, [.36, .33, .3], 3, { vx: s * 6, w: .5, op: .5, life: .7 }); fan(fx, e.x + s, e.y + .2, 14, s > 0 ? .5 : 2.6, 12); } fx.chunks(e.x, e.y + .4, 5, 7, .16); cam.shake(.3); });
 when('ripple', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y, 8, [.36, .33, .3], 3, { w: .5, op: .5, life: .7 }); cam.shake(.25); });
+// Far ahead the arm goes through a ring of the tower (sim/hoop.js). What's left of it comes loose when he's on his feet again.
+when('hoopHit', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.flash(fx.at(e.x - 2, e.y + 4, 1), 9, [1.5, .8, .3], .22); fx.burst(e.x - 3, e.y + 3, 60, SPARK, 26, { a: 2.6, arc: 2.4, life: .9, g: 18 }); fx.smoke(e.x - 3, e.y + 3, 16, [.4, .38, .36], 7, { w: 2.4, op: .55, life: 1.3 }); fx.light(fx.at(e.x - 3, e.y + 4, 2), HOT, 160, 34, .35); cam.shake(.6); });
+when('hoopGo', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y + 1, 6, [.36, .34, .32], 4, { w: 1.4, op: .5, life: .7 }); fx.burst(e.x, e.y + 1.2, 24, SPARK, 14, { a: .5, arc: 1, life: .5 }); cam.shake(.2); });
 when('flung', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y, 9, [.36, .36, .36], 4, { w: .4, op: .5, life: .6 }); fx.burst(e.x, e.y, 26, SPARK, 15, { a: Math.PI / 2, arc: 1, life: .5 }); });
 when('hookBoot', (v, e, run, fx) => { if (!mine(run) || e.done) return; fan(fx, e.x, e.y + 1.8, 16, -1.57); });
 when('ding', (v, e, run, fx) => { if (!mine(run)) return; fx.light(fx.at(e.x, e.y + 3, .6), [1, .62, .26], 120, 26, .8); fan(fx, e.x + 2, e.y + 5, 40, 1.57, 16); });
@@ -300,7 +310,7 @@ THEMES.cable = H => {
       if (F.st !== W.st) { W.st = F.st; if (F.st === 'tell') { const left = F.s + F.v * FALL.tell + F.v / 16 + W.y + 9 - (cam.y - 4); W.by = W.y - (left - Math.round(left / TURN) * TURN); H.stop = F.s + F.v * FALL.tell + F.v / 16 + W.by; } } W.y = damp(W.y, W.by, 3.4, dt); /* a ring comes by just when the hooks want one */
       W.x = damp(W.x, ax, lerp(.3, 1, smooth(0, 3, F.t)), dt); W.z = damp(W.z, az, tight ? 3 : .8, dt); off.set(W.x, F.s + W.y, W.z); if (tight && H.stop !== undefined) H.stop = damp(H.stop, off.y, F.v < 2 ? 14 : 5, dt); whirl(SPIN, F, run.p, dt, H.view.calm ?? still.matches); }
     else { off.set(0, 0, 0); W.F = null; SPIN.a = 0; }
-    turnWorld(H, cam, SPIN.a); H.quiet = damp(H.quiet || 0, F && F.stage === 'loop' ? 1 : 0, 3, dt);
+    { const w = dt > 0 ? Math.min(6, Math.abs(SPIN.a - (W.a ?? SPIN.a)) / dt) : 0; W.a = SPIN.a; SMEAR.value = damp(SMEAR.value, clamp((w - .35) * 3.2, 0, 6), 14, dt); } turnWorld(H, cam, SPIN.a); H.quiet = damp(H.quiet || 0, F && F.stage === 'loop' ? 1 : 0, 3, dt);
     H.speed = dt > 0 && F ? clamp((off.y - was) / dt, -450, 120) : 0;
     H.group.position.copy(off); if (H.turned) H.turnAt(H.group.position); H.group.quaternion.copy(H.q); H.front.position.copy(H.group.position); H.front.quaternion.copy(H.q); col.position.set(C.x, Math.floor((cam.y - off.y + 130 * (H.up || 0)) / TURN) * TURN, C.z);
     // Number k from the top hangs 140 + 250 k metres down (sim/bosses/grip.js), and is a 9, an 8, a 7 ...

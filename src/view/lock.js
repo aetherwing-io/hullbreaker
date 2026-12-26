@@ -1,6 +1,8 @@
 import { BLOCKS } from './hull.js';
+import { PROPS } from './props.js';
+import { WARM } from './mesher.js';
 import { when } from './events.js';
-import { SIGN, DISC } from './draw.js';
+import { SIGN, DISC, GLOW } from './draw.js';
 import { INK, GUN_FRAMES } from './shots.js';
 import { HUE } from './fx.js';
 
@@ -34,3 +36,23 @@ GUN_FRAMES.push((run, D, fx, t) => {
 when('cycle', (v, e, run, fx, cam) => { if (!e.lock) return; const c = HUE[e.el]; fx.ring(fx.at(e.x, e.y, .3), .5, 2.4, c, .26); fx.burst(e.x, e.y, 10, c, 9, { life: .3 }); fx.burst(e.x, e.y, 6, [2.2, 1.9, 1.4], 8, { life: .25, w: .05 }); cam.shake(.12); });
 when('lockOpen', (v, e, run, fx, cam) => { const c = HUE[e.el]; for (const y of [0, 1.7]) { fx.flash(fx.at(e.x, e.y + y, .5), 3.4, c, .12); fx.ring(fx.at(e.x, e.y + y, .3), .4, 3.6, c, .4); } fx.smoke(e.x, e.y - 1.3, 14, [.3, .27, .23], 4, { w: .6, op: .5, life: .8 }); cam.shake(.3); });
 when('lockUp', (v, e, run, fx, cam) => { cam.shake(.35); });
+
+// What the gate was in front of. Two newcomers opened it and didn't know what for: the ladder behind it was as dark
+// as before. So lamps hang down both sides of the way on, dead until the lock is open. Then they come on from below
+// to above, and the light goes on running up, as on the bones in FEVER: that's where it goes on.
+//   .prop('lampsUp', x, y, { to, w, n, lock })   x the middle, from y up to `to`, w to either side, n pairs, lock: which one
+PROPS.lampsUp = (H, m, q) => {
+  const w = q.w ?? 1.75, n = q.n || 5, d = q.d ?? -.66, P = Array.from({ length: n }, (_, i) => q.y + (q.to - q.y) * i / (n - 1));
+  for (const y of P) for (const s of [-1, 1]) {
+    m.at(q.x + s * w, y, d); m.box('bronze', -.19, .19, -.16, .19, .3, .16, .03, { tint: 1.5 }); m.box('bronze', -.16, -.29, -.13, .16, -.21, .13, .02, { tint: 1.5 }); m.box('painted', -.1, -.21, -.09, .1, .19, .09, .04, { hue: [.62, .5, .34] });
+    for (const a of [-.13, .13]) m.tube('bronze', [[a, -.24, .1], [a * 1.2, 0, .13], [a, .22, .1]], .018, 4, { tint: 1.4 }); m.tube('bronze', [[0, .26, -.1], [-s * .1, .3, -.3]], .05, 5);
+  }
+  m.at(); let on = null;
+  H.live.push((run, t) => {
+    const L = run.locks?.[q.lock || 0]; if (!L || !L.open) { on = null; return; } on ??= L.open >= 9 ? -99 : t;
+    if (Math.abs(run.p.x - q.x) > 34 || Math.abs(run.p.y - (q.y + q.to) / 2) > 24) return; const D = H.view.draw, u = t * 1.15 % 1.5;
+    P.forEach((y, i) => { const e = t - on - .12 - i * .13; if (e < 0) return; const pop = Math.exp(-e * 7), go = pop * 1.6 + .9 * Math.exp(-((((i + .5) / n - u) / .13) ** 2));
+      for (const s of [-1, 1]) { const x = q.x + s * w; D.beam(x, y - .16, x, y + .14, .16, WARM, 1.1 + go, d + .12); D.sprite(GLOW, x, y, 1.3 + 1.2 * go, WARM, .3 + .5 * go, d + .3); }
+      D.glow(q.x, y, 3.6, WARM, .05 + .1 * go, -.7); });
+  });
+};

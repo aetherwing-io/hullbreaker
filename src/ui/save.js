@@ -1,4 +1,5 @@
 import { ORDER } from '../levels/index.js';
+import { BEASTS, FIRST as TITAN, beastOf } from '../levels/beasts.js';
 import { KEY } from '../core/finale.js';
 
 // What we remember between visits. Storage may be full, blocked or absent
@@ -24,23 +25,41 @@ function moved(s) {
   const far = Math.max(here, ...open.map(place)), past = {}; for (const id of ORDER.slice(here + 1, far + 1)) past[id] = s.best?.[id] ? 1 : 0;
   return { ...s, at: ORDER[far], here: ORDER[here], past };
 }
-const blank = () => ({ far: 0, here: 0, done: false, past: {}, best: {}, taught: {}, heard: {}, climb: null, hound: false, news: 3, set: { sfx: 1, music: .8, voice: 1, auto: true } });
+const blank = () => ({ far: 0, here: 0, done: false, past: {}, best: {}, taught: {}, heard: {}, climb: null, others: {}, felled: {}, who: TITAN, guns: {}, hound: false, news: 3, set: { sfx: 1, music: .8, voice: 1, auto: true } });
+// One climb for each monster: the titan's is `climb`, as it always was, everybody else's is in `others`, by name.
+// felled: which of the others he has beaten (for the titan that's `done`). who: the one he was last at.
+// Until v2.3.3 a level opened by its link was written over the titan's climb. One like that is put where it belongs.
 // A half-finished climb: { level, from: { x, y, i } or null for its start, cells,
 // score, flags, seed, heat, tally, carry }. Anything odd is dropped, not repaired.
 const num = v => typeof v === 'number' && isFinite(v);
 const sane = c => (c && typeof c.level === 'string' && Array.isArray(c.cells) && c.cells.length > 0 && c.cells.length < 3 && c.cells.every(e => 'RASB'.includes(e)) && num(c.score) && num(c.seed) && (!c.from || (num(c.from.x) && num(c.from.y) && num(c.from.i))) ? c : null);
+// Whose climb is whose. Only a level that's still there and belongs to somebody counts.
+function ours(d, s) {
+  for (const b of BEASTS) if (b.id !== TITAN) { const c = sane(s.others?.[b.id]); if (c && beastOf(c.level) === b) d.others[b.id] = c; if (s.felled?.[b.id] === true) d.felled[b.id] = true; }
+  const c = sane(s.climb), who = c && beastOf(c.level)?.id; if (who === TITAN) d.climb = c; else if (who) d.others[who] ||= c;
+  if (BEASTS.some(b => b.id === s.who)) d.who = s.who;
+}
 function load() {
   const d = blank();
   try {
     let s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s === 'object') { s = moved(s); Object.assign(d.past, s.past); d.far = place(s.at || FIRST[s.far | 0]); d.here = Math.min(d.far, s.here ? place(s.here) : d.far); d.hound = !!s.hound; if (d.done = !!s.done) d.far = d.here = ORDER.length - 1; if (num(s.last?.g) && Array.isArray(s.last.seen)) d.last = { g: s.last.g, seen: s.last.seen.filter(l => typeof l === 'string') }; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.heard, s.heard); Object.assign(d.set, s.set); d.climb = sane(s.climb); d.news = s.news ?? (d.far || d.climb || Object.keys(d.taught).length ? 0 : 3); d.news |= LATER[d.climb?.level] || 0; }
+    if (s && typeof s === 'object') { s = moved(s); Object.assign(d.past, s.past); d.far = place(s.at || FIRST[s.far | 0]); d.here = Math.min(d.far, s.here ? place(s.here) : d.far); d.hound = !!s.hound; if (d.done = !!s.done) d.far = d.here = ORDER.length - 1; if (num(s.last?.g) && Array.isArray(s.last.seen)) d.last = { g: s.last.g, seen: s.last.seen.filter(l => typeof l === 'string') }; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.heard, s.heard); for (const k in s.guns) if (/^[RASB]{1,2}$/.test(k)) d.guns[k] = 1; Object.assign(d.set, s.set); ours(d, s); d.news = s.news ?? (d.far || d.climb || Object.keys(d.taught).length ? 0 : 3); d.news |= LATER[d.climb?.level] || 0; }
   } catch {}
   return d;
 }
 export const save = {
   ...load(),
-  put() { try { localStorage.setItem(KEY, JSON.stringify({ v: MOVED ? V : undefined, at: ORDER[this.far], here: ORDER[this.here], done: this.done, past: this.past, best: this.best, taught: this.taught, heard: this.heard, last: this.last, hound: this.hound, climb: this.climb, set: this.set, news: this.news })); } catch {} },
-  hold(climb) { try { this.climb = climb && JSON.parse(JSON.stringify(climb)); } catch { this.climb = null; } this.put(); },
+  // The climb he has in this monster, and how things stand there: 'down' when it's beaten and nobody has begun again, or 'up'.
+  of(who) { return (who === TITAN ? this.climb : this.others[who]) || null; },
+  stands(who) { return (who === TITAN ? this.done : this.felled[who]) && !this.of(who) ? 'down' : 'up'; },
+  // The monsters he may go to.
+  beasts() { return BEASTS.filter(b => !b.after || (b.after === TITAN ? this.done : this.felled[b.after]) || this.of(b.id)); },
+  put() { try { localStorage.setItem(KEY, JSON.stringify({ v: MOVED ? V : undefined, at: ORDER[this.far], here: ORDER[this.here], done: this.done, past: this.past, best: this.best, taught: this.taught, heard: this.heard, last: this.last, hound: this.hound, climb: this.climb, others: this.others, felled: this.felled, who: this.who, guns: this.guns, set: this.set, news: this.news })); } catch {} },
+  // null: there's nothing to go on with in `who`. A level that belongs to no monster (an arena) isn't kept.
+  hold(climb, who = climb ? beastOf(climb.level)?.id : TITAN) {
+    if (!who) return; let c = null; try { c = climb && JSON.parse(JSON.stringify(climb)); } catch { /* then there's none */ }
+    if (who === TITAN) this.climb = c; else if (c) this.others[who] = c; else delete this.others[who]; this.put();
+  },
   // Every level he may start at.
   open() { return ORDER.filter((id, i) => i <= this.far || this.best[id]); },
   // He has finished `id`: which one is next? The one after it, but not one he's been through before
@@ -55,6 +74,8 @@ export const save = {
   told(n) { if ((this.news | n) !== this.news) { this.news |= n; this.put(); } },
   fresh(id) { return !!LATER[id] && !(this.news & LATER[id]) && !this.best[id] && ORDER.includes(id) && ORDER.indexOf(id) < this.here; },
   begun(id) { if (LATER[id]) this.told(LATER[id]); },
+  // Every gun he has had in his life, by its key.
+  had(key) { if (!this.guns[key]) { this.guns[key] = 1; this.put(); } },
   taughtOne(k) { if (!this.taught[k]) { this.taught[k] = 1; this.put(); } },
   // Keeps the best of each figure separately. Returns which ones were beaten.
   // last: what he was told, so that nobody reads the same line twice in one climb.

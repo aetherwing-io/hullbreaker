@@ -26,7 +26,9 @@ function start(id, from, carry) {
   const keep = from ? { cells: run?.cells, score: run?.score, flags: run?.flags, heat: 0, seed: (run?.rng.s % 997) + 1, ...(from === 'next' ? { heat: run?.heat * .6, ...carry } : { from: run?.checkpoint }) } : { seed: +(q.get('seed') || 7), ...carry };
   if (q.has('at') && from !== 'next' && !(from === true && run?.checkpoint.i >= 0)) { const [x, y] = q.get('at').split(',').map(Number); keep.from = { x, y, i: -1 }; }
   if (q.has('cells') && !from) keep.cells = q.get('cells').split('');
-  if (!carry?.sure) Object.assign(keep, ui.knows());   // sure: a life that's lived again starts from exactly this
+  // sure: a life that's lived again starts from exactly this. ?manual, for our tools: what he has learnt is what the address says, nothing
+  // if it says nothing, as with the bot in Node (tools/bot.mjs). Or a film shows another run than the one that was measured.
+  if (!carry?.sure) Object.assign(keep, q.has('manual') ? { lessons: +(q.get('lessons') || 0), knowsLock: q.has('lock') } : ui.knows());
   aside('life', id, keep); run = new Run(LEVELS[id](), keep);
   if (carry?.from && !carry.sure && !footing(run, carry.from)) { delete keep.from; aside('life', id, keep); run = new Run(LEVELS[id](), keep); }
   warm(run);   // every enemy's map of the level, worked out before anyone moves
@@ -53,9 +55,9 @@ const aside = (k, ...a) => { try { return mark?.[k](...a); } catch (e) { unmark(
 // But once he has fallen it's the morning after (run.dawn, see view/ending.js), until somebody climbs
 // again: the last picture of the ending stays where it is, and under the name there's a menu.
 function title() {
-  const stay = !!run?.ending?.done && ui.fallen; mode = 'title'; paused = false; acc = 0;
+  const stay = !!run?.ending?.done && ui.dawn; mode = 'title'; paused = false; acc = 0;
   if (stay) { run.ending = null; run.dawn = true; }
-  else { run = new Run(LEVELS[ORDER[0]](), { seed: 7 }); run.god = true; run.dawn = ui.fallen; levelId = ORDER[0]; view.enter(run, view.level !== levelId); view.fade = 1; }
+  else { run = new Run(LEVELS[ORDER[0]](), { seed: 7 }); run.god = true; run.dawn = ui.dawn; levelId = ORDER[0]; view.enter(run, view.level !== levelId); view.fade = 1; }
   ui.title(run, stay); sound.enter(run, 'title');
 }
 function pause(on) { if (mark?.frozen || mode !== 'play' || on === paused || run.ending) return; paused = on; if (on) input.flush(); ui.pause(on); }
@@ -84,7 +86,7 @@ function step(dt) {
   if (held()) { view.fade = 0; acc = 0; return; }
   if (run.dawn) return;   // nobody walks any more
   if (into && !into.on) return;   // on the way over
-  const was = told?.(), i = was ? was.i : mode === 'play' ? input.read(view.shoulder(run)) : {}; aside('hands', i, run);
+  const was = told?.(), i = was ? was.i : mode === 'play' ? input.read(view.shoulder(run), run.p) : {}; aside('hands', i, run);
   acc += Math.min(steady(dt), .1) * run.slow * (aside('slow', i, dt) ?? 1);
   let n = 0;
   if (was) { acc = 0; for (const f = run.frame; n < was.n && (run.stop > 0 || run.frame - f < was.m) || run.frame - f < was.m; n++) run.step(i); }
@@ -95,7 +97,7 @@ function step(dt) {
   if (mode !== 'play') return;
   if (run.ending?.done) { title(); return; }
   if (run.over) { wait += dt; if (wait > 1.15) start(levelId, true); }
-  if (run.won && !run.ending) { wait += dt; if (run.out?.done && !(ui.talking && wait < 6) || wait > 9) { if (!ORDER.includes(levelId)) { title(); return; } mode = 'done'; ui.results(run); } }   // once he has left, or stood there for a moment
+  if (run.won && !run.ending) { wait += dt; if (run.out?.done && !(ui.talking && wait < 6) || wait > 9) { if (!ORDER.includes(levelId)) { ui.beaten(run); title(); return; } mode = 'done'; ui.results(run); } }   // once he has left, or stood there for a moment
 }
 function frame(now) {
   requestAnimationFrame(frame); if (aside('look')) { last = now; return; }

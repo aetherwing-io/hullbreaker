@@ -29,6 +29,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 /* Dark enough round the letters to read over white paint. */
 #hud .tr{--halo:0 0 .1em rgba(7,18,24,1),0 0 .22em rgba(7,18,24,.95),0 0 .5em rgba(7,18,24,.9),0 0 1em rgba(7,18,24,.75);position:absolute;right:var(--r);top:var(--t);text-align:right}
 #hud .armor,#hud .gun,#hud .tr{opacity:0;transition:opacity .7s,transform .7s}
+#hud .gun{opacity:.55}   /* never gone: whoever doesn't see it thinks he has lost his gun */
 #hud .armor.show,#hud .gun.show,#hud .tr.show{opacity:1;transition:opacity .05s}
 .armor{display:flex;gap:.3rem;height:1.5rem}
 .armor i{position:relative;width:2.15rem;height:1.5rem;background:rgba(7,18,24,.62);clip-path:polygon(0 0,82% 0,100% 28%,100% 100%,18% 100%,0 72%)}
@@ -38,6 +39,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .armor .in b{animation:plate .17s calc(var(--i)*70ms) var(--drop) backwards}
 .armor .off{clip-path:none;background:none}.armor .off b{animation:shed .55s calc(var(--i)*60ms) var(--drop) both}
 .armor.last .on b{animation:last .5s steps(2) infinite}
+.armor.full .on b{animation:full .5s calc(var(--i)*45ms) both}@keyframes full{0%,100%{filter:none;transform:none}35%{filter:brightness(1.9) saturate(.55);transform:scaleY(1.14)}}
 @keyframes plate{0%{transform:translateY(-140%)}}
 @keyframes shed{0%{transform:none;background:#fff}15%{background:var(--orange)}to{transform:translate(.6rem,7rem) rotate(64deg);opacity:0}}
 @keyframes last{to{background:#ff3a22}}
@@ -74,6 +76,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 /* The halves meet at 0, .21 and .35 s: the three clacks of the 'dry' sound. Between them it hangs open. */
 @keyframes dry{0%{transform:translate(-6px,3px)}9%{transform:translate(19px,-4px)}26.25%{transform:translate(-6px,-3px)}33%{transform:translate(14px,4px)}43.75%{transform:translate(-5px,2px)}53%{transform:translate(5px,0)}64%,to{transform:none}}
 #hud:has(.boss.on) .word.ab{top:4.3rem}   /* a step lower beside a boss's bar, or it lies on its left end */
+#hud .word .which{all:unset;display:inline-flex;align-items:center;gap:.3em;margin-left:.35em}.ring{width:2.1em;height:2.1em;margin:-.55em 0;overflow:visible}.ring circle{fill:rgba(7,18,24,.75);stroke:var(--c,var(--bone));stroke-width:5}.ring path{fill:var(--c)}.ring .eye{fill:var(--ink)}.which .way{width:1.25em;height:1.25em;fill:currentColor}
 #hud .word.ab{color:var(--acid)}#hud .word.mu{color:var(--pink)}
 #hud .word.go{animation:shout 2.5s both}
 @keyframes shout{0%{opacity:0;transform:scale(1.9)}5%{opacity:1;transform:none}10%{opacity:0}14%,20%{opacity:1}24%{opacity:0}28%,88%{opacity:1}to{opacity:0}}
@@ -91,6 +94,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 
 .boss{position:absolute;left:50%;top:var(--t);width:38rem;margin-left:-19rem;text-align:center;opacity:0;transform:translateY(-6rem);transition:transform .25s var(--drop),opacity .01s .25s}
 .boss.on{opacity:1;transform:none;transition:transform .22s var(--slam)}
+.boss.told .bname{opacity:0;transition:opacity .8s}
 .bname{font-family:"Hull Heavy";font-size:1.55rem;letter-spacing:.2em;text-indent:.2em;margin-bottom:.45rem;text-shadow:0 .1em 0 rgba(7,18,24,.8),0 0 .5em var(--ink),0 0 .5em var(--ink)}
 .bbar{position:relative;height:1rem;background:rgba(7,18,24,.72);clip-path:polygon(.5rem 0,calc(100% - .5rem) 0,100% 50%,calc(100% - .5rem) 100%,.5rem 100%,0 50%)}
 .bbar i{position:absolute;inset:.16rem .3rem;transform-origin:0 50%}
@@ -131,6 +135,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .fuse .duo,.fuse>b{position:absolute;will-change:transform}.fuse .cap{position:absolute;inset:0;width:100%;filter:drop-shadow(0 .3rem 1rem rgba(7,18,24,.8))}.fuse .L .b,.fuse .R .a{display:none}
 .fuse>b{font:400 5rem/1 "Hull Heavy";white-space:nowrap;text-shadow:0 .08em 0 rgba(7,18,24,.9),0 0 .3em rgba(7,18,24,.9);opacity:0}
 .fuse .spark{position:absolute;left:50%;top:50%;opacity:0}.fuse u{position:absolute;left:-.2rem;top:-3.6rem;width:.4rem;height:3.6rem;background:#fff;transform-origin:50% 100%}.fuse u:nth-child(1){transform:rotate(0deg) translateY(-6.2rem)}.fuse u:nth-child(2){transform:rotate(-22deg) translateY(-6.6rem)}.fuse u:nth-child(3){transform:rotate(22deg) translateY(-6.6rem)}.fuse u:nth-child(4){transform:rotate(-48deg) translateY(-8.4rem)}.fuse u:nth-child(5){transform:rotate(48deg) translateY(-8.4rem)}.fuse u:nth-child(6){transform:rotate(180deg) translateY(-6.2rem)}.fuse u:nth-child(7){transform:rotate(158deg) translateY(-6.6rem)}.fuse u:nth-child(8){transform:rotate(202deg) translateY(-6.6rem)}.fuse u:nth-child(9){transform:rotate(132deg) translateY(-8.4rem)}.fuse u:nth-child(10){transform:rotate(228deg) translateY(-8.4rem)}
+.offer.lite div{top:-1.15rem;gap:.55rem}.offer.lite .cap{width:3rem}.offer.lite b{font-size:1.45rem}.offer.lite em{font-size:1.25rem;top:calc(100% + .35rem)}.offer.lite.dim{opacity:0}.offer.bare .cap,.offer.bare b{display:none}.offer.lite.bare em{top:.25rem}
 .offer.turn b{animation:offerturn .22s var(--slam)}@keyframes offerturn{0%{transform:scale(1.35);color:var(--acid)}}
 .teach .aim{position:absolute;width:calc(var(--m)*3.5);height:calc(var(--m)*3.5);transform:translate(-50%,-50%) translateY(var(--dy));overflow:visible;fill:none;stroke:var(--bone);stroke-width:2.2;filter:drop-shadow(0 0 2px rgba(7,18,24,.95))}.teach.hit .aim{display:none}
 .teach .aim path{animation:aim 1s var(--slam) infinite}@keyframes aim{0%{transform:scale(1.22)}22%,to{transform:none}}
@@ -238,18 +243,29 @@ h1 .r{transform:translate(70px,66px) rotate(1.3deg);transform-origin:4400px 1000
 .go h1 .s,.go .tag,.go .menu,.go .keys{opacity:0!important;animation:none!important;transition:opacity .08s}.go:before{opacity:0;transition:opacity .3s}
 [data-ui=boot] h1{animation:boot 1.1s steps(2) infinite}@keyframes boot{50%{opacity:.55}}
 .credits #title .menu,.credits #title .keys{visibility:hidden}
+.credits #title:before{animation:dawn .8s both}   /* the morning grows dark behind the name instead of blinking */
 .toll #title :is(.menu,.keys){visibility:hidden;animation:none!important}
 .trip{position:relative;display:grid;grid-template-columns:auto repeat(3,auto) 1fr;gap:0 1.9rem;width:max-content;max-width:min(48vw,88vh);margin-top:3.2vh;font-size:min(1.5rem,2.3vh);line-height:1.5;letter-spacing:.06em;text-shadow:0 0 .4em var(--ink);animation:dawn 1.6s 3.4s both}
 .trip .h{font-size:.72em;line-height:2;letter-spacing:.14em;opacity:.6}.trip .n{text-align:right;font-variant-numeric:tabular-nums}.trip .all{margin-top:.45em;padding-top:.3em;border-top:.1rem solid rgba(239,230,210,.35);margin-right:-1.9rem;padding-right:1.9rem;color:#fff}.trip span:nth-child(5n):not(.h):not(.all){opacity:.7;font-size:.86em;align-self:center;letter-spacing:.12em}.trip .all:nth-of-type(5n){margin-right:0;padding-right:0;color:var(--acid)}
 .trip i{position:absolute;left:100%;bottom:.1em;margin-left:1.6em;font-size:1.15em;line-height:1;white-space:nowrap;font-style:normal;visibility:hidden}.trip u{text-decoration:none}.dawn .trip i{visibility:visible;animation:tap 1.2s infinite}
 @media (max-aspect-ratio:11/10){.trip{max-width:92vw;font-size:max(13.5px,min(2vw,1.9vh))}.trip i{margin-left:.7em}}   /* a narrow window: the picture is below it, not beside it */
 @media (max-height:520px){.trip{font-size:max(11.5px,3.05vh);line-height:1.27;margin-top:1.2vh;gap:0 1.5rem}.trip .h{line-height:1.5}.trip .all{margin-top:.25em;padding-top:.2em}}   /* a phone: big enough to read */
-.dawn #title.in .menu,.dawn #title .keys{animation:dawn 1.6s .3s both}@keyframes dawn{0%{opacity:0}}   /* after the ending the picture stays, and the menu comes to it */
+.dawn #title.in .menu,.dawn #title .keys,.dawn #title .ridge{animation:dawn 1.6s .3s both}@keyframes dawn{0%{opacity:0}}   /* after the ending the picture stays, and the menu comes to it */
 /* A narrow window: the name across the top, and what it's about underneath. */
 @media (max-aspect-ratio:11/10){
   h1{margin-top:7vh;width:min(84vw,62vh)}.tag{font-size:min(3.6vw,2.66vh)}
   #title:before{background:linear-gradient(180deg,rgba(4,12,17,.82),rgba(4,12,17,.6) 34%,transparent 52%),linear-gradient(96deg,rgba(4,12,17,.8),rgba(4,12,17,.4) 30%,transparent 44%),linear-gradient(0deg,rgba(4,12,17,.8),transparent 18%)}
 }
+
+/* The monsters, at the foot of the title: the one he's on, and who stands beside it (ui/ridge.js). */
+#title .ridge{position:absolute;right:calc(var(--r) + 1rem);bottom:calc(var(--b) - .8rem);display:grid;grid-template-columns:auto auto auto;align-items:center;white-space:nowrap;text-shadow:0 .08em 0 rgba(7,18,24,.9),0 0 .4em rgba(7,18,24,1),0 0 1em rgba(7,18,24,.9)}
+#title .ridge b{font:400 2.1rem/1 "Hull Heavy";padding:0 .35rem;min-width:7.4rem;text-align:center}
+#title .ridge button{all:unset;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:.8rem;min-height:max(44px,3.6rem);min-width:44px;padding:0 .9rem;font-size:1.35rem;letter-spacing:.1em}#title .ridge span{min-width:7rem}
+#title .ridge i{font-style:normal;opacity:.6}#title .ridge button:hover i{opacity:1}#title .ridge .way{width:1.5rem;height:1.5rem;fill:var(--orange);stroke:var(--ink);stroke-width:1.6;paint-order:stroke;overflow:visible}
+#title .ridge button:hover .way{animation:tap .7s infinite}.credits #title .ridge,.toll #title .ridge{visibility:hidden}#title .tag.hush{visibility:hidden}.row.shut .lab{color:#8f8c80}.row.shut:before{filter:grayscale(1) brightness(.75)}
+@media (max-aspect-ratio:11/10){#title .ridge{right:0;left:0;bottom:calc(var(--b) + 2.6rem);justify-content:center}}
+@media (pointer:coarse){#title .menu .row{--pad:max(.32em,calc(22px - .5em));padding-top:var(--pad);padding-bottom:var(--pad)}#title .menu .row:before{top:var(--pad)}}.tablet[data-scheme=touch] #title .keys{font-size:max(1.05rem,15px)}   /* fingers, and eyes an arm's length away (hb-a383) */
+@media (max-height:520px){#title .ridge b{font-size:2.4rem}#title .ridge button{font-size:1.7rem}}
 
 /* ---- Chart, between levels */
 #done{visibility:hidden}[data-ui=done] #done{visibility:visible;pointer-events:auto}

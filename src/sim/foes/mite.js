@@ -6,13 +6,15 @@ import { mind, sense, predict, route, jumpTo, turn, done, nerve, cover, note, le
 // round, top, sides and underneath. The swarm splits to both sides of you
 // (under the ledge, or over your head), then leaps in pairs: one from where
 // you're looking, one from behind, timed for where the first makes you go.
-// Kill one and the rest break for cover. Big ones carry two small ones.
+// Kill one and the rest break for cover. Big ones carry two small ones: crumbs. Those are easily missed, so
+// a crumb bites only in its leap, never by a touch, and glows for all of SAYS before it.
 // { den: 1 } circles the ledge it lands on, top and underside, until RIG comes near;
 // { den: 2 } keeps to the top and paces.
 // { den: 2, yard: 1.2 } no further than that from where it landed: a heap, or a row. It minds RIG only
-// once it sees him, so not through a gate, and from { wake: 3.5 } metres.
+// once it sees him, so not through a gate, and from { wake: 3.5 } metres. Until then the swarm leaves it be too.
 const HOP = know({ jump: 5.2, speed: 12.5, run: 7, g: 46, w: .3, h: .7 });
 const G = HOP.g, UP = [0, -Math.PI / 2, Math.PI, Math.PI / 2], NX = [0, 1, 0, -1], NY = [1, 0, -1, 0];
+const SAYS = .48;
 const THICK = { plate: 1.25, rib: .95 };
 
 export const mite = {
@@ -25,7 +27,7 @@ export const mite = {
   },
   onDie(run, f) {
     done(f);
-    if (f.size > 1.3) for (const s of [-1, 1]) run.addFoe('mite', f.x + s * .2, f.y + .3, { size: .72, vx: s * run.rng.range(4, 7), vy: run.rng.range(9, 13), scare: .5 });
+    if (f.size > 1.3) for (const s of [-1, 1]) run.addFoe('mite', f.x + s * .2, f.y + .3, { size: .72, vx: s * run.rng.range(4, 7), vy: run.rng.range(9, 13), scare: .5, crumb: true, touch: 0 });
     // A quick kill rattles the ones who saw it.
     const n = nerve(run);
     for (const q of run.foes) if (q.k === 'mite' && q !== f && !q.dead && q.o && q.st !== 'wind' && hypot(q.x - f.x, q.y - f.y) < 5.5) { q.scare = run.rng.range(.55, 1) * (1.15 - n * .7); q.cw = q.dir = away(run, q); done(q); }
@@ -123,7 +125,7 @@ function swarm(run) {
   const p = run.p, T = run.T, dt = Math.min(.1, run.time - (S.t ?? run.time)), n = nerve(run); S.t = run.time; S.frame = run.frame;
   const home = S.home = p.on || T.ground(p.x, p.y + .3)?.o, at = home && T.ground(p.x, p.y + .3);
   S.level = at && p.y - at.y < 4;
-  const all = run.foes.filter(f => f.k === 'mite' && !f.dead && f.o && !(f.scare > 0) && f.st !== 'leap' && f.st !== 'drop' && f.st !== 'hop');
+  const all = run.foes.filter(f => f.k === 'mite' && !f.dead && f.o && !(f.den && f.wake) && !(f.scare > 0) && f.st !== 'leap' && f.st !== 'drop' && f.st !== 'hop');
   // Anyone on his ledge, or within a jump of him, is in the ring.
   const ring = !S.level ? [] : all.filter(f => f.st === 'wind' || f.o === home && Math.abs(f.ax - p.x) < 13 || f.e === 0 && Math.abs(f.ay - at.y) < .6 && Math.abs(f.ax - p.x) < 9);
   S.ranks.clear();
@@ -163,7 +165,7 @@ function swarm(run) {
   return S;
 }
 const send = (run, f) => { f.side = -f.side; f.cross = run.time + 2.4; };
-function wind(f, t, k) { f.tell = t; f.pairK = k; f.ready = false; to(f, 'wind'); }
+function wind(f, t, k) { f.tell = f.crumb ? Math.max(t, SAYS) : t; f.pairK = k; f.ready = false; to(f, 'wind'); }
 function sideOf(T, home, f, p) {
   if (f.o !== home || f.e === 0) return Math.sign(f.ax - p.x) || f.side;
   const [a, L] = rim(T, home, f.e, f.ax, f.ay), [b] = rim(T, home, 0, p.x, 0); return ((a - b) % L + L) % L < L / 2 ? 1 : -1;
@@ -231,7 +233,7 @@ function clear(T, f, v, goal) { let x = f.ax + NX[f.e] * .2, y = f.ay + .3; for 
 function loose(f) { f.o = f.on = null; f.vx ||= 0; f.vy = Math.min(f.vy || 0, 0); to(f, 'drop'); }
 function launch(run, f, v, st) {
   f.x = f.ax + NX[f.e] * .15; f.y = f.ay + (f.e === 2 ? -f.h : .05);
-  f.vx = v.vx; f.vy = f.e === 2 ? Math.min(v.vy, 2) : v.vy; f.dir = Math.sign(v.vx) || f.dir; f.o = f.on = null; f.from = f.y; to(f, st);
+  f.vx = v.vx; f.vy = f.e === 2 ? Math.min(v.vy, 2) : v.vy; f.dir = Math.sign(v.vx) || f.dir; f.o = f.on = null; f.from = f.y; if (f.crumb) f.touch = st === 'leap' ? 1 : 0; to(f, st);
 }
 function spring(run, f) {
   const p = run.p, s = sense(run, f), n = nerve(run), dir = Math.sign(p.x - f.x) || 1, t = clamp(Math.abs(s.dx) / 13, .28, .6);
@@ -252,7 +254,7 @@ function fly(run, f, dt) {
   if (f.y < run.kill - 6) f.dead = f.lost = true;
 }
 function land(run, f, o, e, x, y) {
-  const was = f.st; f.o = o; f.e = e; f.ax = x; f.ay = y; f.vx = f.vy = 0; f.skip = null; done(f); f.gone = 0; f.ready = false;
+  const was = f.st; if (f.crumb) f.touch = 0; f.o = o; f.e = e; f.ax = x; f.ay = y; f.vx = f.vy = 0; f.skip = null; done(f); f.gone = 0; f.ready = false;
   f.hold = was === 'leap' ? run.rng.range(.5, 1) * (1.2 - nerve(run) * .6) : Math.min(f.hold, .35);
   f.side = Math.sign(f.x - run.p.x) || 1; f.cross = 0; seat(f); to(f, 'run');
   if (was === 'leap') run.emit('tap', { x: f.x, y: f.y, f });

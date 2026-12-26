@@ -28,9 +28,11 @@ const open = (t, w) => {   // how far the plate stands open, in radians. A wide 
   const k = clamp(a / .1, 0, 1); return lerp(.1, far, k) + (k === 1 ? Math.exp(-(a - .1) * 11) * Math.sin((a - .1) * 40) * .3 : 0);
 };
 
+// How high the deck is now that somebody's going to land on: a lift doesn't wait.
+const deck = L => L.up + (L.o.py || 0);
 export class Doors {
-  constructor(view) { this.view = view; this.list = []; this.pools = null; }
-  clear() { this.list.length = 0; for (const a of Object.values(this.pools || {})) for (const m of a) m.count = 0; }
+  constructor(view) { this.view = view; this.list = []; this.falls = []; this.pools = null; }
+  clear() { this.list.length = this.falls.length = 0; for (const a of Object.values(this.pools || {})) for (const m of a) m.count = 0; }
   make() {
     const pool = (geo, mat, cast) => { const m = new THREE.InstancedMesh(geo, mat, MAX); m.count = 0; m.frustumCulled = false; m.castShadow = cast; m.receiveShadow = cast; this.view.scene.add(m); return m; };
     const of = (key, fn, cast) => { const a = []; once(key, this.view, fn).traverse(m => { if (m.isMesh) a.push(pool(m.geometry, m.material, cast)); }); return a; };
@@ -54,8 +56,13 @@ export class Doors {
       const e = clamp((q.t - .04) * 20, 0, 1) * clamp((LID.wait - q.t) * 30, 0, 1), x = q.x - q.side * q.w * .3, up = .05 + Math.sin(th) * q.w * .35;   // somebody looks out from under it
       if (e > 0) for (const d of [-.09, .09]) D.glow(x + d, q.y + up, .2, EYES, e, .5);
     }
-    for (const f of run.foes) if (f.landing && !f.lid && !f.dead && f.sky) {
-      const k = clamp((f.sky - f.y) / Math.max(1, f.sky - f.landing.y), 0, 1), r = f.w * lerp(.45, .85, k); this.put('shade', f.landing.x, f.landing.y + .02, 0, false, 0, r, 1, Math.min(.6, r));
+    // What they've kicked loose, ahead of them: seen from the side it shows where, whatever the camera does with the deck.
+    const fx = this.view.fx; this.falls = this.falls.filter(q => (q.t += dt) < 1.6);
+    for (const q of this.falls) { q.y = deck(q.on); const gone = q.t * q.t * 15 + q.t * 5.5;   // how far the first of it has come
+      while (q.n < 11 && q.t > q.n * .024) { const i = q.n++, x = q.x + Math.sin(i * 12.9) * Math.max(.5, q.w * .5); fx.crumb(x, q.from - Math.random() * .6, () => deck(q.on), .2 + (i * 5 % 4) * .09); }
+      if (gone > q.from - q.y && q.hit < 6 && q.t > q.next) { q.hit++; q.next = q.t + .045; const x = q.x + (Math.random() - .5) * Math.max(1, q.w); fx.smoke(x, q.y + .1, 2, [.46, .42, .34], 2.2, { w: .24, op: .5, life: .5 }); } }
+    for (const f of run.foes) if (f.landing && !f.lid && !f.dead && f.sky) { const at = deck(f.landing);
+      const k = clamp((f.sky - f.y) / Math.max(1, f.sky - at), 0, 1), r = f.w * lerp(.45, .85, k); this.put('shade', f.landing.x, at + .02, 0, false, 0, r, 1, Math.min(.6, r));
     }
   }
 }
@@ -68,6 +75,7 @@ export function squeeze(view, f, o) {
 export function free(view, o) { view.scene.add(o.g); o.hole.removeFromParent(); o.hole = null; }
 
 when('lid', (v, e) => { v.foes.doors.list.push({ t: 0, x: e.x, y: e.y, w: e.w, a: e.a, side: e.side }); });
+when('dropIn', (v, e) => { v.foes.doors.falls.push({ t: 0, x: e.x, y: e.y, on: e.on, from: e.from, w: e.f.w, n: 0, hit: 0, next: 0 }); });
 when('lidOpen', (v, e, run, fx) => {
   const p = fx.at(e.x, e.y + .3, .3); fx.light(p, ACID, 18, 6, .18); fx.smoke(e.x, e.y + .1, 5, [.34, .36, .22], 2.4, { w: .24, op: .3, life: .5 });
   for (let i = 0; i < 7; i++) fx.spark(fx.at(e.x + (Math.random() - .5) * e.w, e.y + .1, .5), fx.dir(e.x, (Math.random() - .5) * 7, 4 + Math.random() * 6, 1), [1.5, .9, .35], .35, .04, 30);

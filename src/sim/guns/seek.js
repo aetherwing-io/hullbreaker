@@ -1,5 +1,5 @@
 import { shoot, fired } from './index.js';
-import { alive, fair, mid, within, seek, targets, capsuleAt, steer, reach, obstacle } from './kit.js';
+import { alive, fair, mid, within, seek, targets, capsuleAt, steer, reach, meant } from './kit.js';
 import { kick } from './rivet.js';
 import { hypot } from '../../core/math.js';
 
@@ -12,9 +12,9 @@ export const guns = {
     fire(run, g, dt, hold, m) {
       if (!hold || g.t > 0) return;
       g.t = .33;
-      const wide = run.rng.range(.85, 1.15), cap = sighted(run, m), volley = {}, straight = !cap && obstacle(run, m, 14) && !seek(run, m.ex, m.ey, m.a, { range: 20, cone: 1.6 });
+      const wide = run.rng.range(.85, 1.15), cap = sighted(run, m), volley = {}, straight = !cap && !seek(run, m.ex, m.ey, m.a, { range: 20, cone: 1.6 }) && meant(run, m);
       // Thrown wide, but not into the wall he's hanging on, and straight at one that's in the way with nobody about.
-      for (const side of [1, -1]) shoot(run, m, 'dart', 'S', m.a + side * (straight ? .05 : reach(run, m.ex, m.ey, m.a + side * wide, 2.6).w ? -.12 : wide), 19, { dmg: 6, life: 1.9, r: .24, aim: m.a, side, cap, volley });
+      for (const side of [1, -1]) shoot(run, m, 'dart', 'S', straight ? Math.atan2(straight.y - m.y, straight.x - m.x) + side * .05 : m.a + side * (reach(run, m.ex, m.ey, m.a + side * wide, 2.6).w ? -.12 : wide), 19, { dmg: 6, life: 1.9, r: .24, aim: m.a, side, cap, volley });
       kick(run, .4);
       fired(run, 'dart', m);
     },

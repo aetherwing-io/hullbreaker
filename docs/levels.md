@@ -17,8 +17,9 @@ Across, every number belongs to its wall (0 is the left edge). Height counts fro
 |---|---|---|
 | one jump | 3.6 | 7.5 |
 | double jump | 6.3 | 12.3 |
+| double jump, then FLAK straight down | 8.4, at best 9.4 | |
 
-A dash adds about 4 in any direction, and he climbs walls that aren't `slick` at 7.4 m/s; he runs 10.2 m/s and is .72 wide. The main way asks for less: 3.2 up or 6 across with one jump, 5.5 up with two. That margin is what makes it feel fair, so don't build to the limit. Slide, long jump, wall run and dive are never needed to get on.
+A dash adds about 4 in any direction, and he climbs walls that aren't `slick` at 7.4 m/s; he runs 10.2 m/s and is .72 wide. The main way asks for less: 3.2 up or 6 across with one jump, 5.5 up with two. That margin is what makes it feel fair, so don't build to the limit. Slide, long jump, wall run, dive and a gun's kick are never needed to get on. (FLAK's kick is a short cut: 7.2 up works in 78 of 100 tries. After a single jump it brings nothing.)
 
 ## The pieces
 | call | what | worth knowing |
@@ -44,11 +45,12 @@ A fall costs one armor and the line reels him back to his last firm footing. It 
 - **What he needs hangs where he runs and where he jumps.** A cell at chest height on a ramp was jumped over by 10 of 24 bots; a head higher it was 2.
 - **A cell in his line of fire changes before he gets there.** Use `keep` if it has to be this one.
 - **No open end that isn't the way.** Railings come by rule at corners with nothing in reach (`rails()`): don't draw them, give him somewhere to go. Close a deck that ends over a pit.
+- **Show what a gate has opened.** Two newcomers opened one and didn't know what for. `.prop('lampsUp', x, y, { to, lock })` hangs lamps along the way on that come on from below to above once the lock is open. Climbing lamps mean "this is the way up" everywhere.
 - **After a boss, show the way on**: light it, and let the picture go there for a moment. The camera can't look round a corner, so use an arrow there. (Near one it leans up to a quarter of the turn, so a jump round it is never blind.)
-- **Nobody appears out of nothing.** One in four once did, the first crab of the game among them. Now the game sees to most of it (`sim/foes/settle.js`, `enter.js`):
-  - Whoever sleeps (`asleep`), has a `den` or stands on a `post` is in place before RIG can see it, whatever the wave's box says. `den: 2, yard: 1.2` lets crabs wait as a heap. While his first big guns darken the picture (`run.fusing > 0`), nobody asleep wakes up.
+- **Nobody appears out of nothing.** One in four once did, the first crab of the game among them. Now the game sees to it (`sim/foes/settle.js`, `enter.js`):
+  - Whoever sleeps (`asleep`), has a `den` or stands on a `post`, and every eye and carrier, is in place before RIG can see it, whatever the wave's box says. `den: 2, yard: 1.2` lets crabs wait as a heap. While his first big guns darken the picture (`run.fusing > 0`), nobody asleep wakes up.
   - Any other crab, hound, platelet, bulwark or mast comes when he enters the box. If he could see the spot, it climbs out from under a plate in the deck or falls in over the top edge, perhaps a few metres beside the number you wrote. A plate needs a deck that holds still: `plate`, `girder`, `rib` or `food`, not one that moves, crumbles or can be shot down.
-  - Phages, flyers, eyes and carriers get no entrance yet. Start their box early.
+  - Phages and flyers come in over the top edge, or from the side if there's a roof. The spot you write is only roughly where they start.
   - CHILLS and NAUSEA have a stricter rule of their own: `settle(run)` in the level's step.
 - **Enemies only shoot from inside the picture**: `framed: true`. `seen: .35` is how long an eye must have been in view. Without `seen` it waits until he stands still, and quick players are hardly shot at.
 - **At most about four in ten are crowd** (crabs and flyers), rarely more than six on screen. Everybody else is a small fight with one question.

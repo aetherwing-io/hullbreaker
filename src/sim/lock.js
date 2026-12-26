@@ -32,6 +32,8 @@ export function stepLocks(run, dt) {
     if (u === 1) { q.b.live = false; q.open = 9; run.emit('lockUp', { x: q.x, y: q.y1 }); }
   }
 }
+// A shut gate just past a corner: from the corner his shots reach it (guns/round.js). b: the bend, dir: which way, y: how high.
+export const gated = (run, b, dir, y) => run.locks.some(q => !q.open && (q.x - b.x) * dir > 0 && Math.abs(q.x - b.x) < 8 && y > q.y0 - 1 && y < q.y1);
 function turn(run, q) {
   if (q.open || q.wait > 0 || !q.c) return;
   // Whoever has opened one before doesn't have to do it step by step again.

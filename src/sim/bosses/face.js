@@ -20,6 +20,7 @@ const TEARY = 270, SPRAY = { wait: .3, on: 2.6, half: 2.1, v: 22, over: 3.4 };  
 const POSTS = [[-10.4, -4.9], [10.4, -4.9], [0, 10.6]];           // clamps, from the eye's centre
 export const DUCTS = [-19.5, -14.6, -5.2, 5.2, 14.6, 19.5];       // where it weeps, from the eye's centre
 export const FINGERS = [-4.8, -1.6, 1.6, 4.8];
+const STAB = 1.2;   // half as wide as a finger looks, give or take RIG's elbow
 
 function makeEye(run, i, shut) {
   const L = run.level, [dx, y] = [HEAD.eye1, HEAD.eye2, HEAD.eye3][i], last = i === 2;
@@ -48,7 +49,7 @@ export const face = {
     for (const q of b.eyes) look(run, b, q, dt);
     if (b.stage === 1 && b.t > 1.9 && !b.said) { b.said = true; run.emit('say', { id: 'face_1' }); }
     if (b.mine > 0 && (b.mine -= dt) <= 0) run.emit('say', { id: b.own === 1 ? 'face_4' : 'face_5' });   // it noticed
-    if (!b.spared) b.hp = left(run, b);   // spared: the bar goes as it is, nobody emptied it
+    if (!b.spared) b.hp = left(run, b) * (1 - (b.sunk || 0) / 4 * .94);   // spared: the bar goes as it is, nobody emptied it
     if (!b.pleaded && last && b.hand.slap) { b.pleaded = true; b.fear = 1; run.emit('say', { id: 'face_2' }); run.emit('faceHalf', {}); }
     b.focus = { x: e.x, y: e.y, k: last ? .45 : .5, ky: last ? .5 : .3 }; b.view = last ? 7 : 5.5; if (b.stage === 2 && below(run, e)) { b.focus.ky = .55; b.view = 13; }   // from down there you have to see who's crying
     if (!last && e.clamps[2] && !e.clamps[0] && !e.clamps[1]) { b.focus.y += 5; b.focus.ky = .5; b.view = 9; }
@@ -83,7 +84,7 @@ export const face = {
 
     // Bare, it tires: heavy-lidded after every stare, for longer the longer this goes on.
     // So hiding from each one and shooting in between always gets there.
-    { const lash = last && (b.hand.st === 'warn' || b.hand.st === 'rake'); e.want = e.flinch > 0 ? .86 : e.nip > 0 ? .5 : .04 + b.fear * .06 + (lash ? .7 : last && b.hand.st === 'dug' ? (b.hand.t < .95 ? 0 : .7) : b.rest > 0 ? .24 : 0); e.flinch = Math.max(0, e.flinch - dt); b.rest = Math.max(0, (b.rest || 0) - dt); if (e.bare) e.bareT = (e.bareT || 0) + dt; }
+    { const lash = last && (b.hand.st === 'warn' || b.hand.st === 'rake'); e.want = e.flinch > 0 ? .86 : e.nip > 0 ? .5 : e.nod > .5 ? .94 : .04 + (last ? (b.sunk || 0) * .08 : 0) + b.fear * .06 + (lash ? .7 : last && b.hand.st === 'dug' ? (b.hand.t < .95 ? 0 : .7) : b.rest > 0 ? .24 : 0); e.flinch = Math.max(0, e.flinch - dt); b.rest = Math.max(0, (b.rest || 0) - dt); if (e.bare) e.bareT = (e.bareT || 0) + dt; }
     if (b.st === 'idle') {
       e.pupil = damp(e.pupil, .3 + b.fear * .15 + Math.sin(b.t * 9) * .04, 5, dt);
       b.wait -= dt;
@@ -113,7 +114,7 @@ face.danger = (run, b, x, y, t) => {
     const u = h.st === 'rake' ? h.t + t : t - (h.W - h.t);
     if (u > -.12 && u < .45) {
       if (h.side) { if (y < h.sy + 1.1 && y + 1.7 > h.sy - .9 && x > Math.min(h.xa, h.xb) - 1.6 && x < Math.max(h.xa, h.xb) + 1.6) d = Math.max(d, 1); }
-      else if (y < h.y0 + 2 && y + 1.7 > h.y1 - .5) for (const f of FINGERS) { const o = Math.abs(x - h.x - f); if (o < .95) d = Math.max(d, 1); else if (o < 1.3) d = Math.max(d, .35); }
+      else if (y < h.y0 + 2 && y + 1.7 > h.y1 - .5) for (const i of h.on) { const o = Math.abs(x - h.x - FINGERS[i]); if (o < STAB + .2) d = Math.max(d, 1); else if (o < STAB + .6) d = Math.max(d, .35); }
     }
   }
   if (j.st === 'warn' || j.st === 'snap') { const x0 = run.level.head[0] + 15, u = j.st === 'warn' ? t - (.78 - j.t) : j.t + t; if (u > -.15 && u < .35 && x > x0 - .6 && x < x0 + 14.6 && y > HEAD.lip - 1 && y < HEAD.lip + 8.8) d = 1; }
@@ -169,20 +170,20 @@ function arm(run, b, e) {
     f.onDie = () => { e.clamps[i] = false; b.fear = Math.min(1, b.fear + .1); e.shake = .6; run.emit('platePop', { x: f.x, y: f.y + 1.2, i, eye: e.i }); run.shake(f.x, f.y, .5); if (!e.clamps.some(Boolean)) bare(run, b, e); else if (e.clamps.filter(Boolean).length === 1) b.seek = 2.6; };
     b.parts.push(f);
   });
-  const last = e.i === 2, second = e.i === 1, hp = last ? LAST : second ? TEARY : EYE, h = b.hand;
+  const last = e.i === 2, second = e.i === 1, hp = last ? LAST : second ? TEARY : EYE, h = b.hand; if (second) hold(run, 4);
   const f = b.iris = foe(run, e.x, e.y, 2.9, { hp, worth: last ? BAR[2] : second ? 3 * BAR[0] + BAR[1] : BAR[1], points: last ? 6000 : 3000, heat: .3, ghost: !last && !second, eye: e.i, pupil: true });
   const felt = at => { if (at?.k !== 'burn') e.felt = .12; };   // what goes on burning makes no noise
   // The second one cries with its lower lid drawn up: from underneath there's only lid. You have to be level with it.
-  f.guard = (r, q, at) => last && !(b.trig > 0) && b.trig !== undefined || felt(at) || e.lid > .5 || second && below(run, e) || last && ['rake', 'dug'].includes(h.st) && Math.abs(f.x - h.px) < 5 || h.cov > .5 && (h.part < .5 || last && Math.abs((at?.x ?? f.x) - (e.x + (h.slotx || 0) * GAP)) > 3.1);        // shut, or behind its fingers
+  f.guard = (r, q, at) => last && !(b.trig > 0) && b.trig !== undefined || felt(at) || e.lid > .5 || second && below(run, e) || last && ['rake', 'dug'].includes(h.st) && Math.abs(f.x - h.px) < 5 || h.cov > .5 && (h.part < .5 || last && at?.k !== 'burn' && !(b.trust > .3) && !through(h, at?.x ?? f.x));        // shut, or behind its fingers
   f.onHit = (r, q, dmg, at) => {
     felt(at); if (at?.k !== 'burn') e.held = .3; if (last && f.hp < h.least) { f.hp = h.least; h.scare = Math.max(h.scare || 0, SCARE); }
     if (f.hp < f.max * DREGS && !(last && h.least > f.max * DREGS)) f.hp = 0;   // too little left to see on the bar: then it's over
     if (f.hp <= 0) return quietly(run, f, last ? laid : spent);
     e.hurt += dmg; e.shake = Math.max(e.shake, .15);
-    if (e.hurt > (last ? BITE * 1.5 : BITE) && f.hp > 0) { e.hurt = 0; e.flinch = last ? .5 : 1.15; e.shake = .5; b.fear = 1; run.emit('eyeHurt', { x: f.x, y: f.y + 2.9, eye: e.i }); if (b.st === 'gaze' || b.st === 'gazeWarn') { run.emit('gazeEnd', {}); idle(b, 1.2); } if (b.stage === 1 && !b.tears.length) drop(run, b, e); }
+    if (e.hurt > (last ? BITE * 1.5 : BITE) && f.hp > 0) { e.hurt = 0; e.flinch = last ? .5 : 1.15; e.shake = .5; b.fear = 1; run.emit('eyeHurt', { x: f.x, y: f.y + 2.9, eye: e.i }); if (b.st === 'gaze' || b.st === 'gazeWarn') { run.emit('gazeEnd', {}); idle(b, 1.2); } if ((b.stage === 1 || settled(run, e)) && !b.tears.length) drop(run, b, e); }
   };
   const spent = () => {
-    e.done = true; e.want = 1; run.emit('eyeShut', { x: e.x, y: e.y, eye: e.i });
+    e.done = true; e.want = 1; run.emit('eyeShut', { x: e.x, y: e.y, eye: e.i }); if (second) hold(run, 999);   // they're the way up now
     if (b.beam?.on) run.emit('gazeEnd', {});
     b.beam = null; b.tears = []; b.spray = []; b.hand.st = ''; to(b, 'shut');
   };
@@ -222,15 +223,23 @@ function look(run, b, e, dt) {
   for (const f of b.parts) if (f.eyed > 0) f.eyed -= dt;
   if (b.st === 'gaze' && b.beam && b.eyes[b.stage - 1] === e) { e.tx = Math.cos(b.beam.a) * .8; e.ty = Math.sin(b.beam.a) * .8; }
   e.gx = damp(e.gx, e.tx || 0, 16, dt); e.gy = damp(e.gy, e.ty || 0, 16, dt);
-  e.lid = damp(e.lid, e.want, e.want > e.lid ? (e.done ? 2.2 : 14) : 3.4, dt); e.shake = Math.max(0, e.shake - dt);
-  const f = b.iris; if (f && !f.dead && f.eye === e.i) { f.x = e.x + e.gx * 4.9; f.y = e.y + e.gy * 4.9 - f.r; }
+  e.lid = damp(e.lid, e.want, e.want > e.lid ? (e.done || b.spared && b.stT > 2.2 ? 2.2 : e.nod > 0 ? 5 : 14) : 3.4, dt); e.nod = Math.max(0, (e.nod || 0) - dt); e.shake = Math.max(0, e.shake - dt);
+  // Behind the hand only as much of it counts as shows between two fingers. Held against the picture: they leave 2.3 m either side of the pupil.
+  const f = b.iris; if (f && e.i === 2 && f.eye === 2) { f.r = b.hand.st === 'cover' ? 2.3 : 2.9; f.w = f.h = f.r * 2; }
+  if (f && !f.dead && f.eye === e.i) { f.x = e.x + e.gx * 4.9; f.y = e.y + e.gy * 4.9 - f.r; }
   const s = b.skin; if (s && s.eye === e.i) { s.x = e.x + e.gx * 4.9; s.y = e.y + e.gy * 4.9 - s.r; s.ghost = e.lid > .6; }
   if (e.i === 1 && b.stage === 2 && f) f.hidden = e.lid > .5 || below(run, e);
   e.brim = damp(e.brim || 0, e.i === 1 && b.stage === 2 && !e.done && below(run, e) ? 1 : 0, 7, dt);
-  if (peeps(b, e)) { const h = b.hand; if (f) f.hidden = e.lid > .5 || h.cov > .5 && h.part < .5; if (h.open && h.st === 'cover') { e.tx = (h.slotx || 0) * GAP / 4.9; e.ty = -.12; } }
+  if (peeps(b, e)) { const h = b.hand; if (f) f.hidden = e.lid > .5 || h.cov > .5 && h.part < .5; if (h.open && h.st === 'cover') { e.tx = (h.slotx || 0) * GAP / 4.9; e.ty = -.12; if (b.trust > .85) { const off = b.mercy > MERCY * .46 && b.mercy < MERCY * .58; e.tx = off ? -.75 : clamp((run.p.x - e.x) / 20, -.6, .6); e.ty = off ? .3 : -.5; } } }   // left in peace it looks down at him, and once it dares to look away
   e.stung = Math.max(0, (e.stung || 0) - dt); e.nip = Math.max(0, (e.nip || 0) - dt);
 }
+// Where the drawn fingers leave a gap, from the middle of the hand, for the left, the middle and the right one. On the way from one to the next a finger goes right across.
+const through = (h, x) => { const s = clamp(h.slotx || 0, -1, 1), a = -2.6 + s * (s < 0 ? 3.6 : 3.4), c = 2.2 + s * (s < 0 ? 3.2 : 3.6); return Math.abs(s - Math.round(s)) < .3 && x > h.px + a - .3 && x < h.px + c + .3; };
+// The landing on each side of the second eye: how long it carries.
+const hold = (run, s) => { for (const f of run.T.floors) if (f.perch) { f.loose = s; f.wear = 0; if (f.gone > 0) f.gone = .01; } };
 const below = (run, e) => run.p.y < e.y - 6.5;
+// At the second eye: standing on something level with it. Then its tears find you, or the landing up there would be a place to sit the fight out. Riding up on the steam isn't settling.
+const settled = (run, e) => e.i === 1 && !!run.p.on && run.p.y > e.y - 4;
 // Nobody has fired since it lifted its hand. It gives in by itself: lays the hand down, shuts the eye, and lets you by.
 function letBe(run, b, e) {
   const f = b.iris, h = b.hand; run.flags.face = 'spared'; b.spared = true; b.quiet = true; f.dead = f.lost = true; b.beam = null; b.tears = []; run.bolts.length = 0;
@@ -319,10 +328,13 @@ function noise(run, e) {
 }
 function peek(run, b, e, dt) {
   // Only what he fires, not what's still flying or burning when he has stopped.
-  b.trig = run.gun.firing ? 1.3 : Math.max(0, (b.trig || 0) - dt); const h = b.hand, loud = b.trig > 0 && noise(run, e); e.felt = Math.max(0, (e.felt || 0) - dt); b.peace = loud ? 0 : (b.peace || 0) + dt; if (h.st !== 'cover') return;
+  b.trig = run.gun.firing ? 1.3 : Math.max(0, (b.trig || 0) - dt); const h = b.hand, loud = b.trig > 0 && noise(run, e); e.felt = Math.max(0, (e.felt || 0) - dt); b.peace = loud ? 0 : (b.peace || 0) + dt; if (h.st !== 'cover') { b.calm = b.mercy = 0; b.sunk = damp(b.sunk || 0, 0, 9, dt); return; }
   h.cT += dt;
   // Spare it, and it notices. The fingers stay open, the shaking stops, and the hand lifts off the eye, a little at a time. The first shot, at whatever, brings it back down.
-  b.mild = loud || run.gun.firing ? 0 : (b.mild || 0) + dt; b.mercy = h.open && b.trust > .85 ? (b.mercy || 0) + dt : 0; if (b.mercy > MERCY) return letBe(run, b, e); const spared = h.open && b.mild > 3.5; b.trust = damp(b.trust || 0, spared ? clamp((b.mild - 3.5) / 4.5, 0, 1) : 0, spared ? 1.6 : 12, dt);
+  b.mild = loud || run.gun.firing ? 0 : (b.mild || 0) + dt; b.mercy = h.open && b.trust > .85 ? (b.mercy || 0) + dt : 0; if (b.mercy > MERCY) return letBe(run, b, e);
+  // It takes its time, and you can watch it: four times a slow blink, the lid rests lower, the hand sinks further aside, the bar goes out by a quarter.
+  { const n = Math.min(4, Math.floor(b.mercy / MERCY * 5)); if (n > (b.calm || 0)) { e.nod = 1.1; run.emit('faceCalm', { x: e.x, y: e.y, n }); } b.calm = n; b.sunk = damp(b.sunk || 0, n, n ? 1.3 : 9, dt); }
+  const spared = h.open && b.mild > 3.5; b.trust = damp(b.trust || 0, spared ? clamp((b.mild - 3.5) / 4.5, 0, 1) : 0, spared ? 1.6 : 12, dt);
   if (spared) { h.cT = Math.min(h.cT, PEEK - .5); h.stared = true; h.slot = 0; h.slotT = .6; b.fear = damp(b.fear, 0, .5, dt); if (!b.eased && b.trust > .3) { b.eased = true; run.emit('faceEase', { x: e.x, y: e.y }); } } else b.eased = false;
   if (!h.open) {
     if (loud) b.nag = (b.nag || 0) + dt;
@@ -389,6 +401,7 @@ function lay(run, dt) {
 function tears(run, b, e, n) {
   const p = run.p, pool = DUCTS.map(d => e.x + d).sort((a, c) => Math.abs(a - p.x) - Math.abs(c - p.x)).slice(0, n + 1);
   pool.splice(run.rng.int(1, pool.length - 1), 1); // always leave a dry side
+  if (settled(run, e)) pool[0] = clamp(p.x, e.x - 20.6, e.x + 19.6);
   const base = b.stage === 1 ? HEAD.lip : HEAD.brow1, top = b.stage === 1 ? HEAD.brow1 : HEAD.brow2;
   pool.forEach((x, i) => {
     const y = Math.abs(x - e.x) < 9 ? rim(e, x) : top - 3.6;
@@ -464,6 +477,8 @@ function claw(run, b, again) {
   h.again = !!again; h.W = again ? .74 : b.stage === 3 ? 1 : 1.12; h.near = b.stage === 3 && !again; h.fx = h.px; h.fy = h.py;   // near: it comes from the eye, not from off the screen
   // A finger comes down on you, so the gap is a step to one side. It stops at your feet.
   h.x = clamp(p.x + clamp(p.vx * .35, -2, 2) + (b.stage === 3 ? away : run.rng.sign()) * FINGERS[2], F.x0 + 6.5, F.x1 - 6.5); h.y0 = p.y + 9.5; h.y1 = p.y - (b.stage === 3 ? .3 : 7);
+  // Side by side the four leave no gap anyone could see. So two of them stab, the one over you and the next but one, and the others stay curled.
+  { const at = p.x + clamp(p.vx * .35, -2, 2) - h.x; let i = 0; for (let k = 1; k < 4; k++) if (Math.abs(FINGERS[k] - at) < Math.abs(FINGERS[i] - at)) i = k; h.on = i % 2 ? [1, 3] : [0, 2]; }
   h.dir = p.x > (F.x0 + F.x1) / 2 ? -1 : 1; h.xa = clamp(p.x - h.dir * 15, F.x0 + 2, F.x1 - 2); h.xb = clamp(b.stage === 3 ? mid + h.dir * 14 : p.x + h.dir * 13, F.x0 + 2, F.x1 - 2); h.sy = p.y + 1.1;
   h.st = 'warn'; h.t = 0; h.hit = false; if (b.stage === 3 && !again) h.least = b.iris.hp - LAST * MOST;
   run.emit('clawWarn', { x: h.x, y: h.y0, side: h.side });
@@ -474,7 +489,7 @@ function hand(run, b, dt) {
   if (!h.st) return;
   if (h.st === 'cover') {
     const e = b.eyes[2], k = smooth(0, .5, h.t); h.px = h.fx + (e.x + e.gx * 3.6 * (1 - h.part) - h.fx) * k;   // over where it's looking; and when it peeks, the hand stays and the eye goes from gap to gap
-    h.py = h.fy + (e.y - 5.5 - h.fy) * k + (b.trust || 0) * 12;
+    h.px -= (b.sunk || 0) / 4 * 13; h.py = h.fy + (e.y - 5.5 - h.fy) * k + (b.trust || 0) * 12 - (b.sunk || 0) / 4 * 9;
     if (k >= 1 && !h.slap) { h.slap = true; run.emit('faceCover', { x: e.x, y: e.y }); run.shake(e.x, e.y, .35); }
     return;
   }
@@ -497,7 +512,7 @@ function hand(run, b, dt) {
       if (Math.abs(p.x - h.px) < 1.5 && p.y < h.sy + 1 && p.y + p.h > h.sy - .8) run.hurt(1, h.px - h.dir, p.y, 'claw');
     } else {
       h.px = h.x; h.py = h.y0 + (h.y1 - h.y0) * k;
-      for (const d of FINGERS) if (Math.abs(p.x - h.x - d) < .74 && p.y < h.py + 2.4 && p.y + p.h > h.py - .4) run.hurt(1, h.x + d, p.y, 'claw');
+      for (const i of h.on) { const d = FINGERS[i]; if (Math.abs(p.x - h.x - d) < STAB && p.y < h.py + 2.4 && p.y + p.h > h.py - .4) run.hurt(1, h.x + d, p.y, 'claw'); }
       // It doesn't care what it tears off, as long as it's you.
       for (const q of b.parts) if (q.clamp !== undefined && !q.dead && !h.hit && Math.abs(q.x - h.x) < 6.2 && Math.abs(q.y + 1.2 - h.py) < 1.6) { h.hit = true; run.strike(q, 60, 'R', { x: q.x, y: q.y + 1.2, vx: 0, vy: -20 }); }
     }

@@ -59,7 +59,8 @@ export function rash() {
   // 3. THE GEARWORKS. It opens. Ride the wheel, the piston, run the hammers.
   f = face(44, 90, { set: 'gears', y0: 24, y1: 62 });
   f.point(4, 24)
-    .ledge(10, 15, 20.4).ledge(17, 23, 18).ledge(25, 46, 21)                                                       // a net, for the first try
+    .ledge(10, 15, 20.4).ledge(17, 23, 18).ledge(25, 43.2, 21)                                                       // a net, for the first try. It ends before the corner: round there is nothing
+    .block(42.7, 21, 43, 22.1, { look: 'rail', slick: true })
     .wheel(18, 30, 6.4, 6, 4.2, { period: 18, dir: 1 }).ledge(16.4, 19.6, 30.2, 30.2, { look: 'hubcap' })
     .ledge(27, 35.5, 34.6, 34.6, { look: 'plate' }).point(28.6, 34.6)                                             // halfway: from here it's the piston, not the wheel again
     .block(35.6, 30, 39, 34.4, { look: 'piston', mv: { kind: 'lift', y: 9.8, period: G, phase: .1 } })            // the decks reach right up to it: no slit to fall through
@@ -88,8 +89,9 @@ export function rash() {
     .ledge(10.6, 17.4, 73.2, 74.2, { look: 'rib' }).ledge(3.2, 8.4, 76.4).block(2, 66, 3.4, 79).ledge(10, 15, 80)
     .ledge(33.4, 40, 80.6).ledge(37.4, 41.4, 83.5).ledge(35.6, 50, 86.4, 86.4, { look: 'plate' })
     .prop('rope', 12.4, 80, { l: 11, d: .5 }).prop('suit', 6.8, 76.4).prop('chain', 21.6, 88, { l: 16, d: -1.4 })
+    .item(6.4, 63.4, 'B', { keep: 1 }).item(9.4, 63.4, 'R', { keep: 1 })   // both of them make FLAK, whatever he came with. Its shot straight down is the short way up to the ledge over it, and one straight up clears that first
     .item(5.6, 78.4, '?', { heal: 2 }).item(12.6, 82, 'S').item(29.4, 72.5, 'R').item(38.4, 82.2, '?', { heal: 1 })
-    .wave([4, 60, 14, 70], [['platelet', 18, 63], ['mast', 29.4, 71.8, { post: 1 }], ['mite', 28.2, 72, { den: 1, size: 1 }], ['mite', 30.6, 72, { den: 1, size: .72 }], ['mite', 29.4, 72.4, { den: 1, size: 1, wait: .3 }]])
+    .wave([4, 60, 14, 70], [['platelet', 18, 63], ['mast', 29.4, 71.8, { post: 1 }], ['mite', 28.2, 72, { den: 1, size: 1 }], ['mite', 30.6, 72, { den: 1, size: .72 }], ...[9.8, 11.2].map(x => ['mite', x, 69.4, { den: 2, yard: 1.1, wake: 3, size: 1 }])])
     .wave([14, 60, 30, 74], [['phage', 36, 81, { wait: .4 }], ['hound', 13, 75, { wait: 1.4 }]])
     .wave([18, 70, 40, 82], [['bulwark', 43, 86.8, { asleep: 1 }], ['ywing', 38, 90, { wait: .6 }]])
     .wave([4, 72, 18, 84], [['carrier', 13, 80.4]])

@@ -4,6 +4,7 @@ import { HUE } from './fx.js';
 import { guard } from './load.js';
 import { Wrecks } from './foes/bones.js';
 import { edged, tone } from './foes/edge.js';
+import { RIM } from '../levels/kit.js';
 import { Doors, squeeze, free } from './foes/door.js';
 
 // Enemy views register here: { make(view, f) -> object, update(view, f, o, dt), gone? }.
@@ -16,11 +17,12 @@ export class FoesView {
   drop(o) { if (!o.g) return; if (o.hole) free(this, o); this.scene.remove(o.g); o.g.traverse(q => { const s = q.geometry; if (s?.userData.own) { s.userData.puffed?.dispose(); s.dispose(); } }); }
   update(run, cam, dt, t) {
     this.run = run; this.cam = cam; this.t = t; this.path = run.path;
-    const seen = new Set(), rim = run.level.rim; if (rim) tone(rim);
+    const seen = new Set(), rim = run.level.rim; tone(rim || RIM);
     for (const f of run.foes) {
       const V = VIEWS[f.k]; if (!V) { this.draw.glow(f.x, f.y + f.h / 2, f.w, HUE.foe, f.flash > 0 ? 2 : .8); continue; }
       if (f.dead) continue;
-      let o = this.live.get(f); if (!o) { o = guard('make ' + f.k, () => V.make(this, f)) || {}; if (o.g && rim && !o.twin) edged(o.g); this.live.set(f, o); if (o.g) this.scene.add(o.g); }
+      // f.crumb: what's left of a dead crab has the light edge in every level.
+      let o = this.live.get(f); if (!o) { o = guard('make ' + f.k, () => V.make(this, f)) || {}; if (o.g && (rim || f.crumb) && !o.twin) edged(o.g, f.friend); this.live.set(f, o); if (o.g) this.scene.add(o.g); }
       seen.add(f); if (o.g && f.lid) { squeeze(this, f, o); if (f.ghost) { o.g.visible = false; continue; } } else if (o.hole) free(this, o);   // nothing of it shows while the plate's still shut
       guard('draw ' + f.k, () => V.update(this, f, o, dt));
     }

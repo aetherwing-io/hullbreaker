@@ -12,6 +12,7 @@ import { offset } from '../src/sim/terrain.js';
 import { Rng, clamp, hypot } from '../src/core/math.js';
 import { gunKey } from '../src/sim/guns/index.js';
 import { spare } from '../src/sim/cells.js';
+import { clear } from '../src/sim/guns/round.js';
 
 const S = 1 / 60, none = [], BACK = [];
 // How much people like each gun, roughly: what two fresh players and range.mjs say. Everyone's taste is a bit their own.
@@ -142,7 +143,7 @@ export class Bot {
   shoot(run, i) {
     this.swap(run, i);
     const e = run.eye(); let tgt = null, bs = 1e9;
-    for (const f of run.foes) { if (f.dead || f.ghost || f.hidden || f.flees) continue; const fx = f.x, fy = f.y + f.h / 2, d = hypot(fx - e.x, fy - e.y); if (d > 17 || !run.sees(e.x, e.y, fx, fy)) continue; const s = d - (f.k === 'platelet' ? 6 : f.weak ? 9 : f.k === 'iris' && f.open < .5 ? -8 : 0) + (f.part && !f.weak ? 6 : 0); if (s < bs) { bs = s; tgt = f; } }
+    for (const f of run.foes) { if (f.dead || f.ghost || f.hidden || f.flees) continue; const fx = f.x, fy = f.y + f.h / 2, d = hypot(fx - e.x, fy - e.y); if (d > 17 || !clear(run, e.x, e.y, f)) continue; const s = d - (f.k === 'platelet' ? 6 : f.weak ? 9 : f.k === 'iris' && f.open < .5 ? -8 : 0) + (f.part && !f.weak ? 6 : 0); if (s < bs) { bs = s; tgt = f; } }
     // Nobody to shoot at, and a gate across the way: its lock is what everybody's gun ends up on (sim/lock.js).
     if (!tgt) { const q = run.locks?.find(q => !q.open && Math.abs(q.x - e.x) < 12 && Math.abs(q.y - e.y) < 3); if (q) { const a = Math.atan2(q.y - e.y, q.x - e.x); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = run.frame % 150 < 140; } }
     if (tgt) { const d = hypot(tgt.x - e.x, tgt.y - e.y), t = d / 46; const j = (1 - this.skill) * .16; const a = Math.atan2(tgt.y + tgt.h / 2 + (tgt.vy || 0) * t - e.y, tgt.x + (tgt.vx || 0) * t - e.x) + this.rng.range(-j, j); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = true; }
@@ -276,10 +277,10 @@ export class Clumsy extends Human {
 }
 
 export function play(id, o = {}) {
-  let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score, hp: o.hp }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
+  let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score, hp: o.hp, lessons: o.lessons, knowsLock: o.knowsLock, made: o.made }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
   const Player = o.wander ? Wanderer : o.human === 'clumsy' ? Clumsy : o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, fights: {}, path: [], fires: 0, marks: [], falls: [], tape: o.tape ? [] : null };
   // How this life began. With the tape since then it can be lived again, step by step (tools/won.mjs).
-  const life = q => { if (R.tape) { R.tape.length = 0; R.life = { ...q, god: o.god, flags: structuredClone(q.flags || {}) }; } return q; }; life({ seed: o.seed, from: o.at, cells: o.cells && [...o.cells], heat: o.heat, flags: o.flags, score: o.score, hp: o.hp });
+  const life = q => { if (R.tape) { R.tape.length = 0; R.life = { ...q, god: o.god, flags: structuredClone(q.flags || {}) }; } return q; }; life({ seed: o.seed, from: o.at, cells: o.cells && [...o.cells], heat: o.heat, flags: o.flags, score: o.score, hp: o.hp, lessons: o.lessons, knowsLock: o.knowsLock, made: o.made });
   let nx = -1, stood = null;   // the ledge it last stood on: where a fall began
   while (total < (o.time || 400)) {
     if (run.stop > 0) { run.step({}); run.events.length = 0; total += DT; continue; }   // frozen for show: nobody's turn
@@ -292,7 +293,7 @@ export function play(id, o = {}) {
     if (Math.floor(total / 5) !== nx) { nx = Math.floor(total / 5); R.path.push(`${total.toFixed(0)}s ${run.p.x.toFixed(0)},${run.p.y.toFixed(0)}`); }
     if (run.won || run.ending) break;
     const f = run.path.face(run.p.x); R.far = Math.max(R.far || 0, f.i); R.top = Math.max(R.top || -99, run.p.y);
-    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0), from: stood }); stood = null; if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), life({ seed: total * 7 | 0, from: c, cells: [...cells], flags: old.flags, score: old.score })); run.god = o.god; warm(run); bot = new Player(run, o); }
+    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0), from: stood }); stood = null; if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), life({ seed: total * 7 | 0, from: c, cells: [...cells], flags: old.flags, score: old.score, lessons: old.lessons, knowsLock: old.knowsLock, made: [...old.made] })); run.god = o.god; warm(run); bot = new Player(run, o); }
   }
   return { run, won: run.won || !!run.ending, time: +total.toFixed(1), ...R, kills: run.kills, end: { x: +run.p.x.toFixed(1), y: +run.p.y.toFixed(1) }, faces: run.path.faces.length };
 }

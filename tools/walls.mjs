@@ -7,7 +7,7 @@ const GUNS = ['R', 'A', 'S', 'B', 'RR', 'AA', 'SS', 'BB', 'RA', 'RS', 'RB', 'AS'
 for (const id of process.argv[2]?.split(',') || ORDER) {
   const kinds = new Map(); LEVELS[id]().blocks.forEach((b, i) => { if (b.hp > 0 && b.hp < 1e6) kinds.set([b.look, b.hp, (b.x1 - b.x0).toFixed(0), (b.y1 - b.y0).toFixed(0)].join(), kinds.get([b.look, b.hp, (b.x1 - b.x0).toFixed(0), (b.y1 - b.y0).toFixed(0)].join()) ?? i); });
   const slow = [], never = [];
-  for (const i of kinds.values()) for (const g of GUNS) {
+  for (const i of kinds.values()) { let rivets = 0; for (const g of GUNS) {
     let best = Infinity, b;
     for (const side of ['left', 'right', 'below', 'above']) {
       const L = LEVELS[id](), run = new Run(L, { seed: 3, cells: [...g], from: L.start }); run.god = true; run.level.waves = []; run.director.waves = []; b = run.T.blocks[i];
@@ -15,8 +15,10 @@ for (const id of process.argv[2]?.split(',') || ORDER) {
       let t = 0; for (let k = 0; t < Math.min(best, LONG) && b.live; k++, t += DT) { Object.assign(run.p, { x, y, vx: 0, vy: 0 }); run.foes = []; run.over = null; run.stop = 0; run.step({ x: 0, y: 0, fire: g !== 'AA' || k % 150 < 140, aim: { x: cx - x, y: cy - y - 1.2 } }); run.events.length = 0; }
       if (!b.live) best = Math.min(best, t); if (best < 5) break;
     }
-    if (best === Infinity) never.push(`${b.look || 'block'} at ${b.x0.toFixed(0)},${b.y0.toFixed(0)} with ${g}`); else slow.push(best);
-  }
-  bad += never.length; console.log(`${id.padEnd(7)} ${kinds.size} kinds, slowest ${slow.length ? Math.max(...slow).toFixed(1) + ' s' : '-'}`); for (const n of never) console.log('  NEVER ' + n);
+    // Nobody shoots at a thing for 4 s that shows no dent: he takes it for a wall and turns back (a newcomer in ITCH, 25 Dec).
+    if (g === 'R') rivets = best; const late = 1.2 + 1.5 * rivets, what = `${b.look || 'block'} at ${b.x0.toFixed(0)},${b.y0.toFixed(0)} with ${g}`;
+    if (best === Infinity) never.push(what); else { slow.push(best); if (best > late) never.push(`${what}: ${best.toFixed(1)} s, and rivets take ${rivets.toFixed(1)}`); }
+  } }
+  bad += never.length; console.log(`${id.padEnd(7)} ${kinds.size} kinds, slowest ${slow.length ? Math.max(...slow).toFixed(1) + ' s' : '-'}`); for (const n of never) console.log('  TOO LONG or never: ' + n);
 }
 process.exit(bad ? 1 : 0);

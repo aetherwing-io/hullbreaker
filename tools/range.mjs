@@ -23,8 +23,8 @@ function play(run, key, secs, who, each, done) {
   const g = () => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(6.283 * rng.next());
   for (let n = 0; n < secs * 120; n++) {
     t = n * DT; each?.(run, t); const e = run.eye(); let b = null, bd = 1e9;
-    for (const f of run.foes) { if (f.dead || f.dull || f.ghost) continue; const d = Math.hypot(f.x - e.x, f.y + f.h / 2 - e.y) - (f === run.pick ? 1.5 : 0); if (d < bd && run.sees(e.x, e.y, f.x, f.y + f.h / 2)) { bd = d; b = f; } }
-    run.pick = b; // People lead what moves, by most of their own delay; and keep at a spot where somebody just vanished.
+    for (const f of run.foes) { if (f.dead || f.dull || f.ghost) continue; const d = Math.hypot(f.x - e.x, f.y + f.h / 2 - e.y) - (f === run.mark ? 1.5 : 0); if (d < bd && run.sees(e.x, e.y, f.x, f.y + f.h / 2)) { bd = d; b = f; } }
+    run.mark = b; // People lead what moves, by most of their own delay; and keep at a spot where somebody just vanished.
     const v = b && b === run.was?.b ? { x: (b.x - run.was.x) / DT, y: (b.y - run.was.y) / DT } : { x: 0, y: 0 }; if (b) { const s = run.sm ||= { x: 0, y: 0 }; s.x += (v.x - s.x) * DT * 8; s.y += (v.y - s.y) * DT * 8; run.was = { b, x: b.x, y: b.y }; run.lastA = t; }
     let a = b ? Math.atan2(b.y + run.sm.y * W.lag * .8 + b.h / 2 - e.y, b.x + run.sm.x * W.lag * .8 - e.x) : null; if (a !== null) run.keep = a; else if (t - (run.lastA ?? -9) < 1.5) a = run.keep; if (W.aim) off += -off * DT / .5 + W.aim * Math.sqrt(2 * DT / .5) * g();
     if (a !== null) { a += off; if (W.ways) a = Math.round(a / (Math.PI * 2 / W.ways)) * (Math.PI * 2 / W.ways); } q.push(a); const u = q.length > W.lag / DT ? q.shift() : null;

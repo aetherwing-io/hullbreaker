@@ -1,7 +1,7 @@
 import { damp } from '../core/math.js';
 import { $, el, kick, calm, choose, clock, commas } from './dom.js';
 import { save } from './save.js';
-import { FINALE } from '../core/finale.js';
+import { FINALE, MENU } from '../core/finale.js';
 import { Hud, capsule, dose } from './hud.js';
 import { Voice } from './voice.js';
 import { Teach, hushed } from './teach.js';
@@ -10,10 +10,12 @@ import { Fuse } from './fuse.js';
 import { busy } from './room.js';
 import { Cards, GRADES, PLACE, grade, journey } from './cards.js';
 import { Menu, way, meant } from './menu.js';
+import { Ridge } from './ridge.js';
+import { FIRST as TITAN, beastOf } from '../levels/beasts.js';
 import { Touch, TABLET, auto, hops } from './touch.js';
 import { Arrange } from './arrange.js';
 import { Attract } from './attract.js';
-import { glyph, line, moves, news, picture, press } from './glyphs.js';
+import { glyph, line, moves, news, picture, press, turn } from './glyphs.js';
 
 // A boss's last moments belong to it: from no health left until it says it's over
 // (bossDead) or is simply gone. Two are different. The Hand can still land a blow
@@ -35,8 +37,8 @@ export class Ui {
   constructor(game) {
     this.game = game; const { view, sound, input } = game, body = this.body = document.body;
     this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near, input); this.fuse = new Fuse(this.near, this.hud);
-    this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view); $('#title').addEventListener('click', () => this.fold()); this.settle(); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.settle());
-    this.menu = new Menu($('#title .menu'), sound); this.sheetMenu = new Menu($('#pause .menu'), sound);
+    this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view); this.ridge = new Ridge($('#title'), by => { if (this.state === 'title') this.other(by); }); $('#title').addEventListener('click', () => this.fold()); this.settle(); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.settle());
+    this.menu = new Menu($('#title .menu'), sound); this.menu.side = by => this.other(by); view.onFlash = x => { if (this.state === 'title') sound.flash?.(x); }; this.sheetMenu = new Menu($('#pause .menu'), sound);
     this.scheme = null; this.state = 'boot'; this.dead = 0;
     const size = () => { this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize); }; size(); addEventListener('resize', size);
     this.touch = input.touch = new Touch($('#touch'), input); this.touch.game = game; this.arrange = new Arrange(this.touch, sound); body.classList.toggle('tablet', TABLET);
@@ -67,10 +69,12 @@ export class Ui {
   // ---- Title
   // He's down, and nobody has begun again. stay: we come straight from the ending, and its picture and the name stay.
   get fallen() { return save.done && !save.climb; }
+  // Whoever has beaten him once sees the morning, also while he's climbing him again (the same question as in materials.js).
+  get dawn() { return MENU ? save.done : this.fallen; }
   title(run, stay) {
     this.set('title'); this.sure = stay ? meant() : null; if (run.dawn && save.hound) run.flags.hound = 'alive'; this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
     Object.assign(run.director, { waves: [], lines: [], items: [] }); run.level.ambient = null;   // RIG, rain and the leg, nothing else
-    if (run.dawn) this.attract.stop(); else this.attract.start(run); this.pick = Math.min(save.here, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
+    if (run.dawn) this.attract.stop(); else this.attract.start(run); this.pick = Math.min(save.here, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; this.ridge.back();
     this.body.classList.remove('credits'); this.body.classList.toggle('dawn', !!run.dawn); this.past(this.fallen);
     this.titleRows(0); $('#title').classList.remove('go'); if (!stay) { this.unroll(null); kick($('#title'), 'in'); } this.since = performance.now();
   }
@@ -83,13 +87,31 @@ export class Ui {
   // Straight from the ending into this: did he mean it?
   wanted() { if (this.sure && !this.sure()) return false; this.sure = null; return true; }
   first() { return !save.far && !save.climb && !save.done; }
+  // The next monster to the left or right (ui/ridge.js). Nothing happens while the tally hangs there, or in the first moment after the ending.
+  other(by) { if (!this.wanted()) return; if ($('#title .trip')) { this.fold(); return; } if (this.ridge.turn(by)) { this.game.sound.ui?.('move'); this.titleRows(0); } }
+  // The page behind it (view/pages.js), and the names at its foot: the one he's on, and who stands left and right of it.
+  who(b) {
+    const { view, sound } = this.game, L = this.ridge.list, n = this.ridge.at; view.page = n; sound.page?.(this.game.run?.dawn ? b.id : null); this.past(this.fallen && b.id === TITAN); $('#title .tag').classList.toggle('hush', !b.levels.length);
+    let e = $('#title .ridge'); if (L.length < 2) { e?.remove(); return; }
+    if (!e) { e = el('ridge'); $('#title').append(e); e.addEventListener('click', ev => { const q = ev.target.closest('[data-by]'); if (!q) return; ev.stopPropagation(); this.other(+q.dataset.by); }); }
+    const side = (q, by) => (q ? `<button type="button" tabindex="-1" data-by="${by}">${by < 0 ? `<i>${q.name}</i>${turn(-90)}` : `${turn(90)}<i>${q.name}</i>`}</button>` : '<span></span>');
+    e.innerHTML = side(L[n - 1], -1) + `<b>${b.name}</b>` + side(L[n + 1], 1);
+  }
+  // Another monster than the titan: go on where he was, or begin.
+  beastRows(b) {
+    if (!b.levels.length) return [{ label: 'NOT YET', shut: true, go: () => { this.game.view.ending?.pages?.poke(); this.game.sound.ui?.('back'); } }, { label: 'OPTIONS', go: () => this.options(true) }];
+    const C = save.of(b.id), start = { label: C ? 'FROM THE START' : 'CLIMB', go: () => this.climb(b.levels[0]) };
+    return [...(C ? [{ label: 'CONTINUE', note: `<span>${[C.level.toUpperCase(), PLACE[C.level]].filter(Boolean).join(', ')}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }] : []), start, { label: 'OPTIONS', go: () => this.options(true) }];
+  }
+  // He has come to the end of a level that isn't the titan's: there's nothing to go on with, and if it was the last one that monster is down.
+  beaten(run) { const id = run.level.id, b = beastOf(id); if (!b) return; if (b.end === id) save.felled[b.id] = true; save.hold(null, b.id); }
   titleRows(i) {
     const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
     const turn = far ? by => { const L = save.open(), n = L.length; this.pick = order.indexOf(L[(Math.max(0, L.indexOf(id)) + by + n) % n]); sound.ui?.('move'); this.titleRows(this.menu.i); } : null;
     const levels = { note: `<u>‹</u><span>${name(id)}${save.fresh(id) ? '<i style="padding:.25em .45em .15em;line-height:1;background:var(--orange);color:var(--ink);opacity:1;text-shadow:none">NEW</i>' : ''}${b?.time ? `<i>${clock(b.time)}</i><i>${GRADES[b.grade] || ''}</i>` : ''}</span><u>›</u>`, go: () => this.climb(id), turn };
     const fresh = (save.news & 3) < 3 ? [{ label: 'NEW MOVES', go: () => this.newMoves() }] : [];
     const start = { label: 'FROM THE START', go: () => this.climb(order[0]) }, dawn = this.fallen;   // after the ending that comes first: there's nothing left to continue
-    this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, ...fresh, { label: 'OPTIONS', go: () => this.options(true) }] : [
+    const B = this.ridge.beast; this.who(B); if (B.id !== TITAN) this.menu.open(this.beastRows(B), i); else this.menu.open(this.first() ? [{ label: 'CLIMB', note: '<span class="okkey"></span>', go: () => this.climb(order[0]) }, ...fresh, { label: 'OPTIONS', go: () => this.options(true) }] : [
       ...(C ? [{ label: 'CONTINUE', note: `<span>${name(C.level)}${C.from ? `<i>${clock(C.tally?.time || 0)}</i>` : ''}${C.score ? `<i>${commas(C.score)}</i>` : ''}</span>`, go: () => this.resume() }, ...fresh] : []),
       ...(dawn ? [start] : []), ...(far ? [{ label: C || dawn ? 'START AT' : 'CONTINUE', ...levels }, ...(C ? [] : fresh)] : []),
       ...(C && far || dawn ? [] : [start]),
@@ -100,7 +122,7 @@ export class Ui {
   }
   // Back to the last checkpoint, exactly as a death would put you there.
   resume() {
-    const C = save.climb; if (!C || this.state !== 'title') return;
+    const C = save.of(this.ridge.beast.id); if (!C || this.state !== 'title') return;
     this.leave(); this.restored = C;
     setTimeout(() => this.cutTo(C.level, false, { cells: C.cells, score: C.score, flags: structuredClone(C.flags || {}), seed: C.seed, heat: C.from ? 0 : C.heat || 0, from: C.from || undefined }), 260);
   }
@@ -119,7 +141,7 @@ export class Ui {
 
   // ---- Play
   // What he has learnt so far, for a new run to start with (sim/run.js).
-  knows() { return { lessons: Math.max(0, 3 - (save.taught.fuse || 0)), knowsLock: !!save.taught.lock }; }
+  knows() { return { lessons: Math.max(0, 3 - (save.taught.fuse || 0)), knowsLock: !!save.taught.lock, made: Object.keys(save.guns) }; }
   enter(run, fresh = true, card = true) {
     this.set('play'); this.dead = 0; this.next = null; const L = run.level;
     this.stage(run);
@@ -127,7 +149,7 @@ export class Ui {
     if (fresh || this.tally?.id !== L.id) this.tally = back?.tally ? { ...back.tally } : { id: L.id, time: 0, hits: 0, chain: 0, kills: 0, deaths: 0, base: run.score };
     if (fresh) this.carry = back?.carry || { cells: [...run.cells], score: run.score, flags: structuredClone(run.flags || {}) };
     this.hud.root.classList.toggle('live', !(fresh && card)); this.fuse.stop(); this.hud.enter(run); this.teach.enter(run); this.near.querySelectorAll('.cap.loose,.empty').forEach(e => e.remove());
-    save.begun(L.id); this.point = run.checkpoint;
+    save.begun(L.id); save.who = beastOf(L.id)?.id || save.who; this.point = run.checkpoint;
     if (this.advance || !fresh) this.keep(run); this.advance = false;
     if (fresh) this.voice.clear();
     if (fresh && card) this.cards.level(L.title, PLACE[L.id] || '', () => { const c = this.game.view.cam; if (!calm()) c.trauma = Math.min(1, c.trauma + .55); });
@@ -143,7 +165,8 @@ export class Ui {
     if (e.type === 'endTitle') this.credits(run);
     if (e.type === 'down') { const t = this.tally; t.deaths++; if (run.boss) t.tries = (t.tries || 1) + 1; this.add(run); this.dead = .0001; }
     if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
-    if (e.type === 'fuse' && e.big) { save.taught.fuse = (save.taught.fuse || 0) + 1; save.put(); }   // the first three in his life are an event (sim/cells.js)
+    if (e.type === 'fuse') save.had(e.key);
+    if (e.type === 'fuse' && e.lesson) { save.taught.fuse = (save.taught.fuse || 0) + 1; save.put(); }   // the first three in his life are an event (sim/cells.js)
     if (e.type === 'lockOpen' && e.shot) save.taughtOne('lock');
     if (e.type === 'cell' && e.out && e.asked) save.taughtOne('take');   // changed one on purpose: nobody has to tell him again
     this.hud.event(e, run); this.teach.event(e, run); if (e.type === 'fuse' && e.big) this.fuse.start(e, run, (x, y) => this.screen(run, x, y), this.rem, this.voice.line?.box);
@@ -212,14 +235,14 @@ export class Ui {
     if (!run || this.state !== 'play') return;
     const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain; if (run.boss) { t.tries ||= 1; if ((t.boss ||= run.boss.k) !== run.boss.k) t.two = true; }   // how often he's been at the boss, and whether it's always the same one
     const L = this.voice.line; this.hud.stamped = !!this.flag; this.hud.said = L?.el.classList.contains('high') ? L.box : null;
-    this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
+    this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') { const on = (x, y) => this.screen(run, x, y); this.touch.thin(run, dt, on); this.touch.line(run, on); } if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     // One hint and one message at a time. An order in the corner, or a picture beside RIG, and the hints wait.
     const at = (x, y) => this.screen(run, x, y), H = this.hud, thumbs = input.scheme === 'touch' && !!this.touch.ghosts?.on, pic = !!this.loose?.isConnected || this.rattle > 0; this.teach.busy = H.told() || !!H.later || pic || !!this.flag;
     // The row beside a bubble is there whenever he's near one. While his gun has room the hints wait for it; with a full gun he may not want it, and they don't.
     this.teach.row = !!this.offer.c && run.cells.length < 2;
-    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.fuse.frame(run); this.offer.frame(run, last || hushed(run) || this.fuse.on || pic || !!this.flag, at, dt, this.rem, L?.box); this.game.sound.prompt = !!this.teach.k || this.teach.row || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
+    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.fuse.frame(run); this.offer.frame(run, last || run.ending || run.won || run.flags.still || this.fuse.on || pic ? true : hushed(run) || this.flag ? 'key' : false, at, dt, this.rem, L?.box); this.game.sound.prompt = !!this.teach.k || this.teach.row || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
-    const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
+    const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)) || T.k === 'cell' && this.offer.told);   // the row has a key of its own to show, and in the same place
     this.offer.box.classList.toggle('under', !!this.offer.c && (!!said && meet(said, this.offer.area(u)) || !!T.k && T.k !== 'cell' && meet(T.area(u), this.offer.area(u))));
     if (run.checkpoint !== this.point) { this.point = run.checkpoint; if (!run.over) this.keep(run); }
     if (this.flag) {
@@ -287,8 +310,8 @@ export class Ui {
     this.set(on ? 'paused' : 'play'); this.game.sound.hush?.(on); if (on) this.sheet();
   }
   sheet() {
-    const g = this.game, run = g.run, again = g.input.scheme === 'touch' ? 'TAP AGAIN.' : 'PRESS AGAIN.', saved = !!save.climb;
-    this.restart = { label: 'RESTART LEVEL', ask: { label: 'RESTART LEVEL?', note: `${again} YOU LOSE THIS CLIMB.` }, go: () => { g.pause(false); if (!this.carry.score && g.level === g.order[0]) save.hold(null); else this.advance = true; this.cutTo(g.level, false, this.carry); } };
+    const g = this.game, run = g.run, again = g.input.scheme === 'touch' ? 'TAP AGAIN.' : 'PRESS AGAIN.', b = beastOf(g.level), saved = !!save.of(b?.id);
+    this.restart = { label: 'RESTART LEVEL', ask: { label: 'RESTART LEVEL?', note: `${again} YOU LOSE THIS CLIMB.` }, go: () => { g.pause(false); if (!this.carry.score && g.level === b?.levels[0]) save.hold(null, b.id); else this.advance = true; this.cutTo(g.level, false, this.carry); } };
     this.sheetMenu.open([
       { label: 'RESUME', go: () => g.pause(false) },
       ...(this.anchored(run) ? [{ label: 'LAST CHECKPOINT', go: () => { g.pause(false); this.add(run); this.cutTo(g.level, true); } }] : []),

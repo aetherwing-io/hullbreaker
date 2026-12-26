@@ -96,7 +96,7 @@ function metal(scene) {
   // Half a gun, as in the corner of the screen: the older one has its slant on the left.
   const hs = new THREE.Shape([[-.3, .24], [.14, .24], [.14, -.24], [-.3, -.24], [-.44, -.1], [-.44, .1]].map(p => new THREE.Vector2(...p))), hg = new THREE.ExtrudeGeometry(hs, { depth: .16, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 1 }); hg.translate(.15, 0, -.08);
   for (const [k, c] of [['R', '#ffbe45'], ['A', '#5fe0ff'], ['S', '#b98bff'], ['B', '#ff4a26']]) M['half' + k] = make(hg, { color: c, emissive: c, emissiveIntensity: .12, metalness: .1, roughness: .6 }, 4);
-  M.brass = make(new THREE.LatheGeometry([[0, .1], [.03, .1], [.036, -.06], [.042, -.1], [0, -.1]].map(p => new THREE.Vector2(...p)), 6), { color: '#d99a3c', emissive: '#ff7a1a', emissiveIntensity: .3 }, 48);
+  M.brass = make(new THREE.LatheGeometry([[0, .1], [.03, .1], [.036, -.06], [.042, -.1], [0, -.1]].map(p => new THREE.Vector2(...p)), 6), { color: '#c8a558', emissive: '#8a6a30', emissiveIntensity: .22 }, 48);
 }
 // Spent casings: red hot out of the breech, they tumble, bounce on the deck and cool.
 const shells = [];
@@ -109,8 +109,8 @@ function brass(run, D, dt) {
     c.vy -= 36 * dt; const y = c.y + c.vy * dt; c.x += c.vx * dt; c.d += c.vd * dt; c.a += c.w * dt;
     const g = c.vy < 0 && c.d < 2 && run.T.ground(c.x, c.y + .1, .1);
     if (g && y < g.y + .05) { c.y = g.y + .05; c.vy *= -.42; c.vx *= .55; c.vd *= .5; c.w *= -.5; } else c.y = y;
-    put(D, M.brass, c.x, c.y, c.d, c.a, c.s * min(1, (1.25 - c.t) * 6));
-    if (c.t < .5) D.sprite(GLOW, c.x, c.y, .3 * c.s, heat(.25 + c.t), (.5 - c.t) * 1.8, c.d);
+    put(D, M.brass, c.x, c.y, c.d, c.a, c.s * .75 * min(1, (1.25 - c.t) * 6));
+    if (c.t < .1) D.sprite(GLOW, c.x, c.y, .12 * c.s, heat(.25 + c.t), (.1 - c.t) * 4, c.d);   // hot for a blink. Orange that glows longer means danger, and these don't hurt anybody
   }
 }
 function put(D, mesh, x, y, d, a, s = 1, sx = s, yaw = 0) {
@@ -241,7 +241,7 @@ V.flame = (D, fx, s, t) => {
   const uu = (u * (big ? .84 : .94)) ** (big ? 1.05 : 1.15);
   if (!big && u < .16) D.streak(s.x - tx * .5, s.y - ty * .5, s.x + tx * .2, s.y + ty * .2, .05, .12, [.5, 1.1, 3], .8, .1);
   // The torch at full length is quick: a hot core joins one puff to the next, so it stays one flame.
-  if (!big && !s.o && u < .5) { const l = min(1.25, s.t * v), k = 1 - u * 2; D.streak(s.x - tx * l, s.y - ty * l, s.x + tx * .25, s.y + ty * .25, r * .55, r * .8, heat(.12 + u * .7), .75 * k, .02, 1); D.beam(s.x - tx * l, s.y - ty * l, s.x, s.y, r * 1.5, [.9, .3, .03], .3 * k, -.1, 1); }
+  if (!big && !s.o && u < .5) { const l = min(1.25, s.t * v), k = 1 - u * 2; D.streak(s.x - tx * l, s.y - ty * l, s.x + tx * .25, s.y + ty * .25, r * .55, r * .8, heat(.12 + u * .7), .75 * k, .02, 1); D.streak(s.x - tx * l, s.y - ty * l, s.x + tx * .3, s.y + ty * .3, r * 1.5, r * 1.5, [.9, .3, .03], .3 * k, -.1, 1); }   // a streak has soft ends. A beam left a cut edge behind every puff
   // A tongue reaching along the flow, then the ragged body of the flame.
   if (u < .6) D.streak(s.x - tx * r * 1.5, s.y - ty * r * 1.5, s.x + tx * r * .9, s.y + ty * r * .9, r * .3, r * .75, heat(uu * .6 + .48), .22 * (1 - u), -.05);
   lick(D, s.x, s.y, r, uu, s.seed, big ? .95 : .85, (s.seed - .5) * r * .8);
@@ -392,14 +392,14 @@ export const drawClap = V.clap, drawSaw = V.saw;
 for (const k in V) SHOT_VIEWS[k] = fromTip(V[k]);
 
 // ---- Once a frame, shots or not: barrels, charges, webs, and things on fire.
-let last = 0, turn = 0;
+let last = 0, turn = 0, flame0 = -9, flameAt = -9;
 GUN_FRAMES.push((run, D0, fx, t) => {
   const D = veil.see(D0, run);
   const g = run.gun, m = barrel(run, t), p = run.p, c = g.charge || 0, sd = roll(t), dt = min(.05, max(0, t - last)); last = t;
   metal(D.add.mesh.parent); drawBodies(run, D0, fx, run.stop > 0 ? 0 : dt, t, crash, nail);
 
   for (let i = live.length - 1; i >= 0; i--) { const q = live[i]; q.t += dt; if (q.t >= q.life || q.on && bare(run.T, q.on)) { live.splice(i, 1); continue; } q.draw(D, q.t / q.life, t); }
-  for (const f of run.foes) if (f.burn > 0 && !f.dead && abs(f.x - p.x) < 24) blaze(D, f.x, f.y + f.h * .25, min(1.3, f.w * .42), min(1.9, f.h * .8 + .3), t, f.id * 7.7, min(1, f.burn * 2) * .85, .45);
+  for (const f of run.foes) if (f.burn > 0 && !f.dead && !f.ghost && abs(f.x - p.x) < 24) blaze(D, f.x, f.y + f.h * .25, min(1.3, f.w * .42), min(1.9, f.h * .8 + .3), t, f.id * 7.7, min(1, f.burn * 2) * .85, .45);
   // A big web in a crowd dims a little, so RIG still shows through it.
   const wires = run.web && run.frame - run.web.frame < 6 ? run.web.links : [], many = Math.sqrt(min(1, 5 / wires.reduce((n, l) => n + (l.hot > 0), 1)));
   for (let n = 0; n < wires.length; n++) {
@@ -433,7 +433,9 @@ GUN_FRAMES.push((run, D0, fx, t) => {
     if (!g.firing && random() < c * .5) fx.puff(fx.at(m.x, m.y, .2), fx.dir(m.x, R(-.4, .4), 2), [.4, .38, .36], .7, .16, 2.4, .35);
   }
   if ((K === 'B' || K === 'BB') && !g.firing) { const a = K === 'BB' ? 1.4 : 1; for (let i = 0; i < 3; i++) { const u = (t * 4 + i / 3) % 1; lick(D, m.x - m.c * .35 + u * .05, m.y - m.s * .35 + .1 + u * .28 * a, .11 * a * (1 - u * .6), .1 + u * .6, i * .3, .8, .3); } }
-  if (g.firing && (K === 'B' || K === 'BB')) { const k = K === 'BB' ? 1.5 + c : 1; D.sprite(STAR, m.x, m.y, (K === 'BB' ? .36 : .55) * k + R(0, .2), K === 'BB' ? GOLD : [.25, .5, 1.5], .8, .3, R(0, 6)); if (floor(t * 60) % 3 === 0) fx.light(fx.at(m.x + m.c * 2.4 * k, m.y + m.s * 2.4 * k, .9), [3, 1.1, .22], 24 * k, 8 + 5 * k, .1); }
+  if (g.firing && (K === 'B' || K === 'BB')) { const k = K === 'BB' ? 1.5 + c : 1; D.sprite(STAR, m.x, m.y, (K === 'BB' ? .36 : .55) * k + R(0, .2), K === 'BB' ? GOLD : [.25, .5, 1.5], .8, .3, R(0, 6)); if (t - flameAt > .25) flame0 = t; flameAt = t;
+    // Its light grows out with it: at once at full length, it lit what the flame hadn't reached yet.
+    const q = min(1, (t - flame0) / (K === 'BB' ? .4 : .3)); if (floor(t * 60) % 3 === 0) fx.light(fx.at(m.x + m.c * 2.4 * k * q, m.y + m.s * 2.4 * k * q, .9), [3, 1.1, .22], 24 * k * (.25 + .75 * q), (8 + 5 * k) * (.3 + .7 * q), .1); }
   if (K === 'AS' && g.marks?.length) {
     marked(D, g, m, t, dt);
     // It gathers at the barrel: a knot of light that grows a thread for every mark.
@@ -480,7 +482,7 @@ const FORWARD = {
   nailbomb(fx, e) { fx.burst(e.x, e.y, 9, HUE.R, 13, { a: e.a, arc: .35, life: .16, w: .06 }); fx.smoke(e.x, e.y, 3, [.34, .3, .28], 2.4, { w: .25, op: .45, life: .45, vx: cos(e.a) * 3, vy: sin(e.a) * 3 }); },
   ripsaw(fx, e) { fx.burst(e.x, e.y, 14, GOLD, 13, { a: e.a, arc: .7, life: .25 }); fx.burst(e.x, e.y, 8, VIO, 10, { a: e.a + PI, arc: .6, life: .25 }); },
   flak(fx, e, v) {
-    const c = cos(e.a), s = sin(e.a); for (const q of [-.3, -.14, 0, .15, .28]) tongue(.09, q, R(1.3, 2.3), .34, q ? RIV : HOT); fx.light(fx.at(e.x + c, e.y + s, 1), GOLD, 150, 18, .14);
+    const c = cos(e.a), s = sin(e.a); for (const q of [-.3, -.14, 0, .15, .28]) tongue(.09, q, R(1.3, 2.3), .34, q ? RIV : HOT); BLAST.l = fx.light(fx.at(e.x + c, e.y + s, 1), GOLD, 110, 16, .5); BLAST.l.own = BLAST;
     fx.burst(e.x, e.y, 26, GOLD, 24, { a: e.a, arc: .42, life: .26, w: .06 }); fx.smoke(e.x + c * .5, e.y + s * .5, 9, [.26, .22, .2], 3, { vx: c * 7, vy: s * 7, w: .5, op: .55, life: .8 }); fx.burst(e.x - c * 1.2, e.y - s * 1.2, 7, HUE.R, 7, { a: e.a + PI, arc: .7, life: .3 });
     v.cam.kick = max(v.cam.kick, .5);
   },
@@ -492,12 +494,13 @@ const FORWARD = {
   firefly(fx, e) { fx.burst(e.x, e.y, 2, GOLD, 5, { life: .25, w: .035, g: -3 }); },
 };
 // RIG draws the star on his own barrel (rig.js). This is the light it throws.
-const LIGHT = { rivet: [HOT, 34], hammerstorm: [HOT, 34], bolt: [ARC_HOT, 60], dart: [VIO, 18], swarm: [VIO_HOT, 60, -1.5], nailbomb: [HOT, 40, -1.4], ripsaw: [VIO_HOT, 36, -1.5], firefly: [GOLD, 14] };
+const LIGHT = { rivet: [HOT, 34], hammerstorm: [HOT, 34], bolt: [ARC_HOT, 40], dart: [VIO, 18], swarm: [VIO_HOT, 60, -1.5], nailbomb: [HOT, 40, -1.4], ripsaw: [VIO_HOT, 36, -1.5], firefly: [GOLD, 14] };
+const MUZZLE = { at: -9 }, BLAST = { l: null };   // FLAK: the light of the muzzle flies along to where it bursts. Two flashes a shot were more than three a second
 when('fire', (v, e, run, fx) => {
   if (e.quiet) return;
   // Behind the plane of play for the guns that throw metal: it floods the hull and
   // leaves the near face of the saw or missile dark, instead of bleaching it.
-  const F = LIGHT[e.k]; if (F) fx.light(fx.at(e.x, e.y, F[2] ?? .6), F[0], F[1], 12, .08);
+  const F = LIGHT[e.k]; if (F) fx.glow(MUZZLE, fx.at(e.x, e.y, F[2] ?? .6), F[0], F[1], 12, run.time);
   FORWARD[e.k]?.(fx, e, v, run);
   if (BRASS[e.k]) eject(e, run.p.aimDir, BRASS[e.k], e.big ? 1.7 : 1.25);
 });
@@ -568,9 +571,9 @@ when('pop', (v, e, run, fx, cam, near) => {
   if (e.k === 'flak') {
     // Ragged: dirty smoke with fire inside it.
     // Nine go off together: one gets the flash, the rest are fire behind the target.
-    const lead = run.frame - flakAt > 12 || run.frame < flakAt; if (lead) flakAt = run.frame;
+    const lead = run.frame - flakAt > 40 || run.frame < flakAt; if (lead) flakAt = run.frame;
     fx.flash(fx.at(e.x, e.y, lead ? .3 : -.6), lead ? 1.5 : R(.6, 1), lead ? HOT : GOLD, .06); fx.burst(e.x, e.y, 5, GOLD, 13, { life: .3 }); fx.smoke(e.x, e.y, 2, SOOT, 1.6, { w: R(.4, .75), op: .8, life: .8, r: .3 });
-    const q = random(), r = R(.55, .95); linger(.26, (D, u) => lick(D, e.x, e.y + u * .2, r * (.7 + u * .6), .3 + u * .64, q, 1, q < .4 ? .35 : -.6)); if (lead) fx.light(p, GOLD, 90, 11, .14); if (random() < .3) cam.shake(.08, near(e.x, e.y));
+    const q = random(), r = R(.55, .95); linger(.26, (D, u) => lick(D, e.x, e.y + u * .2, r * (.7 + u * .6), .3 + u * .64, q, 1, q < .4 ? .35 : -.6)); if (lead) { const l = BLAST.l; if (l?.own === BLAST && l.t > 0) { l.position.copy(p); l.peak = l.intensity = min(l.intensity, 60); l.distance = 11; l.t = l.life = .3; } else fx.light(p, GOLD, 60, 11, .3); } if (random() < .3) cam.shake(.08, near(e.x, e.y));
   } else if (e.k === 'missile') {
     fx.flash(p, 1.7, VIO_HOT, .07); fx.ring(p, .2, 1.4, VIO, .2); fx.burst(e.x, e.y, 9, VIO, 13, { life: .28 }); fx.burst(e.x, e.y, 4, GOLD, 9, { life: .3 }); fx.smoke(e.x, e.y, 2, [.14, .11, .17], 1.6, { w: .45, op: .55, life: .6 }); fx.light(p, VIO, 46, 9, .1); cam.shake(.06, near(e.x, e.y));
   } else if (e.k === 'nail') { fx.flash(p, 1.3, ARC_HOT, .07); fx.burst(e.x, e.y, 10, ARC, 12, { life: .3 }); } else {

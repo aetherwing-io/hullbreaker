@@ -12,13 +12,14 @@ export const meant = () => { const from = performance.now(); let was = from; ret
 
 // A short list you can work with keys, pad, mouse or thumb. Rows are
 // { label, note?, go?, turn?(by), bar?: { get, set }, flag?: { get, set, words?: [off, on] }, gap?,
-// ask?: { label, note } }. A row with ask wants a second press; moving off calls it off.
+// shut?: it's there, but not to be chosen yet: darker, and it does whatever small thing go says, ask?: { label, note } }. A row with ask wants a second press; moving off calls it off.
 export class Menu {
-  constructor(root, sound) { this.root = root; this.sound = sound; this.rows = []; this.i = 0; }
+  // side(by): left and right, where the row he's on has no use for them.
+  constructor(root, sound) { this.root = root; this.sound = sound; this.rows = []; this.i = 0; this.side = null; }
   open(rows, i = 0) {
     this.rows = rows; this.i = i; this.asking = null;
     this.root.replaceChildren(...rows.map((r, n) => {
-      const e = r.el = el('row' + (r.bar ? ' slide' : '') + (r.gap ? ' gap' : ''), '', 'button'); e.type = 'button'; e.tabIndex = -1; e.style.setProperty('--i', n);
+      const e = r.el = el('row' + (r.bar ? ' slide' : '') + (r.gap ? ' gap' : '') + (r.shut ? ' shut' : ''), '', 'button'); e.type = 'button'; e.tabIndex = -1; e.style.setProperty('--i', n);
       e.innerHTML = `<span class="lab">${r.label}</span>` + (r.bar ? `<span class="bar">${'<i></i>'.repeat(10)}</span>` : r.flag ? '<span class="flag"></span>' : '') + (r.note || r.ask ? `<span class="note">${r.note || ''}</span>` : '');
       e.addEventListener('mousedown', ev => ev.preventDefault());   // never take focus, or Space would press it twice
       e.addEventListener('pointermove', ev => { if (ev.pointerType !== 'touch') this.move(n); });
@@ -40,7 +41,7 @@ export class Menu {
   key(k) {
     const w = way(k), r = this.rows[this.i], n = this.rows.length;
     if (w === 'up') this.move((this.i + n - 1) % n); else if (w === 'down') this.move((this.i + 1) % n);
-    else if (w === 'left' || w === 'right') { const by = w === 'left' ? -1 : 1; if (r?.bar) this.set(r, Math.min(1, Math.max(0, Math.round(r.bar.get() * 10 + by) / 10))); else if (r?.turn) r.turn(by); else if (r?.flag) this.ok(); }
+    else if (w === 'left' || w === 'right') { const by = w === 'left' ? -1 : 1; if (r?.bar) this.set(r, Math.min(1, Math.max(0, Math.round(r.bar.get() * 10 + by) / 10))); else if (r?.turn) r.turn(by); else if (r?.flag) this.ok(); else this.side?.(by); }
     else if (w === 'ok') this.ok(); else return false;
     return true;
   }

@@ -30,7 +30,7 @@ export function leave(run, dt) {
     run.emit('leave', { how, x: p.x, y: p.y });
   }
   const o = run.out; o.t += dt; p.grace = 0;
-  if (o.gone) { if (!o.at) { o.at = o.t; run.emit('left', { how: o.how, x: p.x, y: p.y }); } o.done = o.t - o.at > AFTER; return null; }
+  if (o.gone) { if (o.how === 'leap') { p.x += p.vx * dt; p.y += p.vy * dt; } if (!o.at) { o.at = o.t; run.emit('left', { how: o.how, x: p.x, y: p.y }); } o.done = o.t - o.at > AFTER; return null; }
   if (o.st === 'script') { if (o.t > (run.boss?.done ? .35 : 2.5)) o.gone = true; return STILL; }   // whoever forgets to say so is only waited for so long
   if (o.st === 'ride') {   // in the lift: he turns round, he stands, and it takes him
     const w = run.lift; o.pose = true; p.y = w.y + w.up; p.vx = p.vy = 0; p.st = 'ground'; p.dir = p.aimDir = 1; if (w.gate >= 1 && w.st === 'here') { w.st = 'go'; run.emit('liftGo', { x: w.x, y: w.y }); } o.gone = w.up > 15; return null;
@@ -43,7 +43,8 @@ export function leave(run, dt) {
   }
   if (o.st === 'air') {
     o.k += dt; p.vx = o.vx = approach(o.vx, o.dir * 17, 14 * dt); p.vy = o.vy = approach(o.vy, 13, 46 * dt);
-    p.x += p.vx * dt; p.y += p.vy * dt; p.st = 'air'; p.on = null; p.flat = .5; p.stT += dt; o.gone = o.k > SOAR; return null;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.st = 'air'; p.on = null; p.flat = .5; p.stT += dt; o.gone = o.k > SOAR;
+    { const u = Math.min(1, o.k / SOAR), e = smooth(0, 1, u); o.eye ||= { ...run.stay }; run.stay = { x: o.eye.x + (p.x - 7 - o.eye.x) * e, y: o.eye.y + (p.y - 4 - o.eye.y) * e }; } return null;   // the picture goes along, a little slower: never an empty plank
   }
   if (o.st === 'walk') {
     const to = E.how === 'past' ? E.to : E.how === 'leap' ? E.edge : E.x, d = to - p.x, dir = Math.sign(d) || 1, grounded = !!p.on;

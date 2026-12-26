@@ -170,10 +170,10 @@ export function sepsis() {
     .ledge(10.5, 15.5, b1 + 4).ledge(30, 35, b1 + 4).block(18.6, b1 + 5.6, 27.4, b1 + 7.2, { look: 'lip', slick: true })
     .ledge(0, 12.4, b1 + 11, b1 + 11, plate).ledge(33.6, 46, b1 + 11, b1 + 11, plate).ledge(12.5, 17, b1 + 7.6).ledge(29, 33.4, b1 + 7.6);
   // No ladders here, and nothing leads up to the eye but its own tears: where one has landed, steam rises. One landing on each side, level with it, and that gives way.
-  for (const [x, d] of [[-2, 1], [44, -1]]) { const X = (a, b) => d > 0 ? [x + a, x + b] : [x - b, x - a], [p, q] = X(11.9, 13.3), [v, w] = X(4, 10.4); f.block(p, b1 + 11, q, b1 + 15.3, { look: 'cheek' }).ledge(v, w, b1 + 22.6, b1 + 22.6, { loose: 4 }); }
+  for (const [x, d] of [[-2, 1], [44, -1]]) { const X = (a, b) => d > 0 ? [x + a, x + b] : [x - b, x - a], [p, q] = X(11.9, 13.3), [v, w] = X(4, 10.4); f.block(p, b1 + 11, q, b1 + 15.3, { look: 'cheek' }).ledge(v, w, b1 + 22.6, b1 + 22.6, { loose: 4, perch: true }); }
   brow(L, f, 'gate2', HEAD.brow2, 38, 43.6);
   f.ledge(43, 48, HEAD.brow2, HEAD.brow2, plate)
-    .point(4, b1).item(40, b1 + 1.8, '?').item(23, b1 + 9.2, null, { heal: 2 }).item(2, b1 + 21.6, 'S').item(42.4, b1 + 21.6, 'R');
+    .point(4, b1).item(40, b1 + 1.8, '?').item(23, b1 + 9.2, null, { heal: 2 }).item(3.6, b1 + 24.4, 'S').item(38.4, b1 + 24.4, 'R');
   // The outer edge of the left ledges sticks out past the corner. Climbing there wakes it as well.
   for (const q of [[.5, b1 - .5, 47, b1 + 34], [-40, b1 + 6, .5, b1 + 34]]) f.wave(q, [], { do: r => r.boss || r.flags.still || r.startBoss('face', { stage: 2 }) });
 

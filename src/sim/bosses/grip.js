@@ -48,7 +48,9 @@ const RECOIL = i => -.2 + .1 * Math.sin(i / 3), TAUT = i => lerp(.16, FALL.slope
 // bends, and its other end comes over from behind and closes it (F.ring, for whoever draws). In here he weighs least of all: one
 // leap from rim to rim, straight through the middle.
 const LOOP = [46, 59], RIM = .98, CURVE = 2 * RIM / (LOOP[1] - LOOP[0] - 1), RING = i => i < LOOP[0] ? lerp(FALL.slope, .12, smooth(28, 43, i)) : i < LOOP[1] ? -RIM + (i - LOOP[0]) * CURVE : lerp(RIM, FALL.slope, smooth(LOOP[1], LOOP[1] + 5, i));
-function ring(R, F) { const m = (LOOP[0] + LOOP[1]) >> 1, a = R.J[m], r = 4 / CURVE, t = R.P[m].a - CURVE / 2; F.ring = { x: a.x - Math.sin(t) * r, y: a.y + Math.cos(t) * r, r, rim: RIM, k: F.loop }; }
+function ring(R, F) { const m = (LOOP[0] + LOOP[1]) >> 1, a = R.J[m], r = 4 / CURVE, t = R.P[m].a - CURVE / 2; F.ring = { x: a.x - Math.sin(t) * r, y: a.y + Math.cos(t) * r, r, rim: RIM, k: F.loop, ...rest(R, F) }; }
+// When it lets go of itself the upper half doesn't vanish: it hangs on the road where the ring leaves it (x1, y1, going a1) and stretches, open 0 to 1.
+const UNROLL = 1.4, rest = (R, F) => { const q = R.J[LOOP[1] - 1], w = R.J[LOOP[1]]; return { x1: (q.x + w.x) / 2, y1: (q.y + w.y) / 2, a1: R.P[LOOP[1] - 1].a, open: (F.open || 0) / UNROLL }; };
 
 // ---- five hooks ---------------------------------------------------------------------
 // Shut round the ring a hook is a fist, and shots glance off it. It has to open to do anything at all:
@@ -109,6 +111,7 @@ function* turns(run, b) {
   for (let n = 0; left(b); n++) {
     const k = left(b);
     if (k === 1) { const h = b.hooks.find(h => !h.dead); if (h.st !== 'last') { h.st = 'last'; run.emit('hookLast', { x: h.x, y: h.y, f: h }); } yield* wait(.8, u => { h.open = Math.max(h.open, u); }); h.open = 1; yield* tip(run, b); }
+    else if (b.hooks.some(h => h.come || h.hold)) { yield; n--; continue; }
     else if (b.perch > PERCH && b.t > (b.tipT || 0) + 5 || k <= 3 && n % 3 === 2 && tired(b) < .5) yield* tip(run, b);
     else if (n % 3 === (k > 3 ? 2 : 0)) yield* reach(run, b, pick());
     else yield* regrip(run, b, pick());
@@ -143,7 +146,7 @@ function* roll(run, b, q) {
   yield* wait(RIPPLE.tell, (k, s) => { q.left = Math.max(DT, RIPPLE.tell - s); }); q.left = 0; run.emit('ripple', { x: R.x0 + q.at * 4, y: R.y, dir });
   while (dir > 0 ? q.at < FALL.flat + 1.2 : q.at > -2.2) {
     q.at += dir * RIPPLE.v * DT; const at = R.x0 + q.at * 4;
-    if (!b.ripples.some(r => r.hit && r.from === q.from) && p.on?.plate && Math.abs(p.x - at) < 1.1) { q.hit = true; if (run.hurt(1, at - dir * 2, p.y, 'ripple')) { p.vy = 13; p.vx = dir * 7; } }
+    if (!b.ripples.some(r => r.hit && r.from === q.from) && p.on?.plate && Math.abs(p.x - at) < 1.1) { q.hit = true; if (run.hurt(1, at - dir * 2, p.y, 'ripple')) { b.flung = b.t; p.on = null; p.st = 'air'; p.stT = 0; p.coyote = 0; p.y += .05; p.vy = 17; p.vx = dir * 5; p.spin = .42; } }
     yield;
   }
   q.done = true;
@@ -155,15 +158,21 @@ function* tip(run, b) {
   m.st = 'down'; m.left = 0; run.emit('tipDown', { x: m.x, y: m.y }); run.shake(m.x, m.y, .7); if (Math.abs(p.x - m.x) < TIP.r + p.hw && p.y < m.y + 3.2) run.hurt(1, m.x, p.y, 'tip');
   if (run.foes.filter(f => f.k === 'scrap' && !f.dead).length < 2) run.addFoe('scrap', m.x, G.y + 1, { gen: 1, vx: (m.x < G.x0 + 16 ? 1 : -1) * 5, vy: 9 }); yield* wait(TIP.stay, k => { m.k = k; }); m.st = 'up'; run.emit('tipUp', { x: m.x, y: m.y }); yield* wait(.4, k => { m.k = k; }); b.tip = null;
 }
-// A hook that's been shot loose feels about for something to hold. That may be his boot. It holds him up, finds out who it is, and sets
-// him down on the road: slowly, so that one sees it's meant.
+// A hook that's been shot loose hangs about with nothing to hold. When a hump throws him into the air, the nearest one catches him, finds
+// out who it is, and sets him down on the road. That's what it'll do later, all the way down.
+const SAVE = { after: .16, till: .9, far: 6.5, up: .4, down: [.5, 1.25], every: 6 };
 function feel(run, b, dt) {
-  const p = run.p, G = b.L.grip;
-  for (const h of b.hooks) {
-    if (!h.dead) continue; h.idle = (h.idle || 0) + dt; h.off = Math.max(0, (h.off ?? 1.2) - dt);
-    if (h.hold) { h.hold.t += dt; const k = smooth(0, .3, h.hold.t); const down = smooth(.95, 1.75, h.hold.t); h.hold.down = down; p.caught = { x: lerp(h.hold.x, h.x, k), y: lerp(lerp(h.hold.y, G.y + 4.4, k), G.y + 1.85, down) }; if (h.hold.t > 1.85 || p.hurtT > 0) { p.caught = null; h.hold = null; h.off = 7; p.vx = 0; p.vy = 0; p.air = p.airDash = 1; run.emit('hookBoot', { x: p.x, y: p.y, done: true }); } }
-    else if (!h.off && !p.caught && p.st === 'air' && b.phase === 'hold' && Math.abs(p.x - h.x) < 1.3 && p.y > G.y + 1 && p.y < G.y + 4.6) { h.hold = { t: 0, x: p.x, y: p.y + 1.7 }; run.emit('hookBoot', { x: p.x, y: p.y }); }
-  }
+  const p = run.p, G = b.L.grip, t = b.t - (b.flung ?? -9); for (const h of b.hooks) if (h.dead) { h.idle = (h.idle || 0) + dt; h.off = Math.max(0, (h.off ?? 0) - dt); }
+  const h = b.hooks.find(h => h.hold);
+  if (h) { const H = h.hold; H.t += dt; p.grace = Math.max(p.grace, .15);      // nobody touches him while it has him
+    H.down = smooth(...SAVE.down, H.t); const u = smooth(0, SAVE.up, H.t); p.caught = { x: H.x, y: lerp(H.y + .7 * u, G.y + 1.85, H.down) };
+    const jump = H.t > .2 && !!p.press?.jump;      // he wants to jump: it opens, and off he goes
+    if (jump || H.t > SAVE.down[1] + .1 || p.hp < H.hp || b.phase !== 'hold') { p.caught = null; h.hold = null; h.off = SAVE.every; p.vx = p.vy = 0; p.air = p.airDash = 1; if (jump) p.buffer = TUNE.buffer; run.emit('hookBoot', { x: p.x, y: p.y, done: true }); } return; }
+  for (const h of b.hooks) if (h.come && (t > SAVE.till || p.on || b.phase !== 'hold')) h.come = null;
+  if (b.phase !== 'hold' || t > SAVE.till || p.st !== 'air' || p.caught) return;
+  const q = b.hooks.find(h => h.come) || b.hooks.filter(h => h.dead && !h.off && Math.abs(h.x0 - p.x) < SAVE.far).sort((a, c) => Math.abs(a.x0 - p.x) - Math.abs(c.x0 - p.x))[0]; if (!q) return;
+  const C = q.come ||= { t: 0, k: 0, x: p.x, y: p.y + 1.7 }; C.t += dt; C.k = Math.min(1, C.t / .35); C.x = p.x; C.y = p.y + 1.7;      // on its way: seen, before it has him
+  if (C.k >= 1) { q.come = null; q.hold = { t: 0, x: p.x, y: p.y + 1.7, hp: p.hp }; b.flung = -9; run.emit('hookBoot', { x: p.x, y: p.y }); }
 }
 
 // ---- the throw ----------------------------------------------------------------------
@@ -194,8 +203,10 @@ function* bite(run, L, F, secs, told) {
   if (secs) { yield* wait(secs); loosen(run, L, F); }
 }
 // What floated near him comes down with everything else: somebody small, ahead of him.
-const lodge = (run, F, ...at) => { for (const k of at) run.addFoe('rider', 0, 0, { fall: true, home: F.P[k] }); };      // somebody in the bends
-function drop(run, F, n) { for (let i = 0; i < n; i++) { const q = F.P[Math.min(F.P.length - 1, F.r + 5 + i * 2)]; if (!q.cord) run.addFoe('mite', q.f.x0 + 2, q.f.y0 + 7 + i, { st: 'drop' }); } }
+// Nobody sits where he comes down after a hole: he can't see that far from the near side. Whoever is there makes room while he's still over there.
+const landing = (P, i) => [1, 2, 3].some(k => P[i - k]?.cord);
+function clear(F, run, dt) { for (const f of run.foes) { const q = f.on?.plate; if (f.dead || f.part || f.fly || f.home || !q || F.P[q.i] !== q || !landing(F.P, q.i) || !F.P.slice(F.r, q.i).some(c => c.cord)) continue; f.x += 11 * dt; f.vx = Math.max(f.vx || 0, 0); } }
+function drop(run, F, n) { for (let i = 0; i < n; i++) { let at = Math.min(F.P.length - 1, F.r + 5 + i * 2); while (at < F.P.length - 1 && (F.P[at].cord || landing(F.P, at))) at++; const q = F.P[at]; if (!q.cord) run.addFoe('mite', q.f.x0 + 2, q.f.y0 + 7 + i, { st: 'drop' }); } }
 function loosen(run, L, F) {
   const p = run.p; F.st = 'loose'; F.turn = ((F.turn || 0) + 1) % SHAPES.length; shape(L.ramp, SHAPES[F.turn], { rate: 1.1, lag: .008 }); run.emit('torn', { x: p.x, y: p.y }); run.shake(p.x, p.y, .5);
   if (p.on) { p.on = null; p.st = 'air'; p.stT = 0; p.vy = 3.4; p.coyote = .3; p.air = p.airDash = 1; }
@@ -208,12 +219,12 @@ function* ride(run, L, F) {
   yield* flung(run, L, F); while (F.s < 128) yield; go('ding'); F.cab = cabin(run, L); run.emit('ding', { x: F.end.x, y: F.end.y });
   yield* until(F, 18, 4);
   go('one'); yield* clicks(run, F); drop(run, F, 2); yield* bite(run, L, F, FALL.bite, true); yield* until(F, 31, 7);
-  lodge(run, F, 34, 38); go('two'); yield* bite(run, L, F, FALL.bite); yield* patient(run, L, F, 38);
+  go('two'); yield* bite(run, L, F, FALL.bite); yield* patient(run, L, F, 38);
   // It has found something to hold on to. Itself.
   go('loop'); run.top = Infinity; run.hush = .001;      // from here on nothing pays, and no hint says what to do (ui/teach.js goes by run.hush)
   for (const f of run.foes) if (!f.part && !f.dead) f.dead = f.lost = true; shape(L.ramp, RING, { rate: 1.5, lag: .002 }); L.view = 44; F.g = 3.4; F.hop = 7.6;
   yield* until(F, LOOP[1] + 2, 2.5, t => { F.loop = smooth(.2, 1.3, t); });      // with the three clicks: three and a half seconds in all. It's over before he has had enough of it
-  go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 20); p.vy = FALL.hop; p.flat = .7; p.spin = .42; p.on = null; } run.shake(p.x, p.y, .5); } run.emit('spring', { x: run.p.x, y: run.p.y });
+  go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.open = DT; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 17); p.vy = FALL.hop; p.flat = .7; p.spin = .42; p.on = null; } run.shake(p.x, p.y, .5); } run.emit('spring', { x: run.p.x, y: run.p.y });
   // The last one only comes when he's over the last hole.
   yield* patient(run, L, F, 72);
   go('three'); yield* bite(run, L, F, 0); F.last = true; shape(L.ramp, STEEP, { rate: .5, lag: .001 });
@@ -228,9 +239,9 @@ export function stepFall(run, L, input, dt) {
   R.r = F.r = seat(R, p); joints(R, dt); lay(run, R); F.far = Math.max(F.far, F.r);
   const v = F.st === 'bite' ? 0 : F.t < 3.4 ? 60 : clamp(48 + (mark(F, F.r) + 60 - F.s) * .35, 14, 85); F.v = F.st === 'bite' ? damp(F.v, F.last ? 5 : 0, F.last ? 1.6 : 16, dt) : approach(F.v, v, (F.t < 3.4 ? 26 : 34) * dt); F.s += F.v * dt; F.tight = approach(F.tight, F.st === 'bite' ? 1 : 0, dt * 4);
   if (F.st !== 'bite') { drift(p, dt, F); for (const f of run.foes) if (!f.dead && !f.part && !f.on && !f.fly) f.vy = Math.max(f.vy + 48 * dt, -4); for (const c of run.pickups) if (!c.cap) c.vy += 40 * dt; }
-  if (F.loop) ring(R, F); else F.ring = null;
+  if (F.open) F.open = F.open + dt < UNROLL ? F.open + dt : 0; if (F.loop || F.open) ring(R, F); else F.ring = null;
   if (p.hp < 2 && p.st !== 'down') p.hp = 2;
-  slam(run, F); hang(run, F, R, input, dt); lift(run, L, F, dt); L.exit.x = F.cab ? F.cab.x : F.end.x; L.exit.y = F.end.y;
+  clear(F, run, dt); slam(run, F); stump(run, F, R, input); hang(run, F, R, input, dt); lift(run, L, F, dt); L.exit.x = F.cab ? F.cab.x : F.end.x; L.exit.y = F.end.y;
 }
 // Nothing weighs much: the hop he knows, about as high, three times as long.
 function drift(p, dt, F) { if (p.st !== 'air' || p.dive || p.caught) return; p.vy = Math.min(p.vy, F.hop) + ((p.vy > 0 ? TUNE.gravity : TUNE.gravity * 1.12) - F.g) * dt; }
@@ -241,16 +252,28 @@ function slam(run, F) { const p = run.p; if (!F.slam) return; if (F.st !== 'bite
 // so that he can run up to it. The second time he misses the same hole it carries him across. A jump he asked
 // for in there comes as soon as it opens. It's slower about it every time.
 const CATCH = [1.25, 1.6, 2];
+const holeEnd = (P, i) => { while (i < P.length && P[i].cord) i++; return i; };
+// Where the next piece begins it's as solid as it looks. Nearly up: he gets a knee on it and is up. Lower: it stops him, and down he slides.
+const STUMP = { deep: 2.3, knee: 2.1 };      // as far as his arms reach
+function stump(run, F, R, input) {
+  const p = run.p, P = R.P; if (p.st !== 'air' && p.st !== 'dash' || p.caught) return;
+  for (let i = Math.max(1, F.r - 1); i < Math.min(P.length, F.r + 5); i++) { if (P[i].cord || !P[i - 1].cord) continue;
+    const f = P[i].f, low = f.y0 - p.y; if (low < .05 || low > STUMP.deep + p.h || p.x + p.hw < f.x0 || p.x > f.x0 + 1.3) continue;
+    p.x = f.x0 - p.hw; if (low < STUMP.knee && (input?.x > 0 || p.vx > 2)) { if (p.st === 'dash') p.st = 'air'; p.vy = Math.max(p.vy, Math.sqrt(2 * F.g * low) + 4); } else p.vx = Math.min(p.vx, 0); return; }
+}
 function hang(run, F, R, input, dt) {
   const p = run.p, P = R.P, y = P[F.r].f.y0;
   if (!F.held && p.st === 'air' && p.y < y - 6.5) {
     let k = F.r; while (k > 0 && (P[k].cord || P[k].f.x1 > p.x + 1)) k--; let hole = k; while (hole < P.length && !P[hole].cord) hole++;
-    const at = hole < P.length && hole - k < 5, again = at && F.missed === hole; F.missed = at && !again ? hole : null;
+    const at = hole < P.length && hole - k < 5, again = at && F.missed === hole, mid = at ? (P[hole].f.x0 + P[Math.min(P.length - 1, holeEnd(P, hole))].f.x0) / 2 : null; F.missed = at && !again ? hole : null;
     if (again) { k = hole; while (P[k].cord) k++; k++; } else if (at) k = Math.max(0, Math.min(k, hole - 3));
-    F.held = { t: 0, for: again ? CATCH[2] : CATCH[Math.min(F.caught, CATCH.length - 1)], x: p.x, y: p.y + 1.7, k, over: again, jump: 0 }; F.caught++; run.emit('hookBoot', { x: p.x, y: p.y, over: again });
+    F.held = { t: 0, for: again ? CATCH[2] : CATCH[Math.min(F.caught, CATCH.length - 1)], x: p.x, y: p.y + 1.7, k, mid, over: again, jump: 0 }; F.caught++; run.emit('hookBoot', { x: p.x, y: p.y, over: again });
   }
   const h = F.held; if (!h) return; h.t += dt; const k = smooth(.3 + .5 * (h.for - CATCH[0]), h.for - .15, h.t), f = P[h.k].f; if (input?.jump && !h.down) h.jump = h.t; h.down = !!input?.jump;
-  p.caught = { x: lerp(h.x, (f.x0 + f.x1) / 2, k), y: lerp(h.y, (f.y0 + f.y1) / 2 + 2.7, k) }; h.at = p.caught;
+  const tx = (f.x0 + f.x1) / 2, ty = (f.y0 + f.y1) / 2 + 2.7;
+  // Up through the hole he fell into, then across: never through the body.
+  if (h.mid !== null) { const u = smooth(.05, .6, k), top = Math.max(ty, P[F.r].f.y0 + 2.7) + 1.2; p.caught = { x: lerp(lerp(h.x, h.mid, smooth(0, .3, k)), tx, smooth(.5, 1, k)), y: lerp(lerp(h.y, top, u), ty, smooth(.75, 1, k)) }; }
+  else p.caught = { x: lerp(h.x, tx, k), y: lerp(h.y, ty, k) }; h.at = p.caught;
   if (h.t > h.for) { p.caught = null; p.vx = p.vy = 0; p.air = p.airDash = 1; F.held = null; if (h.jump > .35) { p.buffer = TUNE.buffer; p.coyote = .1; } }
 }
 
@@ -259,7 +282,7 @@ function hang(run, F, R, input, dt) {
 //   Shoot the hand, and it lets go. Wait, and it moves a finger, twice, and then it lets go of him by itself.
 // Nothing says so, neither pays, and the run remembers which it was: run.flags.let, 'shot' or 'go'.
 // signs, go: how long he has stood there. Hurting it sets that back. fall: how long he sees the arm go down before the lift goes up.
-export const LET = { signs: [2.5, 5], touch: [6.9, 7.6, 8.3], go: 9, back: 2, fall: 2.8 };
+export const LET = { signs: [1.6, 3.4], touch: [5.4, 6.1, 6.8], go: 7.5, back: 2, fall: 2.8 };
 function cabin(run, L) {
   const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), wall: run.T.addDriven('block', { x0: 0, x1: 1, y0: -999, y1: -998, slick: true }), up: 0, v: 0, t: 0, wait: 0, sign: 0, touch: 0, touched: false, let: null }, off = (r, f) => { f.dead = true; c.let ||= 'shot'; r.emit('hookOff', { x: f.x, y: f.y, f, let: c.let }); };
   c.hook = run.addFoe('part', 0, 0, { hook: true, cab: true, w: 1.6, h: 1.8, hw: .8, hp: 40, touch: 0, weak: true, ghost: true, points: 0, heat: 0, onHit: (r, f) => { c.wait = Math.min(c.wait, LET.back); if (f.hp <= 0) off(r, f); } });      // not a kill: no points, no chain
@@ -271,20 +294,23 @@ function lift(run, L, F, dt) {
     const h = c.hook, on = p.on === c.f; h.x = c.x; h.y = c.y + 4.4; h.ghost = !on; if (on) c.wait += dt;
     const n = LET.signs.filter(t => c.wait > t).length; if (n > c.sign) run.emit('handSign', { x: h.x, y: h.y, n }); c.sign = n;
     // He hasn't hurt it at all. Before it lets go, one finger comes down and touches the floor beside him: a small touch, and back again.
-    const T = LET.touch, w = c.wait; c.touch = h.hp >= h.max ? smooth(T[0], T[1], w) * smooth(T[2] + .5, T[2], w) : 0; if (c.touch > .97 && !c.touched) { c.touched = true; c.at = clamp(p.x + (p.x > c.x ? -1 : 1) * .95, c.x - 1.6, c.x + 1.3); run.emit('handTouch', { x: c.at, y: c.y }); } if (!c.touched) c.at = clamp(p.x + (p.x > c.x ? -1 : 1) * .95, c.x - 1.6, c.x + 1.3);
+    // c.calm, 0 to 1: how sure of him it is by now. Its eye goes by that; whoever shoots it starts again from below.
+    const T = LET.touch, w = c.wait; c.calm = clamp(w / LET.go, 0, 1); c.touch = h.hp >= h.max ? smooth(T[0], T[1], w) * smooth(T[2] + .5, T[2], w) : 0; if (c.touch > .97 && !c.touched) { c.touched = true; c.at = clamp(p.x + (p.x > c.x ? -1 : 1) * .95, c.x - 1.6, c.x + 1.3); run.emit('handTouch', { x: c.at, y: c.y }); } if (!c.touched) c.at = clamp(p.x + (p.x > c.x ? -1 : 1) * .95, c.x - 1.6, c.x + 1.3);
     if (on && c.wait > LET.go) { c.let = 'go'; c.off(run, h); }
   }
   if (c.hook.dead) { F.stage = 'up'; F.st = 'loose'; c.t = 0; run.taken = true; run.flags.let = c.let; for (const q of F.P) q.f.live = false; for (const f of run.foes) if (!f.dead) f.dead = f.lost = true; run.emit('liftOff', { x: c.x, y: c.y, let: c.let }); }
 }
 // The arm falls away under him (F.P stays as it was, whoever draws lets it fall by F.cab.t). Then up, past
 // everything, slowly past the disc, and out of the storm.
-const UP = { v: 430, a: 260, brake: 400, slow: 70, disc: [20, -170], out: -420 };
+const UP = { v: 430, a: 260, brake: 400, slow: 70, disc: [20, -170], stop: -640, rest: 2.6, alone: .8 };
 function rise(run, L, F, dt) {
   const c = F.cab; c.t += dt;
   if (c.t < LET.fall) F.v = damp(F.v, 0, 3, dt);
-  else { if (!c.gone) { c.gone = true; run.emit('liftGo', { x: c.x, y: c.y }); run.shake(c.x, c.y, 1); } F.v = approach(F.v, -UP.v, UP.a * dt); if (F.s > UP.disc[1]) F.v = Math.max(F.v, -Math.sqrt(UP.slow ** 2 + 2 * UP.brake * Math.max(0, F.s - UP.disc[0]))); }
+  else { if (!c.gone) { c.gone = true; run.emit('liftGo', { x: c.x, y: c.y }); run.shake(c.x, c.y, 1); } F.v = approach(F.v, -UP.v, UP.a * dt); if (F.s > UP.disc[1]) F.v = Math.max(F.v, -Math.sqrt(UP.slow ** 2 + 2 * UP.brake * Math.max(0, F.s - UP.disc[0]))); else F.v = Math.max(F.v, -Math.sqrt(2 * UP.brake * Math.max(0, F.s - UP.stop))); }      // and comes to rest above the clouds
   F.s += F.v * dt; run.T.place(c.f, c.x - 2, c.y, c.x + 1.9, c.y); if (F.s < -60 && !F.passed) { F.passed = true; L.say('five_10'); }
-  if (F.s < UP.out && !run.won) { run.won = true; run.taken = false; }
+  // c.top: how long it has been standing there. If he let the last hand go by itself, somebody comes up to him, and that takes a moment longer.
+  if (F.s < UP.stop + 1.5) { if (!c.top) run.emit('liftTop', { x: c.x, y: c.y, let: c.let }); c.top = (c.top || 0) + dt; F.v = damp(F.v, 0, 8, dt); }
+  if (c.top > (c.let === 'go' ? UP.rest : UP.alone) && !run.won) { run.won = true; run.taken = false; }
   if (run.won && run.out) { run.out.done = run.out.t > 2.2; run.out.t = Math.min(run.out.t, 2.4); }      // done, but never gone: he stands in the lift till the picture does
   return { x: 0, y: 0 };
 }

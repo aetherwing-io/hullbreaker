@@ -1,8 +1,9 @@
 import { Rng, clamp, damp, hypot } from '../core/math.js';
 import { Path } from './path.js';
 import { Terrain } from './terrain.js';
-import { makePlayer, stepPlayer, reel, eye, TUNE } from './player.js';
+import { makePlayer, stepPlayer, reel, eye, TUNE, STEER } from './player.js';
 import { stepGun, stepShots, gunKey } from './guns/index.js';
+import { beside } from './guns/kit.js';
 import { stepFoes, addFoe, stepBolts } from './foes/index.js';
 import { settle } from './foes/settle.js';
 import { stepDirector, makeDirector } from './director.js';
@@ -50,7 +51,7 @@ export class Run {
     this.director = makeDirector(this);
     this.flags = o.flags || {};                      // what the titan remembers between levels
     if (!o.from) delete this.flags.fell;             // hatches shot off the wall: they stay off if you come back to a checkpoint (sim/director.js)
-    this.locks = makeLocks(this); this.knowsLock = !!o.knowsLock; this.lessons = o.lessons || 0; this.fusing = 0;   // what he knows already: from his save (ui.knows), and settled before the first step, or the same presses wouldn't make the same game
+    this.locks = makeLocks(this); this.knowsLock = !!o.knowsLock; this.lessons = o.lessons || 0; this.made = new Set(o.made || []); this.fusing = 0;   // what he knows already: from his save (ui.knows), and settled before the first step, or the same presses wouldn't make the same game
     this.used = this.flags.used ||= { R: 0, A: 0, S: 0, B: 0 };
     this.taken = false;                              // somebody has RIG: the controls do nothing
     this.out = this.stay = this.lift = null; this.arrival = o.from ? null : arriving(this);   // see leave.js
@@ -94,7 +95,8 @@ export class Run {
     if (p.y > this.top) { this.heat = Math.min(3.99, this.heat + (p.y - this.top) * .012); this.score += Math.round((p.y - this.top) * 10); this.top = p.y; }
     this.kill = this.arenaKill ?? p.safe.y - 15;
     // The line reels in whoever would fall for ever. A floor close below that he's about to land on catches him just as well, for nothing.
-    if (this.arenaKill === undefined && p.y < p.safe.y - 9) { const g = this.T.ground(p.x, p.y, .5); if (g && g.y > p.safe.y - 20 && !(this.tide && g.y < this.tide.y)) this.kill = Math.min(this.kill, g.y - 1.5); }
+    // One he can still steer to counts too: as long as he's above it, the fall isn't lost.
+    if (this.arenaKill === undefined && p.y < p.safe.y - 9) for (const d of STEER) { const g = this.T.ground(p.x + d, p.y, .5); if (g && g.y > p.safe.y - 20 && !(this.tide && g.y < this.tide.y)) { this.kill = Math.min(this.kill, g.y - 1.5); break; } }
     if (p.y < this.kill) reel(this);
     if (this.tide && !this.won) {
       const t = this.tide;
@@ -135,6 +137,7 @@ export class Run {
     if (this.mutate > 0) k *= 2;
     if (f.part || f.k === 'part' || f.duel) k *= this.mercy();
     if (f.guard && !at.rail && f.guard(this, f, at, els, dmg)) { this.emit('ping', { x: at.x, y: at.y, vx: at.vx || 0, vy: at.vy || 0, f }); return 0; }
+    if (f.soak) { k *= f.soak; shrug ||= !!f.proof; }   // thick skin: this much of it gets through
     const hurt = dmg * k;
     f.hp -= hurt; f.flash = .09; f.hitT = 0;
     f.lastHit = { x: at.x, y: at.y, vx: at.vx || 0, vy: at.vy || 0, els };
@@ -242,7 +245,7 @@ export class Run {
     const p = this.p, w = this.worn; if (!this.gun.firing) return;
     if (w && w.b.live && (w.t += dt) < 1) return;
     if (w && w.b.live && w.hp - w.b.hp < w.full * .2) this.crack(w.b, w.full * .25);
-    const e = eye(p), hit = this.T.ray(e.x, e.y, e.x + Math.cos(p.aim) * 9, e.y + Math.sin(p.aim) * 9), b = hit?.o;
+    const e = eye(p), hit = this.T.ray(e.x, e.y, e.x + Math.cos(p.aim) * 9, e.y + Math.sin(p.aim) * 9), b = hit && !(hit.o?.hp > 0) ? beside(this, hit.x, hit.y)?.o : hit?.o;
     this.worn = b?.live && b.hp > 0 && b.hp < 1e6 ? { b, t: 0, hp: b.hp, full: b.full ||= b.max || b.hp } : null;
   }
   crack(b, dmg) {

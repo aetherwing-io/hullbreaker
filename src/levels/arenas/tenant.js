@@ -9,7 +9,8 @@ export const ACID = 2.2, DEEP = 7, SLABS = [7, 11.85, 16.7, 21.55, 25.15, 30, 34
 export function tenantArena(L, y, turn = 0, o = {}) {
   const f = L.face(60, turn, o), map = { x0: f.x0, y, w: 60, acid: y - ACID, exit: f.x0 + 57 };
   f.ledge(-1, 6.6, y, y, { look: 'plate' }).ledge(53.4, 61, y, y, { look: 'plate' })
-    .ledge(6.4, 31.4, y, y, { look: 'none', loose: 99, ten: 'deck' });                    // the ferry and its gangplank, before anybody knows
+    .ledge(6.4, 31.4, y, y, { look: 'none', loose: 99, ten: 'deck' })                     // the ferry and its gangplank, before anybody knows
+    .ledge(13.8, 26.2, y + 3.8, y + 3.8, { look: 'none', loose: 99, ten: 'roof' });               // and the white canopy on top (HULL.roof)
   for (let i = 0; i < 10; i++) f.ledge(SLABS[i], SLABS[i + 1], y - (i < 6 ? DEEP : 0), y - (i < 6 ? DEEP : 0), { look: 'plate', loose: 99, slab: i });
   f.block(4.8, y + 14, 6.2, y + 44, { slick: true, loose: 99, look: 'tenGate', ten: 'left' })
     .block(53.8, y - 2, 55.2, y + 30, { slick: true, loose: 99, look: 'tenGate', ten: 'right' })

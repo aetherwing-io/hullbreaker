@@ -5,6 +5,7 @@ import { Mesher, WARM, RED } from '../mesher.js';
 import { when } from '../events.js';
 import { surface, pending, SIZE } from '../materials.js';
 import { flash } from '../foes/parts.js';
+import { GLOW } from '../draw.js';
 import { Rng, lerp, clamp, smooth, damp } from '../../core/math.js';
 import { airAt, fill } from '../../sim/wind.js';
 
@@ -422,6 +423,11 @@ function weather(H) {
       const wx = a.x * 1.5 + Math.sin(t * 5 + s.o) * v * .06, wy = a.y * 1.25 + Math.cos(t * 4 + s.o) * v * .05; s.x += wx * dt; s.y += wy * dt;
       const k = Math.sin(Math.PI * Math.min(1, s.t / s.l)) * Math.min(1, v / 9) * s.h, L = a.y ? .2 : .11; D.streak(s.x - wx * L, s.y - wy * L, s.x, s.y, .015, a.y ? .1 : .055, w > 0 || a.y > 0 ? [.5, .7, .95] : [.9, .5, .34], k * (a.y ? .42 : .75), s.d);
     }
+    // While it blows upward, arrows of steam rise in it, beside him if it's wide: it carries.
+    for (const z of near) if (z.kind === 'shaft' && (z.v ? z.v[1] > 0 : w > .2)) {
+      const x = clamp(run.p.x, z.x0 + Math.min(2, (z.x1 - z.x0) / 2), z.x1 - Math.min(2, (z.x1 - z.x0) / 2)), b = Math.max(z.y0 + 1, cy - 9), h = Math.min(z.y1, cy + 10) - b, k = z.v ? 1 : Math.min(1, w * 1.6), s2 = Math.min(1.25, (z.x1 - z.x0) * .22); if (h < 4) continue;
+      for (let n = 0; n < 4; n++) { const u = (run.time * .42 + n / 4) % 1, y = b + h * u, a = Math.sin(Math.PI * u) * .8 * k; for (const e of [-1, 1]) for (const o of [0, .5]) D.streak(x + e * s2, y - s2 * .75 - o, x, y - o, .05, .1, [.62, .86, 1.05], a * (o ? .5 : 1), -.7); }
+    }
     for (const z of near) if (z.kind === 'shaft' && (z.v || Math.abs(w) > .25) && Math.random() < .22) { const u = z.v ? 1 : w, x = R(z.x0 + .5, z.x1 - .5), y = R(Math.max(z.y0, cy - 12), Math.min(z.y1, cy + 8)); H.view.fx.smoke(x, y, 1, [.46, .54, .66], .3, { vy: (u > 0 ? 13 : -5) * Math.abs(u), w: .7, grow: 1.3, op: .26, life: .8, d: R(-3, -1) }); }
     for (const s of M) { // dust, everywhere
       s.t += dt; if (s.t > s.l) { s.x = cx + R(-19, 19); s.y = cy + R(-11, 11); s.d = R(-7, 4); s.t = 0; s.l = R(1.4, 3.4); s.o = R(0, 6); }
@@ -435,7 +441,7 @@ function weather(H) {
 // gape as the breath comes out. And streamers somebody tied to the ribs to read
 // it by. There are fewer of those the higher you get.
 function vents(H) {
-  const { path, level: L } = H, r = new Rng(17), flags = [], skin = lungSkin(H.mats, { power: 1.5, side: THREE.DoubleSide });
+  const { path, level: L } = H, r = new Rng(17), flags = [], tip = new V3(), skin = lungSkin(H.mats, { power: 1.5, side: THREE.DoubleSide });
   for (const z of L.air) {
     const cx = (z.x0 + z.x1) / 2;
     if (z.kind === 'shaft' && !(H.inside && cx > H.inside.x0 && cx < H.inside.x1)) {
@@ -444,7 +450,9 @@ function vents(H) {
       const b = free(); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; b.tube('bone', [[Math.cos(a) * w * .72, -5, Math.sin(a) * w * .72], [Math.cos(a) * w * 1.08, -1.5, Math.sin(a) * w * 1.08], [Math.cos(a) * w * 1.3, 1.1, Math.sin(a) * w * 1.3]], u => lerp(.34, .05, u), 6, { tint: .85 }); } for (const [y, k] of [[-6.4, .64], [-3.8, .74]]) { b.at(0, y, 0); b.lathe('bronze', [[w * k, -.3], [w * k * 1.12, -.2], [w * k * 1.12, .2], [w * k, .3]], 20, { axis: 'y', tint: 1.1 }); b.at(); }
       g.add(b.build(H.mats, { cast: false })); const y = z.y0 + 2.2; bend(path, cx, y, -5.4, g.position); g.rotation.set(.3, path.heading(cx), 0, 'YXZ'); H.group.add(g);
       const off = H.inside && Math.abs(path.face(cx).i - H.inside.face.i) > 1;   // from inside the lung the cage it sits in is gone
-      H.live.push((run, t, dt, cam) => { g.visible = Math.abs(cam.y - y) < 40 && !(off && H.outOn === false); if (!g.visible) return; const o = Math.max(0, BREATH.value.y); g.scale.set(1 + .16 * o, 1 - .05 * o, 1 + .16 * o); if (o > .1) H.view.draw.glow(cx, y + .3, w * 1.7, [1, .42, .16], .3 * o, -4.2); });
+      H.live.push((run, t, dt, cam) => { g.visible = Math.abs(cam.y - y) < 40 && !(off && H.outOn === false); if (!g.visible) return; const o = Math.max(0, BREATH.value.y); g.scale.set(1 + .16 * o, 1 - .05 * o, 1 + .16 * o); if (o > .1) H.view.draw.glow(cx, y + .3, w * 1.7, [1, .42, .16], .3 * o, -4.2);
+        // How long until it blows: his lungs fill, and one tip after the other lights up. All of them: now.
+        const full = BREATH.value.x * 7.4, D = H.view.draw; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, on = clamp(full - i, 0, 1); if (on <= 0) continue; tip.set(Math.cos(a) * w * 1.3, 1.1, Math.sin(a) * w * 1.3).applyMatrix4(g.matrixWorld); D.world(GLOW, tip, .55 + .5 * o, o > .1 ? [.9, 1.2, 1.4] : WARM, (.55 + .35 * o) * on); } });
     }
     let best = []; for (const R of L.ribs) for (const e of [R.p[0], R.p.at(-1)]) if (e[1] > z.y0 - 2 && e[1] < z.y1) { const d = Math.max(z.x0 - e[0], e[0] - z.x1, 0); if (d < 6) best.push([d, e]); }
     best.sort((a, b) => a[0] - b[0]); for (const [, e] of best.slice(0, 3)) if (!path.faces.some(f => f.i > 7 && e[0] > f.x0) && r.next() > path.face(e[0]).i * .07 && !flags.some(q => q.x === e[0] && q.y === e[1])) flags.push({ x: e[0], y: e[1], z, a: -1.5, v: 0, n: r.range(0, 6), l: r.range(.8, 1.25) });

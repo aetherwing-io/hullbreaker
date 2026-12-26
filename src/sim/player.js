@@ -26,7 +26,7 @@ export function makePlayer(x, y) {
     dashT: 0, dashWait: 0, dx: 1, dy: 0, hp: TUNE.armor, grace: 0, hurtT: 0, stride: 0,
     crouch: false, spin: 0, stT: 0, safe: { x, y }, safeT: 0, held: {}, recoil: 0,
     // Nothing yet, but written down: RIG always looks alike to the engine, and it finds his fields much faster (terrain.js, alike).
-    press: undefined, low: undefined, cutable: undefined, wallO: undefined, roof: undefined, upT: undefined, pushT: undefined, upW: undefined, side: undefined, holdO: undefined, away: undefined, rung: undefined, barO: undefined, drop: undefined, dropO: undefined, hotX: undefined,
+    press: undefined, low: undefined, cutable: undefined, wallO: undefined, roof: undefined, upT: undefined, downT: undefined, pushT: undefined, upW: undefined, side: undefined, holdO: undefined, away: undefined, rung: undefined, barO: undefined, drop: undefined, dropO: undefined, hotX: undefined,
     crush: undefined, caught: undefined, from: undefined, dim: undefined, z: undefined, wx: undefined, fell: undefined, hicT: undefined, leapt: undefined, shoved: undefined, flying: undefined,
   };
 }
@@ -132,6 +132,10 @@ export function stepPlayer(run, i, dt) {
   p.upT = p.on && iy > 0 && !ix && !(p.buffer > 0) ? (p.upT || 0) + dt : 0;
   if (p.upT > .06) { const r = T.rungAt(p.x, p.y + 1) || T.rungAt(p.x, p.y + 1.7); if (r && r.y1 > p.y + 1.2) { p.y = Math.max(p.y, r.y0 - .95); set(p, 'rungs'); p.rung = r; p.on = null; p.upT = 0; p.air = 1; p.airDash = 1; p.vx = p.vy = 0; run.emit('cling', { x: p.x, y: p.y + 1 }); return rungs(run, p, ix, iy, dt); } }
 
+  // Down, held for a moment on a thin deck, takes hold of the rungs under it. Not while he's taking a cell with the same key.
+  p.downT = p.on && iy < 0 && !ix && !(p.buffer > 0) && !(p.slide > 0) && !run.pick && isFloor(T, p.on) ? (p.downT || 0) + dt : 0;
+  if (p.downT > .18) { const r = T.rungAt(p.x, p.y - .9) || T.rungAt(p.x, p.y - 1.7); if (r && r.y0 < p.y - 2) { set(p, 'rungs'); p.rung = r; p.drop = p.on; p.on = null; p.downT = 0; p.air = 1; p.airDash = 1; p.vx = p.vy = 0; run.emit('cling', { x: p.x, y: p.y }); return rungs(run, p, ix, iy, dt); } }
+
   // And up, pressed into a wall, takes hold of the wall.
   p.pushT = p.on && ix && p.wall === ix ? (p.pushT || 0) + dt : 0;
   const wq = p.wallO, fast = p.pushT > 0 && p.pushT < .1 && Math.abs(p.vx) > 9; p.upW = p.on && iy > 0 && ix && p.wall === ix && wq && !wq.slick && p.lock <= 0 && wq.y1 - wq.y0 > .9 && wq.y1 + wq.py > p.y + 1.9 && !(p.buffer > 0) ? (p.upW || 0) + dt : 0;
@@ -174,7 +178,7 @@ function stepAir(run, p, i, ix, iy, dt, release) {
       run.emit('jump', { x: p.x, y: p.y, leap: 'slide' });
     } else if (p.kickT > 0 && !grounded && ix !== p.side) {
       kick(run, p, p.side, ix, iy);   // just let go of a wall: still a kick off it
-    } else if (grounded && iy < 0 && isFloor(T, p.on)) {
+    } else if (grounded && iy < 0 && isFloor(T, p.on) && lands(run, p)) {
       p.slide = 0; p.drop = p.dropO = p.on; p.dropT = .7; p.on = null; p.coyote = 0; p.buffer = 0; p.vy = -3;
       run.emit('drop', { x: p.x, y: p.y });
     } else if (p.coyote > 0 && !p.low) {
@@ -227,6 +231,10 @@ function hanging(run, p, i, dt) {
   set(p, 'air'); p.on = null; p.x = x; p.y = y - 1.7; p.h = 1.7; p.crouch = p.cutable = p.dive = false; p.vx = p.vy = p.push = p.slide = p.flat = p.rush = p.spin = p.buffer = p.soon = p.coyote = 0;
   aim(run, p, i, Math.abs(i.x) > .3 ? Math.sign(i.x) : 0, Math.abs(i.y) > .4 ? Math.sign(i.y) : 0, dt); finish(run, p, dt); return true;
 }
+// Down through the floor only where he comes out on something: another floor, below him or as near to it as he can steer
+// in the fall (in the Macrophage's shaft that's a way out of a blow), not too deep to reach alive, not under acid. Else it's a jump.
+export const STEER = [0, -1.5, 1.5, -3, 3];
+const lands = (run, p) => { const low = Math.max(run.arenaKill ?? -1e9, p.safe.y - 20); for (const d of STEER) { const g = run.T.ground(p.x + d, p.y - .5, 0); if (g && g.y > low && !(run.tide && g.y < run.tide.y) && (!d || g.y < p.y - 1.5)) return true; } return false; };
 const HIM = { rig: true };   // for body.js
 const none = [], isFloor = (T, o) => !!o && T.floors[o.id] === o;
 
@@ -327,6 +335,7 @@ function aim(run, p, i, ix, iy, dt) {
     const c = Math.cos(a);
     if (c * p.wall > .2) a = Math.atan2(Math.sin(a) || 1, .2 * p.wall);
   }
+  if (!i.aim && Math.cos(a) * Math.cos(p.aim) < -.01) p.aim = Math.PI - p.aim;   // turned round on the keys: the rifle changes sides, it doesn't swing over his head
   p.aim = angTo(p.aim, a, (i.aim ? 60 : 46) * dt);
   const c = Math.cos(p.aim);
   if (Math.abs(c) > .12) p.aimDir = Math.sign(c); else p.aimDir = p.dir;
@@ -362,7 +371,7 @@ function grabs(run, p, ix, iy) {
       return;
     }
   }
-  if (iy > 0 && p.vy < 9 && p.stT > .06) {
+  if ((iy > 0 || iy < 0 && !ix && p.vy < 0 && !p.dip && !p.dive && p.dropT > 0) && p.vy < 9 && p.stT > .06) {   // dropped through a deck with down still held: he wants the ladder
     const r = T.rungAt(p.x, p.y + 1);
     if (r) { set(p, 'rungs'); p.rung = r; p.air = 1; p.airDash = 1; p.vx = p.vy = 0; p.spin = 0; run.emit('cling', { x: p.x, y: p.y + 1 }); return; }
   }
@@ -411,7 +420,8 @@ function rungs(run, p, ix, iy, dt) {
   const K = TUNE, T = run.T;
   p.h = 1.7; p.crouch = false; p.on = null;
   p.vx = approach(p.vx, ix * (iy ? K.rung : K.step), 150 * dt); p.vy = approach(p.vy, iy * K.rung, 150 * dt);
-  const under = T.ground(p.x, p.y + .02, .02);
+  let under = T.ground(p.x, p.y + .02, .02); if (under && under.o === p.drop) under = null;   // the deck he's climbing down through, or back up on
+  const deck = p.drop && isFloor(T, p.drop) ? T.height(p.drop, p.x) : null; if (deck !== null && p.y < deck - 1.2 && T.rungAt(p.x, p.y + 1)) p.drop = null;
   p.x += p.vx * dt; p.y += p.vy * dt;
   if (ix) p.dir = ix;
   const s = p.stride; p.stride += (Math.abs(p.vx) + Math.abs(p.vy)) * dt;
@@ -420,7 +430,8 @@ function rungs(run, p, ix, iy, dt) {
     p.buffer = 0; p.vy = iy < 0 ? -4 : K.jump * .96; p.vx = ix * K.run; p.cutable = true; set(p, 'air'); p.stT = iy < 0 ? -.3 : -.18;
     run.emit('jump', { x: p.x, y: p.y });
   } else if (p.vy < 0 && under && p.y <= under.y) { p.y = under.y; p.on = under.o; p.vy = 0; set(p, 'ground'); }
-  else if (!T.rungAt(p.x, p.y + 1)) {
+  else if (p.drop && deck !== null && iy > 0 && p.y >= deck) { p.y = deck; p.on = p.drop; p.drop = null; p.vy = 0; set(p, 'ground'); }
+  else if (!T.rungAt(p.x, p.y + 1) && !(p.drop && (T.rungAt(p.x, p.y - .9) || T.rungAt(p.x, p.y - 1.7)))) {
     set(p, 'air'); if (ix && !iy) p.vx = ix * K.run;
     // Out at the top, as high as the edge above needs. Up is up: nobody should have to know about a jump.
     if (p.vy > 0) { let h = Infinity; for (const f of T.floorsNear(p.x)) if (f.live && p.x >= f.x0 + f.px && p.x <= f.x1 + f.px) { const y = T.height(f, p.x); if (y > p.y - .2 && y < h) h = y; }

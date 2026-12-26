@@ -117,6 +117,7 @@ export function nausea() {
     .ledge(32, 37, 26, S).ledge(8.6, 13.4, 26.8, S).ledge(38.6, 43.4, 29, S)
     .ledge(15.4, 19.6, 29.8, S).ledge(31.4, 36, 32, S).ledge(22, 28.4, 32.6, S)
     .ledge(9.6, 14, 33, S).ledge(3.4, 8, 36, S).ledge(9.8, 15, 39, S).ledge(17, 26, 41.4, S)       // the bell hangs over this one
+    .ledge(17.1, 25.9, 49.4, { look: 'none' })                                                     // and its beam carries (gut.js, bell)
     .ledge(38.4, 43.4, 35, S).ledge(31.6, 36.4, 38, S).ledge(28.6, 33, 44, S)
     .ledge(35.6, 54.7, 47, S)
     .item(24, 1.8, 'B').item(40.6, 8.8, '?', { heal: 1 }).item(5.6, 20, 'S').item(26, 25.4, '?').item(5.4, 37.8, '?', { heal: 1 })

@@ -1,6 +1,6 @@
 import { Level } from './kit.js';
-import { stepWind, carry, windAt } from '../sim/wind.js';
-import { smooth } from '../core/math.js';
+import { stepWind, carry, windAt, airAt } from '../sim/wind.js';
+import { smooth, clamp } from '../core/math.js';
 
 // FEVER. Ribs and lungs, above the clouds. The titan breathes: out lifts and
 // throws, in drags. Every climb has a quick way that uses the breath and a slower
@@ -50,6 +50,7 @@ export function fever() {
   let f = L.face(46, 60);
   f.block(-8, -16, 0, 10, { slick: true }).ledge(-1, 12, 0, 0, { look: 'plate' }).ledge(13.2, 15.8, 2.3).ledge(17, 27, 4.6, 4.6, { look: 'plate' }).ledge(3, 9, 9.8)
     .prop('lift', 4, 0).item(6, 11.8, 'A')
+    .wave([-2, -2, 24, 12], [['mite', 14.5, 2.5, { den: 2, size: 1, wake: 2.4 }]])   // in the first shaft: see waft()
     .wave([6, -1, 24, 12], [['carrier', 24, 6.4]])
     .wave([26, 0, 46, 16], [['bulwark', 55, 15.2, { asleep: 1 }]])                               // the doorman, asleep on his feet with his back to you
     .wave([28, 4, 46, 16], [['ywing', 44, 17], ['ywing', 47, 19, { wait: .3 }]])
@@ -160,6 +161,7 @@ export function fever() {
   rib(f, [[32.6, 151.6], [39, 151.1], [47, 152.2]], { t: 1.6, base: [-4, -5, -13], tip: [4, -4, 5] });
   rib(f, [[40.6, 174], [48, 177.2], [54, 178.8]], { t: 2.2, base: [-3, 5, -13], tip: [3, -5, 5] });
   f.point(12, 156.6).item(28, 161.4, 'R').item(12, 168, null, { heal: 1 })
+    .wave([4, 150, 36, 165], [['mite', 37.4, 151.6, { den: 2, yard: 1.4, size: 1, wake: 2.4 }]])   // goes up in front of you: see waft()
     .wave([14, 155, 36, 165], [['killer', 24, 163.4, { mode: 'under', fights: true }]])
     .wave([34, 170, 46, 184], [['iris', 50, 184.5], ['phage', 46, 184], ['platelet', 50, 179, { wait: .3 }]])
     .say([8, 170, 46, 183], 'fever_6');
@@ -201,13 +203,23 @@ export function fever() {
     run.addFoe(run.visitor = run.rng.pick(l), x, y);
   } };
   const now = { titan: { wind: 0 }, level: L, gusts: null, ride: null, t: 0, k: 0 };
-  L.step = (run, input, dt) => { passed(run); doze(run, dt); still(run, L, dt); stepWind(run, dt); topple(run); L.view = zone(L, run.p); now.gusts = run.gusts; now.ride = run.ride; now.t = run.time; now.k = run.titan.breath; };
+  L.step = (run, input, dt) => { passed(run); doze(run, dt); still(run, L, dt); stepWind(run, dt); waft(run, dt); topple(run); L.view = zone(L, run.p); now.gusts = run.gusts; now.ride = run.ride; now.t = run.time; now.k = run.titan.breath; };
   // The same wind on a copy of RIG at some moment soon, for anyone planning a leap.
   L.push = (run, dt, time) => { now.titan.wind = windAt((((now.k + (time - now.t) / BREATH) % 1) + 1) % 1); now.p = run.p; now.T = run.T; carry(now, dt);
     // The plates you'd land on move on too. The planner puts them back.
     if (now.ride) for (const f of run.T.driven.floors) if (f.live && f.wyrm !== undefined) { const v = now.ride.v; f.dx = v * dt; f.dy = f.dx * (f.rear ? now.ride.k : (f.y1 - f.y0) / (f.x1 - f.x0)); f.px += f.dx; f.py += f.dy; }
   };
   return L;
+}
+// A crab in a shaft goes up with the breath, on its back and paddling, and comes down again
+// where it was. It's there to show you, before you need one, what a shaft is for.
+const AIR = { x: 0, y: 0 };
+function waft(run, dt) {
+  for (const f of run.foes) if (f.k === 'mite' && !f.dead) {
+    const up = airAt(run, f.x, f.y + .3, AIR).y, free = f.st === 'drop' || f.st === 'leap';
+    if (free) { if (up > 1) { f.vy += clamp((up * .92 - f.vy) * 10, 0, 130) * dt; f.waft = true; } if (f.waft) { f.up += (f.cw || 1) * dt * (f.vy > 0 ? 11 : 3); f.vx = 0; } }
+    else { if (f.waft) f.waft = f.meek = false; if (up > 7 && f.o && f.e === 0) { Object.assign(f, { st: 'drop', stT: 0, o: null, on: null, vx: 0, vy: 7, waft: true, meek: true }); f.y += .1; run.emit('hop', { x: f.x, y: f.y, f }); } }
+  }
 }
 // Nobody should lose a checkpoint for being quick: run, jump or dash past one and it
 // moves up to the first solid ground you stand on beyond it.

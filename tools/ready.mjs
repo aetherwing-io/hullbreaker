@@ -44,7 +44,7 @@ const pack = async () => {
   const man = JSON.parse(p.site.get(p.base + 'sound/manifest.json')), all = [...Object.values(man.sfx).flatMap(m => m.files), ...Object.values(man.music).map(m => m.file), ...Object.values(man.voice).map(m => m.file)].map(f => 'sound/' + f), gone = all.filter(f => !p.site.has(p.base + f));
   must(!gone.length, `not in the pack: ${gone.slice(0, 5).join(', ')}`); return p.said;
 };
-const check = () => room(5, async () => { const r = await node(['tools/check.mjs']); if (/^COULD NOT RUN/m.test(r.out)) throw Object.assign(new Error(r.out.trim().split('\n').slice(-4).join('\n')), { cut: true }); must(r.ok && /^OK/m.test(r.out) && !/not tried/.test(r.out), r.out.trim().split('\n').slice(-6).join('\n')); return r.out.match(/\d+ modules/)[0]; });
+const check = () => room(5, async () => { const r = await node(['tools/check.mjs', '--all']); if (/^COULD NOT RUN/m.test(r.out)) throw Object.assign(new Error(r.out.trim().split('\n').slice(-4).join('\n')), { cut: true }); must(r.ok && /^OK/m.test(r.out) && !/not tried/.test(r.out), r.out.trim().split('\n').slice(-6).join('\n')); return r.out.match(/\d+ modules/)[0]; });
 
 // Three players through all levels in Node, no cheats, guns, score and flags carried along. The first
 // one's saves, as he stood before each level's last boss, are where the browsers go on.
@@ -199,12 +199,22 @@ const leak = async () => {
   });
 };
 
+// ---- What looks like floor is floor: every level's picture, against what carries (tools/lies.mjs), and all the bites (tools/floors.mjs). Anything new is a NO, and a missed proof too.
+const lies = () => room(3, async () => { const f = await node(['tools/floors.mjs']); must(f.ok, f.out.trim().split('\n').filter(l => /bad|^   |Error/.test(l)).slice(0, 6).join('\n')); const r = await node(['tools/lies.mjs']); must(r.ok, r.out.trim().split('\n').filter(l => /^  [a-z]+ x |Error/.test(l)).slice(0, 8).join('\n')); const q = await node(['tools/lies.mjs', '--prove']); must(q.ok, 'a floor taken away was not noticed: ' + q.out.trim().split('\n').filter(l => /NOT|Error/.test(l)).join('; ')); const old = r.out.match(/no longer needed/g)?.length; return 'what looks like floor is floor, and it carries' + (old ? `, ${old} places in its lists are mended: take them out` : ''); });
+
+// In a boss fight his hands are his own (tools/hands.mjs), and whoever is hit lights up instead of turning black (tools/flashes.mjs).
+const tool = (f, what, said) => () => room(1, async () => { const r = await node([f]); must(r.ok, (r.out.match(what) || r.out.trim().split('\n').slice(-3)).slice(0, 5).join('\n')); return said(r.out.trim().split('\n').at(-1)); });
+const hands = tool('tools/hands.mjs', /^TAKEN .*$/gm, l => l), flashes = tool('tools/flashes.mjs', /^(BLACK|DARK) .*$/gm, l => l);
+
+// ---- Every boss, fought by a bot: what lies about can be fetched, and afterwards the way on is in the picture (tools/bosses.mjs).
+const after = () => room(1, async () => { const r = await node(['tools/bosses.mjs']); must(r.ok, r.out.trim().split('\n').filter(l => /BAD|^   |Error/.test(l)).slice(0, 8).join('\n')); return 'all can be fetched, and after every boss the way on is in the picture'; });
+
 // ---- Who runs, what came of it. The order is who gets a core first: the players in Node, because others wait for their saves.
 const PARTS = [
   { name: 'whole game, Node', run: full }, { name: 'check.mjs', run: check, quick: true },
   ...ENGINES.map(e => ({ name: 'whole game, ' + e, run: () => game(e), quick: e === 'chrome' })),
   ...ENGINES.map(e => ({ name: 'by hand, ' + e, run: () => real(e), quick: e === 'webkit' })),
-  { name: 'touch', run: touch }, ...ENGINES.map(e => ({ name: 'marks, ' + e, run: () => marks(e), quick: e === 'chrome' })), { name: 'saves', run: saves, quick: true }, { name: 'long evening', run: leak },
+  { name: 'touch', run: touch }, ...ENGINES.map(e => ({ name: 'marks, ' + e, run: () => marks(e), quick: e === 'chrome' })), { name: 'saves', run: saves, quick: true }, { name: 'floors', run: lies }, { name: 'after a boss', run: after }, { name: 'long evening', run: leak }, { name: 'his hands', run: hands }, { name: 'hits', run: flashes },
 ];
 const t0 = Date.now(), tired = [], secs = t => `${((Date.now() - t) / 1000).toFixed(1)} s`.padStart(8), why = [];
 const part = q => who.run({}, async () => {

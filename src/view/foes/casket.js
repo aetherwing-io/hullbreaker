@@ -32,7 +32,7 @@ VIEWS.casket = {
     const D = v.draw, hurt = clamp(1 - f.hp / f.max, 0, 1); o.jig = Math.max(0, o.jig - dt * 4); const j = Math.sin(v.t * 70) * .04 * o.jig;
     v.place(o.box, f.x + j, f.y + f.h / 2, .1); o.V.update(v, f.inner, o.o, 0);
     flash(o.box, f);
-    const n = Math.ceil(hurt * o.cracks.length * 1.01);
+    const n = Math.min(o.cracks.length, Math.ceil(hurt * o.cracks.length * 1.01));
     for (let i = 0; i < n; i++) { const L = o.cracks[i], u = clamp(hurt * o.cracks.length - i, .25, 1); for (let k = 1; k < L.length; k++) if (k / (L.length - 1) <= u + .01) D.beam(f.x + j + L[k - 1][0] * f.w * .5, f.y + f.h * (.5 + L[k - 1][1] * .5), f.x + j + L[k][0] * f.w * .5, f.y + f.h * (.5 + L[k][1] * .5), .028, [1.5, 1.75, 2.1], .9, 1.05); }
     if (f.melt > 0 && Math.random() < .6) v.fx.smoke(f.x + (Math.random() - .5) * f.w, f.y + f.h * .8, 1, [.8, .88, 1], 1, { vy: 2, w: .25, op: .5, life: .6 });
     // Something in there is awake.

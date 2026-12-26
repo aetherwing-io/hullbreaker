@@ -34,7 +34,7 @@ export const tenant = {
     };
     b.slabs = T.floors.filter(f => f.slab !== undefined && f.x0 >= m.x0).sort((a, c) => a.slab - c.slab).map((f, i) => ({ i, f, v: 0, up: m.y - f.y0, base: f.y0 - m.y, y: f.y0 - m.y }));
     b.gates = Object.fromEntries(T.blocks.filter(q => q.ten).map(q => [q.ten, q]));
-    const old = T.floors.find(f => f.ten === 'deck'); old.live = false;
+    const [old, top] = ['deck', 'roof'].map(k => T.floors.find(f => f.ten === k)); old.live = top.live = false;
     const F = o2 => T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, live: false, mv: {}, ten: true, ...o2 });
     b.deck = F(); b.roof = F(); b.back = F(); b.ramps = [F(), F()]; b.tops = [F(), F(), F()];
     b.hull = T.addDriven('block', { x0: 0, x1: 1, y0: -999, y1: -998, live: false });
@@ -42,7 +42,7 @@ export const tenant = {
     b.flesh = part({ heel: 30, w: 3, h: 3, hw: 1.5, weak: true, ghost: true, shape: (...a) => wound(b, ...a), onHit: (r, f, n) => { b.soft.jolt = 1; harm(r, b, n * (b.soft.k2 || 1)); } });
     b.front = part({ w: 4.4, h: 3, hw: 2.2, ghost: true, shape: (...a) => disc(b.body.x + b.body.dir * .9, b.body.y + b.body.hop + 1.7, 1.7, ...a), guard: (r, f, at) => { if (b.bell.on) { r.emit('tenDing', { x: at.x, y: at.y, v: r.rng.range(.4, 1) }); b.bell.ring = 1; return true; } return false; }, onHit: (r, f, n) => harm(r, b, n * .4) });
     b.armor = part({ w: 20, h: 6, hw: 10, ghost: true, guard: () => true, shape: (...a) => shellHit(b, ...a) });
-    if (run.p.on === old) run.p.on = b.deck;
+    if (run.p.on === old) run.p.on = b.deck; else if (run.p.on === top) run.p.on = b.roof;
     run.level.hicHold = true; run.tide ||= { y: m.acid, v: 0, max: m.acid };
     pose(run, b, 0); b.script = play(run, b); return b;
   },

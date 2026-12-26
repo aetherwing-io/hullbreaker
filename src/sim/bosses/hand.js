@@ -42,6 +42,8 @@ export const hand = {
     // What the gun can touch: a knuckle and a body for each finger, and the valve.
     for (const f of b.f) f.knuckle = run.addFoe('part', 0, 0, { w: 3.6, h: 3.6, hw: 1.8, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => disc(f.J[1][0], f.J[1][1], f.w * .62, ...a), onHit: (r, q, n) => hitKnuckle(r, b, f, n) });
     b.wheel = run.addFoe('part', 0, 0, { w: 4.4, h: 4.4, hw: 2.2, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => disc(b.Y[0], b.Y[1], 2.2, ...a), onHit: (r, q, n) => { harm(r, b, n * 1.1 * tired(b)); b.jolt = 1; } });
+    // Its palm is armour: a spark and a ricochet, no harm, and nothing that finds its own way goes looking for it.
+    b.palm = run.addFoe('part', 0, 0, { w: 12, h: 12, hw: 6, touch: 0, armor: true, dull: true, hidden: true, ghost: true, boss: b, guard: () => true, shape: (...a) => slab(b, ...a) });
     for (const f of b.f) f.body = run.addFoe('part', 0, 0, { w: 3, h: 3, hw: 1.5, touch: 0, armor: true, ghost: true, boss: b, shape: (...a) => limb(f, ...a), onHit: (r, q, n) => { const k = n * .1; if (b.phase === 'scratch' && !f.wound) f.hp -= k; harm(r, b, k); } });
     // Three ramps a finger, and the ridge from the big knuckle to the forearm.
     for (let i = 0; i < 15; i++) b.floors.push(run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, live: false, mv: {}, hand: true, finger: i < 12 ? i / 3 | 0 : -1, seg: i < 12 ? i % 3 : i - 12 }));
@@ -259,11 +261,11 @@ function* leap(run, b) {
   b.leap = null; b.f.forEach(f => f.warn = 0); b.raking = 1; b.v = 3; run.emit('handHook', { x: b.front, y: b.ry }); run.shake(b.front, p.y, .75);
 }
 function* snag(run, b) {
-  const goal = Math.max(b.W, b.hp - 125), p = run.p;
+  const goal = (b.got || 0) + 125, p = run.p;
   b.v = 0; b.raking = 2; run.emit('handSnag', { x: b.front, y: b.ry }); run.shake(b.front, b.ry, .7);
-  const won = yield* hold(3.1, k => { b.tug = k; for (let i = 0; i < 4; i++) b.f[i].strain = 1; grip(b, 0, 9); watch(b, p); return b.hp <= goal && k > .15 || p.x > b.home || p.x - b.front > 24 && k > .3; });
+  const won = yield* hold(3.1, k => { b.tug = k; for (let i = 0; i < 4; i++) b.f[i].strain = 1; grip(b, 0, 9); watch(b, p); return b.got >= goal && k > .15 || p.x > b.home || p.x - b.front > 24 && k > .3; });
   for (let i = 0; i < 4; i++) b.f[i].strain = 0;
-  if (won && b.hp <= goal) { // It lets go to shake the pain out. You get a head start.
+  if (won && b.got >= goal) { // It lets go to shake the pain out. You get a head start.
     run.emit('handYelp', { x: b.front, y: b.ry }); run.shake(b.front, b.ry, .8); b.V = [-14, 5, 16]; b.raking = 0;
     yield* hold(1, k => { grip(b, -Math.sin(k * Math.PI), 7); watch(b, p); });
     run.emit('handHook', { x: b.front, y: b.ry });
@@ -577,6 +579,8 @@ function contact(run, b, dt) {
     }
   }
   b.wheel.x = b.Y[0]; b.wheel.y = b.Y[1] - 2.2; b.wheel.ghost = !(b.valve === 1 && b.roll === 0 && (b.phase === 'pinch'));
+  // Not while the valve is open: from below you shoot at that through the hand. Not in the chase: there the fingers are in front.
+  b.palm.x = b.O[0] + b.F[0] * 6; b.palm.y = b.O[1] + b.F[1] * 6 - 6; b.palm.ghost = b.phase !== 'scratch' && b.phase !== 'pinch' || b.valve > 0 || b.roll !== 0 || Math.abs(b.O[2]) > 10;
   b.jolt = Math.max(0, (b.jolt || 0) - dt * 4);
   footing(run, b); tend(run, b);
   // A finger can carry RIG sideways; never through a gate.
@@ -601,6 +605,8 @@ const near = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], k = cla
 // Points along a shot, start to end, against a circle or a finger.
 function trace(x0, y0, x1, y1, fn) { const n = Math.max(1, Math.ceil(hypot(x1 - x0, y1 - y0) / .7)); for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (fn(x, y)) return { x, y }; } return null; }
 const disc = (cx, cy, R, x0, y0, x1, y1, r) => trace(x0, y0, x1, y1, (x, y) => hypot(x - cx, y - cy) < R + r);
+// The palm as you see it, flat in the picture: from the wrist to the roots of the fingers, as broad as it's turned.
+const slab = (b, x0, y0, x1, y1, r) => { const [fx, fy] = b.F, l = hypot(fx, fy); if (l < .3) return false; const ux = fx / l, uy = fy / l, R = Math.abs(b.S[0] * uy - b.S[1] * ux) * 6 + Math.abs(b.U[0] * uy - b.U[1] * ux) * 2.2 + r; return trace(x0, y0, x1, y1, (x, y) => { const dx = x - b.O[0], dy = y - b.O[1], q = dx * ux + dy * uy; return q > -.5 && q < 11 * l && Math.abs(dx * uy - dy * ux) < R; }); };
 const limb = (f, x0, y0, x1, y1, r) => trace(x0, y0, x1, y1, (x, y) => { const R = f.w * .46 + r, J = f.J; return near(x, y, J[2], J[3]) < R * .75 || near(x, y, J[1], J[2]) < R || near(x, y, J[0], J[1]) < R; });
 
 // The line along the top of a finger, from the big knuckle to the claw.
@@ -656,7 +662,10 @@ function smash(run, g) { g.live = false; run.emit('break', { b: g, x: (g.x0 + g.
 // An act that drags on wears the thing out, so a poor shot still gets through.
 const tired = b => 1 + clamp((b.t - (b.since || 0) - 30) / 30, 0, 1.5);
 function harm(run, b, n) {
-  const floor = b.phase === 'scratch' || b.phase === 'arrive' ? b.W + RAKE : b.phase === 'rake' ? b.W : b.rolled < 2 ? b.gates[b.rolled] - .01 : 0;
+  b.got = (b.got || 0) + n;
+  // In the chase every hit counts. What belongs to the last act goes slower and slower, so that the act is still there when you arrive.
+  if (b.phase === 'rake') { const over = Math.min(n, Math.max(0, b.hp - b.W)), low = b.gates[0] + 1; b.hp -= over; b.hp -= Math.max(0, b.hp - low) * (1 - Math.exp((over - n) / (b.W - low))); return; }
+  const floor = b.phase === 'scratch' || b.phase === 'arrive' ? b.W + RAKE : b.rolled < 2 ? b.gates[b.rolled] - .01 : 0;
   b.hp = Math.max(Math.min(b.hp, floor), b.hp - n);
 }
 // Down to your last plates? Once a phase, something useful shakes loose nearby.

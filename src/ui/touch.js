@@ -4,6 +4,7 @@ import { save } from './save.js';
 import { $ } from './dom.js';
 import { Ghosts } from './ghosts.js';
 import * as cells from '../sim/cells.js';
+import { muzzle } from '../sim/guns/index.js';
 
 // Two thumbs. A tablet is held at its sides, where a thumb reaches 7 or 8 cm in from
 // the edge, around the middle of the height: never the bottom corner. So everything
@@ -27,6 +28,7 @@ const REACH = TABLET ? 1.1 : .75, DEAD = TABLET ? .28 : .2, DRAG = TABLET ? .75 
 const HOP_UP = TABLET ? .75 : .5, HOP_IN = 60;                                           // cm upwards in that many ms is a jump
 const ARROW = TABLET ? 2.6 : 2;                                                           // cm: half the size of the aim arrow, so it stays outside the thumb
 const FLICK = 280, HOLD = 90, HOP = 260, STAY = 620, ROLL = 220;                         // milliseconds
+const KEEP = 800, SWING = 130;                                                             // so long THROW remembers where he last aimed, and so long the gun may take to get there
 export const hops = () => save.set.flickup ?? true;
 export const auto = () => save.set.autofire ?? !TABLET;
 const LETGO = { AS: 1, AA: 1 };                                                            // guns whose shot is the letting go
@@ -40,9 +42,9 @@ const DIP = .4, DIP_IN = 180, ring = run => run?.cells.length > 1 && run.pickups
 export class Touch {
   constructor(root, input) {
     this.root = root; this.input = input; this.held = {}; this.taps = {}; this.fingers = new Map(); this.game = null; this.flick = null; this.last = null; this.lane = [0, 0];
-    root.innerHTML = `<div class="zone run"><i></i></div><div class="zone fire">${ICON.fire}<i></i></div>${['jump', 'dash', 'purge'].map(k => `<div class="btn ${k}">${ICON[k]}</div>`).join('')}<div class="btn pause">${ICON.pause}</div><div class="spot"></div><div class="spot"></div><div class="aimer"><svg viewBox="-50 -50 100 100"><path d="M32-24A40 40 0 0 1 32 24"/><path class="tip" d="M43-13L62 0 43 13z"/></svg></div>`;
+    root.innerHTML = `<div class="zone run"><i></i></div><div class="zone fire">${ICON.fire}<i></i></div>${['jump', 'dash', 'purge'].map(k => `<div class="btn ${k}">${ICON[k]}</div>`).join('')}<div class="btn pause">${ICON.pause}</div><div class="spot"></div><div class="spot"></div><i class="toss"></i><div class="aimer"><svg viewBox="-50 -50 100 100"><path d="M32-24A40 40 0 0 1 32 24"/><path class="tip" d="M43-13L62 0 43 13z"/></svg></div>`;
     this.b = {}; for (const k of [...PADS, 'pause']) this.b[k] = $(k === 'stick' ? '.zone.run' : k === 'fire' ? '.zone.fire' : '.btn.' + k, root);
-    this.knob = { stick: $('.run i', root), fire: $('.zone.fire i', root) }; this.spots = [...root.querySelectorAll('.spot')]; this.aimer = $('.aimer', root);
+    this.knob = { stick: $('.run i', root), fire: $('.zone.fire i', root) }; this.spots = [...root.querySelectorAll('.spot')]; this.aimer = $('.aimer', root); this.ray = $('.toss', root);
     // The whole page, not only the buttons: after a key or a trackpad they're hidden, and the thumb that brings them back has to count.
     const mine = e => root.contains(e.target) || this.fingers.size || document.body.dataset.ui === 'play';
     for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) document.addEventListener(t, e => { if (mine(e)) this.sync(e); }, { passive: false });
@@ -93,7 +95,8 @@ export class Touch {
     f.k = 'act'; f.b = this.hit(x, y); if (f.b) this.press(f.b, t);
     return f;
   }
-  press(b, t) { this.taps[b] = true; if (this.last && t < this.last.t) this.last.t = t + STAY; }   // counts even if it's gone before the next frame
+  // The thumb that aimed has to let go of aiming to reach THROW: 3 cm, and nobody does that in HOP. So the cell still flies where he last aimed.
+  press(b, t) { this.taps[b] = true; if (b === 'purge' && this.past && t < this.past.t + KEEP && this.game?.run?.cells.length > 1) this.cast = { x: this.past.x, y: this.past.y, t }; if (this.last && t < this.last.t) this.last.t = t + STAY; }   // counts even if it's gone before the next frame
   move(f, x, y, t) {
     const rest = f.y; f.x = x; f.y = y; if (f.k !== 'stick' && f.k !== 'act') return; if (f.k === 'stick') this.up(f, y, t, rest); else { (f.way ||= [f.t0, f.sx, f.sy]).push(t, x, y); lately(f.way, t); }
     let dx = x - f.x0, dy = y - f.y0, d = hypot(dx, dy);
@@ -125,7 +128,7 @@ export class Touch {
     // A flick is still moving when it leaves the glass. A drag that aims has come to rest.
     const W = lately(f.way || [t, f.x, f.y], t), going = hypot(f.x - W[1], f.y - W[2]) > 4.5 * CM * Math.max(.016, t - W[0]) / 1000;   // cm a second, over the last moment
     if (!f.rolled && going && t - f.t0 < FLICK && d > CM * (f.b === 'jump' ? 1.5 : .9)) { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, dive = dy < 0 && Math.abs(dx) < -.8 * dy; this.flick = { x: dive ? 0 : Math.round(Math.cos(a)), y: dive ? -1 : Math.round(Math.sin(a)), t }; }
-    else if (f.aims) { this.last = { x: f.x - f.x0, y: f.y0 - f.y, t: t + HOP }; this.loose = true; }
+    else if (f.aims) { this.last = { x: f.x - f.x0, y: f.y0 - f.y, t: t + HOP }; this.past = { x: this.last.x, y: this.last.y, t }; this.loose = true; }
     else if (!f.b) this.taps.fire = true;
   }
   // Show it, now: this runs inside the touch itself.
@@ -145,7 +148,7 @@ export class Touch {
     const e = this.b[k]; if (e.classList.contains('dn') !== !!f) { e.classList.toggle('dn', !!f); if (!f) this.rest(k); } if (!f) return;
     const r = this.at[k].r, dx = f.x - f.x0, dy = f.y - f.y0, d = Math.max(1, hypot(dx, dy) / (r * .8)); e.style.transform = `translate(${f.x0 - r}px,${f.y0 - r}px)`; this.knob[k].style.transform = `translate(${dx / d}px,${dy / d}px)`;
   }
-  release() { this.fingers.clear(); this.taps = {}; this.flick = this.last = null; this.loose = false; this.settle(); }
+  release() { this.fingers.clear(); this.taps = {}; this.flick = this.last = this.past = this.cast = null; this.loose = false; this.settle(); }
 
   // ---- Prompts light up the thing they're about.
   point(k) { this.hint(k === 'up' || k === 'right' || k === 'left' || k === 'down' ? 'stick' : k); }
@@ -157,6 +160,14 @@ export class Touch {
     if (S?.kind) add(S.x, S.y, S.r || 1); for (const f of run.foes) if (!f.dead && !f.ghost && !f.part && !f.shape && pts.length < 60) add(f.x, f.y + (f.h || 1) * .5, Math.max(f.w || 1, f.h || 1) * .5);
     for (const k of PADS) { const a = this.at[k], e = this.b[k].classList, busy = e.contains('dn') || e.contains('hint'), room = this.thinned?.[k] ? 1.25 : 1; let hit = false; if (!busy) for (let i = 0; i < pts.length && !hit; i += 3) hit = hypot(pts[i] - a.x, pts[i + 1] - a.y) < a.r * room + pts[i + 2]; (this.thinned ||= {})[k] = hit; e.toggle('thin', hit); }
   }
+  // Where the cell would fly, for as long as THROW remembers. at(x, y): a point of the level on the screen.
+  line(run, at) {
+    const P = this.past, on = !!P && run.cells.length > 1 && !run.over && !this.aim?.aims && performance.now() < P.t + KEEP - 120; if (on !== !!this.lined) { this.lined = on; this.ray.classList.toggle('on', on); } if (!on) return;
+    const lock = this.lock, d = this.steer(run, P); this.lock = lock;   // only looked: his next shot mustn't notice
+    const m = muzzle(run, Math.atan2(d.y, d.x)), fly = t => at(m.ex + (m.c * 24 + run.p.vx * .4) * t, m.ey + (m.s * 24 + 5) * t - 17 * t * t), a = fly(.06), b = fly(.22);   // as purge() in sim/guns throws it
+    const c = 'toss on c' + cells.spare({ cells: [...run.cells], adapted: run.adapted }); if (this.ray.className !== c) this.ray.className = c;   // from a copy: asked with the real gun, it would lose the cell
+    this.ray.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px) rotate(${Math.atan2(b.y - a.y, b.x - a.x).toFixed(3)}rad) scaleX(${(hypot(b.x - a.x, b.y - a.y) / 100).toFixed(3)})`;
+  }
   frame(run, dt = 0) {
     this.ghosts?.frame(run, dt, this);
     // THROW wears the colour of the cell it would throw.
@@ -167,7 +178,7 @@ export class Touch {
   read(o) {
     const run = this.game?.run, now = performance.now(), s = this.stick, q = this.taps, h = this.held; this.taps = {};
     if (s) this.lanes(o, s.x - s.x0, s.y0 - s.y, run?.p); else this.lane[0] = this.lane[1] = 0;
-    o.jump ||= !!(h.jump || q.jump || s?.hop && now - s.hopT < 450); o.dash ||= !!(h.dash || q.dash); o.purge ||= !!(h.purge || q.purge);
+    o.jump ||= !!(h.jump || q.jump || s?.hop && now - s.hopT < 450); o.dash ||= !!(h.dash || q.dash); const C = this.cast; o.purge ||= !C && !!(h.purge || q.purge);
     if (s && now - (s.dipT ?? -999) < 110 && ring(run)) o.y = -1;
     // A dash pressed a moment too early still happens. Until it does, the flick's direction counts, not the stick's.
     const F = this.flick; if (F && F.sent && (!run || run.p.st === 'dash' || run.p.dashWait <= 0 || now - F.t > 110)) this.flick = null;
@@ -176,7 +187,9 @@ export class Touch {
     const G = run?.gun, loose = this.loose && LETGO[G?.key]; this.loose = false;
     const a = this.aim, l = this.last, going = l && now < l.t && !(G?.charge > 0) && !LETGO[G?.key]; let to = null;   // a gun that charges goes off when the thumb lifts
     if (a?.aims) { to = { x: a.x - a.x0, y: a.y0 - a.y }; o.fire = true; } else if (going) { to = l; o.fire = true; } else if (q.fire || a && now - a.t0 > HOLD) o.fire = true;
+    if (C) to ||= C;   // the gun swings round without a shot, and then the cell leaves
     if (to) o.aim = this.steer(run, to); else this.lock = null;
+    if (C && (!run || now - C.t > SWING || Math.abs(angDiff(run.p.aim, Math.atan2(o.aim.y, o.aim.x))) < .1)) { o.purge = true; this.cast = this.past = null; }
     if (run && !to && !o.fire && !loose && auto()) this.auto(run, o);
     return o;
   }

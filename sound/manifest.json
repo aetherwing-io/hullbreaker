@@ -2583,71 +2583,319 @@
    "pitchVar": 0,
    "loop": null,
    "max": 1
+  },
+  "lid_rattle": {
+   "files": [
+    "sfx/lid_rattle_1.m4a",
+    "sfx/lid_rattle_2.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 3
+  },
+  "lid_rattle_big": {
+   "files": [
+    "sfx/lid_rattle_big_1.m4a",
+    "sfx/lid_rattle_big_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 2
+  },
+  "lid_open": {
+   "files": [
+    "sfx/lid_open_1.m4a",
+    "sfx/lid_open_2.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.07,
+   "loop": null,
+   "max": 3
+  },
+  "lid_open_big": {
+   "files": [
+    "sfx/lid_open_big.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "lid_shut": {
+   "files": [
+    "sfx/lid_shut.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 3
+  },
+  "lid_shut_big": {
+   "files": [
+    "sfx/lid_shut_big.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "thief_tug_1": {
+   "files": [
+    "sfx/thief_tug_1.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "thief_tug_2": {
+   "files": [
+    "sfx/thief_tug_2.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "thief_tug_3": {
+   "files": [
+    "sfx/thief_tug_3.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "thief_got": {
+   "files": [
+    "sfx/thief_got.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "thief_proud": {
+   "files": [
+    "sfx/thief_proud.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 1
+  },
+  "thief_smug": {
+   "files": [
+    "sfx/thief_smug.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 1
+  },
+  "gun_back": {
+   "files": [
+    "sfx/gun_back_1.m4a",
+    "sfx/gun_back_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "fist_no": {
+   "files": [
+    "sfx/fist_no_1.m4a",
+    "sfx/fist_no_2.m4a",
+    "sfx/fist_no_3.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "lung_wheeze": {
+   "files": [
+    "sfx/lung_wheeze.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "lung_pfff": {
+   "files": [
+    "sfx/lung_pfff.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "page_storm": {
+   "files": [
+    "sfx/page_storm.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    25.12
+   ],
+   "max": 1
+  },
+  "page_sea": {
+   "files": [
+    "sfx/page_sea.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    26.12
+   ],
+   "max": 1
+  },
+  "bite_draw": {
+   "files": [
+    "sfx/bite_draw.m4a"
+   ],
+   "gain": 0.7,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "bite_slide": {
+   "files": [
+    "sfx/bite_slide.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "bite_shut": {
+   "files": [
+    "sfx/bite_shut.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "bite_spines": {
+   "files": [
+    "sfx/bite_spines_1.m4a",
+    "sfx/bite_spines_2.m4a"
+   ],
+   "gain": 0.4,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "bite_fish": {
+   "files": [
+    "sfx/bite_fish_1.m4a",
+    "sfx/bite_fish_2.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "bite_inside": {
+   "files": [
+    "sfx/bite_inside.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    15.12
+   ],
+   "max": 1
+  },
+  "bite_hop": {
+   "files": [
+    "sfx/bite_hop_1.m4a",
+    "sfx/bite_hop_2.m4a"
+   ],
+   "gain": 0.35,
+   "pitchVar": 0.08,
+   "loop": null,
+   "max": 3
+  },
+  "bite_sit": {
+   "files": [
+    "sfx/bite_sit.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 3
+  },
+  "bite_case": {
+   "files": [
+    "sfx/bite_case.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.04,
+   "loop": null,
+   "max": 2
+  },
+  "page_thunder": {
+   "files": [
+    "sfx/page_thunder_1.m4a",
+    "sfx/page_thunder_2.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.05,
+   "loop": null,
+   "max": 2
+  },
+  "face_calm": {
+   "files": [
+    "sfx/face_calm_1.m4a",
+    "sfx/face_calm_2.m4a",
+    "sfx/face_calm_3.m4a",
+    "sfx/face_calm_4.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "end_inhale": {
+   "files": [
+    "sfx/end_inhale.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "five_hoop": {
+   "files": [
+    "sfx/five_hoop.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.02,
+   "loop": null,
+   "max": 1
+  },
+  "five_skate": {
+   "files": [
+    "sfx/five_skate.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 2
   }
  },
  "music": {
-  "itch_hi": {
-   "file": "music/itch_hi.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    61.82526
-   ],
-   "bpm": 124.7254,
-   "beats": 128,
-   "first_beat": 0.3061,
-   "hooks": [
-    28.69,
-    44.08
-   ]
-  },
-  "itch_lo": {
-   "file": "music/itch_lo.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    61.82526
-   ],
-   "bpm": 124.7254,
-   "beats": 128,
-   "first_beat": 0.3061,
-   "hooks": [
-    28.69,
-    44.08
-   ]
-  },
-  "rash_hi": {
-   "file": "music/rash_hi.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    87.42861
-   ],
-   "bpm": 132.1425,
-   "beats": 192,
-   "first_beat": 0.303,
-   "hooks": [
-    13.92,
-    28.45,
-    57.51
-   ]
-  },
-  "rash_lo": {
-   "file": "music/rash_lo.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    87.42861
-   ],
-   "bpm": 132.1425,
-   "beats": 192,
-   "first_beat": 0.303,
-   "hooks": [
-    13.92,
-    28.45,
-    57.51
-   ]
-  },
   "fever_hi": {
    "file": "music/fever_hi.m4a",
    "gain": 0.6,
@@ -2796,36 +3044,6 @@
     16.25
    ]
   },
-  "nausea_hi": {
-   "file": "music/nausea_hi.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    65.48655
-   ],
-   "bpm": 117.7254,
-   "beats": 128,
-   "first_beat": 0.3095,
-   "hooks": [
-    8.46,
-    41.08
-   ]
-  },
-  "nausea_lo": {
-   "file": "music/nausea_lo.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    65.48655
-   ],
-   "bpm": 117.7254,
-   "beats": 128,
-   "first_beat": 0.3095,
-   "hooks": [
-    8.46,
-    41.08
-   ]
-  },
   "chills_hi": {
    "file": "music/chills_hi.m4a",
    "gain": 0.6,
@@ -2854,36 +3072,6 @@
    "hooks": [
     7.58,
     22.95
-   ]
-  },
-  "tenant_hi": {
-   "file": "music/tenant_hi.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    58.36908
-   ],
-   "bpm": 132.1425,
-   "beats": 128,
-   "first_beat": 0.303,
-   "hooks": [
-    9.38,
-    38.44
-   ]
-  },
-  "tenant_lo": {
-   "file": "music/tenant_lo.m4a",
-   "gain": 0.6,
-   "loop": [
-    0.25,
-    58.36908
-   ],
-   "bpm": 132.1425,
-   "beats": 128,
-   "first_beat": 0.303,
-   "hooks": [
-    9.38,
-    38.44
    ]
   },
   "hands_hi": {
@@ -3011,6 +3199,308 @@
    "beats": 32,
    "first_beat": 0.25,
    "who": "horn"
+  },
+  "itch_open": {
+   "file": "music/itch_open.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 43.7,
+   "in": [
+    0,
+    7.199,
+    16.214,
+    23.778,
+    28.676
+   ]
+  },
+  "itch_quiet1": {
+   "file": "music/itch_quiet1.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 53.0,
+   "in": [
+    1.659,
+    6.445,
+    19.254,
+    25.575,
+    35.47,
+    41.233
+   ]
+  },
+  "itch_quiet2": {
+   "file": "music/itch_quiet2.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 38.1,
+   "in": [
+    0.153,
+    8.423,
+    14.559,
+    22.435,
+    33.346
+   ]
+  },
+  "itch_quiet3": {
+   "file": "music/itch_quiet3.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 59.1,
+   "in": [
+    4.363,
+    9.401,
+    18.785,
+    27.572,
+    36.337,
+    47.112
+   ]
+  },
+  "itch_loud1": {
+   "file": "music/itch_loud1.m4a",
+   "gain": 0.78,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    3.169,
+    12.851,
+    18.492,
+    28.35,
+    36.059,
+    43.928,
+    54.164
+   ]
+  },
+  "itch_loud2": {
+   "file": "music/itch_loud2.m4a",
+   "gain": 0.78,
+   "loop": null,
+   "dur": 51.7,
+   "in": [
+    3.291,
+    8.625,
+    14.824,
+    25.546,
+    30.49,
+    41.06
+   ]
+  },
+  "itch_loud3": {
+   "file": "music/itch_loud3.m4a",
+   "gain": 0.78,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    3.361,
+    8.72,
+    19.992,
+    26.61,
+    35.476,
+    44.465,
+    53.365
+   ]
+  },
+  "itch_boss1": {
+   "file": "music/itch_boss1.m4a",
+   "gain": 0.8,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    1.351,
+    9.178,
+    14.466,
+    23.957,
+    28.933,
+    36.959,
+    47.015,
+    54.094
+   ]
+  },
+  "itch_after": {
+   "file": "music/itch_after.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 41.5,
+   "in": [
+    0,
+    5.313,
+    15.135,
+    21.235,
+    30.301
+   ]
+  },
+  "piano_a": {
+   "file": "music/piano_a.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 41.4,
+   "in": [
+    0,
+    13.647,
+    21.818,
+    28.565
+   ]
+  },
+  "piano_b": {
+   "file": "music/piano_b.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 37.2,
+   "in": [
+    0,
+    7.722,
+    17.117,
+    25.455
+   ]
+  },
+  "piano_c": {
+   "file": "music/piano_c.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 42.5,
+   "in": [
+    0,
+    11.453,
+    16.541,
+    23.612,
+    35.255
+   ]
+  },
+  "rash_quiet1": {
+   "file": "music/rash_quiet1.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    1.857,
+    12.571,
+    23.575,
+    32.604,
+    41.771,
+    48.45,
+    54.52
+   ]
+  },
+  "rash_quiet2": {
+   "file": "music/rash_quiet2.m4a",
+   "gain": 0.64,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    0.177,
+    12.697,
+    21.788,
+    29.483,
+    35.011,
+    43.68,
+    49.906,
+    56.121
+   ]
+  },
+  "rash_loud1": {
+   "file": "music/rash_loud1.m4a",
+   "gain": 0.78,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    1.77,
+    7.221,
+    13.807,
+    22.955,
+    30.451,
+    39.493,
+    48.238,
+    53.163
+   ]
+  },
+  "rash_loud2": {
+   "file": "music/rash_loud2.m4a",
+   "gain": 0.78,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    0.984,
+    11.926,
+    17.385,
+    26.038,
+    34.658,
+    45.167,
+    51.97
+   ]
+  },
+  "rash_loud3": {
+   "file": "music/rash_loud3.m4a",
+   "gain": 0.78,
+   "loop": null,
+   "dur": 65.7,
+   "in": [
+    0.776,
+    11.782,
+    17.573,
+    27.445,
+    32.412,
+    41.021,
+    46.443,
+    56.454
+   ]
+  },
+  "nausea_lo": {
+   "file": "music/nausea_lo.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    65.48655
+   ],
+   "bpm": 117.7254,
+   "beats": 128,
+   "first_beat": 0.3095,
+   "hooks": [
+    8.46,
+    41.08
+   ]
+  },
+  "nausea_hi": {
+   "file": "music/nausea_hi.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    65.48655
+   ],
+   "bpm": 117.7254,
+   "beats": 128,
+   "first_beat": 0.3095,
+   "hooks": [
+    8.46,
+    41.08
+   ]
+  },
+  "tenant_lo": {
+   "file": "music/tenant_lo.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    58.36908
+   ],
+   "bpm": 132.1425,
+   "beats": 128,
+   "first_beat": 0.303,
+   "hooks": [
+    9.38,
+    38.44
+   ]
+  },
+  "tenant_hi": {
+   "file": "music/tenant_hi.m4a",
+   "gain": 0.6,
+   "loop": [
+    0.25,
+    58.36908
+   ],
+   "bpm": 132.1425,
+   "beats": 128,
+   "first_beat": 0.303,
+   "hooks": [
+    9.38,
+    38.44
+   ]
   }
  },
  "voice": {
@@ -3713,13 +4203,6 @@
    "text": "That has stopped hurting.",
    "gain": 1.0,
    "speech": 3.03
-  },
-  "five_2": {
-   "file": "voice/five_2.m4a",
-   "who": "brittle",
-   "text": "Six?",
-   "gain": 1.0,
-   "speech": 1.34
   },
   "five_7": {
    "file": "voice/five_7.m4a",

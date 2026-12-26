@@ -172,7 +172,8 @@ function draw(W, run, b, dt) {
     const lx = Math.cos(e.look || 0), ly = Math.sin(e.look || 0); o.ball.rotation.set(-ly * .75, lx * .75, 0); o.ball.visible = o.dead < .5;
     const open = (1 - e.shut) * (1 - o.dead); o.lids[0].rotation.x = -open * 1.15; o.lids[1].rotation.x = open * 1.15;
     if (o.dead < .4 && open > .3 && !inside) { // the one to shoot: lit, ringed, and the only green thing up here
-      const l = e.lit || 0; D.glow(e.x + lx * .3, e.y + ly * .3, 1.9 + l * 1.5 + f, f ? [3, 3, 2] : G1, (.2 + .32 * l) * open + f * .4, .6);
+      const l = e.lit || 0, s = o.sore = damp(o.sore || 0, f, f ? 9 : 2.5, dt);   // hit after hit it burns brighter and sinks slowly: on and off with every one, it flickered (tools/strobe.mjs)
+      D.glow(e.x + lx * .3, e.y + ly * .3, 1.9 + l * 1.5 + s * .8, [lerp(G1[0], 3, s * .6), lerp(G1[1], 3, s * .6), lerp(G1[2], 2, s * .6)], (.2 + .32 * l) * open + s * .3, .6);
       if (l > .1) { D.sprite(2, e.x, e.y, 1.75 + .16 * Math.sin(t * 5), [1.6, 2.8, .7], .75 * l, .9, 0, .9); D.streak(e.x - 2.6, e.y, e.x + 2.6, e.y, .02, .02, G1, .25 * l, .8); }
     }
     else if (o.dead > .6 && Math.random() < .06) fx.spark(fx.at(e.x, e.y + dy, .4), fx.dir(e.x, R(-3, 3), R(1, 5)), [2.4, 1.6, .5], .4, .04);
@@ -212,7 +213,7 @@ function draw(W, run, b, dt) {
   // Light from below, breath, drool.
   const L = view.hull.deep, lit = T ? smooth(.25, 0, T) : 1;
   if (L) { L[0].color.setRGB(.55, 1, .16); L[1].color.setRGB(.9, .86, .74); run.path.at(cx, b.y - 3.4 + gape * 2, -3, L[0].position); run.path.at(cx + Math.sin(t) * 5, b.y + 3.5, 2.5, L[1].position); const up = b.st === 'last' ? 1 : 0; L[0].intensity = (16 + 62 * gape + up * 110) * lit; L[1].intensity = (20 + up * 40) * lit;
-    if (inside) { const g = b.gland; L[1].color.setRGB(1, .55, .4); run.path.at(g.x, g.y + 1.2, .6, L[0].position); L[0].intensity = g.dead ? 30 : 130 + (g.flash > 0 ? 90 : 0); run.path.at(cx + Math.sin(t * .6) * 3, b.y - 6, 4, L[1].position); L[1].intensity = 70; } }
+    if (inside) { const g = b.gland; L[1].color.setRGB(1, .55, .4); run.path.at(g.x, g.y + 1.2, .6, L[0].position); W.sore = damp(W.sore || 0, g.flash > 0 ? 1 : 0, g.flash > 0 ? 9 : 2, dt || 0); L[0].intensity = g.dead ? 30 : 130 + 70 * W.sore; run.path.at(cx + Math.sin(t * .6) * 3, b.y - 6, 4, L[1].position); L[1].intensity = 70; } }
   if (lit > 0 && !inside) { D.glow(cx, b.y - 4, 9, G2, (.02 + .13 * gape) * lit, -5); if (Math.random() < .3) fx.ember(fx.at(cx + R(-6, 6), b.y - 1, R(-7, -2)), fx.dir(cx, R(-.6, .6), R(1.5, 5) * (1 + gape)), G1, 1.1, .06); if (Math.random() < .1 + gape * .25) fx.smoke(cx + R(-7, 7), b.y - .5, 1, STEAM, .8, { vy: 2 + gape * 2, w: .9, op: .22, life: 1.7, d: R(-7, -3) }); }
   if (b.belch > 0) D.glow(cx, b.y - 1.5, 7 * smooth(1.25, .4, b.belch), HEAT, .3, -2);
   // Nothing more to win down here: the gate it's about to tear open lights up, in the colour of its bar. That's the way on.
@@ -221,7 +222,7 @@ function draw(W, run, b, dt) {
     for (let i = 0; i < 3; i++) { const u = (t * .9 + i / 3) % 1, x = (o.x0 + o.x1) / 2, y = Math.min(o.y0 - 4.4, run.p.y + 4.5) + 3.6 * u, a = W.way * Math.sin(PI * u); for (const q of [-1, 1]) D.beam(x + q * .75, y - .5, x, y, .07, KEY, a, 1.2); } }
   // The breath in: everything streams toward the mouth.
   if (b.pull > 0) for (let i = 0; i < 7; i++) { const u = (t * 1.3 + i * .37) % 1, a = i * 2.4 + Math.floor(t * 1.3 + i * .37), x = cx + Math.sin(a) * 13 * (1 - u * .8), y = b.y + 15 * (1 - u); D.streak(x + Math.sin(a) * 2, y + 3.2, x, y, .02, .1, [1.3, .55, .12], .4 * b.pull * Math.sin(u * PI), Math.cos(a) * 1.5 - 1); }
-  if (inside) { const g = b.gland; if (!g.dead) { const f = g.flash > 0 ? 1 : 0; D.glow(g.x, g.y + 1.4, 4.2, G1, .16 + f * .3, -.4); } if (Math.random() < .4) fx.ember(fx.at(cx + R(-8, 8), b.y - 9, R(-4, 1)), fx.dir(cx, 0, R(1, 4)), G1, .9, .06); if (Math.random() < .12) fx.smoke(cx + R(-7, 7), b.y - 8.8, 1, [.2, .3, .08], .5, { vy: 1.2, w: .7, op: .3, life: 1.6, d: R(-4, -1) }); }
+  if (inside) { const g = b.gland; if (!g.dead) { D.glow(g.x, g.y + 1.4, 4.2, G1, .16 + (W.sore || 0) * .22, -.4); } if (Math.random() < .4) fx.ember(fx.at(cx + R(-8, 8), b.y - 9, R(-4, 1)), fx.dir(cx, 0, R(1, 4)), G1, .9, .06); if (Math.random() < .12) fx.smoke(cx + R(-7, 7), b.y - 8.8, 1, [.2, .3, .08], .5, { vy: 1.2, w: .7, op: .3, life: 1.6, d: R(-4, -1) }); }
   if (b.st === 'choke' && b.stT < .55 && Math.random() < .7) fx.burst(cx + R(-9, 9), b.y + R(-1, 1), 4, [2.6, 1.5, .4], 13, { a: PI / 2, arc: 1.2, life: .5 });
   if (b.st === 'last') { // sparks off both walls on the way up; then drool and breath in your face
     if (!b.up) for (const s of [-1, 1]) fx.burst(b.cx + s * 12.6, b.y + R(-2, 3), 5, [3, 1.6, .5], 16, { a: -PI / 2 + s * .4, arc: .5, life: .5, w: .07 });

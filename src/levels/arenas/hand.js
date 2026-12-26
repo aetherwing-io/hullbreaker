@@ -23,7 +23,7 @@ export function handArena(L, y) {
   // B and C. The rake. Always climbing, never more than one jump of thought.
   const climb = (f, y) => {
     strip(f, 0, 9.4, y, 2);
-    f.ledge(9.4, 16, y, y + 3, deck).ledge(18.6, 24.4, y + 5, y + 5, loose).ledge(26.6, 32, y + 7.4, y + 8, rib).ledge(33.8, 40, y + 10, y + 10, deck);
+    f.ledge(9.4, 16, y, y + 3, deck).ledge(17.8, 24.4, y + 5, y + 5, loose).ledge(26.6, 32, y + 7.4, y + 8, rib).ledge(33.8, 40, y + 10, y + 10, deck);
     map.safe.push([f.x0 + 4, y], [f.x0 + 12.5, y + 1.6], [f.x0 + 21.5, y + 5], [f.x0 + 29, y + 7.8], [f.x0 + 37, y + 10]);
   };
   f = face(40, 60, y); climb(f, y); armor(f, 40, y + 5, 11);

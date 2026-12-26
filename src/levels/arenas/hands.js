@@ -6,7 +6,8 @@ import { Level } from '../kit.js';
 export function handsArena(L, y, looks = {}, turn = 0) {
   const deck = { look: looks.deck || 'plate' }, shelf = { look: looks.ledge || 'girder', loose: 99 }, gate = { slick: true, hp: 1e9, look: looks.gate || 'door' };
   const f = L.face(64, turn), map = { x0: f.x0, x1: f.x0 + 64, cx: f.x0 + 32, y, mouth: { x: f.x0 + 32, y: y + 45 } };
-  f.ledge(-1, 31.5, y, y, deck).ledge(31.5, 65, y, y, deck);
+  f.ledge(-1, 11, y, y, deck); for (let x = 11; x < 53; x += 7) f.ledge(x, x + 7, y, y, { ...deck, loose: 99 });   // one floor, until they come for him: then it breaks away around him
+  f.ledge(53, 65, y, y, deck);
   f.ledge(8, 14, y + 4.3, y + 4.3, shelf).ledge(27, 37, y + 4.3, y + 4.3, shelf).ledge(50, 56, y + 4.3, y + 4.3, shelf)
     .ledge(17.5, 24, y + 8.5, y + 8.5, shelf).ledge(40, 46.5, y + 8.5, y + 8.5, shelf).ledge(28.5, 35.5, y + 12.6, y + 12.6, shelf);
   f.block(3, y + 9, 4.5, y + 40, { ...gate, hands: 'left', drop: 9 }).block(60, y - 2, 65, y + 40, { slick: true, hp: 1e9, look: looks.wall || 'armor', hands: 'right' });

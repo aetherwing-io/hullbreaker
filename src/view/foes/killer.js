@@ -8,9 +8,11 @@ import { Twin } from './killer.twin.js';
 import { BOSS_VIEWS } from '../bosses/index.js';
 import { drawClap, drawSaw } from '../guns.js';
 import { at } from '../../sim/foes/killer.echo.js';
+import { foresee } from '../../sim/foes/killer.js';
 
 // Killer T is drawn as RIG is drawn (killer.twin.js). Here is only what RIG hasn't got: the line
 // before a shot, how he comes out of the wall, the cords in the voice box, his green shots.
+const WAYS = [];   // where his next shots will go
 let V0 = null;   // the whole view: he likes to know how you sit
 VIEWS.killer = {
   make(v, f) { const g = new THREE.Group(), t = new Twin(g, v.draw, f.v); return { g, twin: t }; },
@@ -18,8 +20,9 @@ VIEWS.killer = {
     const b = f.b, D = v.draw, S = f.st, G = f.g || {}; if (!b) return;
     const seat = f.mode === 'truce' && ['sit', 'look', 'share'].includes(S), arms = f.v === 2;
     if (f.mode === 'truce') b.warm = seat ? f.vent + (Math.abs(f.vent - b.x) < .4 ? .8 : 0) : null;
-    o.twin.act(v.run, b, v.cam, dt, { crow: (S === 'crow' || S === 'show' && !f.of) && b.on, bow: S === 'rise' || S === 'honor2', firing: G.st === 'fire', deep: f.deep || 0, skin: SKIN[v.run.level.id], white: f.flash, over: f.mode === 'under' ? f.line : f.v === 3 ? b.y + .9 : undefined,
+    o.twin.act(v.run, b, v.cam, dt, { crow: (S === 'crow' || S === 'show' && !f.of) && b.on, bow: S === 'rise' || S === 'honor2', firing: G.st === 'fire', scars: f.scars, size: f.size, turn: f.turn, deep: f.deep || 0, skin: SKIN[v.run.level.id], white: f.flash, over: f.mode === 'under' ? f.line : f.v === 3 ? b.y + .9 : undefined,
       looks: seat && S === 'look' || S === 'wait' && f.stT > 1.4, like: seat && S === 'share' && Number.isFinite(v.run.p.warm) ? V0?.rig : null, holds: S === 'hold', calm: seat || S === 'shift' });
+    if (f.scars && !(f.deep > .3) && Math.random() < f.scars * dt * 3) v.fx.burst(b.x, b.y + .7 + Math.random() * .6, 1, G1, 1.5, { life: .6, g: 16 });   // it runs out of him
     if (!f.of && claps.length) drawClaps(v, dt);
     if (f.omen && f.st !== 'dying') { if (!o.omen) { o.g.add(o.g2 = new THREE.Group()); o.omen = new Twin(o.g2, v.draw); } o.g2.visible = true; const k = f.st === 'know' ? clamp(f.stT / .3, 0, 1) : 1; o.omen.omen(v.run, f.omen, v.cam, dt, .12 + .22 * k + .05 * Math.sin(v.t * 40)); } else if (o.g2) o.g2.visible = false;   // you, a moment from now
     if (S === 'after' && f.mode === 'duel' && f.age < 13) track(D, f, Math.min(1, (13 - f.age) / 3));
@@ -27,7 +30,10 @@ VIEWS.killer = {
     const tip = o.twin.tip, up = f.mode === 'under', cx = Math.cos(f.look), sn = Math.sin(f.look); if (f.deep > .3) return; const tx = tip.x, ty = up ? 2 * f.line - tip.y : tip.y;
     if (G.st === 'tell' || S === 'warned' || S === 'aim' || S === 'fire' && up) {
       const k = S === 'warned' ? clamp(f.stT * 2, 0, 1) : G.k || 0, lock = S === 'aim' ? k > .7 : G.lock && G.T - G.t < .2, a = up ? Math.PI / 2 : f.look, x0 = b.x + Math.cos(a) * .3, y0 = up ? 2 * f.line - b.y - .4 : b.y + 1.2 + sn * .3;
-      if (!arms) { const q = cast(v.run, x0, y0, a, up ? 9 : 24); D.beam(up ? b.x : tx, up ? y0 : ty, q.x, q.y, lock ? .035 + .02 * Math.sin(v.t * 80) : .014 + k * .014, lock ? [1.2, 2.7, .3] : [.7, 1.9, .16], lock ? .95 : .25 + .35 * k, .15); D.glow(q.x, q.y, .22 + k * .2, [.9, 2.2, .2], .6 * k, .2); }
+      const n = !arms && !up && G.st === 'tell' ? foresee(v.run, f, WAYS) : 0, c = lock ? [1.2, 2.7, .3] : [.7, 1.9, .16];
+      // A shot that turns or falls: its real way, fading out where it gets too far off to say.
+      for (let i = 0; i < n; i++) { const w = WAYS[i], m = w.length - 2, open = n > 5 ? .7 : 1; for (let j = 0; j < m; j += 2) D.beam(j ? w[j] : tx, j ? w[j + 1] : ty, w[j + 2], w[j + 3], lock ? .03 + .014 * Math.sin(v.t * 80) : .013 + k * .013, c, (lock ? .95 : .25 + .35 * k) * open * (1 - .75 * j / m), .15); D.glow(w[m], w[m + 1], .14 + k * .12, [.9, 2.2, .2], .5 * k * open, .2); }
+      if (!arms && !n) { const q = cast(v.run, x0, y0, a, up ? 9 : 24); D.beam(up ? b.x : tx, up ? y0 : ty, q.x, q.y, lock ? .035 + .02 * Math.sin(v.t * 80) : .014 + k * .014, lock ? [1.2, 2.7, .3] : [.7, 1.9, .16], lock ? .95 : .25 + .35 * k, .15); D.glow(q.x, q.y, .22 + k * .2, [.9, 2.2, .2], .6 * k, .2); }
       const mx = arms ? b.x - Math.sign(cx) * 1.35 : up ? b.x : tx, my = arms ? b.y + 1.25 : up ? y0 : ty; D.sprite(STAR, mx, my, .15 + k * .45, [1.1, 2.6, .3], k, .35, v.t * 7); D.sprite(RING, mx, my, .75 - k * .55, [.6, 1.8, .15], k * .6, .35, 0, .8);
     }
     if (S === 'vent' && Math.random() < .5) v.fx.smoke(tx, ty, 1, [.5, .52, .46], .5, { vy: 2.6, w: .3, op: .6, life: .7 });
@@ -94,7 +100,8 @@ when('ktMove', (v, e, run, fx) => {
   if (e.move === 'spin') { fx.ring(fx.at(e.x, e.y + .3, 0), .2, 1.5, G1, .22, .7); fx.burst(e.x, e.y + .3, 10, G1, 9, { a: -Math.PI / 2, arc: .7, life: .25 }); }
   if (e.move === 'dash') { fx.burst(e.x, e.y, 14, G1, 13, { a: Math.atan2(-e.dy, -e.dx), arc: .5, life: .28 }); fx.ring(fx.at(e.x, e.y, 0), .3, 1.7, G1, .2, .7); }
 });
-when('ktFire', (v, e, run, fx, cam) => { q(v, e)?.twin.shoots(e); const p = fx.at(e.x, e.y, .3); fx.flash(p, .8 + Math.random() * .4, G1, .05); fx.light(p, G1, 26, 10, .07); if (e.key === 'RB') { fx.smoke(e.x, e.y, 6, DUST, 3, { w: .35, op: .5, life: .5 }); cam.shake(.2, near(run, e)); } });
+const HIS = { at: -9 };   // his muzzle light
+when('ktFire', (v, e, run, fx, cam) => { q(v, e)?.twin.shoots(e); const p = fx.at(e.x, e.y, .3); fx.flash(p, .8 + Math.random() * .4, G1, .05); fx.glow(HIS, p, G1, 26, 10, run.time); if (e.key === 'RB') { fx.smoke(e.x, e.y, 6, DUST, 3, { w: .35, op: .5, life: .5 }); cam.shake(.2, near(run, e)); } });
 when('ktRail', (v, e, run, fx, cam) => { const o = q(v, e); if (o) o.rail = { ...e, t: 0 }; const p = fx.at(e.x0, e.y0, .3); fx.flash(p, 1.3, G1, .08); fx.light(p, G1, 45, 12, .14); fx.burst(e.x1, e.y1, 22, G1, 13, { a: e.a + Math.PI, arc: 1.2, life: .4 }); fx.flash(fx.at(e.x1, e.y1, .3), 1.8, G1, .12); cam.shake(.35, Math.hypot(e.x0 - run.p.x, e.y0 - run.p.y)); for (let i = 0; i < 16; i++) { const u = Math.random(), x = e.x0 + (e.x1 - e.x0) * u, y = e.y0 + (e.y1 - e.y0) * u; fx.spark(fx.at(x, y, .2), fx.dir(x, (Math.random() - .5) * 5, (Math.random() - .5) * 5), G1, .4, .04, 2); if (i % 2) fx.ember(fx.at(x, y, .2), fx.dir(x, 0, .8), G2, .5, .12); } });
 // It rips your nails out: you see it has worked your gun out, and which one.
 when('ktTear', (v, e, run, fx, cam) => {
@@ -110,6 +117,7 @@ when('ktMark', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, .2), 2.4, 1.3, G1, .
 when('ktVent', (v, e, run, fx) => { fx.smoke(e.x, e.y, 5, [.5, .52, .46], 1.6, { vy: 2, w: .35, op: .6, life: .6 }); });
 when('ktThrow', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y - 1.6, 6, DUST, 3, { w: .3, op: .55, life: .45 }); cam.shake(.22); });
 when('ktReel', (v, e, run, fx) => { fx.burst(e.x, e.y + 1.9, 10, G1, 9, { a: 1.57, arc: .3, life: .3 }); fx.smoke(e.x, e.y + .2, 5, DUST, 2, { w: .3, op: .45, life: .5 }); });
+when('ktScar', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .5), 1.2, G1, .07); fx.burst(e.x, e.y, 16, G1, 9, { life: .7, g: 18 }); fx.chunks(e.x, e.y, 7, 6, .13); cam.shake(.25); });
 when('ktFlinch', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .5), 1.8, [2.4, 2.4, 1.6], .08); fx.burst(e.x, e.y, 20, G1, 12, { life: .4 }); fx.chunks(e.x, e.y, 4, 7, .14); cam.shake(.25, near(run, e)); });
 when('ktFeint', (v, e, run, fx) => { const f = e.f; fx.burst(f.x + Math.cos(f.look) * 1.3, f.y + 1.2 + Math.sin(f.look) * 1.3, 4, G2, 4, { life: .2 }); });
 when('ktGun', (v, e, run, fx) => { const f = e.f, el = run.cells.at(-1) || 'R'; fx.ring(fx.at(f.x, f.y + 1, .3), 2.2, .3, v.foes.hue[el], .4); fx.flash(fx.at(f.x, f.y + 1, .5), 1.8, G1, .12); fx.burst(f.x, f.y + 1.2, 14, G1, 9, { life: .3 }); });
@@ -168,6 +176,8 @@ when('gagBite', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 1.3, G1, { chunks: 8
 when('ktBorn', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y + 1, e.quick ? 6 : 14, [.42, .1, .09], 3, { w: .5, r: .5, op: .6, life: .7 }); fx.burst(e.x, e.y + 1, e.quick ? 8 : 22, [1.6, .25, .2], 8, { life: .5, g: 14 }); if (!e.quick) cam.shake(.25, near(run, e)); });
 when('ktWith', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y + 2, .2), .4, 7, G1, .5); });
 when('ktFlail', (v, e, run, fx) => { for (const s of [-1, 1]) fx.smoke(e.x + s * .35, e.y + .3, 2, DUST, 2.4, { vx: s * 2, w: .2, op: .4, life: .35 }); });
+// Somebody in the wall, before he's out of it.
+when('ktKnock', (v, e, run, fx, cam) => { const k = 1 + e.n * .35; fx.smoke(e.x, e.y, 4 + e.n * 2, [.42, .06, .04], 1.6 * k, { vy: .5, w: .4, op: .6, life: .7, d: -1.2 }); fx.chunks(e.x, e.y + .2, 3 + e.n, 5 * k, .11); fx.light(fx.at(e.x, e.y + .3, .4), [1, .24, .1], 34 * k, 9, .16); cam.shake(.14 * k); });
 when('ktDropped', (v, e, run, fx) => { fx.chunks(e.x, e.y, 3, 4, .1); });
 when('ktSplat', (v, e, run, fx, cam) => { for (const s of [-1, 1]) fx.smoke(e.x + s * .5, e.y + .1, 7, DUST, 2, { vx: s * 5, w: .45, op: .55, life: .6 }); fx.chunks(e.x, e.y + .2, 5, 6, .12); cam.shake(.3, near(run, e)); });
 when('ktKick', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, .2), .4, 2.6, G1, .25); fx.smoke(e.x, e.y, 8, [.5, .52, .46], 4, { w: .4, op: .6, life: .5 }); });

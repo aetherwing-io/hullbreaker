@@ -84,8 +84,9 @@ export class FaceView {
       for (let c = 1; c < C; c += 2) { const a = half * (1 - 2 * c / C), p = sph(9.8, mid + a * .95), q = sph(inner(a) + .8, mid + a); m.at(...p); m.lathe('bronze', [[.2, 0], [.2, .22], [0, .3]].reverse(), 8, { flip: false }); m.at(...q); m.lathe('bronze', [[.16, .1], [.16, .3], [0, .36]].reverse(), 8); }
       m.at(0, 0, 0); // the clamp
       const r = Math.hypot(cx, cy), a = Math.atan2(cy, cx); m.at(cx, cy, 11.2, a - Math.PI / 2);
-      m.box('plate_dark', -1.9, -1.2, -2.4, 1.9, 2.6, .5, .2, { tint: 1.7 }); m.box('bronze', -1.35, -2.8, -.9, -.75, 1.6, .85, .1, { tint: 1.3 }); m.box('bronze', .75, -2.8, -.9, 1.35, 1.6, .85, .1, { tint: 1.3 });
-      m.at(cx, cy, 11.7); m.lathe('bronze', [[1.2, -.2], [1.25, .2], [1.1, .42], [.84, .42], [.78, .1]], 20, { tint: 1.5 }); m.lathe('glow', [[.8, .12], [.5, .3], [0, .36]], 16, { hue: [1.7, .72, .16] });
+      m.at(cx, cy, 10); m.lathe('plate_dark', [[1.75, -2.4], [1.75, -.9], [1.45, -.5], [0, -.5]], 18, { tint: 1.7 });   // round, and held by claws: with straight rails it looked like a ramp to jump on
+      for (let i = 0; i < 6; i++) { const q = a + (i + .5) / 6 * 6.283; m.at(cx + Math.cos(q) * 1.05, cy + Math.sin(q) * 1.05, 10, q - Math.PI / 2); m.plate('bronze', [[-.46, 0], [.46, 0], [.34, .8], [0, 1.75], [-.34, .8]], -.9, .6, .12, { tint: 1.15 }); }
+      m.at(cx, cy, 11.7); m.lathe('bronze', [[1, -1.6], [1.2, -.2], [1.25, .2], [1.1, .42], [.84, .42], [.78, .1]], 20, { tint: 1.5 }); m.lathe('glow', [[.8, .12], [.5, .3], [0, .36]], 16, { hue: [1.7, .72, .16] });
       const o = this.add(m, g); return { g: o, on: true, cx, cy, home: g };
     });
     return e;
@@ -101,8 +102,8 @@ export class FaceView {
   }
   ducts() {
     const L = this.H.level;
-    // Over the first eye the whole brow has a seam, and it's wet.
-    { const g = this.stand(AT.head, this.eyes[0].x - .5, HEAD.brow1 - 2.8, .15), m = mesher(1.5); for (const z of [-.34, .22]) m.box('plate_dark', -20.6, -.2, z, 20.6, .1, z + .16, .05, { tint: 1.5 }); this.add(m, g); }
+    // Over the first two eyes the whole brow has a seam, and it's wet.
+    for (const [i, y] of [[0, HEAD.brow1 - 2.8], [1, HEAD.brow2 - 2.8]]) { const g = this.stand(AT.head + i, this.eyes[i].x - .5, y, .15), m = mesher(1.5); for (const z of [-.34, .22]) m.box('plate_dark', -20.6, -.2, z, 20.6, .1, z + .16, .05, { tint: 1.5 }); this.add(m, g); }
     for (const [i, y] of [[0, HEAD.brow1 - 2.8], [1, HEAD.brow2 - 2.8]]) for (const d of DUCTS) {
       if (Math.abs(d) < 9) continue;
       const g = this.stand(AT.head + i, this.eyes[i].x + d, y, -.4), m = mesher(3);
@@ -138,14 +139,15 @@ export class FaceView {
     // Their hand lies along x with its back to y; ours hangs, back to us.
     turn.matrixAutoUpdate = false; turn.matrix.makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0));
     const four = BONES.slice(0, 4), mean = four.reduce((a, f) => a + f.side, 0) / 4, wide = Math.max(...four.map(f => f.side)) - Math.min(...four.map(f => f.side)), k = (FINGERS[3] - FINGERS[0]) / wide, reach = f => f.fwd + f.len[0] + f.len[1] + f.len[2];
-    const body = new THREE.Group(); body.scale.setScalar(k); body.position.set(-Math.max(...four.map(reach)) * k * .93, 0, -mean * k); turn.add(body); this.add(HAND.palm(r, false), body);   // no lit arrows: nobody climbs this one
-    if (HAND.forearm) { const a = this.add(HAND.forearm(r), body); a.rotation.set(0, Math.PI, 0); a.position.x = -.6; }
+    const body = new THREE.Group(); body.scale.setScalar(k); body.position.set(-Math.max(...four.map(reach)) * k * .93, 0, -mean * k); turn.add(body); this.add(HAND.palm(r, false, false), body);   // no lit arrows: nobody climbs this one
+    if (HAND.forearm) { const a = this.add(HAND.forearm(r, false), body); a.rotation.set(0, Math.PI, 0); a.position.x = -.6; }
     BONES.forEach((q, i) => {
       const a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Group(), thumb = i === 4;
       a.position.set(q.fwd, 0, q.side); if (thumb) a.rotation.set(0, q.side < 0 ? .75 : -.75, 0); b.position.x = q.len[0]; c.position.x = q.len[1]; a.add(b); b.add(c); body.add(a);
       [a, b, c].forEach((p, s) => this.add(HAND.phalanx(i, s, r), p));
-      const f = { a, b, c, y0: a.rotation.y, z0: q.side, out: Math.sign(q.side - mean), inner: i === 1 || i === 2 }; if (thumb) H.thumb = f; else H.f.push(f);
+      const f = { a, b, c, y0: a.rotation.y, z0: q.side, out: Math.sign(q.side - mean), inner: i === 1 || i === 2, tuck: 0 }; if (thumb) H.thumb = f; else H.f.push(f);
     });
+    H.f.slice().sort((p, q) => q.z0 - p.z0).forEach((f, i) => { f.at = i; });   // from left to right, as the sim counts them
     // Dawn on its edges, so rust in front of rust still has a shape.
     const lit = new Map(); g.traverse(o => { if (!o.isMesh || o.material.isMeshBasicMaterial) return; if (!lit.has(o.material)) lit.set(o.material, dawn(o.material)); o.material = lit.get(o.material); });
     return H;
@@ -163,9 +165,9 @@ export class FaceView {
   // What shows you there: a pair of lamps on each landing under the gap, arrows, and past it arrows round the corner. Dark until it opens.
   signs(i) {
     const L = this.H.level, h = L.head[i], brow = [HEAD.brow1, HEAD.brow2][i], base = [HEAD.lip, HEAD.brow1][i], gap = h + 40.8, m = this.H.batch();
-    const pairs = L.floors.filter(f => !f.gate && f.x0 > h + 31 && f.x1 < h + 46.5 && f.y0 > base + 12 && f.y0 < brow - 4).sort((a, b) => a.y0 - b.y0).map(f => [[f.x0 + .45, f.y0 - .42, .95], [f.x1 - .45, f.y0 - .42, .95]]);
+    const pairs = L.floors.filter(f => !f.gate && f.x0 > h + 31 && f.x1 < h + 46.5 && f.y0 > base + 12 && f.y0 < brow - 4).sort((a, b) => a.y0 - b.y0).map(f => Object.assign([[f.x0 + .45, f.y0 - .42, .95], [f.x1 - .45, f.y0 - .42, .95]], { on: f }));
     pairs.push([[gap - 3.3, brow - 3.1, 1.25], [gap + 3.3, brow - 3.1, 1.25]]);
-    for (const p of pairs) for (const [x, y, d] of p) { m.at(x, y, d); m.box('bronze', -.3, -.24, -.3, .3, .24, .1, .06, { tint: 1.5 }); m.lamp(0, 0, .12, .34, .24, [.5, .3, .12], 1); }
+    for (const p of pairs) if (!p.on?.perch) for (const [x, y, d] of p) { m.at(x, y, d); m.box('bronze', -.3, -.24, -.3, .3, .24, .1, .06, { tint: 1.5 }); m.lamp(0, 0, .12, .34, .24, [.5, .3, .12], 1); }
     const arrows = [[gap, brow - 5.2, -1.6, 1], [h + 44.3, brow + 2.3, -1.7, 0], [L.head[i + 1] + 2.6, brow + 2.3, -1.7, 0], [L.head[i + 1] + 6.4, brow + 2.3, -1.7, 0]];
     for (const [x, y, d, up] of arrows) {
       m.at(x, y, d); m.plate('plate_dark', [[-1.15, -.85], [1.15, -.85], [1.3, -.7], [1.3, .7], [1.15, .85], [-1.15, .85], [-1.3, .7], [-1.3, -.7]], -.22, 0, .08, { tint: 1.5 });
@@ -192,7 +194,8 @@ export class FaceView {
   lead(run, w, on, t, dt, D, fx) {
     w.k = damp(w.k, on ? 1 : 0, on ? 5 : 2, dt); if (w.k < .02 || Math.abs(run.p.x - w.gap) > 70) return;
     const { gap, brow, k } = w, run3 = n => Math.max(0, Math.sin(t * 4.4 - n * .8)) ** 3;   // the light runs upward
-    w.pairs.forEach((p, n) => { const a = k * (.5 + .9 * run3(n)); for (const [x, y, d] of p) { D.sprite(GLOW, x, y, 1.7, LAMP, a * .55, d + .3); D.beam(x - .17, y, x + .17, y, .13, LAMP, a, d + .16); } });
+    w.pairs.forEach((p, n) => { if (p.on && run.T.floors.find(f => f.perch && f.x0 === p.on.x0 && f.y0 === p.on.y0)?.live === false) return; const a = k * (.5 + .9 * run3(n));   // no lamp where the landing has just gone
+      for (const [x, y, d] of p) { D.sprite(GLOW, x, y, 1.7, LAMP, a * .55, d + .3); D.beam(x - .17, y, x + .17, y, .13, LAMP, a, d + .16); } });
     w.arrows.forEach(([x, y, d, up], n) => { // flat on their boards, so a corner close by can't fold them
       const s = this.H.path.span(x), e = x - s.x, at = (u, v, o) => { const l = e + (up ? v : u), z = d + .12; o.x = s.px + l * s.c + z * s.s; o.y = y + (up ? u : v); o.z = s.pz - l * s.s + z * s.c; return o; };
       for (let j = 0; j < 2; j++) { const a = k * (.45 + .9 * run3(w.pairs.length + n + j * .5)), c = (j - .5) * .62; for (const g of [-1, 1]) D.worldStreak(at(c - .22, g * .55, P0), at(c + .3, 0, P1), .13, .13, LAMP, a, BEAM); }
@@ -226,11 +229,15 @@ export class FaceView {
     this.rails.forEach((q, i) => { q.k = damp(q.k, b && b.stage === i + 1 && b.st !== 'shut' ? 1 : 0, 9, dt); q.g.visible = q.k > .02; q.g.position.y = q.y - 2.3 * (1 - q.k); });
     this.ways.forEach((w, i) => this.lead(run, w, i === 2 ? run.flags.still && run.p.y < HEAD.crown + 2 && run.p.x < run.level.head[3] + 6 : F && F.stage === i + 1 && F.opened, t, dt, D, fx)); this.guide(run, F, dt, cam);
     const j = F && run.boss ? F.jaw.k : 0; this.teeth.g.position.y = this.teeth.y - j * 3.35 + .06 * Math.sin(t * 1.1) + (F?.jaw.st === 'warn' ? Math.sin(t * 60) * .07 : 0);
+    if (F?.jaw.st === 'warn' && run.boss) { // the bite, told in the colour of every blow: a band as wide as it hits, closing
+      const k = clamp(F.jaw.t / .78, 0, 1), a = (.35 + .6 * k) * (.75 + .25 * Math.sin(t * 34)), c = [2.6, .74, .07], x0 = run.level.head[0] + 15, x1 = x0 + 14, lo = HEAD.lip + 1.9, hi = lerp(HEAD.lip + 5.2, HEAD.lip + 2.5, k * k);
+      D.beam(x0, (lo + hi) / 2, x1, (lo + hi) / 2, (hi - lo) / 2, c, a * .16, 1.2, 1); for (const y of [lo, hi]) { D.beam(x0, y, x1, y, .4, c, a * .3, 1.25, 1); D.beam(x0, y, x1, y, .09, c, a * 1.3, 1.3, 1); }
+    }
     { const k = saying(V.t) || 0; this.word = damp(this.word || 0, k, 10, dt); this.ember.value = 1.25 + .2 * Math.sin(t * 1.5) + .7 * this.word; }
     this.way(run, F, D, fx);
     for (const q of this.falls) { q.t += dt; q.v.y -= 26 * dt; q.g.position.addScaledVector(q.v, dt); q.g.rotation.x += q.w[0] * dt; q.g.rotation.z += q.w[1] * dt; if (q.t > 2.4) q.g.visible = false; }
     this.falls = this.falls.filter(q => q.g.visible);
-    this.scars = this.scars.filter(s => (s.t += dt) < 3.4); for (const s of this.scars) { const a = (1 - s.t / 3.4) ** 2; D.beam(s.x0, s.y0, s.x1, s.y1, .13, [2.4 * a + .3, .7 * a, .12 * a], .8 * a, -1.6); }
+    this.scars = this.scars.filter(s => (s.t += dt) < .9); for (const s of this.scars) { const a = (1 - s.t / .9) ** 2; D.beam(s.x0, s.y0, s.x1, s.y1, .13, [2.4 * a + .3, .7 * a, .12 * a], .8 * a, -1.6); }
     this.pose(run, F, b, t, dt, D, fx);
     if (!b) { if (this.dry < 4 || this.wet?.length) { this.dry++; this.wet = null; for (const l of [this.water, this.beads, this.steam]) for (const w of l) w.visible = this.dry < 4; } return; }   // drawn once behind the level card, empty, so the first tear doesn't have to build its shader
     // The stare.
@@ -254,6 +261,8 @@ export class FaceView {
         // A shot into the eye while they still hold it: they light up, they're first. And one that stands in the line of its stare shakes.
         if (f.flash > 0 && !(f.sear > 0)) this.lampHit = t; const ask = t - (this.lampHit ?? -9) < .6 ? 0 : clamp((e.stung || 0) * 2, 0, 1), dx = x - (e.x + e.gx * 4.9), dy = y - (e.y + e.gy * 4.9), doom = m && Math.abs(angDiff(m.a0, Math.atan2(dy, dx))) < m.arc + .1 && (b.st === 'gazeWarn' || b.st === 'gaze') ? 1 : 0, near = doom * clamp(1 - Math.abs(angDiff(m?.a ?? 0, Math.atan2(dy, dx))) / .8, 0, 1), eyed = clamp((f.eyed || 0) * 3, 0, 1), j = doom * .14 + near * .2, X = x + rnd(-j, j), Y = y + rnd(-j, j);
         D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom + 2.6 * near + 1.2 * eyed, doom ? FIRE : AMBER, (.5 + .5 * ask + .4 * eyed) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .9 * near + .6 * eyed * Math.abs(Math.sin(t * 13)) + .12 * Math.sin(t * 6) + .8 * ask * Math.abs(Math.sin(t * 9)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
+        // As long as nobody has touched one, they flare up one after the other: when it wakes, and every few seconds. They aren't there for decoration.
+        if (b.stage === 1 && e.clamps.every(Boolean) && t - (this.lampHit ?? -9) > 5) { const u = ((b.t - .6) % 7 - f.clamp * .3) / .8; if (b.t > .6 && u > 0 && u < 1) { D.sprite(RING, X, Y, 1.8 + 4.2 * u ** .6, AMBER, 1.2 * (1 - u), .5, 0, .8); D.glow(X, Y, 3.8, AMBER, 1.1 * (1 - u) ** 2, .45); } }
         // Shot at the eye too early: from where it bounced off, light runs to every lamp that still guards it.
         if (ask > 0) { const n = Math.hypot(dx, dy) || 1, u = 1 - ask; for (let i = 0; i < 3; i++) { const a = clamp(u * 1.5 - i * .12, 0, 1); D.streak(x - dx * (1 - a), y - dy * (1 - a), x - dx * (1 - a) - dx / n * 1.6, y - dy * (1 - a) - dy / n * 1.6, .16, .03, AMBER, ask, .6, 1); } }
         if (f.sear > 0) { fx.burst(x, y, 4, FIRE, 16, { life: .4 }); fx.smoke(x, y, 1, [.1, .08, .07], 2, { w: .6, op: .6, vy: 3 }); }
@@ -283,6 +292,12 @@ export class FaceView {
         if (out && Math.random() < 36 * dt) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, q.c * q.v * 1.4, q.s * q.v * 1.4, 0), FIRE, .8, .07);
       }
     }
+    // A landing about to give way says so: its edge glows, more and more, and crumbs fall.
+    for (const f of this.perches ||= run.T.floors.filter(f => f.perch)) if (f.live && f.loose < 60 && f.wear > f.loose - 1.6) {
+      const k = clamp((f.wear - f.loose + 1.6) / 1.6, 0, 1), a = (.3 + .7 * k) * (.6 + .4 * Math.sin(t * 24));
+      D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, .74, .07], a * .35, 1.2, 1); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .1, [2.6, .74, .07], a * 1.2, 1.25, 1);
+      if (Math.random() < 26 * dt * k) fx.chunks(rnd(f.x0, f.x1), f.y0 - .3, 1, 3, .16);
+    }
     this.weep(run, b, t, dt, D, fx);
   }
   // Its tears are water, and each one comes from somewhere: over the rim of the eye, or out of a duct in the brow. It swells there,
@@ -299,14 +314,14 @@ export class FaceView {
     for (const q of b.tears) {
       if (from(q) && q.t < 0) pour(q.x, q.y1 + from(q) * smooth(0, .3, 1 + q.t), q.y1 - .5, .3 + .5 * clamp(1 + q.t, 0, 1), .9, .3, 1, 1);
       if (q.t < 0) {
-        const k = clamp(1 + q.t, 0, 1), full = smooth(0, .75, k), go = smooth(.82, 1, k), shy = Math.sin(t * 41 + q.x) * .07 * smooth(.35, .9, k), rad = .18 + .86 * full;
-        hang(q.x + shy, q.y1 - rad * (.35 + .55 * full + .7 * go), rad * (1 - .14 * go), 1 + .16 * full + .42 * go, .25 + .6 * full);
+        const k = clamp(1 + q.t, 0, 1), full = smooth(0, .75, k), go = smooth(.82, 1, k), shy = Math.sin(t * 41 + q.x) * .07 * smooth(.35, .9, k), rad = .18 + .86 * full, sill = from(q) ? 0 : .4;   // out of the brow it comes from under the girder, not in front of it
+        hang(q.x + shy, q.y1 - sill - rad * (.35 + .55 * full + .7 * go), rad * (1 - .14 * go), 1 + .16 * full + .42 * go, .25 + .6 * full);
         pour(q.x, q.y1, lerp(q.y1, q.y0, smooth(.1, .8, k)), .16, .55, .2, 0, 1); D.glow(q.x, q.y1 - rad, 1 + 1.2 * k, TEAR, .1 + .14 * k, .2);
         for (const f of decks(q.x, q.y0, q.y1)) { const a = k * (.6 + .4 * Math.sin(t * 30)), x0 = Math.max(f.x0, q.x - 1.1), x1 = Math.min(f.x1, q.x + 1.1); D.beam(x0, f.y0 + .06, x1, f.y0 + .06, .16, FIRE, a, 1.2, 1); }
         continue;
       }
       const h = Math.max(q.y0, q.head - 3.2 * (1 - smooth(0, .25, q.t))), u = q.tail; if (!q.ran) { q.ran = true; WET.push({ x: q.x, y0: q.y0, y1: q.y1, t: 0, q }); } if (u <= h) continue;
-      const cut = q.t > q.on ? 1 : 0, lid = from(q); pour(q.x, lid ? Math.max(h + .2, q.y1 + lid - Math.max(0, q.t - q.on) * 50) : u, h, 2.5, 1, .35, lid ? 1 : cut, h > q.y0 + .05 ? 1 : 0); if (!cut && !lid) hang(q.x, q.y1 - .1, 1.12 + .06 * Math.sin(t * 23), .62, 0);
+      const lid = from(q); pour(q.x, lid ? Math.max(h + .2, q.y1 + lid - Math.max(0, q.t - q.on) * 50) : u, h, 2.5, 1, lid ? .35 : .12, 1, h > q.y0 + .05 ? 1 : 0);   // it always begins thin, under the lid or under the girder, and widens on its way down
       for (const f of decks(q.x, Math.max(h, q.y0), u)) { fx.burst(q.x + rnd(-.9, .9), f.y0 + .12, 2, TEAR, 10, { a: Math.PI / 2, arc: 1.5, life: .42, g: 34 }); if (Math.random() < 14 * dt) fx.smoke(q.x + rnd(-1, 1), f.y0 + .4, 1, [.55, .74, .78], 2.2, { w: .7, op: .28, vy: 1 }); }
     }
     for (const q of b.spray || []) {
@@ -358,7 +373,7 @@ export class FaceView {
     else if (h.st === 'press') { const k = smooth(.5, 1.8, h.t); curl = lerp(.12, .3, k); x += Math.sin(t * 39) * .05 * k; }
     else if (over) { curl = .16 + .16 * cov * (1 - gap); const j = .05 + .07 * (F.fear || 0) * cov; x += Math.sin(t * 43) * j; y += Math.sin(t * 51) * j; }
     // Between RIG and the eye when it's covering, in front of RIG when it isn't.
-    d = H.d = H.d == null ? (over ? -3 : 1.1) : damp(H.d, over ? lerp(-1.4, -3, cov) : F.st === 'still' || run.flags.still ? -1.6 : 1.1, over ? 9 : 7, dt);
+    d = H.d = H.d == null ? (over ? -3 : 1.1) : damp(H.d, over ? lerp(-1.4, -3, cov) : F.st === 'still' || run.flags.still ? -1.6 : h.st === 'dug' || h.st === 'back' ? -2.2 : 1.1, over ? 9 : 7, dt);   // it strikes where he walks; stuck, it leans on the wall behind him, and he passes in front
     if (F.st === 'still' || run.flags.still) { // it stops, opens, and goes away
       if (run.flags.face === 'spared') { H.bye = Math.min(8, H.bye + dt); const k = H.bye, E = run.level.head[2] + HEAD.eye3[0], a = smooth(.3, 3.4, k), c = smooth(2.6, 5.2, k); x = lerp(x, E - 15.5, a) + Math.sin(t * 1.1) * .06; y = lerp(y, HEAD.brow2 + 6.5, a) - 5.2 * c; curl = lerp(.16, .52, c); open = .35 * (1 - c); d = lerp(d, -1.7, a); }
       else { H.bye += dt; const k = H.bye; x += Math.sin(t * 41) * .14 * (1 - smooth(0, 1.6, k)); open = smooth(1.1, 3, k); curl = .32 * (1 - open); y += 2.2 * smooth(.6, 3, k) + 44 * smooth(3.2, 8.6, k) ** 1.5; d += 1.5 * open; x += -9 * smooth(2.4, 6, k) * (run.p.x > x ? 1 : -1); }
@@ -366,12 +381,13 @@ export class FaceView {
     const s = this.H.path.at(clamp(x, 1, run.path.length - 1), y, d, g.position), hd = this.H.path.heading(x);
     H.rz = b?.stage === 3 ? damp(H.rz || 0, side ? h.dir * Math.PI / 2 : 0, 13, dt) : side ? h.dir * Math.PI / 2 : 0; g.rotation.set(0, hd, H.rz, 'YXZ'); g.position.y += side ? 0 : back * 24;
     H.inner ||= g.children.slice(); void s;
-    H.f.concat(H.thumb).forEach((f, i) => { const c = curl + .05 * Math.sin(t * 9 + i) * (1 - open); if (H.own) { if (f.out) { const gap = Math.max(h.part || 0, open);
+    const stab = !side && h.on && (h.st === 'warn' || h.st === 'rake' || h.st === 'dug');
+    H.f.concat(H.thumb).forEach((f, i) => { const c = curl + .05 * Math.sin(t * 9 + i) * (1 - open); if (f.at !== undefined) f.tuck = damp(f.tuck, stab && !h.on.includes(f.at) ? 1 : 0, 8, dt); const tuck = f.tuck || 0; if (H.own) { if (f.out) { const gap = Math.max(h.part || 0, open);
       if (over && !open) { // it peeks through one gap at a time: the fingers left of it go left, the others right
         const all = H.f, lo = H.zlo ??= Math.min(...all.map(q => q.z0)), hi = H.zhi ??= Math.max(...all.map(q => q.z0)), step = (hi - lo) / 3, away = clamp((f.z0 - ((lo + hi) / 2 - (h.slotx || 0) * step)) / (step * .5), -1, 1);
         f.a.rotation.y = f.y0 - away * gap * .13; f.a.position.z = f.z0 + away * gap * 1.25 - f.out * cov * (1 - gap) * (f.inner ? .25 : .7);
         f.a.rotation.z = c * .5; f.b.rotation.z = -c * 1.1; f.c.rotation.z = -c * 1.0; return; }
-      const s = gap * (f.inner ? .17 : .2), z = gap * (f.inner ? 1.5 : 1.7) - cov * (1 - gap) * (f.inner ? .25 : .7); f.a.rotation.y = f.y0 - f.out * s; f.a.position.z = f.z0 + f.out * z; } f.a.rotation.z = c * .5 - open * .12; f.b.rotation.z = -c * 1.1 + open * .05; f.c.rotation.z = -c * 1.0 + open * .1; return; } f.a.rotation.x = -c * .55 + open * .1; f.b.rotation.x = c * 1.3 - open * .05; f.c.rotation.x = c * 1.2 - open * .12; });
+      const s = gap * (f.inner ? .17 : .2), z = gap * (f.inner ? 1.5 : 1.7) - cov * (1 - gap) * (f.inner ? .25 : .7); f.a.rotation.y = f.y0 - f.out * s; f.a.position.z = f.z0 + f.out * z; } f.a.rotation.z = c * .5 - open * .12 + tuck * .45; f.b.rotation.z = -c * 1.1 + open * .05 - tuck * 1.75; f.c.rotation.z = -c * 1.0 + open * .1 - tuck * 1.3; return; } f.a.rotation.x = -c * .55 + open * .1; f.b.rotation.x = c * 1.3 - open * .05; f.c.rotation.x = c * 1.2 - open * .12; });
     if (h.st === 'press' && !h.fell) for (const f of h.ls) { // which ledges are going, and how soon
       const k = clamp(h.t / 1.8, 0, 1), a = (.25 + .6 * k) * (.7 + .3 * Math.sin(t * (8 + 14 * k)));
       D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, .74, .07], a * .3, .8, 1); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .09, [2.6, .74, .07], a, .9, 1);
@@ -380,9 +396,9 @@ export class FaceView {
     if (h.st === 'warn') { // where the claws will go
       const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * 34)), c = [2.6, .74, .07];
       if (side) { D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .9, c, a * .3, .1, 1); D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .09, c, a * 1.3, .3, 1); }
-      else for (const q of FINGERS) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .7, c, a * .3, 1.2, 1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .1, c, a * 1.4, 1.25, 1); if (b.stage === 3) { const y = h.y1 + .34, w = .25 + .5 * k; D.beam(h.x + q - w, y, h.x + q + w, y, .16, c, .4 + a, 1.2, 1); } }
+      else for (const q of h.on.map(i => FINGERS[i])) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), 1.2, c, a * .3, 1.2, 1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .1, c, a * 1.4, 1.25, 1); if (b.stage === 3) { const y = h.y1 + .34, w = .25 + .5 * k; D.beam(h.x + q - w, y, h.x + q + w, y, .16, c, .4 + a, 1.2, 1); } }
     }
-    if (h.st === 'rake') for (const q of side ? [0] : FINGERS) { const X = h.px + (side ? 0 : q); fx.burst(X, h.py, 3, FIRE, 14, { a: side ? (h.dir > 0 ? Math.PI : 0) : Math.PI / 2, arc: .7, life: .4 }); D.sprite(STAR, X, h.py, 1.6, FIRE, .8, .5, t * 7); }
+    if (h.st === 'rake') for (const q of side ? [0] : h.on.map(i => FINGERS[i])) { const X = h.px + (side ? 0 : q); fx.burst(X, h.py, 3, FIRE, 14, { a: side ? (h.dir > 0 ? Math.PI : 0) : Math.PI / 2, arc: .7, life: .4 }); D.sprite(STAR, X, h.py, 1.6, FIRE, .8, .5, t * 7); }
   }
 }
 // Cold light along the edges of a thing, from the sky behind it.
@@ -441,8 +457,9 @@ when('browCall', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y - 1, 1.2), 3, [2.4
 when('facePathHome', (v, e, run, fx, cam) => { for (let i = 0; i < 6; i++) fx.smoke(e.x + rnd(-e.w / 2, e.w / 2), e.y - .8, 1, [.55, .5, .44], 1, { w: .4, op: .3, life: 1, vy: -.8 }); cam.shake(.08, near(run, e.x, e.y)); });
 when('jawSnap', (v, e, run, fx, cam) => { for (let i = 0; i < 14; i++) { const x = e.x + rnd(-7, 7); fx.burst(x, e.y + 1.6, 3, [2.4, 2, 1.4], 11, { life: .35, d: 1 }); fx.smoke(x, e.y + 1.6, 1, [.5, .46, .42], 4, { w: .6, op: .45, life: .7 }); } cam.shake(.8, near(run, e.x, e.y)); cam.kick = 1; });
 when('faceWake', (v, e, run, fx, cam) => { cam.shake(.35); const q = v.hull.face?.eyes[e.stage - 1]; if (q) for (let i = 0; i < 30; i++) fx.smoke(q.x + rnd(-10, 10), q.y + rnd(-9, 9), 1, [.55, .5, .44], 1.5, { w: 1, op: .4, life: 2, vy: -1.6, d: 0 }); });
-when('claw', (v, e, run, fx, cam) => { const h = run.face.hand, S = v.hull.face?.scars; if (!S) return; if (h.side) S.push({ x0: h.xa, y0: h.sy, x1: h.xb, y1: h.sy, t: -.3 }); else for (const q of FINGERS) S.push({ x0: h.x + q, y0: h.y0, x1: h.x + q, y1: h.y1, t: -.3 }); cam.shake(.4); });
+when('claw', (v, e, run, fx, cam) => { const h = run.face.hand, S = v.hull.face?.scars; if (!S) return; if (h.side) S.push({ x0: h.xa, y0: h.sy, x1: h.xb, y1: h.sy, t: -.3 }); else for (const q of h.on.map(i => FINGERS[i])) S.push({ x0: h.x + q, y0: h.y0, x1: h.x + q, y1: h.y1, t: -.3 }); cam.shake(.4); });
 when('clawDug', (v, e, run, fx, cam) => { fx.chunks(e.x, e.y, 14, 10, .4); for (let i = 0; i < 12; i++) fx.smoke(e.x + rnd(-5, 5), e.y + rnd(-1, 1), 1, [.5, .44, .38], 3, { w: .7, op: .5, life: .9 }); });
 when('tear', (v, e, run, fx) => { fx.burst(e.x, e.y, 14, TEAR, 8, { a: -Math.PI / 2, arc: 1 }); });
-when('faceStill', (v, e, run, fx, cam) => { cam.shake(.8); cam.kick = 1; run.stop = Math.max(run.stop, .32); fx.ring(fx.at(e.x, e.y, -3), 2, 15, [2, 1.5, .9], .7); for (let i = 0; i < 40; i++) fx.burst(e.x + rnd(-7, 7), e.y + rnd(-7, 4), 2, TEAR, 7, { life: 1.1, g: 20, d: -3 }); });
+// Spared, nothing strikes and nothing bursts: the eye and the hand say it.
+when('faceStill', (v, e, run, fx, cam) => { if (e.spared) return; cam.shake(.8); cam.kick = 1; run.stop = Math.max(run.stop, .32); fx.ring(fx.at(e.x, e.y, -3), 2, 15, [2, 1.5, .9], .7); for (let i = 0; i < 40; i++) fx.burst(e.x + rnd(-7, 7), e.y + rnd(-7, 4), 2, TEAR, 7, { life: 1.1, g: 20, d: -3 }); });
 when('faceCover', (v, e, run, fx, cam) => { cam.shake(.4); for (let i = 0; i < 18; i++) fx.smoke(e.x + rnd(-7, 7), e.y + rnd(-6, 5), 1, [.46, .44, .42], 3.4, { w: .7, op: .4, life: .8, d: -2.4 }); fx.chunks(e.x, e.y - 4, 8, 7, .3); });

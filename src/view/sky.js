@@ -92,7 +92,8 @@ export class Sky {
       this.bolt -= dt;
       if (this.bolt < 0) { this.bolt = 9 + Math.random() * 14; this.strike = .5; this.onBolt?.(); }
     }
-    if (this.strike > 0) { this.strike -= dt; const s = this.strike; U.flash.value = s > .42 ? 1 : s > .36 ? .15 : s > .3 ? .8 : Math.max(0, s * 1.2); } else U.flash.value = 0;
+    // One stroke that dies away, not two: nothing large may go light and dark more than three times a second.
+    if (this.strike > 0) { this.strike -= dt; const s = this.strike; U.flash.value = s > .45 ? Math.max(0, .5 - s) / .05 : s > 0 ? Math.exp((s - .45) * 6) : 0; } else U.flash.value = 0;
     this.key.intensity = m.keyP + U.flash.value * .9;
   }
 }

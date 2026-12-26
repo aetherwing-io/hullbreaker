@@ -17,7 +17,7 @@ export class Input {
   constructor(el) {
     this.down = new Set(); this.taps = new Set(); this.tapped = 0;   // taps: went down since the last read, even if already up again
     this.mouse = { x: 0, y: 0, on: false, far: 0, t: 0 }; this.menu = []; this.any = false; this.buttons = 0;
-    this.stale = new Set(); this.fresh = false; this.touch = null; this.pads = []; this.prev = {}; this.stick = null; this.padKind = 'xb';
+    this.stale = new Set(); this.fresh = false; this.touch = null; this.pads = []; this.prev = {}; this.stick = null; this.padKind = 'xb'; this.low = 0; this.owed = this.shot = false;
     this.scheme = matchMedia?.('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse';
     this.desk = 'mouse';   // which of the two keyboard schemes to go back to from a pad or a touch
     addEventListener('keydown', e => {
@@ -73,12 +73,12 @@ export class Input {
       else if (now > this.stick.t) { this.stick.t = now + 130; this.menu.push('Stick' + way.slice(3)); }
     }
   }
-  // shoulder: RIG's shoulder in screen pixels, for mouse aim.
-  read(shoulder) {
+  // shoulder: RIG's shoulder in screen pixels, for mouse aim. p: RIG.
+  read(shoulder, p) {
     const o = { x: (this.has('r') ? 1 : 0) - (this.has('l') ? 1 : 0), y: (this.has('u') ? 1 : 0) - (this.has('d') ? 1 : 0), jump: this.has('jump'), fire: this.has('fire'), dash: this.has('dash'), purge: this.has('purge'), aim: null, keys: true };   // keys: the directions are exact, a corner is all he can say
     const m = this.buttons | this.tapped; if (m & 1) o.fire = true; if (m & 4) o.dash = true;
     this.taps.clear(); this.tapped = 0; this.fresh = this.playing = true;
-    if (this.mouse.on && shoulder) { const x = this.mouse.x - shoulder.x, y = shoulder.y - this.mouse.y; if (hypot(x, y) > 8) o.aim = { x, y }; }
+    if (this.mouse.on && shoulder) { const x = this.mouse.x - shoulder.x, y = shoulder.y - this.mouse.y; if (hypot(x, y) > 8 && !this.under(o, p)) o.aim = { x, y }; }
     for (const { g, ax } of this.pads) {
       const b = i => !!g.buttons[i]?.pressed && !(i < 8 && this.stale.has('Pad' + i));
       const x = ax(0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), y = -ax(1) + (b(12) ? 1 : 0) - (b(13) ? 1 : 0);
@@ -88,6 +88,18 @@ export class Input {
     }
     if (this.touch && this.scheme === 'touch') { o.keys = false; this.touch.read(o); }
     return o;
+  }
+  // Straight down is a long way for a pointer, longest on a trackpad. So in the air S alone points the rifle down,
+  // wherever it points. Not with an S from the floor, that's for dropping through, unless he jumped with it; not
+  // in a dive; and not with a mere tap, that takes a ring.
+  under(o, p) {
+    const now = performance.now(), air = p?.st === 'air' && !p.dive;
+    if (!(o.y < 0)) this.low = 0; else if (!air) this.low = -1; else if (this.low === 0 || this.low < 0 && p.vy > 5) this.low = now;
+    const down = air && !o.x && this.low > 0, held = now - this.low, was = this.shot; this.shot = o.fire;
+    // The rifle is down before the first shot leaves it, or a slow gun's only one goes where the pointer is. A press that
+    // comes with the S waits a tenth of a second for that, and isn't lost if it's a tap.
+    if (down && held < 110) { if (o.fire && !was || this.owed) { this.owed = true; this.shot = o.fire = false; } } else if (this.owed) { this.owed = false; o.fire = true; }
+    return down && held > 70;
   }
   take() {
     this.playing = this.fresh; this.poll();

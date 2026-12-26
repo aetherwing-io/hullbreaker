@@ -22,7 +22,7 @@ scratches, floods, breathes and learns, and every hazard is its body reacting.
 
 | | Mouse + keys | Keys only | Pad |
 |---|---|---|---|
-| Move / climb / aim | WASD + mouse aim | Arrows, 8-way | Left stick (right stick = free aim + fire) |
+| Move / climb / aim | WASD + mouse aim (in the air S + fire is straight down) | Arrows, 8-way | Left stick (right stick = free aim + fire) |
 | Fire | LMB | X or J | X / RT |
 | Jump (again in air) | Space | Z, K or Space | A |
 | Dash (i-frames) | Shift or RMB | C or L | B / LT |
@@ -46,7 +46,7 @@ leaves you with a single until you find another.
 
 | | RIVET (orange) | ARC (cyan) | SEEK (violet) | BURN (gold-red) |
 |---|---|---|---|---|
-| **RIVET** | *Hammerstorm*: spin-up stream, ricochets | *Nailbomb*: a flying net of live nails; they stick, arcs jump nail to nail | *Ripsaw*: saws fly at it, bite, spring to the next, run along edges | *Flak*: explosive shotgun, recoil lifts you |
+| **RIVET** | *Hammerstorm*: spin-up stream, ricochets | *Nailbomb*: a flying net of live nails; they stick, arcs jump nail to nail | *Ripsaw*: saws fly at it, bite, spring to the next, run along edges | *Flak*: explosive shotgun, bursts beside whoever it just misses; its recoil downwards is a third jump |
 | **ARC** | | *Railsplitter*: charge, release, pierces all | *Thunderclap*: hold to mark them, let go and one bolt goes through all | *Sunlance*: sweeping plasma beam |
 | **SEEK** | | | *Swarm*: missile swarm | *Fireflies*: homing embers that plant fires |
 | **BURN** | | | | *Furnace*: huge flame, ignites, pushes |

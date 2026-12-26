@@ -7,8 +7,10 @@ import { mesher, once, shell, orb, loft, Limb, Feet, stamp, swing, spring, resis
 import { ACID } from '../mesher.js';
 import { damp, clamp, angDiff } from '../../core/math.js';
 
+// What glows on it: green on the titan's side, and pale blue on RIG's (f.friend: the one that runs with him in SHOCK).
+const HIS = [.42, .86, 1]; let LIT = ACID;
 const DUST = [.3, .26, .22], HOT = [1.1, 2.6, .25], W = new THREE.Vector3(), W0 = new THREE.Vector3();
-const eyes = (m, x, y, z, w, h, p, rz = 0) => { m.at(x, y, z, rz, 1, .25); m.lamp(0, 0, 0, w, h, ACID, p); m.at(x, y, -z, rz, 1, Math.PI - .25); m.lamp(0, 0, 0, w, h, ACID, p); m.at(0, 0, 0); };
+const eyes = (m, x, y, z, w, h, p, rz = 0) => { m.at(x, y, z, rz, 1, .25); m.lamp(0, 0, 0, w, h, LIT, p); m.at(x, y, -z, rz, 1, Math.PI - .25); m.lamp(0, 0, 0, w, h, LIT, p); m.at(0, 0, 0); };
 // Pieces drawn on both sides of the middle.
 const both = (m, x, y, z, rz, fn) => { m.at(x, y, z, rz); fn(1); m.at(x, y, -z, rz, 1, Math.PI); fn(-1); m.at(0, 0, 0); };
 
@@ -34,16 +36,32 @@ const chest = () => {
   m.at(.06, 0, 0); shell(m, 'bone', .46, .3, .34, { seg: 4, y: .0, arch: .05, pow: 2.8 }); m.at(0, 0, 0);
   for (const [x, h] of [[-.2, .34], [.06, .4], [.3, .3]]) { m.at(x, .27, 0, 2.2); m.plate('bone', [[0, -.09], [h, -.02], [h, .01], [0, .09]], -.02, .024, .012, { hue: IVORY, tint: 1.1 }); }
   // Vents along the belly: only seen when it's on its back.
-  for (let i = 0; i < 3; i++) { m.at(-.22 + i * .22, -.235, 0, 0, 1, 0, Math.PI / 2); m.lamp(0, 0, 0, .1, .24, ACID, 3.5); }
+  for (let i = 0; i < 3; i++) { m.at(-.22 + i * .22, -.235, 0, 0, 1, 0, Math.PI / 2); m.lamp(0, 0, 0, .1, .24, LIT, 3.5); }
   return m;
 };
-const loin = () => { const m = mesher(5); loft(m, 'plate_dark', [[-.3, 0, .13, .13], [0, .02, .15, .15], [.3, 0, .13, .13]], { around: 9, tint: 1.5, lo: .3 }); shell(m, 'bone', .26, .23, .24, { seg: 3, arch: .03, pow: 3 }); m.at(0, .2, 0, 2.3); m.plate('bone', [[0, -.07], [.26, -.02], [.26, .01], [0, .07]], -.02, .02, .01, { hue: IVORY }); m.at(0, -.13, 0, 0, 1, 0, Math.PI / 2); m.lamp(0, 0, 0, .3, .1, ACID, 3); m.at(0, 0, 0); return m; };
+const loin = () => { const m = mesher(5); loft(m, 'plate_dark', [[-.3, 0, .13, .13], [0, .02, .15, .15], [.3, 0, .13, .13]], { around: 9, tint: 1.5, lo: .3 }); shell(m, 'bone', .26, .23, .24, { seg: 3, arch: .03, pow: 3 }); m.at(0, .2, 0, 2.3); m.plate('bone', [[0, -.07], [.26, -.02], [.26, .01], [0, .07]], -.02, .02, .01, { hue: IVORY }); m.at(0, -.13, 0, 0, 1, 0, Math.PI / 2); m.lamp(0, 0, 0, .3, .1, LIT, 3); m.at(0, 0, 0); return m; };
 const hips = () => { const m = mesher(5); loft(m, 'plate_dark', [[-.4, .02, .05, .06], [-.2, .0, .16, .17], [.1, 0, .19, .2], [.32, 0, .13, .13]], { around: 10, tint: 1.4, lo: .3 }); m.at(-.04, .0, 0); shell(m, 'bone', .38, .26, .29, { seg: 4, arch: .06, pow: 2.5 }); m.at(-.05, .26, 0, 2.3); m.plate('bone', [[0, -.08], [.3, -.02], [.3, .01], [0, .08]], -.02, .022, .012, { hue: IVORY }); m.at(0, 0, 0); return m; };
-const tail = i => () => { const m = mesher(6), l = .34 - i * .03, w = .1 - i * .021; m.at(0, 0, 0, Math.PI); m.plate(i % 2 ? 'plate_dark' : 'bone', [[0, -w * .8], [l * .7, -w], [l + .04, 0], [l * .7, w * .75], [0, w * .8]], -w * .6, w * .7, w * .3, { hue: IVORY }); m.at(0, 0, 0, Math.PI, 1, Math.PI); if (i === 3) { m.at(0, 0, 0); orb(m, .05, -l - .02, 0, 0, ACID, 2.4); } m.at(0, 0, 0); return m; };
+const tail = i => () => { const m = mesher(6), l = .34 - i * .03, w = .1 - i * .021; m.at(0, 0, 0, Math.PI); m.plate(i % 2 ? 'plate_dark' : 'bone', [[0, -w * .8], [l * .7, -w], [l + .04, 0], [l * .7, w * .75], [0, w * .8]], -w * .6, w * .7, w * .3, { hue: IVORY }); m.at(0, 0, 0, Math.PI, 1, Math.PI); if (i === 3) { m.at(0, 0, 0); orb(m, .05, -l - .02, 0, 0, LIT, 2.4); } m.at(0, 0, 0); return m; };
+
+// The one that runs with him wears a strip of his scarf. Pale lights and good manners weren't enough: people shot at it to the last picture.
+function cloth(v, o) {
+  const N = 10, mk = (color, glow, wide, z) => { const g = new THREE.BufferGeometry(), ix = []; g.setAttribute('position', new THREE.Float32BufferAttribute(N * 6, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(N * 6).map((_, i) => i % 3 === 2 ? 1 : 0), 3)); for (let i = 0; i < N - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); g.userData.own = true;
+    const q = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: glow, roughness: .8, metalness: 0, side: THREE.DoubleSide })); q.frustumCulled = false; q.renderOrder = 1.6; o.body.add(q); return { q, wide, z }; };
+  const strips = [mk('#120a08', 0, .024, -.02), mk('#ff4316', .34, 0, 0)], ring = new THREE.Mesh(new THREE.TorusGeometry(.2, .062, 7, 16), strips[1].q.material); ring.geometry.userData.own = true; ring.rotation.y = Math.PI / 2; ring.scale.set(1, 1.15, 1); ring.position.set(.5, .06, 0); ring.frustumCulled = false; o.P.chest.add(ring);   // RIG's has a dark edge, too
+  return { strips, N, lift: 0 };
+}
+// It streams back from the neck as fast as it runs, and hangs down its near side when it stands.
+function stream(o, f, t, dt) {
+  const q = o.scarf, fast = clamp(Math.abs(f.vx) / 11, 0, 1); q.lift = damp(q.lift, f.on === null || f.ride ? 1 : fast, 6, dt); const L = q.lift;
+  for (const { q: m, wide, z } of q.strips) { const P = m.geometry.attributes.position; let x = .84, y = .34, a = Math.PI - .62 * L + 1.15 * (1 - L);
+    for (let i = 0; i < q.N; i++) { const u = i / (q.N - 1), end = i === q.N - 1 ? wide : 0, w = .055 + .05 * Math.sin(Math.min(1, u * 1.5) * 2.2) - .02 * u + wide, wave = Math.sin(t * (6 + 12 * L) - i * .85) * (.1 + .3 * u) * (.35 + .65 * L), b = a + wave + .5 * L * u + clamp(f.vy * .02, -.3, .3), c = Math.cos(b), n = Math.sin(b), d = .26 + (1 - L) * .24 * Math.min(1, u * 5) + .05 * Math.sin(t * 9 - i) * L + z;
+      P.setXYZ(i * 2, x + c * end - n * w, y + n * end + c * w, d); P.setXYZ(i * 2 + 1, x + c * end + n * w, y + n * end - c * w, d); x += c * .15; y += n * .15; }
+    P.needsUpdate = true; }
+}
 
 VIEWS.hound = {
-  make(v) {
-    const g = new THREE.Group(), body = new THREE.Group(), P = {}, add = (k, fn, to = body) => { P[k] = once('hound.' + k, v, fn); to.add(P[k]); return P[k]; };
+  make(v, f) {
+    const g = new THREE.Group(), body = new THREE.Group(), P = {}, add = (k, fn, to = body) => { P[k] = once((f?.friend ? 'his.' : 'hound.') + k, v, () => { LIT = f?.friend ? HIS : ACID; const m = fn(); LIT = ACID; return m; }); to.add(P[k]); return P[k]; };
     g.add(body); add('chest', chest); add('loin', loin); add('hips', hips); add('skull', skull); add('jaw', jaw, P.skull); P.jaw.position.set(.02, -.13, 0);
     const tails = [0, 1, 2, 3].map(i => add('tail' + i, tail(i))), legs = [];
     for (let i = 0; i < 6; i++) { const l = new Limb(v, .56, i < 2 ? .84 : .78, .062); legs.push(l); g.add(l.g); }
@@ -53,7 +71,8 @@ VIEWS.hound = {
   },
   update(v, f, o, dt) {
     const p = f.gaze || v.run.p, st = f.st, air = !f.on, { body, P } = o, t = v.t + f.id;
-    const big = f.big || 1; v.place(o.g, f.x, f.y, f.d || 0); if (f.big) o.g.scale.setScalar(big); const s = swing(o.g, o, f.dir, dt, st === 'skid' ? 3 : 10, .16);
+    const big = f.big || 1, D = f.dir || 1, wall = !f.d && v.run.T.ray(f.x, f.y + .75, f.x + D * 1.62 * big, f.y + .75);   // its head reaches further than its body does: with a wall there it draws back
+    o.shy = damp(o.shy || 0, wall && wall.nx ? 1.62 * big - Math.abs(wall.x - f.x) : 0, 16, dt); v.place(o.g, f.x - D * Math.min(.95, o.shy), f.y, f.d || 0); if (f.big) o.g.scale.setScalar(big); const s = swing(o.g, o, f.dir, dt, st === 'skid' ? 3 : 10, .16);
     const wind = st === 'wind' || st === 'fake' && f.stT < .3, down = st === 'skid' || st === 'flinch' && f.stT < .3;
     const slope = f.on ? Math.atan2((v.run.T.ground(f.x + .8, f.y + .8)?.y ?? f.y) - (v.run.T.ground(f.x - .8, f.y + .8)?.y ?? f.y), 1.6) * s : 0;
     const run = Math.min(1, Math.abs(f.vx) / 9);
@@ -69,8 +88,8 @@ VIEWS.hound = {
     const hx = f.x + s * 1.1, hy = f.y + .85, a = Math.atan2(p.y + 1 - hy, (p.x - hx) * s || .01), want = Math.abs(a) > 1.7 ? .3 : clamp(a, f.gaze ? -1.05 : -.7, .85);
     o.look = damp(o.look, down ? .5 : want, 12, dt);
     P.skull.position.set(1.02 - (wind ? .12 : 0), .12 + (wind ? -.02 : 0) + (st === 'stalk' ? Math.sin(t * 1.9) * .03 : 0), 0); P.skull.rotation.set(0, 0, o.look - body.rotation.z * .8);
-    o.jaw = damp(o.jaw, st === 'ride' ? .5 + Math.sin(t * 27) * .14 : wind ? .55 : st === 'pounce' ? .85 : st === 'skid' ? .4 + Math.sin(t * 9) * .1 : .06 + Math.max(0, Math.sin(t * 3.1)) * .05, 18, dt); P.jaw.rotation.z = -o.jaw;
-    let tx = -1.12, ty = .05, ta = wind ? -.75 : air ? -.1 : -.28 + slope;
+    o.jaw = damp(o.jaw, f.cue === 'carry' ? .5 : st === 'ride' ? .5 + Math.sin(t * 27) * .14 : wind ? .55 : st === 'pounce' ? .85 : st === 'skid' ? .4 + Math.sin(t * 9) * .1 : .06 + Math.max(0, Math.sin(t * 3.1)) * .05, 18, dt); P.jaw.rotation.z = -o.jaw;
+    let tx = -1.12, ty = .05, ta = f.ouch > 0 ? -1.15 : wind ? -.75 : air ? -.1 : -.28 + slope;
     o.tails.forEach((q, i) => { ta += (wind ? -.24 : .1) + Math.sin(t * (st === 'lurk' ? 2 : st === 'ride' ? 17 : f.glad ? 14 : 5) - i * .9) * (.1 + i * .05) * (f.glad ? 1.9 : 1) + (st === 'skid' ? .3 : 0); q.position.set(tx, ty, Math.sin(t * 3.3 - i) * .03 * i); q.rotation.z = ta; const l = .34 - i * .03; tx -= Math.cos(ta) * l; ty -= Math.sin(ta) * l; });
     // Legs: planted on deck, reaching in the air, thrashing on its back.
     const F = o.feet.update(v, f, s, dt, !air && st !== 'skid', big), cb = Math.cos(body.rotation.z), sb = Math.sin(body.rotation.z);
@@ -84,6 +103,7 @@ VIEWS.hound = {
       else { fx = (F[i].x - f.x) * s / big; fy = (F[i].y - f.y) / big; }
       l.pose(hx1, hy1, z * .2, fx, fy, fz, bend);
     });
+    if (f.friend) { o.scarf ||= cloth(v, o); stream(o, f, t, dt); }
     stamp(v, o, f); resist(v, f, 1.35);
     // The tell is a light that runs up its back, tail to skull, and arrives as it
     // springs. A feint's light only gets to the shoulder, and dies there.
@@ -102,4 +122,6 @@ VIEWS.hound = {
 when('pounce', (v, e, run, fx) => { fx.smoke(e.x, e.y - .4, 6, DUST, 2.4, { w: .35, op: .45, life: .5 }); });
 when('thud', (v, e, run, fx, cam, near) => { for (const s of [-1, 1]) fx.smoke(e.x + s * .7, e.y + .08, Math.round(2 + e.v * 2), DUST, 1.4, { vx: s * 3, w: .3, op: .4, life: .5 }); if (e.v > .9) cam.shake(.1, near(e.x, e.y)); });
 when('feint', (v, e, run, fx) => { fx.smoke(e.x, e.y + .1, 4, DUST, 2, { vx: -e.f.dir * 2, w: .3, op: .4, life: .4 }); });
+when('fetch', (v, e, run, fx) => { if (e.from) { for (let i = 0; i < 22; i++) fx.smoke(e.from.x + Math.random() * 7 - 2, e.from.y + 1 + Math.random() * 6, 1, i % 3 ? [.2, .16, .13] : DUST, 4, { vx: 11, vy: 7, w: 1.1, grow: 2, op: .75, life: .55, d: 1.2 }); fx.burst(e.from.x + 2, e.from.y + 4, 16, [2.6, 1.2, .4], 14, { a: .9, arc: .8, life: .4 }); }   // it breaks out of it, nobody sees it stand there
+  fx.smoke(e.x - 2, e.y, 8, DUST, 4, { vx: 9, vy: 2, w: .7, grow: 1.8, op: .5, life: .6 }); fx.ring(fx.at(e.x, e.y, .2), .2, 1.6, [2.4, .5, .2], .25, .9); });
 when('hop', (v, e, run, fx) => { fx.smoke(e.x, e.y + .06, 2, DUST, 1.4, { w: .22, op: .35, life: .4 }); });

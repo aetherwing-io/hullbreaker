@@ -38,8 +38,8 @@ VIEWS.mite = {
     const sq = spring(o.sq, wind ? -.17 : air ? .08 : 0, 420, 22, dt), run = Math.min(1, d / Math.max(dt, .001) / 6), by = .02 + sq + (air ? 0 : Math.sin(o.travel * 6) * .025 * run), t = v.t + f.id;
     const shake = f.st === 'wind' ? Math.sin(t * 80) * .022 : f.scare > 0 ? Math.sin(t * 50) * .012 : 0;
     o.tilt = damp(o.tilt, air ? clamp(f.vy * .032, -.6, .7) : wind ? -.24 : Math.sin(t * 2.3) * .04, 16, dt);
-    // Squats dark, then swells and lights through its seams for the last sixth of a second.
-    const lit = f.st === 'wind' ? clamp((f.stT - ((f.tell || .34) - .17)) / .08, 0, 1) : f.st === 'leap' ? clamp(1 - f.stT / .16, 0, 1) : 0; o.hot.visible = lit > .15;
+    // Squats dark, then swells and lights through its seams for the last sixth of a second. A crumb is so small that it glows all the while.
+    const lit = f.st === 'wind' ? clamp((f.stT - (f.crumb ? 0 : (f.tell || .34) - .17)) / .08, 0, 1) : f.st === 'leap' ? clamp(1 - f.stT / .16, 0, 1) : 0; o.hot.visible = lit > .15;
     o.body.position.set(shake, by, 0); o.body.rotation.z = o.tilt; o.body.scale.set(1 + lit * .1, 1 + lit * .3, 1 + lit * .16);
     o.kids.forEach((k, i) => { k.rotation.z = Math.sin(t * 6 + i * 2) * .12; k.position.y = .74 + Math.abs(Math.sin(t * 5 + i)) * .03; });
     o.legs.forEach((l, i) => {
@@ -49,7 +49,7 @@ VIEWS.mite = {
       else l.pose(hx, .3 + by, zz, (n - 1) * .48 + (n === 1 ? .04 * near : 0) + gx, gy, zz + near * .22, b);
     });
     stamp(v, o, f); resist(v, f, .85 * z);
-    if (lit > 0) { const c = Math.cos(f.up || 0), q = Math.sin(f.up || 0); v.draw.glow(x - q * .42 * z, y + c * .42 * z, (.75 + lit * .55) * z, [.6, 1.5, .12], lit * .6, .2); }
+    if (lit > 0) { const c = Math.cos(f.up || 0), q = Math.sin(f.up || 0); v.draw.glow(x - q * .42 * z, y + c * .42 * z, (.75 + lit * .55) * (f.crumb ? 1.1 : z), [.6, 1.5, .12], lit * .6, .2); }
   },
 };
 when('tap', (v, e, run, fx) => { fx.smoke(e.x, e.y + .05, 2, [.3, .26, .22], 1, { w: .16, op: .3, life: .35 }); });

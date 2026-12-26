@@ -78,6 +78,8 @@ BOLT_VIEWS.gas = (v, b) => {
   for (let i = 0; i < 4; i++) { const u = (t * .5 + i * .27 + b.x) % 1; D.glow(b.x + Math.sin(i * 4.1 + b.x) * b.r * .9, b.y + .1 + u * 1.5, .1, BRIGHT, (1 - u) * k, .6); }
 };
 // SHOCK: one of them has lost its nerve, and with it everything it had in it. Only smoke: this gas is as frightened as the rest.
+// Run into: it staggers, and something gets out.
+when('mastBump', (v, e, run, fx) => { const o = v.foes.live.get(e.f); if (!o?.sway) return; const s = Math.sign(e.v) * (e.f.dir || 1); o.sway.v -= s * 7.5; o.bob.v -= 3.4; o.fat.v += 7; o.kick = .7; fx.smoke(e.x, e.y + 1.2, 4, [.34, .5, .16], 2.4, { w: .22, op: .34, life: .6 }); });
 when('puff', (v, e, run, fx) => { fx.smoke(e.x, e.y, 2, Math.random() < .5 ? GAS : PALE, 1.4, { vx: e.vx, vy: e.vy, w: .3 + .4 * e.k, grow: 2.2, op: .5, life: .8, d: -2.2 }); });
 when('lob', (v, e, run, fx) => { fx.smoke(e.x, e.y, 6, GAS, 1.6, { vx: Math.cos(e.a) * 2, vy: 3, w: .24, op: .5, life: .6 }); fx.flash(fx.at(e.x, e.y + .1, .4), .9, BRIGHT, .07); });
 when('throatGone', (v, e) => { const o = v.foes.live.get(e.f); if (o) o.pouch.visible = false; });

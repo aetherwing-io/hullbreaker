@@ -8,6 +8,7 @@
 //   node tools/safe.mjs --back <commit> --for hb-xxx "why"    takes one landing back, whatever has landed since; same test, a commit too
 //   node tools/safe.mjs --dry <file> ...         only the test, puts nothing in
 //   node tools/safe.mjs --landed                 what has come in since the folder was last closed, and what for
+// A clone with a branch of your own instead of a copy: tools/clone.mjs. A trial.
 // Exit code 0: in, 1: not in, 4: in, but git didn't take the commit; the next landing makes up for it.
 // Only for whoever packs a release: --close "why" shuts the folder, waits until nobody is on his way in any more and says what
 // has landed since the last time; --open. Both are lines in landings.jsonl next to the folder, as every landing is.
@@ -25,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, relative, resolve, normalize, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = join(dirname(fileURLToPath(import.meta.url)), '..'), av = process.argv.slice(2), say = (...a) => console.log(...a), stop = (...a) => { say(...a); process.exit(1); };
-const hash = f => (existsSync(f) ? createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 10) : 'none'), LEAVE = new Set(['studio', 'undefined', '.base', '.git', 'node_modules']);
+const sum = b => (b ? createHash('sha256').update(b).digest('hex').slice(0, 10) : 'none'), hash = f => sum(existsSync(f) && readFileSync(f)), LEAVE = new Set(['studio', 'undefined', '.base', '.git', 'node_modules']);
 const parts = d => readdirSync(d).filter(n => !LEAVE.has(n) && (!n.startsWith('.') || n === '.github'));
 // A clone: takes no space and no time, and what happens to one later doesn't touch the other. Elsewhere an ordinary copy.
 const clone = (from, to) => { mkdirSync(to, { recursive: true }); const all = parts(from).map(n => join(from, n)); try { execFileSync('cp', ['-cR', ...all, to], { stdio: 'ignore' }); } catch { execFileSync('cp', ['-R', ...all, to]); } };
@@ -73,6 +74,14 @@ function undo(c) {
 // One at a time: whoever has this door open is at it. It shuts by itself, whatever happens to him.
 const door = async () => { for (let told = 0, t = Date.now(); ; ) { const s = createServer(); if (await new Promise(ok => { s.once('error', () => ok(false)); s.listen(DOOR, '127.0.0.1', () => ok(true)); })) return s; if (Date.now() - t > 1000 && !told++) say('somebody else is putting something in, waiting ...'); if (Date.now() - t > 300000) stop('waited five minutes for the others: NOT in, try again'); await new Promise(ok => setTimeout(ok, 300)); } };
 const DOOR = +(process.env.SAFE_DOOR || 47311);
+// The trial with clones is decided by counting: who was turned away and why, and how many merges had to be done by hand.
+const C = await import('./clone.mjs').catch(() => ({ is: () => false })), count = (o, dir) => note({ ...o, how: C.is(dir) ? 'clone' : 'copy' });
+const tried = f => { try { return f(); } catch (e) { stop(`NOT done. ${e.message}`); } };
+if (av[0] === '--clone') { const to = tried(() => C.make(home, resolve(av[1] || stop('--clone <new folder> <your name>')), av[2])); say(`Your clone: ${to}, branch work/${av[2]}. Commit there as you like. Then: node ${join(resolve(home), 'tools/safe.mjs')} --for hb-xxx "what the player sees now" ${to}`); process.exit(0); }
+if (av[0] === '--update' && av[1] && C.is(resolve(av[1]))) {
+  const { took, merged, torn, again } = tried(() => C.update(resolve(av[1]))); if (!again && (took || merged.length || torn.length)) count({ update: took, merged: merged.length, torn: torn.length }, resolve(av[1]));
+  say(`${took} files brought up to date`); if (merged.length) say(`Merged, look at them:\n  ${merged.join('\n  ')}`); if (torn.length) say(`YOURS TO DECIDE:\n  ${torn.join('\n  ')}`); process.exit(torn.length ? 1 : 0);
+}
 if (av[0] === '--landed') { const c = closed(); say(`${c ? shut(c) : 'Open'}. Landed since it was last closed:\n${since(landings(), 0)}`); process.exit(0); }
 if (av[0] === '--open') { if (!closed()) stop('It is open'); note({ open: true }); say('Open again'); process.exit(0); }
 if (av[0] === '--close') {
@@ -95,6 +104,7 @@ if (av[0] === '--update') {
     else try { execFileSync('git', ['merge-file', '-L', 'yours', '-L', 'before', '-L', 'theirs', mine, base, p]); merged.push(f); } catch { torn.push(`${f}: doesn't fit together, look for <<<<<<< in it`); }
     copyFileSync(p, base);
   }
+  if (took || merged.length || torn.length) count({ update: took, merged: merged.length, torn: torn.length }, to);
   say(`${took} files brought up to date`); if (merged.length) say(`Merged, look at them:\n  ${merged.join('\n  ')}`); if (torn.length) say(`YOURS TO DECIDE:\n  ${torn.join('\n  ')}`); process.exit(torn.length ? 1 : 0);
 }
 const seen = av.includes('--seen') ? av.splice(av.indexOf('--seen'), 2)[1].split(',') : [], dry = av.includes('--dry') && av.splice(av.indexOf('--dry'), 1);   // --dry: only the test
@@ -109,6 +119,8 @@ if (what) {
 }
 if (!take && (!av.length || av[0].startsWith('-'))) stop(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\nimport')[0].replace(/^\/\/ ?/gm, ''));
 
+// A whole clone: everything in it that isn't landed yet.
+if (!take && av.length === 1 && C.is(resolve(av[0]))) { const dir = resolve(av[0]), { files, gone } = tried(() => C.yours(dir)); if (gone.length) say(`Gone in your clone, stays in the shared folder: ${gone.join(', ')}`); if (!files.length) stop('Nothing to do: everything in your clone has landed'); say(`Yours: ${files.join(', ')}`); av.splice(0, 1, ...files.map(f => join(dir, f))); }
 // Whose copy is it, and which file?
 const top = f => { let d = dirname(resolve(f)); while (!existsSync(join(d, 'src/main.js'))) { if (d === dirname(d)) stop(`${f} isn't in a copy of the game`); d = dirname(d); } return d; };
 const old = take && undo(take), mine = old ? old.dir : top(av[0]), shared = home, files = old ? old.files : [...new Set(av.map(f => relative(mine, resolve(f))))]; if (old) seen.push(...old.now);
@@ -116,7 +128,7 @@ if (resolve(mine) === resolve(shared)) stop('That is the shared folder itself. W
 for (const f of files) { if (f.startsWith('..')) stop(`${f}: all files of one call have to come from one copy`); if (!existsSync(join(mine, f))) stop(`${f} isn't there`); if (LEAVE.has(f.split('/')[0])) stop(`${f}: not this folder`); }
 
 // Has the shared file changed since? Then somebody's work would be lost.
-const moved = () => files.flatMap(f => { const now = hash(join(shared, f)), base = existsSync(join(mine, '.base')) ? hash(join(mine, '.base', f)) : 'unknown', me = hash(join(mine, f)); if (now === base || now === me || seen.includes(now)) return [];
+const moved = () => files.flatMap(f => { const now = hash(join(shared, f)), base = C.is(mine) ? sum(C.start(mine, f)) : existsSync(join(mine, '.base')) ? hash(join(mine, '.base', f)) : 'unknown', me = hash(join(mine, f)); if (now === base || now === me || seen.includes(now)) return [];
   return [now === 'none' ? `${f}: gone from the shared folder since you made your copy` : base === 'none' ? `${f}: somebody else has made a file of that name (${now})` : base === 'unknown' ? `${f}: I don't know which version you started from. Compare it with the shared one, take in what's missing, then --seen ${now}` : `${f}: changed by somebody else since you started (${base}, now ${now}).\n    node ${join(resolve(shared), 'tools/safe.mjs')} --update ${mine}\n    then look at it, and again`]; });
 
 // The shared folder as it will be: yours, held in memory, lie over what's there.
@@ -144,22 +156,23 @@ async function wrong(laid) {
 }
 
 const locked = () => { const c = !dry && closed(); if (c) stop(`NOT in. ${shut(c)}\nYour files are still in your copy. When it's open again: the same line once more.`); }; locked();
-const t0 = Date.now(), s = await door(); locked(); const list = files.join(', '); const no = moved(); if (no.length) stop(`NOT in.\n  ${no.join('\n  ')}`);
+const t0 = Date.now(), s = await door(); locked(); const list = files.join(', '); const no = moved(); if (no.length) { if (!dry) count({ no: 'moved', files }, mine); stop(`NOT in.\n  ${no.join('\n  ')}`); }
 const same = files.filter(f => hash(join(mine, f)) === hash(join(shared, f))); if (same.length === files.length) stop(`Nothing to do: ${list} ${files.length > 1 ? 'are' : 'is'} in the shared folder just like that`);
 const bad = await wrong(true);
 if (bad.length) { // Is it him, or was it broken before?
   const before = await wrong(false), key = q => q.replace(/[\d.]+/g, '#'), old = new Set(before.map(key)), his = bad.filter(q => !old.has(key(q)));
+  if (!dry) count({ no: his.length || !before.length ? 'broken' : '', theirs: before.length, files }, mine);
   if (his.length || !before.length) stop(`NOT in: ${list} (${((Date.now() - t0) / 1000).toFixed(1)} s)\n  ${his.concat(his.length ? [] : bad).slice(0, 12).join('\n  ')}${before.length ? `\nAnd without your files the shared folder has this already:\n  ${before.slice(0, 6).join('\n  ')}` : ''}`);
   say(`Not yours, the shared folder has this already:\n  ${bad.slice(0, 6).join('\n  ')}`);
 }
-locked(); const late = [...moved(), ...files.filter(f => hash(join(mine, f)) !== as.get(f)).map(f => `${f}: you changed it while it was being tested`)]; if (late.length) stop(`NOT in.\n  ${late.join('\n  ')}`);
+locked(); const late = [...moved(), ...files.filter(f => hash(join(mine, f)) !== as.get(f)).map(f => `${f}: you changed it while it was being tested`)]; if (late.length) { if (!dry) count({ no: 'moved', files }, mine); stop(`NOT in.\n  ${late.join('\n  ')}`); }
 if (dry) { say(`Clean: ${list} (${((Date.now() - t0) / 1000).toFixed(1)} s). --dry, so nothing was put in`); process.exit(0); }
 // First everything next to its place, then all names at once: nobody ever sees half a file or half a change.
 if (tracked()) catchUp(); const dirty = tracked() ? files.filter(f => { try { return existsSync(join(shared, f)) && git(['status', '--porcelain', '--', f]).trim(); } catch { return false; } }) : [];
 const change = Object.fromEntries(files.map(f => [f, [hash(join(shared, f)), as.get(f)]])), put = files.map(f => { const to = join(shared, f), next = join(dirname(to), `.${process.pid}-${f.split('/').at(-1)}`); mkdirSync(dirname(to), { recursive: true }); writeFileSync(next, over.get(f), existsSync(to) ? { mode: statSync(to).mode } : {}); return [next, to]; }); for (const [next, to] of put) renameSync(next, to);
-if (existsSync(join(mine, '.base'))) for (const f of files) { mkdirSync(dirname(join(mine, '.base', f)), { recursive: true }); writeFileSync(join(mine, '.base', f), over.get(f)); }
+if (existsSync(join(mine, '.base')) && !C.is(mine)) for (const f of files) { mkdirSync(dirname(join(mine, '.base', f)), { recursive: true }); writeFileSync(join(mine, '.base', f), over.get(f)); }
 const ids = what[1].split(','), done = tracked() ? commit(files, `${ids.join(', ')}: ${what[2].trim()}${old ? ` (takes back ${old.id})` : ''}`) : null;
-note({ for: ids, says: what[2].trim(), files: change, ...(done && { commit: done.id || null }), ...(old && { back: old.id }) });
+note({ for: ids, says: what[2].trim(), files: change, ...(done && { commit: done.id || null }), ...(C.is(mine) && { how: 'clone' }), ...(old && { back: old.id }) });
 if (dirty.length) say(`Somebody had changed ${dirty.join(', ')} there without landing it. That is in this commit too: look at it`);
 if (done?.no) say(`In, but NOT COMMITTED: ${done.no}\nThe files are in place and tested. Tell the lead, this landing still needs its commit`);
-say(`In: ${list} (${done?.id ? done.id + ', ' : ''}${((Date.now() - t0) / 1000).toFixed(1)} s)`); s.close(); process.exit(done?.no ? 4 : 0);
+say(`In: ${list} (${done?.id ? done.id + ', ' : ''}${((Date.now() - t0) / 1000).toFixed(1)} s)`); if (done?.id && C.is(mine)) { const no = C.landed(mine, files, done.id); if (no) say(`In your clone: ${no}`); } s.close(); process.exit(done?.no ? 4 : 0);

@@ -74,13 +74,21 @@ function DRIVER() {
   const turn = () => { const l = line; line = []; now += 1000 / 60; for (const f of l) try { f(now); } catch (e) { throw new Error(named(e.stack || e.message).split('\n').slice(0, 2).join(' ').replace(/\s+/g, ' ').slice(0, 260) + place()); } };
   const game = () => HB.ui.game, where = () => { const r = HB.run; return { level: r.level.id, at: `${r.p.x.toFixed(0)},${r.p.y.toFixed(0)}`, deaths, mode: game().mode }; };
   // Black for seconds on end, or the same picture again and again while the game runs: nobody would call that a release.
+  // The raw picture, before the glow and the lens: is there a value in it that's no number, or without end? One of those comes out as a black
+  // body in a huge white glow (hb-9bu: every hit on an eye, for days, and nobody's test looked). How many, and where on the screen.
+  const raw = () => {
+    const v = HB.view, t = v.post.main, w = t.width, h = t.height; if (pic.raw?.length !== w * h * 4) pic.raw = new Uint16Array(w * h * 4); v.r.readRenderTargetPixels(t, 0, 0, w, h, pic.raw); const q = pic.raw, no = i => (q[i] & 0x7c00) === 0x7c00; let n = 0, x = 0, y = 0;
+    for (let i = 0; i < q.length; i += 4) if (no(i) || no(i + 1) || no(i + 2)) { n++; x += (i / 4) % w; y += Math.floor(i / 4 / w); } return n ? { n, x: Math.round(x / n / w * 100), y: Math.round(100 - y / n / h * 100) } : null;
+  };
+  const bare = r => { const b = raw(); if (b) window.FAST.lost ||= `${b.n} pixels without a value at ${b.x}% ${b.y}% of the screen, they come out black in a white glow${place()}, beside him: ${r.foes.filter(f => !f.dead).sort((a, c) => Math.hypot(a.x - r.p.x, a.y - r.p.y) - Math.hypot(c.x - r.p.x, c.y - r.p.y)).slice(0, 3).map(f => f.k + (f.flash > 0 ? ' (just hit)' : '')).join(', ') || 'nobody'}`; };
   const look = (r, sec) => {
+    bare(r);
     const v = HB.view, gl = v.r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; pic.px ||= new Uint8Array(w * h * 4); v.r.setRenderTarget(null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pic.px);
     let top = 0, sum = 0; for (let i = 0; i < pic.px.length; i += 388) { const q = pic.px[i] + pic.px[i + 1] + pic.px[i + 2]; if (q > top) top = q; sum = (sum * 31 + q) | 0; }
     pic.black = top < 40 ? pic.black + sec : 0; pic.still = sum === pic.last && top >= 40 ? pic.still + sec : 0; pic.last = sum; pic.worst = Math.max(pic.worst, pic.black); pic.stuck = Math.max(pic.stuck, pic.still);
   };
   window.FAST = {
-    turn, where, pic, named,
+    turn, where, pic, named, raw,
     async on(src, o) {
       globalThis.process ||= { argv: [] }; const M = await import(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); delete globalThis.process;
       const [{ LEVELS }, { warm }] = await Promise.all([import('hb/src/levels/index.js'), import('hb/src/sim/brain.js')]), Player = o.human ? M.Human : M.Bot, Run = HB.run.constructor, step = Run.prototype.step, view = HB.view, frame = view.frame;
@@ -90,7 +98,7 @@ function DRIVER() {
       // Beside every run goes a twin nobody sees or hears, with the same dice and the same inputs. If the two part ways,
       // something that draws, writes or sounds has its fingers in the sim.
       born = (id, flags) => new Run(LEVELS[id](), { flags: structuredClone(flags) }).flags;
-      let k = 0; const pair = r => { /* arrival: he makes an entrance, but only without a `from` */ twin = new Run(LEVELS[r.level.id](), { from: r.arrival ? undefined : { ...r.checkpoint }, cells: r.cells, heat: r.heat, score: r.score, lessons: r.lessons, knowsLock: r.knowsLock, flags: structuredClone(r.flags) }); twin.rng.s = r.rng.s; twin.god = r.god; warm(twin); };
+      let k = 0; const pair = r => { /* arrival: he makes an entrance, but only without a `from` */ twin = new Run(LEVELS[r.level.id](), { from: r.arrival ? undefined : { ...r.checkpoint }, cells: r.cells, heat: r.heat, score: r.score, lessons: r.lessons, knowsLock: r.knowsLock, made: [...r.made], flags: structuredClone(r.flags) }); twin.rng.s = r.rng.s; twin.god = r.god; warm(twin); };
       const differ = (a, b) => a.p.x !== b.p.x || a.p.y !== b.p.y || a.rng.s !== b.rng.s || a.foes.length !== b.foes.length || a.p.hp !== b.p.hp || a.score !== b.score;
       Run.prototype.step = function (i) {
         if (this !== HB.run || game().mode !== 'play' || this.stop > 0 || this.ending) return step.call(this, i);
@@ -101,7 +109,8 @@ function DRIVER() {
         const b = structuredClone(a), out = step.call(this, a); while (twin.stop > 0) step.call(twin, {}); step.call(twin, b); twin.events.length = 0;
         if (++k % 30 === 0 && differ(this, twin)) { window.FAST.split ||= `${this.level.id} after ${this.time.toFixed(1)} s`; twin = null; } return out;
       };
-      view.frame = function (r, dt, m) { const draw = n++ % o.every === 0, out = frame.call(this, r, dt, m, !draw); if (draw && n % (o.every * 3) === 1 && m === 'play') look(r, o.every * 3 / 60); return out; };
+      // A hit lights up for a tenth of a second, and we draw three times a second: so the first three on every kind, in every level, are drawn and looked at.
+      const lit = {}; view.frame = function (r, dt, m) { const hit = m === 'play' && r.foes.find(f => f.flash > .03 && !f.dead && (lit[r.level.id + (r.boss?.k || '') + f.k] || 0) < 3), draw = n++ % o.every === 0 || !!hit, out = frame.call(this, r, dt, m, !draw); if (hit) { lit[r.level.id + (r.boss?.k || '') + hit.k] = (lit[r.level.id + (r.boss?.k || '') + hit.k] || 0) + 1; bare(r); } if (n % (o.every * 3) === 1 && m === 'play') look(r, o.every * 3 / 60); return out; };
       // The results wait for the titan to finish its line, and what it says is up to chance and to how fast a recording unpacks. Ask, but don't wait: every run has to be the same run.
       const talk = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(HB.ui), 'talking'); if (talk) Object.defineProperty(HB.ui, 'talking', { get() { talk.get.call(this); return false; } });
       await new Promise(raf); fast = true; now = performance.now(); await new Promise(raf); await new Promise(raf); if (!line.length) throw new Error('the page has no loop');

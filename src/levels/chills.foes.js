@@ -23,6 +23,7 @@ const about = r => r.foes.filter(f => !f.dead && !f.part && f.k !== 'part' && f.
 const leave = (r, all) => { for (const f of r.foes) if (!f.dead && !f.part && f.k !== 'part' && f.k !== 'killer' && (all || !f.asleep && f.k !== 'casket' && !f.hidden) && (f.x < r.p.x - 19 || f.y < r.p.y - 12)) f.dead = f.lost = true; };
 export function fill(L) {
   L.framed = true;   // nobody shoots from outside the picture (sim/foes/frame.js)
+  L.seen = .35;      // the one eye up here, over the crevasse: with the slower clock it stayed shut in two climbs out of three
   // Whoever walks is put on the nearest floor and every place keeps its own heights, so
   // the ground can still move. "adrift" is whoever found no floor.
   const adrift = L.adrift = [], solid = o => !(o.frost || o.sheet || o.pillar !== undefined || o.ice), top = (o, x) => L.blocks.includes(o) ? o.y1 : o.y0 + (o.y1 - o.y0) * (x - o.x0) / (o.x1 - o.x0) + Math.max(0, o.mv?.y || 0);   // a floor that moves counts at its highest
@@ -55,10 +56,9 @@ export function fill(L) {
     .wave([17, 117, 31, 126], [['phage', 33.5, 129.4, { floe: 1, frozen: 1, home: 1 }]])
     .wave([44, 131, 57, 142], [], { do: r => leave(r, true) });
 
-  // After the second bridge nobody else: you should hear the wind stop.
-  F.crevasse.wave([22, 131, 34, 142], [['whitecell', 38, 133.4], ['hound', 45, 133.4, { home: 1 }]])
-    .wave([32, 138, 47, 150], [['iris', 32.6, 154], ['ywing', 24, 156, { wait: 1.6 }]])
-    .wave([-1, 147, 14, 160], [], { do: r => leave(r, true) });
+  // It stands where the ice comes down. After that nobody else: you should hear the wind stop.
+  F.crevasse.wave([22, 131, 34, 142], [['hound', 45, 133.4, { home: 1 }]])
+    .wave([32, 143, 47, 158], [], { do: r => leave(r, true) });
   // He has been sitting there since long before you could see him. Or, if you start again
   // from the checkpoint next to him, since before the picture came up.
   const him = [['killer', L.vent.x - 1.5, L.vent.y + .1, { mode: 'truce', vent: L.vent.x }]], once = { do(r) { if (r.foes.some(f => f.k === 'killer' && !f.dead)) this.foes = []; } };

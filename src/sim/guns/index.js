@@ -1,6 +1,7 @@
 import { hypot } from '../../core/math.js';
 import { eye } from '../player.js';
 import { spare, pokeCell } from '../cells.js';
+import { carries } from './round.js';
 import * as rivet from './rivet.js';
 import * as arc from './arc.js';
 import * as seek from './seek.js';
@@ -88,6 +89,7 @@ export function hits(f, x0, y0, x1, y1, r) {
   return null;
 }
 
+const FINDS = new Set(['dart', 'missile', 'firefly']);
 export function stepShots(run, dt) {
   const list = run.shots, down = run.p.st === 'down' || run.p.st === 'recover';
   if (down) { run.gun.firing = run.gun.down = run.gun.armed = false; run.gun.charge = 0; if (run.gun.marks) run.gun.marks.length = 0; }
@@ -102,7 +104,7 @@ export function stepShots(run, dt) {
       // Nothing curves round a corner. Off an outside edge it flies straight on;
       // into an inside corner it hits the wall.
       const b = run.path.bendBetween(s.px, s.x);
-      if (b && !s.crawl) {
+      if (b && !s.crawl && !carries(run, b, s.vx, s.y, s.vy / Math.max(1, Math.abs(s.vx)), FINDS.has(s.k))) {
         if (b.a > 0) { s.gone = true; run.emit(K.stray || 'stray', { s, bend: b }); continue; }
         s.x = b.x - Math.sign(s.vx) * .02;
         if (K.wall) K.wall(run, s, { x: s.x, y: s.y, nx: -Math.sign(s.vx), ny: 0 });

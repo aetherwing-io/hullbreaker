@@ -16,14 +16,14 @@ import { makeTape, record, at, tick, wear, retell, solidNow, makeCords, stepCord
 //         show (those it kept come out, and nobody can hit anybody), crow (your victory pose, too soon), near, wait (you're standing still, and it has nothing to do), daze, join, crack (a third gone), dying
 // share: of its health. least: whatever you throw at it, a part takes that many seconds, and no single blow more than a third of it.
 const SHARE = [.28, .34, .38], LEAST = [11, 14.5, 12], SHOW = 2.85, HOP = .42, OUT = [.55, 1.05, 1.55], LAG = 1, CREEP = .36, STUN = .85, GAG_BITE = 70, LINE = [1, 1.75, 2.5];
-const KNOW = .42, THERE = [.62, .5], WRONG = .85, ROAM = .42, CROW = 1.15, PEEK = 1.5, BORED = 2.7, WIND = .5;
+const KNOW = .42, THERE = [.62, .5], WRONG = .85, ROAM = .42, SORE = 18, CROW = 1.15, PEEK = 1.5, BORED = 2.7, WIND = .5;
 const say = (run, id) => run.emit('say', { id });
 const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 const half = (run, x) => { const F = run.path.face(x); return { i: F.i, m: (F.x0 + F.x1) / 2 }; };
 
 export function born(run, f) {
   const p = run.p, lost = run.flags.lost?.killer || 0; f.ego = f.base = clamp(lost * .4, 0, .9);   // whoever it has beaten before gets it a little full of itself
-  f.tape = makeTape(); record(run, f.tape); f.lag = 0; f.room = Math.min(.3, lost * .1); f.slow = LAG + f.room; f.idle = f.stood = 0; f.cap = f.max * SHARE[0] / 3; f.deep = 1; f.touch = 0; f.ghost = true; f.half = half(run, p.x); f.boast = 0; f.steady = 0; f.ramAt = Infinity; f.crowT = 0;
+  f.tape = makeTape(); record(run, f.tape); f.scars = f.sore = 0; f.lag = 0; f.room = Math.min(.3, lost * .1); f.slow = LAG + f.room; f.idle = f.stood = 0; f.cap = f.max * SHARE[0] / 3; f.deep = 1; f.touch = 0; f.ghost = true; f.half = half(run, p.x); f.boast = 0; f.steady = 0; f.ramAt = Infinity; f.crowT = 0;
   wear(f.b, at(f.tape, 0)); f.first = { ...at(f.tape, 0) }; f.home = { x: p.x, y: p.y }; f.g = { st: 'ready', t: .5, n: 0 }; to(f, 'wall'); run.emit('nemesis', { f, mode: 'duel', key: f.key, met: f.mem.met });
   const skip = run.flags.ktAt | 0; if (skip > 1) { f.phase = skip; f.hp = f.max * (1 - SHARE.slice(0, skip - 1).reduce((a, q) => a + q, 0)); f.deep = 0; to(f, 'crack'); f.stT = 1; }   // for pictures: straight to part two or three
 }
@@ -56,7 +56,7 @@ const PART = {
     f.lag = Math.min(3.9, f.age); f.told = undefined; f.deep = 0; to(f, 'after'); run.emit('ktBegin', { f, x: b.x, y: b.y + 1 });
   },
   after(run, f, dt) {
-    const T = f.tape, p = run.p; f.slow = LAG + f.room - CREEP * (1 - f.ego * .5) * clamp((f.max - f.hp) / (f.max * SHARE[0]), 0, 1); if (f.lag > f.slow) f.lag = Math.max(f.slow, f.lag - .8 * dt);
+    const T = f.tape, p = run.p; f.slow = LAG + f.room + f.scars * .08 - CREEP * (1 - f.ego * .5) * clamp((f.max - f.hp) / (f.max * SHARE[0]), 0, 1); if (f.lag > f.slow) f.lag = Math.max(f.slow, f.lag - .8 * dt);
     if (f.stood > .5 && hypot(p.x - f.b.x, p.y - f.b.y) < 2.6) { if (f.idle > .5 && f.b.on && Math.abs(p.x - f.b.x) > 1.35) { to(f, 'wait'); f.beam = null; f.touch = 0; } else beside(run, f); return; }   // you've stopped, and it's nearly there
     const s = at(T, f.lag); retell(run, f, T, tick(T, f.lag)); wear(f.b, s); solidNow(f, s); newGun(run, f, s.key); if (!f.knows) { f.touch = 0; if (bump(run, f)) { f.knows = true; f.crowT = 1.2; } } if (crows(run, f)) return; volley(run, f, dt);
   },
@@ -121,7 +121,7 @@ const PART = {
   },
   know(run, f, dt) {
     const b = f.b, p = run.p; f.ghost = false; f.touch = 0; f.spot = foresee(run, f); f.look = angTo(f.look, Math.atan2(f.spot.y - b.y, f.spot.x - b.x), 10 * dt); stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); inRoom(f);
-    if (f.stT > KNOW + f.ego * .2) { const s = f.spot, d = hypot(s.x - b.x, s.y - b.y); f.from = { x: b.x, y: b.y, T: clamp(d / 40, .14, .32) }; run.emit('ktMove', { move: 'dash', f, x: b.x, y: b.y + .8, dx: Math.sign(s.x - b.x), dy: 0 }); to(f, 'zip'); }
+    if (f.stT > KNOW + f.ego * .2 + f.scars * .05) { const s = f.spot, d = hypot(s.x - b.x, s.y - b.y); f.from = { x: b.x, y: b.y, T: clamp(d / 40, .14, .32) }; run.emit('ktMove', { move: 'dash', f, x: b.x, y: b.y + .8, dx: Math.sign(s.x - b.x), dy: 0 }); to(f, 'zip'); }
   },
   zip(run, f) {
     const b = f.b, j = f.from, s = f.spot, u = ease(f.stT / j.T), d = hypot(s.x - j.x, s.y - j.y) || 1; f.ghost = true; f.touch = 0;
@@ -144,7 +144,7 @@ const PART = {
 };
 // Its gun goes up, and stays on you till it's done: a line first, always.
 function takeAim(run, f, guess) {
-  const p = run.p; f.guess = guess; f.look = Math.atan2(p.y - f.b.y, p.x - f.b.x); f.g = { st: 'tell', t: 0, n: 0, T: Math.max(G[f.key].tell, THERE[f.phase === 3 && f.hp < f.max * .2 ? 1 : 0]) + f.ego * .25, N: shotsOf(f, 1) };
+  const p = run.p; f.guess = guess; f.look = Math.atan2(p.y - f.b.y, p.x - f.b.x); f.g = { st: 'tell', t: 0, n: 0, T: Math.max(G[f.key].tell, THERE[f.phase === 3 && f.hp < f.max * .2 ? 1 : 0]) + f.ego * .25 + f.scars * .04, N: shotsOf(f, 1) };
   f.shotAt = run.hits; f.miss = (run.rng.next() + run.rng.next() - 1) * .1 * (1 + f.ego); f.omen = null; to(f, 'there'); run.emit('ktTell', { f, key: f.key, T: f.g.T });
 }
 const inRoom = f => { if (f.box) f.b.x = clamp(f.b.x, f.box[0], f.box[2]); };
@@ -168,7 +168,7 @@ function foresee(run, f) {
 // Its shots, while it plays you back: only when you fired, and where you fired. Everything it
 // needs is on the tape, so the line it draws is true from the first moment.
 function volley(run, f, dt) {
-  const g = f.g, K = G[f.key], p = run.p, T = f.tape, live = f.phase === 2, tell = Math.max(K.tell, live ? .58 : .42); g.t += g.st === 'ready' ? -dt : dt; f.look = f.b.aim;
+  const g = f.g, K = G[f.key], p = run.p, T = f.tape, live = f.phase === 2, tell = Math.max(K.tell, live ? .58 : .42) + (live ? f.scars * .04 : 0); g.t += g.st === 'ready' ? -dt : dt; f.look = f.b.aim;
   if (g.st === 'ready') {
     if (g.t > 0 || p.st === 'down' || p.st === 'recover' || (live && Math.abs(p.x - f.b.x) > 24)) return; if (!(live ? at(T, 0) : at(T, Math.max(0, f.lag - tell))).fire) return;
     f.volley = (f.volley || 0) + 1; f.g = { st: 'tell', t: 0, n: 0, T: tell, N: shotsOf(f, .8), k: 0 }; run.emit('ktTell', { f, key: f.key, T: tell }); return;
@@ -183,8 +183,14 @@ function spit(run, f, K) {
   while (g.n < g.N && g.t >= g.n * K.gap) { K.fire(run, f, f.look, g.n++); if (K.marks) continue; f.b.recoil = Math.min(1, f.b.recoil + .5); const q = muzzle(f); run.emit('ktFire', { f, key: f.key, x: q.x, y: q.y, a: f.look }); }
   return g.n >= g.N && g.t > g.N * K.gap + .1;
 }
+// On his knees he takes no more than anybody else (cap), or the whole fight would be over there. But what you
+// do to him then, he keeps: a crack for each time, and he drags himself after you a little later from then on.
+function scar(run, f, hurt) {
+  if ((f.sore += hurt) < SORE || f.scars > 2 || f.cut) return; f.cut = true; f.scars++; run.emit('ktScar', { f, x: f.b.x, y: f.b.y + 1, n: f.scars });
+  if (!f.asked && f.age > 8 && f.phase < 3) { f.asked = true; f.words = 'kt_13'; f.wordT = Math.max(.1, f.dazed - f.stT); }   // he gets up, and is asked. Not while the first line is still up there
+}
 function wounded(run, f, hurt, at) {
-  const b = f.b, much = Math.min(hurt, f.cap); f.hp += hurt - much; f.cap -= much; f.poise -= hurt - much;
+  if (f.st === 'daze') scar(run, f, hurt); const b = f.b, much = Math.min(hurt, f.cap); f.hp += hurt - much; f.cap -= much; f.poise -= hurt - much;
   const floor = f.max * (1 - SHARE.slice(0, f.phase).reduce((a, q) => a + q, 0)); if (f.st === 'dying') return;
   if (f.phase < 3 && f.hp <= floor) {
     f.hp = floor; f.phase++; f.ego *= .5; f.beam = null; f.cap = f.max * SHARE[f.phase - 1] / 3; f.b.crow = 0; f.crowT = 0; f.dazed = 0; b.vx = Math.sign(at.vx || 1) * 9; b.vy = 9; b.on = null; b.st = 'air'; b.stT = 0; b.crouch = false; b.h = 1.7; b.spin = 0; b.hurtT = .35; f.deep = 0; f.ghost = true; f.g = { st: 'ready', t: 9, n: 0 }; to(f, 'crack'); run.emit('nemesisPhase', { f, phase: f.phase, x: b.x, y: b.y });
@@ -194,7 +200,7 @@ function wounded(run, f, hurt, at) {
   if (f.poise > 34 && f.age > f.steady && ['after', 'with', 'roam', 'know', 'vent', 'crow'].includes(f.st)) daze(run, f, STUN, at);
 }
 function daze(run, f, T, at) {
-  const b = f.b; f.poise = 0; f.steady = f.age + T + 5; f.dazed = T; f.beam = null; b.crow = 0; f.crowT = 0; b.hurtT = .3; b.vx = Math.sign(at?.vx || -b.dir) * 8; b.vy = 8; b.on = null; b.st = 'air'; b.stT = 0; b.spin = 0; b.crouch = false; b.h = 1.7; b.dive = false; f.g = { st: 'ready', t: .4, n: 0 }; to(f, 'daze'); run.emit('ktFlinch', { x: b.x, y: b.y + 1, f });
+  const b = f.b; f.sore = 0; f.cut = false; f.poise = 0; f.steady = f.age + T + 5; f.dazed = T; f.beam = null; b.crow = 0; f.crowT = 0; b.hurtT = .3; b.vx = Math.sign(at?.vx || -b.dir) * 8; b.vy = 8; b.on = null; b.st = 'air'; b.stT = 0; b.spin = 0; b.crouch = false; b.h = 1.7; b.dive = false; f.g = { st: 'ready', t: .4, n: 0 }; to(f, 'daze'); run.emit('ktFlinch', { x: b.x, y: b.y + 1, f });
 }
 
 // Where they all have room to stand: on the floor, never on a ledge, a few steps from you, on the side with more

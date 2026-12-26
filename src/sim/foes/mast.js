@@ -1,5 +1,5 @@
 import { clamp, damp, hypot } from '../../core/math.js';
-import { to, bolt } from './index.js';
+import { to, bolt, overlap } from './index.js';
 import { BOLTS } from '../registry.js';
 import { move } from '../body.js';
 import { framed } from './frame.js';
@@ -32,6 +32,7 @@ export const mast = {
   step(run, f, dt) {
     const p = run.p, T = run.T, s = sense(run, f), q = role(run, f), n = nerve(run);
     f.cool -= dt; f.sore = Math.max(0, (f.sore || 0) - dt * 9);
+    if ((f.nudged = Math.max(0, (f.nudged || 0) - dt)) === 0 && Math.abs(p.vx) > 3 && p.st !== 'down' && overlap(f, p)) { f.nudged = .7; run.emit('mastBump', { x: f.x, y: f.y + 1.6, f, v: p.vx }); }   // somebody runs right through its legs: it doesn't hurt him, but it notices
     f.swell = damp(f.swell, f.st === 'swell' ? 1 : 0, f.st === 'swell' ? 4 : 2.4, dt); f.ripe = f.swell > RIPE;
     if (f.y < run.kill - 8) { f.dead = f.lost = true; return; }
     if (f.stun > 0) { f.vx = damp(f.vx, 0, 10, dt); fall(T, f, dt); return; }

@@ -12,7 +12,7 @@ import { clamp, lerp, damp, smooth, TAU } from '../../core/math.js';
 // THE WYRM, drawn. Local space of every piece: x toward the head, y up its back,
 // z toward the camera when it swims past to the right. The sim owns the joints;
 // this only bends them round the body, banks them, and dresses them.
-const V3 = THREE.Vector3, UP = new V3(0, 1, 0), GREEN = [.62, 2.2, .2], HOT = [1.7, 2.8, .5], AMBER = [2.6, 1.05, .16], FIRE = [3.4, 1.9, .5];   // green: shoot it. Amber: it's about to strike
+const V3 = THREE.Vector3, UP = new V3(0, 1, 0), GREEN = [.62, 2.2, .2], HOT = [1.7, 2.8, .5], AMBER = [2.6, 1.05, .16], FIRE = [3.4, 1.9, .5], POINT = [1.9, .52, .05];   // green: shoot it. Amber: it's about to strike
 
 // Lobster plate: a saddle over the back, flat enough to run on, flared at the
 // trailing edge so it rides over the plate behind. Built as two halves that
@@ -21,7 +21,10 @@ function saddle(m, s, k = 1) {
   const rows = [], N = 9, prof = [[1.72, 1.02, -.1], [1.55, 1.16, 0], [.9, 1.24, 0], [.2, 1.3, 0], [-.7, 1.37, 0], [-1.45, 1.45, 0], [-1.72, 1.5, 0], [-1.8, 1.42, -.04], [-1.66, 1.2, -.12]];
   for (const [x, r, dy] of prof) rows.push(Array.from({ length: N + 1 }, (_, j) => { const a = Math.PI / 2 - (j / N) * 1.95, c = Math.cos(a), q = Math.sin(a), e = (Math.abs(c) ** 2.9 + Math.abs(q) ** 2.9) ** (-1 / 2.9); return [x - Math.max(0, -q) * .5, q * e * r * k + dy, c * e * r * 1.02 * k * s]; }));
   m.grid('bone', rows, { hue: IVORY, flip: s > 0, shade: (r, j) => (r > 5 ? 1.55 : r === 0 ? .6 : 1.08) * lerp(1.15, .62, j / N), uv: (r, j) => [r * .13, j * .09 + (s > 0 ? 0 : .5)] });
+  m.grid('plate_dark', rows.slice(1, -1).map(R => R.map(([x, y, z]) => [x, y * .955, z * .955])), { flip: s < 0, tint: .4 });   // its inside: at a bend you look in from behind
 }
+// Seen from in front and from behind.
+const both = (m, k, rows, o) => { m.grid(k, rows, { ...o, flip: true }); m.grid(k, rows, { ...o, flip: false }); };
 // Seen from both sides, so everything sharp is solid: a tapering, slightly bent cone.
 const fang = (m, x, y, z, dx, dy, dz, r, o = {}) => { m.at(0, 0, 0); m.tube('bone', [[x, y, z], [x + dx * .45, y + dy * .5, z + dz * .5], [x + dx, y + dy, z + dz]], u => r * (1 - u) ** .8 + .012, 6, { hue: IVORY, ...o }); };
 function segment(v, i) {
@@ -51,7 +54,9 @@ function skull(v) {
   const g = new THREE.Group(), m = mesher(2), o = { g, up: new V3(0, 1, 0), p: new V3(), q: new THREE.Quaternion() }; m.at(0, 0, 0);
   // Cranium: a long wedge, plated, with a brow that hides the eyes.
   const N = 14, prof = [[-1.9, 1.35, 1.4, .1], [-1.2, 1.62, 1.62, .16], [-.1, 1.66, 1.62, .2], [1.0, 1.42, 1.36, .12], [2.1, 1.0, 1.05, -.06], [3.1, .62, .72, -.26], [3.75, .3, .4, -.44], [3.9, .06, .08, -.52]];
-  m.grid('bone', prof.map(([x, h, w, y]) => Array.from({ length: N + 1 }, (_, j) => { const a = -.35 + (Math.PI + .7) * j / N, c = Math.cos(a), s = Math.sin(a), e = (Math.abs(c) ** 2.5 + Math.abs(s) ** 2.5) ** (-1 / 2.5); return [x, s * e * h * (s < 0 ? .6 : 1) + y, c * e * w]; })), { hue: IVORY, flip: true, shade: (r, j) => (.55 + .65 * Math.sin(Math.PI * j / N)) * (r === 0 ? 1.4 : 1.05) });
+  const ring = ([x, h, w, y], q = 1) => Array.from({ length: N + 1 }, (_, j) => { const a = -.35 + (Math.PI + .7) * j / N, c = Math.cos(a), s = Math.sin(a), e = (Math.abs(c) ** 2.5 + Math.abs(s) ** 2.5) ** (-1 / 2.5); return [x, s * e * h * q * (s < 0 ? .6 : 1) + y, c * e * w * q]; });
+  m.grid('plate_dark', prof.map(q => ring(q, .94)), { flip: false, tint: .35 }); { const R = ring(prof[0]), C = R.concat([R[0]]), to = (k, x) => C.map(([, y, z]) => [x, .12 + (y - .12) * k, z * k]); both(m, 'plate_dark', [C, to(.86, -2.02), to(.7, -1.9), to(.62, -1.2)], { shade: r => [.9, .75, .4, .2][r] }); }   // the back of the skull, drawn in round the gullet
+  m.grid('bone', prof.map(q => ring(q)), { hue: IVORY, flip: true, shade: (r, j) => (.55 + .65 * Math.sin(Math.PI * j / N)) * (r === 0 ? 1.4 : 1.05) });
   m.grid('membrane', [[[-1.4, -.62, 1.2], [-1.4, -.5, 0], [-1.4, -.62, -1.2]], [[1.2, -.52, 1.0], [1.2, -.36, 0], [1.2, -.52, -1.0]], [[3.6, -.62, .2], [3.6, -.56, 0], [3.6, -.62, -.2]]], { flip: false, tint: 1.4 });
   for (const s of [-1, 1]) {
     m.at(0, 0, 0); m.tube('bone', [[-1.6, 1.0, 1.35 * s], [-.2, 1.34, 1.5 * s], [1.3, .98, 1.26 * s], [2.5, .44, .84 * s]], u => .2 + .12 * Math.sin(u * 3.14), 7, { hue: IVORY, tint: 1.3 });
@@ -60,10 +65,18 @@ function skull(v) {
     m.at(0, 0, 0); m.tube('plate_dark', [[-1.5, -.3, 1.36 * s], [0, -.1, 1.5 * s], [1.2, -.2, 1.22 * s]], .13, 6, { tint: 1.6 });
     o.eyes ||= []; for (const [x, y, z, r] of [[1.05, .5, 1.3, .2], [1.6, .3, 1.12, .15], [.5, .56, 1.46, .13], [2.05, .1, .96, .1]]) { orb(m.at(0, 0, 0), r, x, y, z * s, ACID, 2.6); o.eyes.push([x, y, z * s, r]); }
   }
-  for (let i = 0; i < 5; i++) { fang(m, -1.2 + i * .7, 1.58 - i * i * .05, 0, -.7, .95 - i * .13, 0, .26 - i * .02, { tint: 1.15 }); }
+  for (let i = 3; i < 5; i++) { fang(m, -1.2 + i * .7, 1.58 - i * i * .05, 0, -.7, .95 - i * .13, 0, .26 - i * .02, { tint: 1.15 }); }
+  // Three plates over the back of the head. When it roars they stand up, and what's under them glows.
+  const at = (x, a, out) => { let i = 1; while (i < prof.length - 1 && prof[i][0] < x) i++; const A2 = prof[i - 1], B2 = prof[i], u = (x - A2[0]) / (B2[0] - A2[0]), [h, w, y] = [1, 2, 3].map(n => lerp(A2[n], B2[n], u)), c = Math.cos(a), s2 = Math.sin(a), e = (Math.abs(c) ** 2.5 + Math.abs(s2) ** 2.5) ** (-1 / 2.5); return [x, s2 * e * (h + out) + y, c * e * (w + out)]; };
+  const patch = (x0, x1, out, q = .3) => [0, .5, 1].map(u => Array.from({ length: 11 }, (_, j) => at(lerp(x0, x1, u), lerp(q, Math.PI - q, j / 10), out)));
+  m.grid('membrane', patch(-1.75, .55, .02, .36), { flip: false, tint: .8 }); m.grid('membrane', patch(-1.75, .55, .02, .36), { flip: true, tint: .8 });
   g.add(build(m, v));
+  o.brain = (() => { const b = mesher(2); b.at(0, 0, 0); both(b, 'glow', patch(-1.7, .5, .05, .5), { hue: ACID.map(c => c * 1.5) }); const q = new THREE.Group(); q.add(build(b, v)); q.visible = false; g.add(q); return q; })();
+  o.plates = [.55, -.2, -.95].map((x1, i) => { const b = mesher(2.2), x0 = x1 - .86, [, py] = at(x1, Math.PI / 2, .1), rows = patch(x1, x0, .1 + .02 * i).map((R, r) => R.map(([x, y, z]) => [x - x1, y - py + (r === 2 ? .07 : 0), z])); b.at(0, 0, 0); b.grid('bone', rows, { hue: IVORY, flip: false, shade: r => [.8, 1.1, 1.5][r] }); b.grid('plate_dark', rows.map(R => R.map(([x, y, z]) => [x, y - .05, z * .97])), { flip: true, tint: .5 }); fang(b, -.5, .04, 0, -.7, .95 - (2 - i) * .13, 0, .26 - (2 - i) * .02, { tint: 1.15 }); const q = new THREE.Group(); q.position.set(x1, py, 0); q.add(build(b, v)); g.add(q); return q; });
   const j = mesher(2), J = o.jaw = new THREE.Group(); j.at(0, 0, 0);
-  j.grid('bone', [[0, .5, 1.24, -.1], [.9, .66, 1.22, -.16], [2, .56, .98, -.2], [3.1, .36, .6, -.1], [3.8, .1, .16, .08]].map(([x, h, w, y]) => Array.from({ length: 11 }, (_, n) => { const a = Math.PI + (Math.PI) * n / 10; return [x, Math.sin(a) * h + y, Math.cos(a) * w]; })), { hue: IVORY, flip: true, shade: (r, n) => .5 + .5 * Math.abs(Math.cos(n / 10 * 3.14)) });
+  const bowl = q => [[0, .5, 1.24, -.1], [.9, .66, 1.22, -.16], [2, .56, .98, -.2], [3.1, .36, .6, -.1], [3.8, .1, .16, .08]].map(([x, h, w, y]) => Array.from({ length: 11 }, (_, n) => { const a = Math.PI + (Math.PI) * n / 10; return [x, Math.sin(a) * h * q + y, Math.cos(a) * w * q]; }));
+  j.grid('plate_dark', bowl(.93), { flip: false, tint: .4 }); { const R = bowl(1)[0]; both(j, 'plate_dark', [R, R.map(([, , z]) => [0, -.08, z])], { tint: .55 }); }
+  j.grid('bone', bowl(1), { hue: IVORY, flip: true, shade: (r, n) => .5 + .5 * Math.abs(Math.cos(n / 10 * 3.14)) });
   j.grid('membrane', [[[0, -.1, 1.15], [0, -.2, 0], [0, -.1, -1.15]], [[2, -.18, .92], [2, -.32, 0], [2, -.18, -.92]], [[3.7, .06, .14], [3.7, .02, 0], [3.7, .06, -.14]]], { flip: true, tint: 1.6 });
   for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const x = .5 + i * .37, z = lerp(1.14, .26, i / 8), h = .28 + .24 * Math.abs(Math.sin(i * 2.3)) + (i === 8 ? .3 : 0); fang(j, x, -.2, z * s, .05, h * 1.4, -.02 * s, .14, { hue: [1.2, 1.2, 1.02], tint: 1.25 }); } j.at(0, 0, 0); j.lathe('bronze', [[.34, 1.1], [.34, 1.42], [.2, 1.5], [0, 1.5]], 10, { tint: 1.3 }); }
   J.add(build(j, v)); J.position.set(-.35, -.62, 0); g.add(J);
@@ -84,24 +97,39 @@ function bulb(v, f) {
 // A soft patch of shadow to go between RIG and pale bone.
 const veil = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform float k; void main(){ float a = smoothstep(1., .25, length(q)); gl_FragColor = vec4(.006, .012, .022, a * k); }' })); m.renderOrder = 1.5; m.frustumCulled = false; m.scale.set(7.4, 6.4, 1); return m; };
 let kit = null;
-export function prime(v) { if (kit?.v !== v) { kit = { v, S: Array.from({ length: SEGS }, (_, i) => segment(v, i)), H: skull(v), bits: debris(v), veil: veil(), bulbs: {}, gates: new Map(), shown: false }; shelve(); v.r.compile(kit.veil, v.cam.c, v.scene); } return kit; }
+// What joins the head to the rest: rings of gristle, each half in the next, strung between the inside
+// of the skull and the inside of the first plate. However it turns, there's something in between.
+const GULLET = 7;
+function gullet(v) {
+  const g = new THREE.Group(), p = Array.from({ length: GULLET }, (_, i) => { const m = mesher(2.4), k = 1 + .05 * Math.sin(i * 2.1); m.at(0, 0, 0); m.lathe('membrane', [[.5, -.66], [.86, -.5], [.99, -.16], [.99, .16], [.86, .5], [.5, .66]].map(([r, x]) => [r * k, x]), 14, { axis: 'x', flip: true, tint: 1.15, shade: r => [.4, .7, 1, 1, .7, .4][r] }); m.lathe('plate_dark', [[.97, -.17], [1.07, -.1], [1.07, .1], [.97, .17]].map(([r, x]) => [r * k, x]), 14, { axis: 'x', flip: true, tint: 1.3 }); const o = new THREE.Group(); o.add(build(m, v)); g.add(o); return o; });
+  v.scene.add(g); return { g, p };
+}
+export function prime(v) { if (kit?.v !== v) { kit = { v, S: Array.from({ length: SEGS }, (_, i) => segment(v, i)), H: skull(v), G: gullet(v), bits: debris(v), veil: veil(), bulbs: {}, gates: new Map(), shown: false }; shelve(); v.r.compile(kit.veil, v.cam.c, v.scene); } return kit; }
 const CALM = { flash: 0 };
-const shelve = () => { for (const o of [...kit.S, kit.H]) kit.v.scene.remove(o.g); kit.v.scene.remove(kit.veil); kit.bits.clear(); };
+const shelve = () => { for (const o of [...kit.S, kit.H, kit.G]) kit.v.scene.remove(o.g); kit.v.scene.remove(kit.veil); kit.bits.clear(); };
 
 BOSS_VIEWS.wyrm = {
   make(v, run, b) {
-    const { S, H, bits, veil } = prime(v), used = {}, N = new Map(b.nodes.map(f => { const n = used[f.k2] = (used[f.k2] ?? -1) + 1, pool = kit.bulbs[f.k2] ||= [], o = pool[n] ||= bulb(v, f); v.scene.add(o.g); return [f, o]; })), W = Array.from({ length: SEGS + 1 }, () => new V3()), t = new V3(), side = new V3(), up = new V3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new V3(), N3 = new V3(), ax = new V3(), nose = new V3(); v.scene.add(veil); for (const o of [...S, H]) { v.scene.add(o.g); o.roll = 0; o.up.set(0, 1, 0); }
+    const { S, H, G, bits, veil } = prime(v), n0 = new V3(), n1 = new V3(), n2 = new V3(), n3 = new V3(), X1 = new V3(1, 0, 0), used = {}, N = new Map(b.nodes.map(f => { const n = used[f.k2] = (used[f.k2] ?? -1) + 1, pool = kit.bulbs[f.k2] ||= [], o = pool[n] ||= bulb(v, f); v.scene.add(o.g); return [f, o]; })), W = Array.from({ length: SEGS + 1 }, () => new V3()), t = new V3(), side = new V3(), up = new V3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new V3(), N3 = new V3(), ax = new V3(), nose = new V3(); v.scene.add(veil); v.scene.add(G.g); for (const o of [...S, H]) { v.scene.add(o.g); o.roll = 0; o.up.set(0, 1, 0); }
     // Ribs across its path: a stump above, a stump below, and a span that goes.
     const gates = b.gates.map(g => {
       const key = g.x.toFixed(1) + ',' + g.y.toFixed(1), was = kit.gates.get(key); if (was) { v.scene.add(was.g); return { ...was, q: g }; }
       const G = new THREE.Group(), P = [[-7, -19, -13], [-5, -12, -5], [-2.2, -6, -.4], [0, 0, .9], [1.8, 6, -.2], [3.4, 12, -5], [4.4, 19, -14]].map(([x, y, d]) => bend(run.path, g.x + x, g.y + y, d)), C = new THREE.CatmullRomCurve3(P), part = (a, z, taper) => { const m = mesher(.55), n = 12, T = Array.from({ length: n + 1 }, (_, i) => C.getPoint(lerp(a, z, i / n)).toArray()); m.at(0, 0, 0); m.tube('bone', T, u => 1.5 * (1 + .12 * Math.sin(u * 9 + g.n)) * (taper > 0 && u > .8 ? lerp(1, .35, (u - .8) * 5) : taper < 0 && u < .2 ? lerp(.35, 1, u * 5) : 1), 11, { hue: IVORY, tint: .95 }); const q = C.getPoint(lerp(a, z, .5)); const o = build(m, v); G.add(o); return o; };
       let tip = .5; while (tip < .64 && C.getPoint(tip).y < g.Y - .05) tip += .002; part(0, .37, 1); part(tip + .085, 1, 0); const low = part(tip, tip + .105, -1), mid2 = part(.35, tip + .02, 0); v.scene.add(G); kit.gates.set(key, { g: G, mid: mid2, low }); return { g: G, mid: mid2, low, q: g };   // low: how far down the upper stump hangs. Whoever runs into it breaks that off
     });
-    let spin = 0, dust = 0, rush = 0, bare = 0; v.wyrm = { bits }; const back = new Float32Array(SEGS + 1);
+    let spin = 0, dust = 0, rush = 0, bare = 0, gape = 0; v.wyrm = { bits }; const back = new Float32Array(SEGS + 1);
     const out = x => { const h = (run.path.heading(x - 1.5) + run.path.heading(x + 1.5)) / 2; return N3.set(Math.sin(h), 0, Math.cos(h)); };   // straight out of the picture, at x
     const place = (o, a, z, along, dt, roll, rear) => { // origin between two joints, x from z to a. rear: its back stays its back, even past the vertical
       t.subVectors(a, z).normalize(); if (rear) up.crossVectors(rear, t); else up.copy(UP).addScaledVector(t, -t.y); if (up.lengthSq() < .06) up.copy(o.up).addScaledVector(t, -o.up.dot(t)); up.normalize(); o.up.lerp(up, dt ? 1 - Math.exp(-14 * dt) : 1).addScaledVector(t, -o.up.dot(t)).normalize();
       side.crossVectors(t, o.up).normalize(); M.makeBasis(t, o.up, side); o.g.quaternion.setFromRotationMatrix(M); if (roll) o.g.quaternion.multiply(q.setFromAxisAngle(c.set(1, 0, 0), roll)); o.g.position.lerpVectors(z, a, along);
+    };
+    // The gullet, along a curve that leaves the skull straight back and goes into the first plate straight on.
+    const neck = b => {
+      n0.set(-.75, .06, 0).applyQuaternion(H.g.quaternion).add(H.g.position); n1.set(-1.7, .02, 0).applyQuaternion(H.g.quaternion).add(H.g.position); t.subVectors(W[1], W[2]).normalize(); n2.copy(W[1]).addScaledVector(t, .3); n3.copy(W[1]).addScaledVector(t, -1.3);
+      for (let i = 0; i < GULLET; i++) {
+        const u = i / (GULLET - 1), w = 1 - u, o = G.p[i]; o.position.set(0, 0, 0).addScaledVector(n0, w * w * w).addScaledVector(n1, 3 * w * w * u).addScaledVector(n2, 3 * w * u * u).addScaledVector(n3, u * u * u);
+        c.set(0, 0, 0).addScaledVector(n0, -w * w).addScaledVector(n1, w * w - 2 * w * u).addScaledVector(n2, 2 * w * u - u * u).addScaledVector(n3, u * u); if (c.lengthSq() > 1e-6) o.quaternion.setFromUnitVectors(X1, c.normalize().negate());
+      }
     };
     return {
       front: 15,   // shots pass before its neck and skull (view.js)
@@ -129,16 +157,18 @@ BOSS_VIEWS.wyrm = {
           const o = S[i], s = b.segs[i], a = b.J[i], z = b.J[i + 1], dA = i > 1 ? b.J[i - 1].d - a.d : 0, bank = clamp((dA - (a.d - z.d)) * .5, -.7, .7) * (b.riding ? 0 : 1);
           o.g.visible = !s.gone && i > 0; if (!o.g.visible) continue; o.roll = damp(o.roll, bank, 5, dt); place(o, W[i], W[i + 1], .5, dt, o.roll + (roll ? Math.max(0, roll - i * .12) : 0), b.riding && i < 4 ? out(a.x) : null);
           for (let h = 0; h < 2; h++) { o.half[h].visible = !s.broken; o.half[h].rotation.x = (h ? -1 : 1) * (s.open * 1.15 + (s.shut > 0 ? .1 + Math.sin(T * 60) * .04 : 0)); }
-          o.wreck.visible = s.broken; o.blades.visible = s.spine > .03; o.blades.position.y = (BACK - .16) * o.k - 1.1 * (1 - s.spine); o.blades.scale.y = Math.max(.02, s.spine);
+          o.wreck.visible = s.broken; const sp = Math.max(s.spine, s.warn > 0 ? .16 + .2 * s.warn + .03 * Math.sin(T * 55) : 0); o.blades.visible = sp > .03; o.blades.position.y = (BACK - .16) * o.k - 1.1 * (1 - sp); o.blades.scale.y = Math.max(.02, sp);
           const m = { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2, d: (a.d + z.d) / 2 }, near = Math.abs(m.d) < 2;
-          if (near && s.warn > 0) for (const e of [-1, 0, 1]) { D.glow(m.x + e, m.y + 1.5, .5 + .5 * s.warn, AMBER, .3 + .7 * s.warn, .5); D.streak(m.x + e, m.y + 1.4, m.x + e, m.y + 1.4 + 1.5 * s.warn, .1, .02, FIRE, s.warn * .8, .5); }
+          if (near && s.warn > 0) { // the spikes' own outline, growing where they'll stand. Pointed, and nothing round or flickering: that's what his fire looks like
+            const w = s.warn, y = BACK - .02; D.beam(z.x, z.y + y + .06, a.x, a.y + y + .06, .05 + .05 * w, POINT, .5 + .5 * w, 1.05); for (let n = 0; n < 5; n++) { const e = (n + .5) / 5, x = lerp(z.x, a.x, e), q = lerp(z.y, a.y, e) + y, h2 = (.35 + 1.15 * w) * (n % 2 ? .82 : 1); for (const o2 of [-.13, 0, .13]) D.streak(x + o2, q, x + o2 * .15 - .1 * w, q + h2, .11, .02, POINT, .5 + .5 * w, 1.05); }
+          }
           if (near && s.shut > 0) { D.glow(m.x, m.y + 1.3, 1.7, WARM, .55, .4); if (Math.random() < .5) v.fx.smoke(m.x, m.y + 1.4, 1, [.5, .55, .5], 1, { vy: 4, w: .4, op: .4, life: .5 }); }
           if (near && s.shedT > 0) D.glow(m.x, m.y - 1.3, .4 + 1.1 * (1 - s.shedT * 2), AMBER, .9, .6);
           if (s.broken && Math.random() < .3 && near) v.fx.spark(v.fx.at(m.x, m.y + .4, .6), v.fx.dir(m.x, (Math.random() - .5) * 3, 3 + Math.random() * 3, 2), [1.2, 2, .3], .5, .04, 18);
           c.copy(o.g.position); D.world(GLOW, c.addScaledVector(up.set(0, -1, 0), .3), 1.3, ACID, .02 + .05 * Math.max(0, Math.sin(T * 3 - i * .7)));
         }
         for (let i = b.left - 1; i > 0; i--) if (!b.segs[i].gone) { const w = W[i + 1]; if (b.left < SEGS) D.world(GLOW, w, 1.4, [1, .5, .1], .3); break; }
-        H.g.visible = !b.segs[0].gone;
+        H.g.visible = !b.segs[0].gone; G.g.visible = H.g.visible && !b.segs[1].gone;
         S[0].g.visible = false;
         if (H.g.visible) {
           // Its neck points it (see curl in the sim); past the vertical it rolls over, so
@@ -146,9 +176,12 @@ BOSS_VIEWS.wyrm = {
           const A = b.axis, n = out(b.J[0].x), turned = b.bend[0], over = b.riding ? Math.PI * smooth(1.3, 2.2, Math.atan2(b.face.y, b.face.x)) : 0;
           ax.set(n.z * A.x + n.x * A.d, A.y, -n.x * A.x + n.z * A.d); nose.subVectors(W[0], W[1]).normalize(); if (turned > .001) nose.applyAxisAngle(ax.normalize(), turned);
           place(H, nose.add(W[1]), W[1], 0, dt, over, b.riding ? n : null); H.g.position.lerpVectors(W[1], W[0], .82); if (b.nod > .01) H.g.position.y -= .8 * b.nod;
+          neck(b);
+          // Open: the plates stand up one behind the other, and shiver. The ones it has lost stay lost.
+          { const on = b.open > 0; gape = on ? Math.min(1, gape + (dt || 0) * 7) : Math.max(0, gape - (dt || 0) * 9); H.brain.visible = gape > .04; H.plates.forEach((q, i) => { q.visible = i < 3 - (b.bald || 0); q.rotation.z = -gape * (1.05 - .16 * i) - (gape > .3 ? .05 * Math.sin(T * 38 + i * 2) : 0); }); }
           const k0 = smooth(.08, .5, turned), o = S[0]; o.g.visible = k0 > 0; // the piece of neck the skull covers while it looks ahead
           if (o.g.visible) { o.wreck.visible = o.blades.visible = false; for (const h of o.half) { h.visible = true; h.rotation.x = 0; } place(o, W[0], W[1], lerp(.55, .4, k0), dt, 0, b.riding ? n : null); o.g.scale.set(.66, 1, 1).multiplyScalar(lerp(.55, .92, k0)); }
-          H.jaw.rotation.z = -.78 * b.jaw - (b.shudder ? Math.sin(T * 70) * .06 * b.shudder : 0);
+          H.jaw.rotation.z = -.78 * b.jaw - .1 * (b.scald || 0) * (1 + Math.sin(T * 31)) - (b.shudder ? Math.sin(T * 70) * .06 * b.shudder : 0);
           const E = .5 + .5 * (b.glow || 0) + b.eye * .3 + 1.6 * bare; for (const [x, y, z, r] of H.eyes) { c.set(x, y, z).applyMatrix4(H.g.matrixWorld.compose(H.g.position, H.g.quaternion, H.g.scale)); D.world(GLOW, c, r * 4, GREEN, E * .4); }
           if (b.jaw > .2) { c.set(1.5, -.7, 0).applyMatrix4(H.g.matrixWorld); D.world(GLOW, c, 1 + 2.4 * b.jaw, GREEN, .35 * b.jaw + .5 * (b.glow || 0)); if (b.glow > 0) D.world(ORB, c, .5 + .8 * b.glow, HOT, b.glow); }
         }
@@ -161,8 +194,8 @@ BOSS_VIEWS.wyrm = {
         }
         if (!kit.shown) { kit.shown = true; for (const o of [...S, H, ...N.values(), ...gates]) o.g.traverse(x => { x.visible = true; }); veil.visible = true; bits.show(); }
         // Tells on the ground.
-        if (b.lane) { const L = b.lane, k = L.k, y = L.y + .12, a = Math.min(L.from, L.to), z = Math.max(L.from, L.to); for (const [e, w] of [[.1, .05], [2.6, .03]]) D.beam(a, y + e, z, y + e, w + .05 * k, AMBER, (.2 + .6 * k) * (.7 + .3 * Math.sin(T * 40)), .8); for (let n = 0; n < 5; n++) { const u = (T * 2.2 + n / 5) % 1, x = lerp(L.from, L.to, u); D.streak(x - L.s * 3, y + .5 + (n % 3) * .8, x, y + .5 + (n % 3) * .8, .02, .12, FIRE, .8 * k * (1 - u), .4); } dust -= dt; if (dust < 0) { dust = .035; const x = lerp(a, z, Math.random()); v.fx.smoke(x, y, 1, [.55, .52, .48], 1, { vx: L.s * 5, vy: 1.5, w: .4, op: .5 * k, life: .6 }); } D.sprite(STAR, L.from + L.s, y + 1.2, 1 + 3.5 * k, FIRE, k, .5, T * 3); }
-        if (b.doomed && !b.doomed.done) { const q = b.doomed, y = q.y + .16; for (const [e, w] of [[0, .07], [.5, .03]]) D.beam(q.x0 + .3, y + e, q.x1 - .3, y + e, w + .08 * q.k, AMBER, (.25 + .7 * q.k) * (.65 + .35 * Math.sin(T * (14 + 30 * q.k))), .8); }
+        if (b.lane) { const L = b.lane, k = L.k, y = L.y + .12, a = Math.min(L.from, L.to), z = Math.max(L.from, L.to); /* No blinking: they're as wide as the picture (tools/strobe.mjs). They swell, and light runs along them the way it will come. */ for (const [e, w] of [[.1, .05], [2.6, .03]]) { D.beam(a, y + e, z, y + e, w + .07 * k, AMBER, .16 + .62 * k, .8); for (let n = 0; n < 4; n++) { const u = (T * 1.6 + n / 4) % 1, x = lerp(L.from, L.to, u), h = L.s * 2.6; D.beam(x - h, y + e, x, y + e, w + .05 + .1 * k, FIRE, .9 * k * Math.sin(Math.PI * u), .7); } } for (let n = 0; n < 5; n++) { const u = (T * 2.2 + n / 5) % 1, x = lerp(L.from, L.to, u); D.streak(x - L.s * 3, y + .5 + (n % 3) * .8, x, y + .5 + (n % 3) * .8, .02, .12, FIRE, .8 * k * (1 - u), .4); } dust -= dt; if (dust < 0) { dust = .035; const x = lerp(a, z, Math.random()); v.fx.smoke(x, y, 1, [.55, .52, .48], 1, { vx: L.s * 5, vy: 1.5, w: .4, op: .5 * k, life: .6 }); } D.sprite(STAR, L.from + L.s, y + 1.2, 1 + 3.5 * k, FIRE, k, .5, T * 3); }
+        if (b.doomed && !b.doomed.done) { const q = b.doomed, y = q.y + .16; for (const [e, w] of [[0, .07], [.5, .03]]) D.beam(q.x0 + .3, y + e, q.x1 - .3, y + e, w + .08 * q.k, AMBER, (.22 + .68 * q.k) * (.85 + .15 * Math.sin(T * 14)), .8); }
         if (b.mark) {
           const m = b.mark, r = lerp(3.4, 1.3, m.k); for (let n = m.up === null ? 1 : 0; n < 2; n++) { const y = n ? m.y : m.up; D.sprite(RING, m.x, y + .5, r, FIRE, .4 + .6 * m.k, .4, 0, .6); D.streak(m.x - r, y + .08, m.x + r, y + .08, .1, .1, AMBER, .5 + .5 * m.k, .7); D.glow(m.x, y + .4, 1.6, AMBER, .5 * m.k, .3); }
           // From below: sparks show how far up it goes, through whatever's there.
@@ -176,6 +209,10 @@ BOSS_VIEWS.wyrm = {
         }
         // It roars at the rib in front of it: rings run ahead, and the rib shakes.
         for (const o of gates) if (o.q.roar > 0) { const g = o.q, m = mouth(b), u = 1 - g.roar / .45; for (let n = 0; n < 3; n++) { const w = clamp(u * 1.5 - n * .16, 0, 1); if (w > 0 && w < 1) D.sprite(RING, lerp(m.x, g.x, w), lerp(m.y, g.y, w), 1 + 2.4 * w, HOT, .8 * (1 - w * .6), .8, 0, .7); } D.glow(g.x, g.y, 3.4, AMBER, .6 * u, 1.2); }
+        // Its head feels the fire: cracks light up in the skull, and it winces. A little, but one sees it.
+        if (b.scald > .02 && H.g.visible) for (let n = 0; n < 5; n++) { const A2 = n * 1.7 + .6, r0 = .25 + .12 * n, r1 = r0 + .5 + .5 * b.scald, z2 = n % 2 ? 1.28 : -1.28; c.set(-.5 + Math.cos(A2) * r0, .55 + Math.sin(A2) * r0 * .7, z2).applyMatrix4(H.g.matrixWorld); t.set(-.5 + Math.cos(A2 + .25) * r1, .55 + Math.sin(A2 + .25) * r1 * .7, z2 * .98).applyMatrix4(H.g.matrixWorld); D.world(GLOW, c, .8, HOT, .9 * b.scald); D.world(GLOW, t, .5, GREEN, .8 * b.scald); c.lerp(t, .5); D.world(GLOW, c, .62, HOT, .8 * b.scald); }
+        // The skull is open: light comes out of it, and small rings close in on it. Fire counts now, and one sees for how long.
+        if (gape > .05 && b.riding) { const m = brow(b), y = m.y + 1.2, p = .7 + .3 * Math.sin(T * 19), left = clamp(b.open / 3, 0, 1); D.glow(m.x - .5, y, 1.7 * gape, GREEN, .4 * p * gape, 1.4); D.glow(m.x - .4, y - .1, .7 * gape, HOT, .5 * p * gape, 1.6); D.sprite(RING, m.x - .5, y - .1, .9 + 1.5 * left, HOT, .75 * gape, 1.7, 0, .88); }
         // A stump in your way. Orange, at head height, all the way to you: whatever's above that line gets hit.
         // Its green heart is the other answer: shoot it off.
         if (b.low) {
@@ -244,6 +281,11 @@ when('wyrmCharge', (v, e, run, fx, cam) => { cam.shake(.35); cam.kick = Math.max
 when('wyrmBite', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y + .2, 14, DUST, 5, { w: .9, op: .6, life: .9 }); fx.chunks(e.x, e.y + .4, 12, 9, .3); fx.ring(fx.at(e.x, e.y + .3, .5), .5, 6, AMBER, .35); fx.light(fx.at(e.x, e.y + 1.6, 3), AMBER, 45, 12, .2); });
 when('wyrmOpen', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, (e.d || 0) + 1), .3, 3.4, GREEN, .4); fx.burst(e.x, e.y, 14, GREEN, 8, { life: .4 }); });
 when('wyrmNow', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, 1.5), .6, 6, HOT, .4); fx.burst(e.x, e.y, 16, HOT, 11, { life: .45 }); fx.light(fx.at(e.x, e.y, 3), GREEN, 80, 13, .35); });
+// Bone says no: a small pale ring that closes at once, and chips. Never a flame.
+let no = 0;
+when('ping', (v, e, run, fx) => { if (run.boss?.k !== 'wyrm' || e.f?.seg === undefined || !e.f?.armor || Math.abs(v.t - no) < .12) return; no = v.t; fx.ring(fx.at(e.x, e.y, .8), .5, .12, [1.5, 1.6, 1.7], .16, .9); fx.chunks(e.x, e.y, 2, 5, .1); });
+when('wyrmBare', (v, e, run, fx) => { fx.burst(e.x, e.y, 14, HOT, 10, { life: .4 }); fx.light(fx.at(e.x, e.y, 2), GREEN, 60, 11, .35); });
+when('wyrmPlate', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 2.2, GREEN); fx.burst(e.x, e.y, 26, HOT, 15, { life: .55 }); for (let i = 0; i < 7; i++) v.wyrm?.bits.throw(fx.at(e.x + R(-.7, .7), e.y + R(0, .8), R(-.8, .8)), fx.dir(e.x, R(-14, 2), R(8, 18), R(-2, 9)), i < 2 ? .8 : R(.25, .5), 1.8); cam.kick = Math.max(cam.kick, .8); });
 when('wyrmBellow', (v, e, run, fx, cam) => { cam.shake(.3); fx.ring(fx.at(e.x, e.y, 1), .5, 7, HOT, .4); fx.flash(fx.at(e.x, e.y, .8), 3, GREEN, .12); });
 when('wyrmCrack', (v, e, run, fx, cam) => { fx.burst(e.x, e.y, 26, HOT, 13, { life: .5 }); fx.ring(fx.at(e.x, e.y, 1), .4, 4.5, GREEN, .35); fx.smoke(e.x, e.y + .8, 8, BONE, 4, { w: .7, op: .5, life: .8 }); cam.kick = Math.max(cam.kick, .4); });
 when('wyrmCrown', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 3, GREEN); fx.ring(fx.at(e.x, e.y, 1), .5, 8, HOT, .5); for (let i = 0; i < 11; i++) v.wyrm?.bits.throw(fx.at(e.x + R(-.8, .8), e.y + R(0, 1.5), R(-.5, 1)), fx.dir(e.x, R(-9, 12), R(4, 14), R(1, 8)), R(.35, .8), 1.7); fx.smoke(e.x, e.y + .6, 14, BONE, 6, { w: 1, op: .55, life: 1 }); fx.light(fx.at(e.x, e.y, 3), GREEN, 90, 15, .3); cam.kick = 1; });

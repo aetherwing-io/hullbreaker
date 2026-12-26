@@ -1,8 +1,9 @@
 import { THREE } from './shared.js';
 import { Mesher, WARM, ACID } from './mesher.js';
-import { clamp, lerp, smooth } from '../core/math.js';
+import { clamp, damp, lerp, smooth } from '../core/math.js';
 import { height, line, ARM, curl, CURL } from '../sim/arm.js';
 import { LET, FALL } from '../sim/bosses/grip.js';
+import { hoop, drawHoops } from './hoop.js';
 
 // BRITTLE's arms. Hundreds of plates, all of them moving, so nothing here is built where it
 // lies: each part exists once and is drawn as often as there are plates of it (Flock). Where
@@ -102,11 +103,14 @@ function palm() {
 }
 // What the hands catch hold of in the fall: a bar that stands out from the cable on two struts. Lies along x, under the fingers.
 const bar = () => { const m = free(); m.tube('plate_dark', [[-2.5, 0, 0], [0, 0, 0], [2.5, 0, 0]], .34, 12, { hue: [3.2, 3.3, 3.4] }); for (const x of [-2.4, -1.75, 1.75, 2.4]) { m.at(x, 0, 0); m.lathe('bronze', [[.34, -.17], [.52, -.12], [.52, .12], [.34, .17]], 12, { axis: 'x', tint: 1.9 }); } for (const x of [-2.08, 2.08]) { m.at(x, 0, 0); m.tube('plate_dark', [[0, 0, -.15], [0, .25, -4], [0, .9, -10]], .26, 8, { hue: [2.2, 2.35, 2.5] }); m.box('plate_dark', -.26, -.42, -.6, .26, .42, -.1, .06, { tint: 2.6 }); } m.at(0, 0, 0); return m; };
+const heat = (S, hot, t) => { const dt = Math.min(.05, Math.max(0, t - (S.ht ?? t))); S.ht = t; if (hot) { if (!(S.hk > .1)) S.hb = 1; S.hold = .24; } S.hold = Math.max(0, (S.hold || 0) - dt); S.hk = damp(S.hk || 0, S.hold ? 1 : 0, S.hold ? 30 : 4, dt || 1e-6); S.hb = (S.hb || 0) * Math.exp(-7 * dt); return lerp(S.w || 1, 1.5, S.hk) + .95 * S.hb; };
 // Its lid. An eye that's shut can't be hurt, and nobody should think so.
 const lid = () => { const m = free(); m.lathe('painted', [[.36, .5], [.33, .61], [.2, .7], [0, .73]], 14, { hue: [1.15, .62, .36] }); m.box('dark', -.31, -.028, .56, .31, .028, .735, .01); for (const x of [-.36, .36]) { m.at(x, 0, .52); m.bolt(0, 0, 0, .06); } m.at(0, 0, 0); return m; };
 // A metre of thin cable, along x.
 const wire = () => { const m = free(); m.tube('plate_dark', [[-.03, 0, 0], [.5, 0, 0], [1.03, 0, 0]], .085, 6, { hue: [.7, .72, .75] }); return m; };
 const eye = () => { const m = free(); m.lathe('glow', [[.3, .5], [.24, .6], [.12, .66], [0, .67]], 12); return m; };
+// Half a lid, the upper one. It turns about the eye's own axis (0, 0, HINGE), back into the palm. Only the last hand has two of them: it can half close its eye.
+const HINGE = .45, half = () => { const m = free(), P = [[.41, .02], [.4, .1], [.34, .21], [.2, .285], [.03, .31]]; m.grid('painted', P.map(([q, z]) => Array.from({ length: 11 }, (_, i) => { const a = Math.PI * i / 10; return [Math.cos(a) * q, Math.sin(a) * q, z]; })), { hue: [1.25, .68, .38] }); m.tube('dark', [[-.4, .01, .05], [-.3, .01, .24], [0, .01, .315], [.3, .01, .24], [.4, .01, .05]], .022, 5); return m; };
 // A metre of stalk, along x.
 const stalk = () => { const m = free(); m.tube('plate_dark', [[-.05, 0, 0], [.5, 0, 0], [1.05, 0, 0]], .2, 8, { hue: [1.3, 1.2, 1.1] }); for (const x of [.15, .5, .85]) { m.at(x, 0, 0); m.lathe('bronze', [[.2, -.06], [.27, -.04], [.27, .04], [.2, .06]], 9, { axis: 'x', tint: .8 }); } m.at(0, 0, 0); for (const [y, d] of [[.24, .12], [-.2, .2]]) m.tube('bronze', [[-.05, y, d], [.5, y * 1.25, d], [1.05, y, d]], .05, 5); return m; };
 // Dark all over: a light edge means floor.
@@ -124,7 +128,7 @@ export class Arms {
   constructor(H, off) {
     this.H = H; this.off = off; const f = this.f = new Flock(H.mats); H.view.scene.add(f.g);
     ['rust', 'rust_b', 'ivory', 'ivory_b'].forEach((k, i) => f.part(k, plate(i), i > 1 ? 60 : 130)); f.part('bare', plate(0, true), 110).part('bare_i', plate(2, true), 30).part('belly', belly(), 240).part('back', combs.back(), 240).part('front', combs.front(), 240).part('cord', cord(), 70).part('dim', dim(0), 620).part('dim_b', dim(2), 170)
-      .part('torn', torn(), 26).part('claw', claw(), 150).part('palm', palm(), 30).part('eye', eye(), 30).part('lid', lid(), 30).part('wire', wire(), 120).part('stalk', stalk(), 48).part('bar', bar(), 26); this.coils(); this.seen = new WeakMap();
+      .part('torn', torn(), 26).part('claw', claw(), 150).part('palm', palm(), 30).part('eye', eye(), 30).part('lid', lid(), 30).part('half', half(), 2).part('wire', wire(), 120).part('stalk', stalk(), 48).part('bar', bar(), 26).part('hoop', hoop(0), 1).part('hoop_b', hoop(1), 1); this.coils(); this.seen = new WeakMap();
   }
   // Two arms, wound round the cable like the threads of a screw. X runs along a thread: every 180 metres it has been round once
   // and is 36 higher. Where one of them is a road the plates of the level lie there. Everywhere else it runs dark: behind
@@ -170,6 +174,13 @@ export class Arms {
   }
   // Five hooks: what the arm does about it. A ripple is told by its edge glowing, from where it will come;
   // the tip by a mark that fills where it will land. Returns how far each plate bristles.
+  // The first hump (sim/hump.js): teeth up in front of it, the brighter the nearer, combs on end where it is. As in the arena, so that he knows it there.
+  first(H, q, t) {
+    if (q.n !== H.n || q.x0 < H.x0 - .1 || q.x1 > H.x1 + .1 || H.st !== 'tell' && H.st !== 'run') return 0; const D = this.H.view.draw, f = q.f, x = (f.x0 + f.x1) / 2, ahead = (H.at - x) / 3, far = Math.abs(ahead), k = H.st === 'tell' ? 1 - H.left / H.tell : 1;
+    const w = ahead < -.8 ? 0 : clamp(1.25 - far * .17, 0, 1) * clamp(.25 + k * 1.2 - (H.st === 'tell' ? far * .16 : 0), 0, 1) * (far < 1.2 ? 1 : .75 + .25 * Math.sin(t * 30 - far * 1.4)); if (w > .02) { teeth(D, f.x0, f.y0, f.x1, f.y1, 2, t, .25 + .75 * w, w); D.glow(x, (f.y0 + f.y1) / 2, 1.5, AMBER, w * .3, 1.1); }
+    if (H.st === 'run' && far < .6 && Math.random() < .7) { this.H.view.fx.smoke(x, f.y1 - .2, 1, DUST, 2, { w: .3, op: .4, life: .5, vx: 3 }); this.H.view.fx.burst(x, f.y1, 2, AMBER, 7, { a: 1.57, arc: .7, life: .3 }); }
+    return clamp(1.5 - far, 0, 1);
+  }
   fight(run, t, dt) {
     const b = run.boss, D = this.H.view.draw, L = run.level, R = L.ramp; this.waves = NOBODY; if (b?.k !== 'grip' || !R || L.fall) return; const P = R.P, y = x => { const q = P[clamp(Math.floor((x - R.x0) / 4), 0, P.length - 1)].f; return lerp(q.y0, q.y1, clamp((x - q.x0) / (q.x1 - q.x0), 0, 1)); };
     const W = this.waves = b.ripples || (b.ripple ? [b.ripple] : NOBODY); for (const q of W) { const k = q.left > 0 ? 1 - q.left / .65 : 1; for (let i = 0; i < 10; i++) { const f = P[i].f, d = (i + .5 - q.at) * q.dir, far = Math.abs(i + .5 - q.at), w = q.left > 0 ? d < -.6 ? 0 : clamp(.35 + k * 2.2 - far * .12, 0, 1) * (.75 + .25 * Math.sin(t * 30 - far * 1.4)) : clamp(1.6 - far, 0, 1); if (w < .02) continue; teeth(D, f.x0, f.y0, f.x1, f.y1, 2, t, .25 + .75 * w, w); D.glow((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 1.5, AMBER, w * .3, 1.1); } if (!q.left && Math.random() < .7) { const x = R.x0 + q.at * 4; this.H.view.fx.smoke(x, y(x) - .2, 1, DUST, 2, { w: .3, op: .4, life: .5, vx: q.dir * -3 }); this.H.view.fx.burst(x, y(x), 2, AMBER, 7, { a: 1.57, arc: .7, life: .3 }); } }
@@ -188,7 +199,7 @@ export class Arms {
   }
   // It has found something to hold on to: itself. Plates of the road are the lower half; this is the rest, come over from behind.
   ring(run, t, dt) {
-    const G = run.level.fall?.ring; if (!G || G.k <= .01) return; const D = this.H.view.draw, n = Math.max(6, Math.round((Math.PI * 2 - 2 * G.rim) * G.r / 4.1)), st = (Math.PI * 2 - 2 * G.rim) / n, end = n * smooth(0, .92, G.k), back = u => -1.4 - 13 * (1 - G.k) * u; let px = 0, py = 0, pd = 0;
+    const G = run.level.fall?.ring; if (G && G.k <= .01 && G.open > 0 && G.open < 1) return this.unroll(G, t); if (!G || G.k <= .01) return; const D = this.H.view.draw, n = Math.max(6, Math.round((Math.PI * 2 - 2 * G.rim) * G.r / 4.1)), st = (Math.PI * 2 - 2 * G.rim) / n, end = n * smooth(0, .92, G.k), back = u => -1.4 - 13 * (1 - G.k) * u; let px = 0, py = 0, pd = 0;
     for (let i = 0; i <= Math.ceil(end); i++) { const e = Math.min(i, end), a = G.rim + e * st, r = G.r + 9 * (1 - G.k) * (e / n), x = G.x + Math.sin(a) * r, y = G.y - Math.cos(a) * r, d = back(e / n); if (i && e > i - 1 + .02) { this.link(px, py, pd, x, y, d, 1, i + 2, .5);   /* carries nobody: darker than the half that does */ if (i % 5 === 0) { const N = this.open(this.own ||= {}, 5, .016), c = Math.atan2(y - py, x - px); N.feel = 1; this.hook((x + px) / 2 + Math.sin(c) * 3.1, (y + py) / 2 - Math.cos(c) * 3.1, d - .6, c, .9, N, false, false, false, t + i); } } px = x; py = y; pd = d; }
     // Where the two ends meet, two hooks have hold of each other, very gently.
     if (G.k > .9) { const a = -G.rim, x = G.x + Math.sin(a) * G.r, y = G.y - Math.cos(a) * G.r, F = run.level.fall, going = F.stage === 'spring' && F.st === 'tell'; this.going = going ? (this.going || 0) + dt : 0; const N = this.open(this.pair ||= {}, going ? Math.min(5, 2 * Math.ceil(this.going / (FALL.tell / 3))) : 0, dt);      // two fingers a click, and then they've let go
@@ -197,10 +208,10 @@ export class Arms {
   update(run, t, dt, cam) {
     const L = run.level, f = this.f, P = this.H.path, oy = this.off.y; f.begin(); this.turn = this.H.turned ? this.H.spin : null; const reach = this.turn ? 90 : 40; if (L.fall && L.fall.s > 260) this.shed = L.fall; const gone0 = L.fall && this.shed === L.fall;      // the arm it threw away is all of this. Nothing of it hangs round the cable any more when the lift goes up
     if (!gone0) { f.W = this.turn; this.scenery(cam); f.W = null; } this.fight(run, t, dt);
-    this.ajar(run, dt); for (const q of gone0 ? NOBODY : L.plates || []) { const a = q.f; if (Math.abs((a.y0 + a.y1) / 2 + oy - cam.y) < reach) this.lay(a.x0, a.y0, a.x1, a.y1, 0, q.i, L.fall ? 1 : this.under(run, a), true, q.s ? this.prickle(q, t) : 0); }
+    this.ajar(run, dt); for (const q of gone0 ? NOBODY : L.plates || []) { const a = q.f; if (Math.abs((a.y0 + a.y1) / 2 + oy - cam.y) < reach) this.lay(a.x0, a.y0, a.x1, a.y1, 0, q.i, L.fall ? 1 : this.under(run, a), true, q.s ? this.prickle(q, t) : L.first?.plates && !L.fall ? this.first(L.first, q, t) : 0); }
     // The last stretch on face 13 and all that comes after it. That's the piece that falls, so it never moves with the world.
-    const gone = L.fall?.stage === 'up'; if (gone) this.drop(run, t, dt); else this.last = null; for (const q of gone ? NOBODY : L.ramp?.P || []) { const a = q.f; if (Math.abs((a.x0 + a.x1) / 2 - cam.x) > 70) continue; if (!q.cord) this.lay(a.x0, a.y0, a.x1, a.y1, 0, q.i, this.under(run, a), false, L.fall ? L.fall.st === 'tell' ? .5 + .5 * Math.sin(t * 18 - q.i) : 0 : this.ruffle(q.i), !a.live && !L.fall); else if (!L.ramp.P[q.i - 1]?.cord) this.wires(L.ramp.P, L.ramp.P.indexOf(q), t); }
-    if (!gone0) { this.tip(run, t); this.holes(run, t); } this.ends(run, t); this.ring(run, t, dt); this.hooks(run, t, dt, cam); f.end();
+    const gone = L.fall?.stage === 'up'; if (gone) { this.drop(run, t, dt); this.guest(run, t); } else { this.last = null; this.H.lean = 0; } for (const q of gone ? NOBODY : L.ramp?.P || []) { const a = q.f; if (Math.abs((a.x0 + a.x1) / 2 - cam.x) > 70) continue; if (!q.cord) this.lay(a.x0, a.y0, a.x1, a.y1, 0, q.i, this.under(run, a), false, L.fall ? L.fall.st === 'tell' ? .5 + .5 * Math.sin(t * 18 - q.i) : 0 : this.ruffle(q.i), !a.live && !L.fall); else if (!L.ramp.P[q.i - 1]?.cord) this.wires(L.ramp.P, L.ramp.P.indexOf(q), t); }
+    if (!gone0) { this.tip(run, t); this.holes(run, t); } this.ends(run, t); this.ring(run, t, dt); drawHoops(this, run, t, dt); this.hooks(run, t, dt, cam); f.end();
   }
   // Where the first arm begins: rolled up like the tail of a cat, and as calm. The curve is the sim's (curl in sim/arm.js): its first plates
   // carry, so they're road, white edge and all. What comes after that goes dark, and behind.
@@ -228,9 +239,11 @@ export class Arms {
     at(R[0].f.x0, R[0].f.y0, R[0].f.x1, R[0].f.y1, 1.5); for (let i = 1; i < R.length; i++) { const a = R[i - 1], b = R[i]; if (a.cord === b.cord || Math.abs(b.f.x0 - this.H.view.cam.x) > 45) continue; if (b.cord) at(a.f.x1, a.f.y1, a.f.x0, a.f.y0, .6); else at(b.f.x0, b.f.y0, b.f.x1, b.f.y1, .6); }
   }
   // One hook: its palm at (x, y) in hull space, turned by rz, its claws as open as S.o says.
+  // A hit: one bright flash, and then it glows on for as long as he keeps hitting. Seven flashes a second on something this big is more than some people can stand.
   hook(x, y, d, rz, s, S, lit, hot, world, t) {
-    const P = this.H.path, f = this.f, h = P.heading(x); P.at(x, y, d, A); if (world) A.add(this.off); f.W = world ? this.turn : null; K.makeRotationFromEuler(EU.set(0, h, rz, 'YXZ')).scale(X.set(s, s, s)).setPosition(A); const w = hot ? 2.4 : S.w || 1; f.put('palm', K, w);
-    if (lit) { const g = 1.5 + .5 * Math.sin(t * 7); f.put('eye', K, g * .55, g, g * .14); } else f.put('lid', K, w);
+    const P = this.H.path, f = this.f, h = P.heading(x); P.at(x, y, d, A); if (world) A.add(this.off); f.W = world ? this.turn : null; K.makeRotationFromEuler(EU.set(0, h, rz, 'YXZ')).scale(X.set(s, s, s)).setPosition(A); const w = heat(S, hot, t); f.put('palm', K, w);
+    if (lit && S.shut !== undefined) { const k = S.shut, g = lerp(1.9 + .45 * Math.sin(t * 13), .6, k), a = (1 - k) * 1.5 - .02; f.put('eye', K, g * .55, g, g * .14); for (let i = 0; i < 2; i++) f.put('half', Q.makeRotationFromEuler(EU.set(i ? a : -a, 0, i ? Math.PI : 0, 'XYZ')).setPosition(0, 0, HINGE).premultiply(K), w); }
+    else if (lit) { const g = 1.5 + .5 * Math.sin(t * 7); f.put('eye', K, g * .55, g, g * .14); } else f.put('lid', K, w);
     for (let i = 0; i < 5; i++) { const o = S.o[i], back = i === 4, wob = S.feel * o * .16 * Math.sin(t * 6.3 + i * 1.9); Q.makeRotationFromEuler(EU.set(-o * .85 + wob, back ? Math.PI : 0, (back ? .3 : (i - 1.5) * .52) * o + wob * .6, 'ZYX')).setPosition(back ? 0 : (i - 1.5) * .42, -.28, back ? -.3 : .3); if (S.long && i === S.one) Q.scale(Y.set(1 - .12 * S.long, 1 + S.long, 1)); f.put('claw', Q.premultiply(K), w); } f.W = null;
   }
   // want: how many claws should be open, 0 to 5. They go one after the other.
@@ -245,6 +258,24 @@ export class Arms {
   limb(x0, y0, d0, x1, y1, d1, over = 0) {      // over: how high it goes over the top on its way, instead
     const l = Math.hypot(x1 - x0, y1 - y0), n = clamp(Math.round(l / 1.15), 4, 16), sag = Math.min(2.6, l * .2) ; let px = x0, py = y0, pd = d0;
     for (let i = 1; i <= n; i++) { const u = i / n, b = Math.sin(Math.PI * u), x = lerp(x0, x1, u), y = lerp(y0, y1, u) - (over ? -over : y0 < y1 ? -sag : sag) * b * (over ? 1 : .6), d = lerp(d0, d1, u) - .5 * b; this.link(px, py, pd, x, y, d, .34, i, .95); px = x; py = y; pd = d; }
+  }
+  // Above the clouds. He let the last hand go by itself, and now one of the others comes up after him, only its tip, as it lay there on the first
+  // screen: rolled up like the tail of a cat, and as calm. It lies down beside the lift and leans against it for a moment (H.lean). If he shot it, nobody comes.
+  guest(run, t) {
+    const c = run.level.fall.cab, T = c.top || 0; if (run.flags.let !== 'go' || T < .15) return; const f = this.f, P = this.H.path, h = P.heading(c.x), nx = Math.sin(h), nz = Math.cos(h);
+    const up = smooth(.15, 1.75, T), roll = 1 - .2 * smooth(.5, 1.5, T) * smooth(2.6, 1.7, T) + .05 * Math.exp(-3 * Math.max(0, T - 2.4)) * Math.sin(5 * Math.max(0, T - 2.4)), lean = smooth(2.2, 2.8, T), sleep = smooth(2.6, 3.6, T); this.H.lean = lean * Math.exp(-2.2 * Math.max(0, T - 2.6)) * Math.cos(4.5 * Math.max(0, T - 2.6));
+    const at = (x, y, d, v) => { P.at(c.x, c.y + y, d, v); v.x += nz * x; v.z -= nx * x; return v; }; let x = -10.6 + .75 * lean, y = -10.4 - 15 * (1 - up), a = Math.PI / 2 + .12 - .1 * lean, l = 1.75, s = .82, d = -.6 - 4.5 * (1 - up); at(x, y, d, B);
+    for (let i = 0; i < 23; i++) { const k = i - 7; if (k >= 0) { a -= (.4 + .022 * k) * roll + (.012 * Math.sin(t * 1.1 - k * .35) + (k > 9 ? .05 * Math.max(0, Math.sin(t * .8) - .86) * Math.sin(t * 13) : 0)) * sleep; l *= .93; s *= .945; d -= .06; } else a -= .02 + .05 * (1 - up) * Math.sin(t * 2.1 + i * .7);
+      x += Math.cos(a) * l; y += Math.sin(a) * l; at(x, y, d, A); between(A, B, nx, nz, s); f.put(i % 5 === 2 ? 'bare_i' : 'bare', M, .95); f.put('belly', K.copy(M).scale(X.set(1, .7, .92)), 1.5); f.put('back', edge(M, 0, BACK, -.12), .9); f.put('front', edge(M, -1.45, 1.05, .35), 1.05); B.copy(A); }
+    if (T < 1.1 && Math.random() < .5) this.H.view.fx.smoke(c.x - 10.6 + Math.random() * 3 - 1.5, c.y - 7.5, 1, [1.5, 1.32, 1.02], 3, { w: 1.6, op: .3, life: 1.4, vy: 3 });
+  }
+  // It has let go of itself. The free end springs open first, like a whip, over his head; then it tears off the road as well and is gone behind him.
+  unroll(G, t) {
+    const u = G.open, n = Math.max(6, Math.round((Math.PI * 2 - 2 * G.rim) * G.r / 4.1)), st = (Math.PI * 2 - 2 * G.rim) / n, q = clamp((u - .42) / .58, 0, 1), off = q * q, dim = .5 * (1 - .75 * smooth(.45, 1, u));
+    let a = G.a1 + .35 * smooth(0, .5, u) + .9 * off, x = G.x1 - 46 * off, y = G.y1 + 30 * off, d = -1.4 - 30 * off; if (q > 0) { this.H.view.draw.glow(x, y - 1, 2.8, FIRE, .5 * (1 - q), d + .8); if (q < .35 && Math.random() < .6) this.H.view.fx.burst(x, y - 1, 3, FIRE, 9, { life: .5, g: 8 }); }
+    for (let i = 0; i < n; i++) { const late = (1 - i / n) * .32, k = smooth(late, late + .42, u); a += st * (1 - 1.12 * k) + .05 * Math.sin(t * 9 - i * .8) * k * (i / n); const x1 = x + Math.cos(a) * 4.1, y1 = y + Math.sin(a) * 4.1, d1 = d - .35 - 1.2 * k;
+      this.link(x, y, d, x1, y1, d1, 1, i + 3, dim); if (i % 5 === 4) { const N = this.open(this.own ||= {}, 5, .016); N.feel = 1.6; this.hook((x + x1) / 2 + Math.sin(a) * 3.1, (y + y1) / 2 - Math.cos(a) * 3.1, d - .6, a, .9, N, false, false, false, t + i); }
+      x = x1; y = y1; d = d1; }
   }
   // The last hook has let go. For three seconds you can watch it: it falls away from the cable, small and smaller, past the rings
   // and into the storm, and joint after joint it rolls up, like the tip that lay on the deck this morning.
@@ -273,21 +304,30 @@ export class Arms {
   // Its limb grows out of the plate below it, and goes where that goes: up with a wave, down with the whole arm.
   great(run, P, h, t, dt, F) {
     const b = run.boss, D = this.H.view.draw, i = h.i, N = this.open(h, 0, 0), max = h.max || 90, home = h.x0 ?? h.x, on = (N.on ??= Math.max(0, P.findIndex(q => home < q.f.x1))), a = P[on].f, u0 = N.u ??= (home - a.x0) / (a.x1 - a.x0), x0 = lerp(a.x0, a.x1, u0), y0 = lerp(a.y0, a.y1, u0), weak = h.weak ?? !h.dead, burnt = h.dead ? 5 : Math.floor((1 - h.hp / max) * 4.99), tired = b?.ripples ? smooth(38, 50, b.t) : 0;
-    if (h.hold && run.p.caught) { const c = run.p.caught, low = h.hold.down || 0; for (let k = 0; k < 5; k++) N.o[k] = low > .7 ? smooth(.7 + k * .04, .9 + k * .025, low) : Math.max(0, N.o[k] - dt * 20); N.feel = 0;      // sets him down, and only then opens, one finger after the other
-      this.hook(c.x, c.y + .85, .1, .1 * Math.sin(t * 6), .95, N, false, false, false, t); this.limb(x0 + (i % 2 ? .5 : -.5), y0 - .9, -2.2, c.x, c.y + 1.85, .05); return; }
+    // Hit by a hump, he flies, and one that he has shot loose comes up from below, behind the arm and over him, and catches him. It sets him down,
+    // and only then opens, one finger after the other. h.come: on its way, h.hold: it has him.
+    if (h.come || h.hold && run.p.caught) { const c = h.come || run.p.caught, u = h.come ? smooth(0, 1, h.come.k) : 1, v = 1 - u, low = h.hold?.down || 0, rx = x0 + (i % 2 ? .5 : -.5); if (!N.up) { N.up = true; N.hx = N.lx ?? h.x; N.hy = N.ly ?? y0 - 4; N.hd = N.ld ?? -3.3; }
+      for (let k = 0; k < 5; k++) N.o[k] = h.come ? Math.min(1, N.o[k] + dt * 7) : low > .7 ? smooth(.7 + k * .04, .9 + k * .025, low) : Math.max(0, N.o[k] - dt * 11); N.feel = h.come ? .5 : 0; N.w = 1;
+      const px = v * v * N.hx + 2 * u * v * lerp(N.hx, c.x, .55) + u * u * c.x, py = v * v * N.hy + 2 * u * v * (y0 + 7.5) + u * u * (c.y + 1.3), d = lerp(N.hd, .1, u * u); N.bx = px; N.by = py; N.bd = d; N.bk = 1;
+      this.hook(px, py, d, (h.come ? .5 * Math.sin(u * Math.PI) * Math.sign(N.hx - c.x || 1) : .1 * Math.sin(t * 6)), lerp(1.35, 1, u), N, false, false, false, t); this.limb(rx, y0 - .9, -2.2, px, py + lerp(1.4, 1, u), d - .05, 1.8 * u); return; }
+    N.up = false;
     if (h.dead) N.dead += dt; const pull = h.st === 'tell' ? h.open * (1 - h.open) * 4 : 0;
-    for (let k = 0; k < 5; k++) { const n = (k + i) % 5; let to; if (h.open === undefined) to = h.dead || (1 - h.hp / max) * 4.99 > k ? 1 : 0; else { const u = clamp(h.open * 5 - n, 0, 1); to = h.dead ? (N.dead < .5 ? 1 : .42 + .16 * Math.sin(k * 2.3 + i)) : u < .5 ? .34 * Math.sin(u * 2 * Math.PI) : smooth(.5, 1, u); if (k < burnt) to = Math.max(to, .58 + .08 * Math.sin(t * 2.1 + k * 2 + i)); } N.o[k] += clamp(to - N.o[k], -dt * (h.dead ? 1.6 : 22), dt * (h.st === 'tell' ? 9 : 14)); }
+    for (let k = 0; k < 5; k++) { const n = (k + i) % 5; let to; if (h.open === undefined) to = h.dead || (1 - h.hp / max) * 4.99 > k ? 1 : 0; else { const u = clamp(h.open * 5 - n, 0, 1); to = h.dead ? (N.dead < .5 || N.bk > .45 ? 1 : .42 + .16 * Math.sin(k * 2.3 + i)) : u < .5 ? .34 * Math.sin(u * 2 * Math.PI) : smooth(.5, 1, u); if (k < burnt) to = Math.max(to, .58 + .08 * Math.sin(t * 2.1 + k * 2 + i)); } N.o[k] += clamp(to - N.o[k], -dt * (h.dead ? 1.6 : 22), dt * (h.st === 'tell' ? 9 : 14)); }
     N.feel = h.dead ? .12 + Math.exp(-1.6 * N.dead) : h.st === 'open' || h.st === 'last' ? .9 : .15 + pull * .3;
     const m = b?.reach?.h === h ? b.reach : null, sx = x0 + (i % 2 ? .5 : -.5), shiver = h.dead ? 0 : (pull * .05 + tired * .035) * Math.sin(t * 47 + i * 2);
     let down = m ? m.st === 'mark' ? smooth(.1, .85, m.k) : m.st === 'up' ? smooth(1, .15, m.k) : 1 : 0, px = h.x + shiver, py = h.y + h.h / 2 - pull * .12, d = lerp(-1.1, .1, down), rz = Math.PI * (1 - down) + .03 * Math.sin(t * 1.3 + i) + shiver * .6;
+    // The fight begins: five hands shoot up from under the arm and grab the ring, one after the other, open, and then shut.
+    let k0 = 1; if (!F && !h.dead && (N.born ?? 0) < 1) { N.born = (N.born || 0) + dt; const s = N.born - i * .075; k0 = smooth(0, .3, s); if (s < .42) { const v = 1 - k0; for (let k = 0; k < 5; k++) N.o[k] = 1 - smooth(.3, .4, s); px = lerp(px, sx, v); py = lerp(py, y0 - 3.2, v * v); d = lerp(d, -3.6, v); rz += (i % 2 ? 1 : -1) * .9 * v; N.feel = 1; } }
     if (!h.dead) { N.px = px; N.py = py; N.d = d; N.down = down; }
     else if (N.px !== undefined) {      // it goes limp, tips over backwards, off the road, and swings below from its own limb. Nothing stays standing where he runs
       const s = N.dead, sw = .6 * Math.exp(-.8 * Math.max(0, s - .6)) * Math.cos(2.9 * s + i) * smooth(.35, .9, s) + (F ? .22 : .05) * Math.sin(t * (F ? 2.4 : 1.1) + i), l = 3.9 + .5 * (i % 2), f = clamp((s - .14) / .56, 0, 1);
       down = lerp(N.down, 1, smooth(.1, .7, s)); px = lerp(N.px, sx + Math.sin(sw) * l, smooth(.1, .75, s)); py = lerp(N.py, y0 - .9 - Math.cos(sw) * l, f * f); d = lerp(N.d, -3.3, smooth(0, .34, s)); rz = Math.PI * (1 - down) + sw;
+      if (N.bk > 0) { N.bk = Math.max(0, N.bk - dt / .7); const k = N.bk; d = lerp(d, N.bd, smooth(.45, 1, k)); px = lerp(px, N.bx, smooth(.1, .9, k)); py = lerp(py, N.by + 1.2 * smooth(1, .7, k), smooth(0, .68, k)); rz *= 1 - k; }      // back over the edge, and down again to where it hung
+      N.lx = px; N.ly = py; N.ld = d;
     }
     const no = this.H.noes?.[i] || 0; if (no) { this.H.noes[i] = Math.max(0, no - dt * 4); N.w = 1 + .5 * no; } else N.w = 1; if (no && !h.dead) px += .07 * no * Math.sin(t * 71 + i);      // a shot on a shut fist: it only grips tighter
     this.hook(px, py, d, rz, 1.35 - .07 * no, N, weak && !h.dead, h.flash > 0 && !h.dead, false, t);
-    const up = lerp(-1.35, 1.4, down); if (down > .02) this.limb(sx, y0 - .9, -2.2, px, py + up, d - .1, h.dead ? 2.6 * N.down * (1 - smooth(0, .5, N.dead)) : 2.6 * down); else this.arm(sx, y0 - .9, -2.7, px, py + up, d - .1, [(i % 2 ? .5 : -.5) + (px - sx) * .1, .1, -.5], false, 1.5);
+    const up = lerp(-1.35, 1.4, down); if (k0 < .02) return; if (down > .02) this.limb(sx, y0 - .9, -2.2, px, py + up, d - .1, h.dead ? 2.6 * N.down * (1 - smooth(0, .5, N.dead)) : 2.6 * down); else this.arm(sx, y0 - .9, -2.7, px, py + up, d - .1, [(i % 2 ? .5 : -.5) + (px - sx) * .1, .1, -.5], false, 1.5);
     if (weak && !h.dead) D.glow(px, py, (1.9 + .2 * Math.sin(t * 7 + i)) * (h.open === undefined ? 1 : smooth(.5, .9, h.open)), GREEN, .3, .5);
   }
   hooks(run, t, dt, cam) {
@@ -311,8 +351,11 @@ export class Arms {
       // Nobody shoots. It moves a finger: the first one, twice, as if it were counting; later another, and that one takes longer to come back.
       for (let k = 0; k < 2; k++) { const u = w - LET.signs[k], i = k ? 2 : 0; if (u > 0 && u < 1.5) N.o[i] = Math.max(N.o[i], k ? .62 * smooth(0, .35, u) * smooth(1.5, .9, u) : .55 * Math.max(0, Math.sin(u * 8.4)) * smooth(1.25, 1.12, u)); }
       // And once, if he has never hurt it: one finger comes all the way down and touches the floor beside him. The others hold on.
+      // Its eye: wide open and flickering as long as it doesn't know what he'll do. The longer he leaves it alone, the further the lids come down
+      // (c.calm); in between it shuts it once, slowly, and opens it again, as a cat does. One shot and it's wide open again.
+      const blink = Math.max(0, 1 - Math.abs(w - LET.signs[1] - 1.05) / .42), lids = Math.max(.8 * smooth(.04, .9, c.calm || 0), smooth(0, .8, blink)); N.shut = c.hook.flash > 0 ? 0 : damp(N.shut ?? 0, lids, lids < (N.shut ?? 0) - .3 && !blink ? 24 : 9, dt);
       const q = c.touch || 0, right = (c.at ?? 0) > c.hook.x; N.one = right ? 3 : 0; N.long = q * 1.06; if (q) N.o[N.one] = lerp(N.o[N.one], .12, q); const hx = lerp(c.hook.x, (c.at ?? c.hook.x) - (right ? .72 : -.72), q), hy = c.hook.y + .9 - .5 * q;
-      this.hook(hx, hy, .1, 0, 1.15, N, !c.hook.dead && !c.hook.ghost, c.hook.flash > 0 && !c.hook.dead, false, t); const e = F.P.at(-1).f; this.arm(e.x1 - .3, e.y1 - .8, -.9, hx, hy + 1, .05, [-.2, 1.3, -.2], false, 1.4); if (!c.hook.dead && !c.hook.ghost) D.glow(hx, hy, 1.9, GREEN, .34, .6); }
+      this.hook(hx, hy, .1, 0, 1.15, N, !c.hook.dead && !c.hook.ghost, c.hook.flash > 0 && !c.hook.dead, false, t); const e = F.P.at(-1).f; this.arm(e.x1 - .3, e.y1 - .8, -.9, hx, hy + 1, .05, [-.2, 1.3, -.2], false, 1.4); if (!c.hook.dead && !c.hook.ghost) D.glow(hx, hy, 1.9 - .7 * N.shut, GREEN, .38 * (1 - .8 * N.shut), .6); }
   }
   // A tear in the falling arm: only a few thin cables are left, and they hang right through. Nobody can take that for a bridge.
   wires(P, i, t) {

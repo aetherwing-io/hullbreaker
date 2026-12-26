@@ -10,6 +10,8 @@
 #touch .btn,#touch .zone{transition:opacity .2s}#touch .btn.dn,#touch .zone.dn{transition:none}#touch .btn.thin,#touch .btn.purge[class*=" c"].thin{opacity:.32}#touch .zone.thin{opacity:.18}
 /* A thumb hides what it's on, so it gets a ring it can't cover. */
 .spot{background:rgba(255,154,60,.75);opacity:0;transition:opacity .18s}.spot:before{content:"";position:absolute;inset:3px;background:rgba(7,18,24,.55);clip-path:inherit}.spot.on{opacity:.8;transition:none}
+/* Where a cell would fly, for the moment THROW still knows where he aimed. */
+.toss{position:absolute;left:0;top:0;width:100px;height:6px;margin-top:-3px;transform-origin:0 50%;clip-path:polygon(0 50%,12% 0,100% 40%,100% 60%,12% 100%);background:linear-gradient(90deg,var(--bone),var(--c) 45%,transparent);opacity:0;transition:opacity .12s;pointer-events:none}.toss.on{opacity:.75}
 .aimer{opacity:0;transition:opacity .12s}.aimer.on{opacity:1;transition:none}.aimer svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--orange);stroke-width:4.5}.aimer .tip{fill:var(--orange);stroke:none}
 .zone.hint{opacity:1;animation:none}.zone.hint i{opacity:1;animation:hint .6s steps(2) infinite}
 /* The first time on a tablet: ghost thumbs. See ghosts.js. */
@@ -36,6 +38,7 @@ body:not(.tablet)[data-scheme=touch] .line:not(.high){margin-left:23vw;margin-ri
 /* ---- MOVE THE BUTTONS */
 [data-ui=arrange] #touch{display:block}[data-ui=arrange] #touch .zone,[data-ui=arrange] #touch .btn{opacity:1}[data-ui=arrange] #touch .btn.pause{opacity:0}#touch .grab{background:var(--orange)}
 .arrange{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:1.7rem;letter-spacing:.08em}
+.tablet .arrange{top:19%}   /* above the thumbs: in the middle DONE lay on THROW */
 .arrange b{display:block;font-family:"Hull Heavy";font-weight:400;font-size:2.3rem;letter-spacing:0;line-height:1.1;white-space:nowrap;text-shadow:0 .1em 0 rgba(7,18,24,.85),0 0 .6em rgba(7,18,24,.9)}
 .arrange div{display:flex;justify-content:center;gap:.8rem;margin-top:1.4rem}.arrange button{min-height:44px;padding:.75em 1em .65em;background:rgba(7,18,24,.86);color:var(--bone)}.arrange button.dn{background:var(--orange);color:var(--ink)}
 
@@ -44,6 +47,7 @@ body:not(.tablet)[data-scheme=touch] .line:not(.high){margin-left:23vw;margin-ri
 .moves dt{font-size:1em;letter-spacing:.08em}.moves dd{margin:0;opacity:.7}.moves .k{display:flex;align-items:center;gap:.25em;opacity:1}.moves .k i{font-style:normal;font-size:1.4em;line-height:1;opacity:.85}.moves .k .then{font-size:.72em}
 .moves .key,.moves .pad{font-size:.85em;letter-spacing:0}.moves .mouse{height:1.9em}.moves .way{width:1.5em;height:1.5em;fill:var(--orange)}
 /* Very wide screens have height to spare for it. */
+@media (max-width:700px){.moves{gap:.5em .7em;letter-spacing:.05em}.moves dt{letter-spacing:.05em}}   /* the smallest phone: the longest line ended outside the picture */
 @media (min-aspect-ratio:2/1) and (min-height:700px){.moves{font-size:min(2rem,3.55vh);gap:.25em .9em}.news.news{font-size:min(1.8rem,4.1vh)}.news.news .clip{width:28.5vh}#pause .how .pm{zoom:1.25}}
 /* A page to read wants a quieter picture behind it. And while the game waits, the titan's words do too. */
 #pause.book:before{background:linear-gradient(98deg,rgba(4,11,15,.95) 0 40%,rgba(4,11,15,.84) 40.200%)}#pause.book .moves dd:not(.k),#pause.book .moves dt{opacity:.88}

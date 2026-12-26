@@ -9,6 +9,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 const ids = process.argv.slice(2).filter(a => !a.startsWith('--')), IDS = ids.length ? ids : ORDER;   // node tools/promises.mjs nausea: only that one
 const DUEL = !process.argv.includes('--rest'), REST = !process.argv.includes('--duel');   // the duel room takes longer than all the others, so check.mjs runs it alongside
 const broken = [], done = () => { if (broken.length) { console.log('BROKEN: ' + broken.join('; ')); process.exit(1); } };
+// No STOP signs, nowhere: the only thing written on the hull is one arrow to the way up. Every level and arena, and every line of code that could draw or load one.
+if (DUEL === REST) { const bad = []; for (const id of Object.keys(LEVELS)) { let L; try { L = LEVELS[id](); } catch { continue; } for (const q of L.props || []) if (/banner|strung/i.test(q.k) || typeof q.text === 'string' && q.text !== '<UP') bad.push(`${id}: ${q.k} ${q.text || ''}`); }
+  const root = new URL('../', import.meta.url), files = d => readdirSync(new URL(d, root), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(d + e.name + '/') : /\.js$/.test(e.name) ? [d + e.name] : []);
+  for (const f of ['index.html', ...files('src/')]) if (/\bSTOP\b|ending\/(stop|banner)|banner_[ab]\b/.test(readFileSync(new URL(f, root), 'utf8'))) bad.push(f);
+  if (bad.length) broken.push('a STOP sign is back (' + bad.slice(0, 4).join(', ') + ')'); console.log(`STOP signs: ${bad.length}`); }
+if (process.argv.includes('--signs')) { done(); process.exit(0); }   // that one also reads the display, so check.mjs runs it by itself, after every change
 // Jump at the duel room from below, anywhere: it never starts with RIG outside.
 if (DUEL) { const FLOOR = 122.8, A = new Run(LEVELS.sepsis(), { seed: 1 }).level.arena; let n = 0, out = 0;
   for (let x = A.in - 8; x < A.in + 33; x += 1.7) for (let y = FLOOR - 7; y < FLOOR - .2; y += 1.3) for (const vx of [-9, 9]) { const run = new Run(LEVELS.sepsis(), { seed: 1, from: { x, y, i: 4 } }), p = run.p; run.god = true; run.foes.length = 0; Object.assign(p, { x, y, vy: 21, vx, st: 'air', on: null, air: 1, airDash: 1 }); let t0 = null;
@@ -58,11 +64,6 @@ for (let a = 0; a < 40; a += 2) for (let b = 4; b < 90; b += 3) for (let c = 2; 
 // A shield knocked out of its bearer's hands lies there for a moment and goes. It used to stay, and was drawn larger every second.
 { let stay = 0; for (const id of IDS) { const L = LEVELS[id](), run = new Run(L, { seed: 3, from: L.start }); run.god = true; for (let i = 0; i < 60; i++) run.step({ x: 0, y: 0 }); const b = bolt(run, 'slab', run.p.x + 1, run.p.y + .12, 0, 0, { r: .1, life: 9, through: true, stay: true, harmless: true, air: true, dir: 1, rot: 0, w: 1.15, seed: 1 }); for (let i = 0; i < 1300; i++) { run.step({ x: 0, y: 0 }); run.events.length = 0; } if (run.bolts.includes(b)) stay++; }
   if (stay) broken.push('a dropped shield never goes'); console.log(`dropped shields gone in time: ${IDS.length - stay} of ${IDS.length}`); }
-// No STOP signs, nowhere: the only thing written on the hull is one arrow to the way up. Every level and arena, and every line of code that could draw or load one.
-{ const bad = []; for (const id of Object.keys(LEVELS)) { let L; try { L = LEVELS[id](); } catch { continue; } for (const q of L.props || []) if (/banner|strung/i.test(q.k) || typeof q.text === 'string' && q.text !== '<UP') bad.push(`${id}: ${q.k} ${q.text || ''}`); }
-  const root = new URL('../', import.meta.url), files = d => readdirSync(new URL(d, root), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(d + e.name + '/') : /\.js$/.test(e.name) ? [d + e.name] : []);
-  for (const f of ['index.html', ...files('src/')]) if (/\bSTOP\b|ending\/(stop|banner)|banner_[ab]\b/.test(readFileSync(new URL(f, root), 'utf8'))) bad.push(f);
-  if (bad.length) broken.push('a STOP sign is back (' + bad.slice(0, 4).join(', ') + ')'); console.log(`STOP signs: ${bad.length}`); }
 // Whatever stuns an enemy, it keeps its place. A Y-wing that had never crashed before lost its own, and its neighbours' with it: they were gone, and Chrome's sound stood still.
 { const gone = []; let n = 0; for (const k in FOES) { if (k === 'part') continue; const L = LEVELS.itch(), run = new Run(L, { seed: 3, from: L.start }); run.god = true; for (let i = 0; i < 60; i++) run.step({}); const f = run.addFoe(k, run.p.x + 5, run.p.y + 4, {}); if (!f) continue; for (let i = 0; i < 60; i++) run.step({}); if (!Number.isFinite(f.x + f.y)) continue; f.stun = .5; n++; for (let i = 0; i < 300; i++) { run.step({}); run.events.length = 0; } if (!Number.isFinite(f.x + f.y)) gone.push(k); }
   if (gone.length) broken.push('stunned and nowhere: ' + gone.join(', ')); console.log(`stunned enemies that keep their place: ${n - gone.length} of ${n}`); }

@@ -1,6 +1,7 @@
 import { shoot, spawn, fired, hits } from './index.js';
-import { alive, fair, feels, mid, touches, within, due, nip, ignite, shove, seek, capsuleAt, reach, near, poke, swat, steer, latch, crawl, deck, wayOf, brittle, obstacle } from './kit.js';
+import { alive, fair, feels, mid, touches, within, due, nip, ignite, shove, seek, capsuleAt, reach, near, poke, swat, steer, latch, crawl, deck, wayOf, brittle, meant } from './kit.js';
 import { kick, flying } from './rivet.js';
+import { clear } from './round.js';
 import { plant, floorUnder } from './burn.js';
 import { clamp, hypot, angDiff } from '../../core/math.js';
 
@@ -33,7 +34,9 @@ export const guns = {
     fire(run, g, dt, hold, m) {
       if (!hold || g.t > 0) return;
       g.t = .47;
-      shoot(run, m, 'saw', 'RS', m.a, SAW.v, { life: 3.2, r: .5, still: true, harmless: true, foe: seek(run, m.ex, m.ey, m.a, { range: 19, cone: SAW.lean, turn: 30 }), bit: new Map(), left: SAW.bites, air: 0, ran: 0, look: 0, slow: 0 });
+      const foe = seek(run, m.ex, m.ey, m.a, { range: 19, cone: SAW.lean, turn: 30 });
+      const w = foe ? null : meant(run, m, 'RS');
+      shoot(run, m, 'saw', 'RS', w ? Math.atan2(w.y - m.y, w.x - m.x) : m.a, SAW.v, { life: 3.2, r: .5, still: true, harmless: true, foe, cut: w?.o, bit: new Map(), left: SAW.bites, air: 0, ran: 0, look: 0, slow: 0 });
       const all = run.shots.filter(s => s.k === 'saw' && !s.gone);
       for (let i = 0; i < all.length - 6; i++) all[i].t = Math.max(all[i].t, all[i].life - .15);
       kick(run, .8);
@@ -47,7 +50,7 @@ export const guns = {
       if (!hold || g.t > 0) return;
       g.t = .62;
       // Through decks, like rivets: or every shot at something below him goes off at his own feet.
-      for (let i = 0; i < 9; i++) shoot(run, m, 'flak', 'RB', m.a + (i / 8 - .5) * .5 + run.rng.range(-.04, .04), 34 + run.rng.range(-7, 5), { dmg: 4, life: .3 + run.rng.range(0, .12), r: .26 });
+      for (let i = 0; i < 9; i++) shoot(run, m, 'flak', 'RB', m.a + (i / 8 - .5) * .42 + run.rng.range(-.04, .04), 34 + run.rng.range(-7, 5), { dmg: 4, life: .44 + run.rng.range(0, .14), r: .26 });
       p.recoil = 1;
       // The kick is a move. Down is a jump, forward is a hop back.
       if (p.on || flying(p)) {
@@ -108,7 +111,7 @@ export const guns = {
       g.go = (g.go || 0) - dt;
       if (mine.length && g.go <= 0) {
         // Three stay home as a guard, unless something's in RIG's face, he lets go, or there's only a wall to burn down.
-        const wall = !seek(run, m.ex, m.ey, m.a, { range: 19 }) && obstacle(run, m, 14, 'SB'), free = !g.down || mine.length > 3 || wall || run.foes.some(f => touches(f, m.ex, m.ey, 5.2)), s = free && mine.find(q => q.t > .14 && !run.T.solid(q.x, q.y));
+        const wall = !seek(run, m.ex, m.ey, m.a, { range: 19 }) && meant(run, m, 'SB'), free = !g.down || mine.length > 3 || wall || run.foes.some(f => touches(f, m.ex, m.ey, 5.2)), s = free && mine.find(q => q.t > .14 && !run.T.solid(q.x, q.y));
         if (s) {
           const cap = run.time - (g.capAt ?? -9) > .5 ? capsuleAt(run, m.ex, m.ey, m.a, 14) : null, f = cap ? null : seek(run, m.ex, m.ey, m.a, { range: g.down && mine.length < 7 ? 11 : 19, turn: 4 }), w = cap || f ? null : wall;
           if (cap) g.capAt = run.time;
@@ -178,7 +181,7 @@ function prey(run, s, range, cone = 9) {
   for (const f of run.foes) {
     if (!fair(run, f) || !fresh(s, f) || !feels(run, f)) continue;
     const y = mid(f), d = hypot(f.x - s.x, y - s.y), off = cone < 4 ? Math.abs(angDiff(a, Math.atan2(y - s.y, f.x - s.x))) : 0; if (d > range || off > cone) continue;
-    const q = d + off * 30 + (f.weak ? -5 : f.part ? 12 : 0); if (q < bs && run.sees(s.x, s.y, f.x, y)) { bs = q; best = f; }
+    const q = d + off * 30 + (f.weak ? -5 : f.part ? 12 : 0); if (q < bs && clear(run, s.x, s.y, f)) { bs = q; best = f; }
   }
   return best;
 }
@@ -224,17 +227,17 @@ function choose(run, m, M) {
     const off = Math.max(0, Math.abs(angDiff(m.a, Math.atan2(y - m.ey, f.x - m.ex))) - Math.atan(Math.max(f.w, f.h) * .5 / (d || 1))); if (off > CLAP.cone) continue;
     let n = 0; for (const q of M) if (q.f === f) n++;
     const s = off * 14 + d * .2 + n * 1.6 + (f.weak ? -6 : f.part ? 6 : 0);
-    if (s < bs && n < enough(run, f) && run.sees(m.ex, m.ey, f.x, y)) { bs = s; best = f; }
+    if (s < bs && n < enough(run, f) && clear(run, m.ex, m.ey, f)) { bs = s; best = f; }
   }
   if (best) return { f: best, x: best.x, y: mid(best), lost: 0 };
   if (M.some(q => !q.w)) return null;
   const c = !M.length && capsuleAt(run, m.ex, m.ey, m.a, 14); if (c) return { c, x: c.x, y: c.y, lost: 0 };
-  const w = obstacle(run, m, 14, 'AS'); return w && (!M.length || M[0].w.o === w.o) ? { w, x: w.x, y: w.y, lost: 0 } : null;
+  const w = meant(run, m, 'AS'); return w && (!M.length || M[0].w.o === w.o) ? { w, x: w.x, y: w.y, lost: 0 } : null;
 }
 // A mark goes with whoever wears it, and lasts while RIG can see them, or could a moment ago.
 function stands(run, m, q, dt) {
   if (q.f) { if (!alive(q.f) || !feels(run, q.f)) return false; q.x = q.f.x; q.y = mid(q.f); } else if (q.c) { if (q.c.gone || q.c.wait > 0) return false; q.x = q.c.x; q.y = q.c.y; } else if (!q.w.o.live) return false;
-  q.lost = q.w || run.sees(m.ex, m.ey, q.x, q.y) ? 0 : q.lost + dt; return q.lost < .35;
+  q.lost = q.w || (q.f ? clear(run, m.ex, m.ey, q.f) : run.sees(m.ex, m.ey, q.x, q.y)) ? 0 : q.lost + dt; return q.lost < .35;
 }
 // One bolt, from the gun to the nearest, from there to the next.
 function clap(run, g, m, M) {
@@ -244,7 +247,7 @@ function clap(run, g, m, M) {
   const hurt = bite(n, left.length);
   for (let at = P[0]; left.length; ) {
     let k = 0, bd = Infinity; left.forEach((q, i) => { const d = hypot(q.x - at.x, q.y - at.y); if (d < bd) { bd = d; k = i; } });
-    const q = left.splice(k, 1)[0]; if (!q.w && !run.sees(at.x, at.y, q.x, q.y) && !run.sees(m.ex, m.ey, q.x, q.y)) continue;
+    const q = left.splice(k, 1)[0]; if (!q.w && !run.sees(at.x, at.y, q.x, q.y) && !run.sees(m.ex, m.ey, q.x, q.y) && !(q.f && clear(run, m.ex, m.ey, q.f))) continue;
     swat(run, 'AS', at.x, at.y, q.x, q.y, .4, 10); P.push({ x: q.x, y: q.y, n: q.n });
     if (q.f) { run.strike(q.f, hurt * q.n, 'AS', { x: q.x, y: q.y, vx: (q.x - at.x) * 4, vy: (q.y - at.y) * 4, k: 'clap' }); q.f.flash = Math.min(q.f.flash, .04); if (q.f.dead) kills++; }
     else if (q.c) poke(run, q.x, q.y, q.x, q.y); else run.crack(q.w.o, hurt * q.n);
@@ -346,7 +349,7 @@ export const shots = {
         s.decks = s.foe ? 0 : 2; s.x += s.vx * dt; s.y += s.vy * dt;
       }
       // A wall that can break, it saws into before it runs on.
-      if (s.o && brittle(run, s.o)) { const n = s.bit.get(s.o) || 0; if (n < 6) { s.slow = .07; if (run.frame % 9 === 0) { s.bit.set(s.o, n + 1); run.crack(s.o, 4.5); run.emit('spark', { x: s.cx, y: s.cy, nx: s.nx, ny: s.ny, els: 'RS', saw: true }); } } }
+      if (s.o && (s.o === s.cut && s.o.live && s.o.hp > 0 || brittle(run, s.o))) { const n = s.bit.get(s.o) || 0; if (n < 6) { s.slow = .07; if (run.frame % 9 === 0) { s.bit.set(s.o, n + 1); run.crack(s.o, 4.5); run.emit('spark', { x: s.cx, y: s.cy, nx: s.nx, ny: s.ny, els: 'RS', saw: true }); } } }
       for (const f of run.foes) {
         if (f === s.skip && s.skipT > 0 || !fresh(s, f) || !touches(f, s.x, s.y, s.r) || f.shy === true && !fair(run, f)) continue;
         // On its way to a soft spot it doesn't stop for the armour beside it.
@@ -369,7 +372,12 @@ export const shots = {
   },
 
   flak: {
-    step(run, s, dt) { const k = Math.exp(-2.2 * dt); s.vx *= k; s.vy *= k; },
+    step(run, s, dt) {
+      const k = Math.exp(-1.6 * dt); s.vx *= k; s.vy *= k;
+      // It goes off when it's close, as flak does: whoever it's about to miss, it bursts beside.
+      let bd = NIGH; for (const f of run.foes) { if (!alive(f) || f.hidden === true) continue; const d = hypot(Math.max(0, Math.abs(f.x - s.x) - f.w * .5), Math.max(0, Math.abs(mid(f) - s.y) - f.h * .5)); if (d < bd) bd = d; }
+      if (s.nigh !== undefined && bd > s.nigh + .01) return crump(run, s); s.nigh = bd < NIGH ? bd : undefined;
+    },
     hit(run, s, f, h) { run.strike(f, s.dmg, s.els, { ...h, vx: s.vx, vy: s.vy, k: 'flak' }); shove(run, f, Math.sign(s.vx) * .12, 1); s.not = f; crump(run, s); },
     wall(run, s) { crump(run, s); },
     end(run, s) { crump(run, s); },
@@ -395,7 +403,7 @@ export const shots = {
         return;
       }
       // At a wall that can burn: straight to the spot in the sights, however narrow the passage.
-      if (s.wall && !brittle(run, s.wall.o, 'SB')) s.wall = null;
+      if (s.wall && !(s.wall.o.live && s.wall.o.hp > 0)) s.wall = null;
       if (s.wall) {
         const w = s.wall, dx = w.x - s.x, dy = w.y - s.y, d = hypot(dx, dy), v = Math.min(29, 14 + s.t * 60); s.free = true;
         if (d < v * dt + .2) { s.x = w.x; s.y = w.y; run.crack(w.o, s.dmg); shots.firefly.wall(run, s, w); return; }
@@ -414,15 +422,16 @@ export const shots = {
       if (s.half) { run.emit('pop', { x: h.x, y: h.y, r: .5, els: 'SB', k: 'firefly', half: true }); return; }
       const g = floorUnder(run, h.x, h.y, 3.4); if (g) plant(run, h.x, g.y, g.o, 'SB', 4).creep = true;
       // Half of it goes on to somebody else.
-      let next = null, bd = 7; for (const q of run.foes) if (q !== f && fair(run, q)) { const d = hypot(q.x - h.x, mid(q) - h.y); if (d < bd && run.sees(h.x, h.y, q.x, mid(q))) { bd = d; next = q; } }
+      let next = null, bd = 7; for (const q of run.foes) if (q !== f && fair(run, q)) { const d = hypot(q.x - h.x, mid(q) - h.y); if (d < bd && clear(run, h.x, h.y, q)) { bd = d; next = q; } }
       if (next) { const a = Math.atan2(mid(next) - h.y, next.x - h.x) + run.rng.sign() * 1.1; spawn(run, 'firefly', 'SB', h.x, h.y, Math.cos(a) * 15, Math.sin(a) * 15, { life: 1.3, r: .22, dmg: 3.4, half: true, foe: next, aim: a, seed: run.rng.next(), seen: new Set([f]) }); }
       run.emit('pop', { x: h.x, y: h.y, r: .8, els: 'SB', k: 'firefly' });
     },
     wall(run, s, w) { s.gone = true; if (w.ny > .5 && w.o) plant(run, w.x, w.y, w.o, 'SB', 3.4); run.emit('pop', { x: w.x, y: w.y, r: .8, els: 'SB', k: 'firefly' }); },
   },
 };
+const NIGH = 1.1;   // so close, and going away again: it bursts
 function crump(run, s) {
   s.gone = true;
-  for (const f of within(run, s.x, s.y, 1.5)) if (f !== s.not) { run.strike(f, 3.1, 'B', { x: f.x, y: mid(f), vx: (f.x - s.x) * 9, vy: 6, k: 'flak' }); shove(run, f, Math.sign(f.x - s.x) * .1, 1); }
-  run.emit('pop', { x: s.x, y: s.y, r: 1.35, els: 'RB', k: 'flak' });
+  for (const f of within(run, s.x, s.y, 2.1)) if (f !== s.not) { run.strike(f, 3.6, 'B', { x: f.x, y: mid(f), vx: (f.x - s.x) * 9, vy: 6, k: 'flak' }); shove(run, f, Math.sign(f.x - s.x) * .1, 1); }
+  run.emit('pop', { x: s.x, y: s.y, r: 1.7, els: 'RB', k: 'flak' });
 }

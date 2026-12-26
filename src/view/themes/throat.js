@@ -560,7 +560,10 @@ BLOCKS.jam = (H, m, b, own) => {
 BLOCKS.cheek = (H, m, b) => {
   const w = (b.x1 - b.x0) / 2, h = b.y1 - b.y0; m.at((b.x0 + b.x1) / 2, b.y0, 0);
   m.box('plate_dark', -w, 0, -3.4, w, h, .9, .1, { top: 'deck_calm', tint: 1.5 });
-  m.plate('painted', [[-w + .02, .35], [-w + .3, .05], [w - .3, .05], [w - .02, .35], [w - .02, h - .5], [w - .35, h - .06], [-w + .35, h - .06], [-w + .02, h - .5]], .7, 1.3, .16, { tint: 2 });
+  m.plate('painted', [[-w + .02, .35], [-w + .3, .05], [w - .3, .05], [w - .02, .35], [w - .02, h - .62], [w - .3, h - .3], [-w + .3, h - .3], [-w + .02, h - .62]], .7, 1.3, .16, { tint: 3 });
+  // It's a wall, and its top carries: so it has the head and the white edge of a floor, and where it stands on one, a foot.
+  m.box('trim', -w - .14, h - .24, -3.4, w + .14, h, 1.5, .05, { tint: 1.9, top: 'deck' }); H.lip(m, -w - .14, w + .14, h, 1.52); H.lip(m, -w - .14, w + .14, h + .004, 1.5);
+  if (H.level.floors.some(f => f.x0 < b.x0 && f.x1 > b.x1 && Math.abs(f.y0 - b.y0) < .3)) m.box('plate_dark', -w - .34, 0, -3.4, w + .34, .34, 1.5, .1, { tint: 1.6 });
   for (const y of [.7, h * .5, h - .8]) { m.box('bronze', -w - .08, y - .13, -.9, w + .08, y + .13, 1.42, .05, { tint: 1.3 }); m.bolt(0, y, 1.42, .11); }
   for (const s of [-1, 1]) for (let y = .4; y < h - .3; y += .6) m.box('bronze', s > 0 ? w - .02 : -w - .09, y, -.7, s > 0 ? w + .09 : -w + .02, y + .1, .7, .03, { tint: 1.3 });
   m.at();

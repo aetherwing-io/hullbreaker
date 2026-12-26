@@ -2,7 +2,7 @@ import { DIAGNOSIS } from '../sim/run.js';
 import { gunSpec } from '../sim/guns/index.js';
 import { clamp, damp, lerp } from '../core/math.js';
 import { $, kick, commas } from './dom.js';
-import { glyph } from './glyphs.js';
+import { glyph, turn } from './glyphs.js';
 
 const BOSS = { hand: 'THE HAND', macrophage: 'MACROPHAGE', wyrm: 'WYRM', killer: 'KILLER T', face: 'THE FACE' };
 // Each element has a sign as well as a colour: the ones the cells carry (view/draw.js).
@@ -20,6 +20,8 @@ const HALF = { a: 'M18 2H61V48H18L4 34V16z', b: 'M63 2H106L120 16V34L106 48H63z'
 // Two of them in a row face each other, like the halves they are. dead: it has a scab on it.
 export const cell = (c, s = 'a', dead) => `<svg class="cap one" viewBox="${s === 'a' ? -6 : 56} -6 74 62"><g class="half ${s} c${c}"><path d="${HALF[s]}"/><g class="mark" transform="translate(${s === 'a' ? 36 : 88} 25)">${MARK[c]}</g></g>${dead ? scab(s).replace('class="scab ' + s, 'class="scab on ' + s) : ''}</svg>`;
 export const capsule = () => `<svg class="cap" viewBox="-6 -6 136 62"><g class="half a"><path d="${HALF.a}"/><g class="mark" transform="translate(36 25)"></g></g><g class="half b"><path d="${HALF.b}"/><g class="mark" transform="translate(88 25)"></g></g>${scab('a')}${scab('b')}</svg>`;
+// A cell as it hangs in the level: its ring, its colour, its sign. Without one, any of them.
+const ring = c => `<svg class="ring ${c ? 'c' + c : ''}" viewBox="-25 -25 50 50"><circle r="21"/>${c ? `<g>${MARK[c]}</g>` : ''}</svg>`;
 // Fill one in: cells are [older, newer].
 export function dose(svg, cells, bad) {
   for (const [i, s] of ['a', 'b'].entries()) {
@@ -55,6 +57,7 @@ export class Hud {
   event(e, run) {
     if (e.type === 'gun') { this.show('gun', 3); this.say(gunSpec(e.key).name); kick(this.cap, 'slam'); }
     else if (e.type === 'cell') { this.show('gun', 3); kick(this.cap, 'slam'); }
+    else if (e.type === 'healFull') { this.show('armor', 1.6); kick(this.armor, 'full'); }   // a cross, and nothing missing: that's why it stays there
     else if (e.type === 'dry') { this.show('gun', 2); kick(this.cap, 'dry'); this.onDry?.(run); }
     else if (e.type === 'adapt') { if (run.cells.includes(e.el)) this.crust(run, e.el); }
     else if (e.type === 'mutate') { this.show('gun', 7); this.show('armor', 2); this.show('tr', 2); this.shout('MUTATION', 'mu', 'DOUBLE DAMAGE. HIT THEM.'); this.root.classList.add('mutate'); kick(this.root, 'surge'); }
@@ -73,7 +76,13 @@ export class Hud {
   // What happened, and what to do about it.
   shout(t, cls, act, key) { this.busy = 2.4; this.name.className = 'name'; this.word.children[0].textContent = t; this.do(act, key); this.word.className = 'word ' + cls; kick(this.word, 'go'); }
   do(act, key) { this.act = [act, key]; this.scheme = this.input?.scheme; this.word.children[1].innerHTML = (key ? glyph(this.input, key) : '') + act; }
-  cure(run) { return run.cells.length > 1 ? ['THROW IT', 'purge'] : ['TAKE ANOTHER']; }
+  cure(run) { return run.cells.length > 1 ? ['THROW IT', 'purge'] : [`TAKE<span class="which">${ring(this.which)}</span>`]; }
+  // Which one? The nearest that hangs there and isn't dead to him as well, and an arrow to it.
+  point(run) {
+    const p = run.p; let c = null, d = 40; for (const q of run.pickups) { if (q.heal || q.gone || q.lock || q.el === run.adapted) continue; const h = Math.hypot(q.x - p.x, q.y - p.y - .9); if (h < d) { d = h; c = q; } }
+    const e = $('.which', this.word); if (!e) return; const el = c?.el || null; if (el !== this.which || e.childElementCount !== (el ? 2 : 1)) { this.which = el; e.innerHTML = ring(el) + (el ? turn(0) : ''); this.act = this.cure(run); }
+    if (c) e.lastElementChild.style.transform = `rotate(${Math.round(90 - Math.atan2(c.y - p.y - .9, c.x - p.x) * 57.3)}deg)`;
+  }
   // late: RIG picked up a cell it already knew. No 'adapt' event, so no sound of its own.
   crust(run, el, late) { this.bad = el; this.show('gun', 5); this.later = 4; dose(this.cap, run.cells, el); this.onCrust?.(run, el, late); }
 
@@ -103,6 +112,7 @@ export class Hud {
     // Healthy again: gone this frame. Only unpinning it would play its entrance.
     if ((!this.bad || run.beaten) && this.word.classList.contains('ab')) { this.word.className = 'word'; this.busy = 0; }
     this.word.classList.toggle('stay', !!this.bad && !this.later && !run.beaten); if (this.bad && !this.later && !run.beaten && this.scheme !== this.input?.scheme) this.do(...this.act);
+    if (this.bad && !this.later && run.cells.length < 2) this.point(run);
     if (this.bad) this.show('gun', .5);                        // a dead cell stays in view until it's gone
     if (run.mutate > 0) { this.show('gun', .5); this.mut.style.setProperty('--k', clamp(run.mutate / 6, 0, 1)); }
 
@@ -128,8 +138,9 @@ export class Hud {
   }
   bossBar(run, dt) {
     const b = run.boss, live = b && b.max > 1 && b.hp > 0 && !b.quiet;
-    if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.lag = clamp(b.hp / b.max, 0, 1) || 0; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
+    if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); this.boss.classList.remove('told'); this.named = 4.5; if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.lag = clamp(b.hp / b.max, 0, 1) || 0; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
     if (!live) return;
+    if (this.named > 0 && (this.named -= dt) <= 0) this.boss.classList.add('told');   // he knows by now who that is, and the name lies over things he has to see
     const k = clamp(b.hp / b.max, 0, 1);
     // Whatever he takes off it leaves a nick at the end of the bar, and small shots add up to a twitch of all of it.
     if (k < this.nk && Math.abs(run.time - this.nt) > .08) { kick(this.boss, 'nick'); this.nt = run.time; } this.nk = k;

@@ -23,7 +23,7 @@ const heard = (K, q) => K.F.hits.filter(h => h.k !== 'tip' && h.t > 0).map(h => 
 export const BEATS = [
   [AT.gather, 'endGather'], [AT.shot, 'endShot'], [AT.hit, 'endHit'], [AT.white, 'endWhite'], [AT.out, 'endOut'], [AT.oh, 'say', { id: 'end_1' }], ...AT.dark.map((t, n) => [t, 'endDark', { n }]).slice(FINALE ? 1 : 0), [AT.ride, 'endRide'],
   ...AT.beats.map((t, n) => [t, 'endBeat', { n, last: n === AT.beats.length - 1 }]), [AT.knee, 'endKnee'], [AT.wide, 'endWide'], [AT.felt, 'say', { id: 'end_felt' }], ...heard(ALL, FALL), [AT.wall, 'endHush'],
-  [AT.eye, 'endEye'], [AT.small, 'say', { id: 'end_small' }], [AT.last, 'endLast'], [AT.morning, 'endMorning'], [AT.title, 'endTitle'], [AT.done, 'endDone'],
+  [AT.eye - 2.7, 'endDust'], [AT.eye, 'endEye'], [AT.small, 'say', { id: 'end_small' }], [AT.last, 'endLast'], [AT.morning, 'endMorning'], [AT.title, 'endTitle'], [AT.done, 'endDone'],
 ].sort((a, b) => a[0] - b[0]);
 const TAIL = [[REST.wide, 'endWide'], [REST.felt, 'say', { id: 'end_felt' }], ...heard(REST, LAST), ...BEATS.filter(b => b[0] >= AT.wall)].sort((a, b) => a[0] - b[0]);
 

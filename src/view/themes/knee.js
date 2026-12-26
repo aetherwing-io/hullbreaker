@@ -355,7 +355,7 @@ const SETS = {
     for (let i = 0; i < 11; i++) {
       const y = -13 + i * 3.9 + r.range(-.8, .8), n = 7, wd = r.range(1.6, 2.6), curl = r.range(.7, 1.3), rows = [[], []], x0 = 24.5 + r.range(-1.5, 1.2) - Math.abs(y - 9) * .06;
       for (let k = 0; k <= n; k++) { const u = k / n, a = u * curl * 2.2, X = x0 + 3.4 * Math.sin(a) / curl * .9, D = -3.4 + 3.6 * (1 - Math.cos(a)) / curl; const q = wd * (1 - u * u * .72); rows[0].push([X, y - q + u * 1.4, D]); rows[1].push([X, y + q + u * 1.4, D]); }
-      if (y > 7.6 && y < 14) continue;
+      if (y > 7.6 && y < 14 || y > -3.6 && y < 1.4) continue;   // not through the decks: on the lower one it stood there like something to hide behind
       m.grid('plate', rows, { shade: (a, c) => .5 + .8 * c / n }); m.grid('plate_dark', [rows[1].map(p => [p[0], p[1], p[2] - .16]), rows[0].map(p => [p[0], p[1], p[2] - .16])], { tint: .8 });
       m.tube('trim', rows[1].map(p => [p[0], p[1], p[2] - .06]), .07, 5, { tint: 2 }); m.tube('trim', rows[0].map(p => [p[0], p[1], p[2] - .06]), .07, 5, { tint: 2 });
     }
@@ -364,7 +364,7 @@ const SETS = {
     // What's behind the plate.
     const fo = folds(1.3, 3.2, 1.3, 6), cr = crease(1.3, 3.2);
     skin(m, 'membrane', 16, w + 2, -20, 34, (x, y) => -6.4 + fo(x, y), { tint: (x, y) => cr(x, y) * .9 }); S.add(m, { cast: false });
-    H.lamps.push({ x: S.f.x0 + 33, y: 13, d: -1.4, c: WARM, p: 40, r: 15 });
+    H.lamps.push({ x: S.f.x0 + 33, y: 13, d: -1.4, c: WARM, p: 40, r: 15 }); onward(H, S);
   },
   crawl(H, S) {
     const r = S.r; let m = S.mesh();
@@ -384,6 +384,21 @@ const SETS = {
   maw(H, S) { gullet(H, S, { d: -13, k: 'gullet', ring: 'bone', yh: S.y1 - 1, lit: 1.7 }); summit(H, S); },
   vista(H, S) { vista(H, S); },
 };
+
+// Once the one with the arms is gone it's quiet, and the way on is behind you and up: back over three ledges
+// to the big plate. Lamps and boards light one after the other, as after the duel in SEPSIS. Until then they hang there dark.
+const WAYLIGHT = [3, 1.75, .6], STEPS = [14, 8, 16, 25.5], BOARDS = [[22.6, 1.9, 2.7], [16.4, 5.4, 2.6], [10.4, 8.2, .3], [21, 11, .2]];   // where each step starts; x, y, which way
+function onward(H, S) {
+  const X = S.f.x0, m = S.mesh(), lamps = STEPS.map(x => H.level.floors.find(q => Math.abs(q.x0 - X - x) < .1)).filter(Boolean).map(q => [[q.x0 + .4, q.y0 - .3], [Math.min(q.x1, q.x0 + 8) - .4, q.y0 + (q.y1 - q.y0) - .3]]); let k = 0, seen = null, met = false;
+  for (const [x, y] of BOARDS) { m.at(x, y, -2.5); m.plate('plate_dark', [[-1, -.75], [1, -.75], [1.15, -.6], [1.15, .6], [1, .75], [-1, .75], [-1.15, .6], [-1.15, -.6]], -.2, 0, .08, { tint: 1.5 }); for (const s of [-.9, .9]) m.bolt(s, .5, .02, .08); }
+  m.at(); S.add(m);
+  H.live.push((run, t, dt) => {
+    if (seen !== run) { seen = run; met = false; } const p = run.p; if (p.x > S.f.x0 + S.w + 6) { k = 0; return; } let here = false; for (const f of run.foes) if (f.k === 'killer' && f.mode === 'arms' && !f.dead) here = true; if (here) met = true;
+    k = damp(k, met && !here && p.y < 8.6 ? 1 : 0, 4, dt); if (k < .02) return; const D = H.view.draw, wave = n => Math.max(0, Math.sin(t * 4.4 - n * .9)) ** 3;
+    for (let n = 0; n < lamps.length; n++) { const a = k * (.5 + .9 * wave(n + .5)); for (const [x, y] of lamps[n]) { D.glow(x, y, 1.7, WAYLIGHT, a * .4, 1.1); D.beam(x - .2, y, x + .2, y, .14, WAYLIGHT, a, 1.1); } }
+    for (let n = 0; n < BOARDS.length; n++) { const [x, y, a] = BOARDS[n], c = Math.cos(a), s = Math.sin(a); for (let j = -1; j < 2; j += 2) { const l = k * (.45 + .9 * wave(n + j * .25)), u = j * .3; for (const g of [-1, 1]) D.beam(X + x + c * (u - .24) - s * .5 * g, y + s * (u - .24) + c * .5 * g, X + x + c * (u + .26), y + s * (u + .26), .12, WAYLIGHT, l, -2.4); } D.glow(X + x, y, 2.3, WAYLIGHT, k * .16, -2.3); }
+  });
+}
 
 // Daylight from the balcony ahead, coming in through a round vent. The wheel,
 // the mast on its hub and anything flying read as dark shapes against it.
