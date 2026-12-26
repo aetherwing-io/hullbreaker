@@ -9,8 +9,7 @@ import { clamp } from '../core/math.js';
 // the carry dx, dy each step. See drive().
 export class Terrain {
   constructor(level) {
-    this.floors = level.floors.map((f, i) => ({ ...f, id: i, dx: 0, dy: 0, px: 0, py: 0, live: true }));
-    this.blocks = level.blocks.map((b, i) => ({ ...b, id: i, dx: 0, dy: 0, px: 0, py: 0, live: true }));
+    this.floors = alike(level.floors); this.blocks = alike(level.blocks);
     this.driven = { floors: [], blocks: [] };
     this.rungs = level.rungs || [];
     this.bars = level.bars || [];
@@ -62,12 +61,14 @@ export class Terrain {
   // Highest floor or block top under x, at or below y (with a little tolerance).
   ground(x, y, tol = .05) {
     let best = null, by = -Infinity;
-    for (const f of this.floorsNear(x)) {
+    // The level's own near x, then what somebody moves by hand: two lists rather than a new one for every question.
+    const i = Math.floor(x / this.size);
+    for (let own = 0, l = this.fb.get(i) || none; own < 2; own++, l = this.driven.floors) for (const f of l) {
       if (!f.live || x < f.x0 + f.px || x > f.x1 + f.px) continue;
       const h = this.height(f, x);
       if (h <= y + tol && h > by) { by = h; best = f; }
     }
-    for (const b of this.blocksNear(x)) {
+    for (let own = 0, l = this.bb.get(i) || none; own < 2; own++, l = this.driven.blocks) for (const b of l) {
       if (!b.live || x < b.x0 + b.px || x > b.x1 + b.px) continue;
       const h = b.y1 + b.py;
       if (h <= y + tol && h > by) { by = h; best = b; }
@@ -76,7 +77,7 @@ export class Terrain {
   }
   // Is a point inside something solid?
   solid(x, y) {
-    for (const b of this.blocksNear(x)) {
+    for (let own = 0, l = this.bb.get(Math.floor(x / this.size)) || none; own < 2; own++, l = this.driven.blocks) for (const b of l) {
       if (b.live && x > b.x0 + b.px && x < b.x1 + b.px && y > b.y0 + b.py && y < b.y1 + b.py) return b;
     }
     return null;
@@ -120,6 +121,9 @@ export class Terrain {
   }
 }
 const none = [];
+// Every floor of a level gets the same fields in the same order, also those that only another one needs. These are the most
+// asked things in the whole game, and the engine finds a field several times faster where all objects look alike.
+const alike = list => { const more = new Set(); for (const o of list) for (const k in o) more.add(k); return list.map((o, id) => { const q = { x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1, px: 0, py: 0, dx: 0, dy: 0, live: true, id }; for (const k of more) if (!(k in q)) q[k] = o[k]; return q; }); };
 const reach = mv => Math.max(Math.abs(mv.x || 0), mv.r || 0) + .5;
 
 // Movers are pure functions of time. kind: sine (default), or piston, which

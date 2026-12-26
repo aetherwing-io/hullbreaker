@@ -46,7 +46,10 @@ const roll = (t, hz = 26) => floor(t * hz) * 13.7;
 
 // Light that lives for a few frames after its cause: shocks, ghosts, scorches.
 const live = [];
-const linger = (life, draw) => { if (live.length < 160) live.push({ t: 0, life, draw }); };
+const linger = (life, draw, on) => { if (live.length < 160) live.push({ t: 0, life, draw, on }); };
+// on: the event of a shot into a surface. When the surface goes (a gate that opens, a wall that breaks,
+// a lift that moves on) its scar goes with it, or it hangs in the air.
+const bare = (T, e) => !T.solid(e.x - e.nx * .15, e.y - e.ny * .15) && !(abs((T.ground(e.x, e.y + .4, .2)?.y ?? -99) - e.y) < .6);
 // Where things have been. Kept here, not on the shot: the view never writes there.
 const PAST = new WeakMap();
 function past(s, n, gap = .12) {
@@ -395,7 +398,7 @@ GUN_FRAMES.push((run, D0, fx, t) => {
   const g = run.gun, m = barrel(run, t), p = run.p, c = g.charge || 0, sd = roll(t), dt = min(.05, max(0, t - last)); last = t;
   metal(D.add.mesh.parent); drawBodies(run, D0, fx, run.stop > 0 ? 0 : dt, t, crash, nail);
 
-  for (let i = live.length - 1; i >= 0; i--) { const q = live[i]; q.t += dt; if (q.t >= q.life) { live.splice(i, 1); continue; } q.draw(D, q.t / q.life, t); }
+  for (let i = live.length - 1; i >= 0; i--) { const q = live[i]; q.t += dt; if (q.t >= q.life || q.on && bare(run.T, q.on)) { live.splice(i, 1); continue; } q.draw(D, q.t / q.life, t); }
   for (const f of run.foes) if (f.burn > 0 && !f.dead && abs(f.x - p.x) < 24) blaze(D, f.x, f.y + f.h * .25, min(1.3, f.w * .42), min(1.9, f.h * .8 + .3), t, f.id * 7.7, min(1, f.burn * 2) * .85, .45);
   // A big web in a crowd dims a little, so RIG still shows through it.
   const wires = run.web && run.frame - run.web.frame < 6 ? run.web.links : [], many = Math.sqrt(min(1, 5 / wires.reduce((n, l) => n + (l.hot > 0), 1)));
@@ -444,7 +447,7 @@ GUN_FRAMES.push((run, D0, fx, t) => {
 // ---- The half that leaves
 // It tumbles out of the gun over his shoulder, knocks on the deck twice and lies there a moment.
 // s: how big, a: its turn. The sign rides on the front of it, or it's only a yellow stone.
-function drawHalf(D, el, x, y, d, a, s, k = 1) { put(D, M['half' + el], x, y, d, a, s * k); D.sprite(SIGN[el], x, y, .3 * s * k, [.4, .4, .38], .8, d + .14, 0); D.glow(x, y, 1.1 * s, HUE[el], .07 * k, d - .3); }
+export function drawHalf(D, el, x, y, d, a, s, k = 1) { put(D, M['half' + el], x, y, d, a, s * k); D.sprite(SIGN[el], x, y, .3 * s * k, [.4, .4, .38], .8, d + .14, 0); D.glow(x, y, 1.1 * s, HUE[el], .07 * k, d - .3); }
 const thrown = SHOT_VIEWS.purge; SHOT_VIEWS.purge = (D, fx, s, t) => { drawHalf(D, s.els[0], s.x, s.y, .3, t * 14, 1.3); thrown(D, fx, s, t); };   // the bomb is half his gun, and you see that
 when('half', (v, e, run, fx) => {
   const h = { x: e.x - e.dir * .3, y: e.y + .2, vx: -e.dir * R(3, 4.2), vy: 8.5, a: 0, w: e.dir * R(9, 13), t: 0 }; fx.burst(h.x, h.y, 5, HUE[e.el], 6, { life: .22, a: PI / 2, arc: 1.3, w: .05 });
@@ -548,7 +551,7 @@ function punch(fx, x, y, a, big) {
 when('dent', (v, e, run, fx, cam, near) => {
   // A crater that glows and cools. Through a deck, the chips come out both sides.
   const k = e.big ? 1.6 : 1, x = e.x, y = e.y, t = atan2(e.ny, e.nx) + PI / 2; punch(fx, x, y, atan2(-e.ny, -e.nx), e.big);
-  linger(e.big ? 1.1 : .8, (D, u) => { const c = heat(.12 + u * .72), w = .3 * k; D.beam(x - cos(t) * w, y - sin(t) * w, x + cos(t) * w, y + sin(t) * w, .15 * k * (1 - u * .5), c, 1 - u, .6, 1); D.sprite(GLOW, x, y, .55 * k, c, (1 - u) * .6, .6); });
+  linger(e.big ? 1.1 : .8, (D, u) => { const c = heat(.12 + u * .72), w = .3 * k; D.beam(x - cos(t) * w, y - sin(t) * w, x + cos(t) * w, y + sin(t) * w, .15 * k * (1 - u * .5), c, 1 - u, .6, 1); D.sprite(GLOW, x, y, .55 * k, c, (1 - u) * .6, .6); }, e);
   if (e.through) fx.burst(x + cos(e.a) * .9, y + sin(e.a) * .9, e.big ? 7 : 4, GOLD, 10, { a: e.a, arc: .5, life: .3 });
   fx.smoke(x, y, 1, [.3, .27, .25], 1, { w: .22, op: .4, life: .5 }); if (e.big) cam.shake(.05, near(x, y));
 });
@@ -556,7 +559,7 @@ when('web', (v, e, run, fx) => { fx.burst(e.x, e.y, 6, ARC, 9, { life: .2, g: 4 
 when('stick', (v, e, run, fx) => { fx.burst(e.x, e.y, 9, HOT, 10, { a: atan2(e.ny, e.nx), arc: 1, life: .3 }); fx.ring(fx.at(e.x, e.y, .2), .1, .9, ARC, .2, .9); fx.light(fx.at(e.x, e.y, .8), ARC, 26, 7, .1); });
 when('scorch', (v, e, run, fx) => {
   // A line of cooling metal where the beam has been.
-  const x = e.x, y = e.y, a = atan2(e.ny, e.nx) + PI / 2; linger(1.1, (D, u) => { const c = mix([4, 2, .7], [.9, .1, .02], min(1, u * 1.6)); D.beam(x - cos(a) * .3, y - sin(a) * .3, x + cos(a) * .3, y + sin(a) * .3, .12, c, 1 - u, .5); });
+  const x = e.x, y = e.y, a = atan2(e.ny, e.nx) + PI / 2; linger(1.1, (D, u) => { const c = mix([4, 2, .7], [.9, .1, .02], min(1, u * 1.6)); D.beam(x - cos(a) * .3, y - sin(a) * .3, x + cos(a) * .3, y + sin(a) * .3, .12, c, 1 - u, .5); }, e);
   if (random() < .6) fx.smoke(x, y, 1, [.2, .18, .18], 1, { w: .25, op: .4, life: .7, vy: 1.5 });
 });
 let flakAt = -99;

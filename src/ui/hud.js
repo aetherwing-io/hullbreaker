@@ -17,7 +17,8 @@ const SCAB = [[[4, 3], [26, 1], [24, 17], [8, 20]], [[26, 1], [52, 3], [46, 18],
 const scab = side => `<g class="scab ${side}">${SCAB.map((p, i) => `<path style="--i:${i}" d="M${p.map(([x, y]) => `${side === 'b' ? 124 - x : x + 2} ${y}`).join('L')}z"/>`).join('')}</g>`;
 const HALF = { a: 'M18 2H61V48H18L4 34V16z', b: 'M63 2H106L120 16V34L106 48H63z' };
 // One cell by itself, for sums.
-export const cell = c => `<svg class="cap one" viewBox="-6 -6 74 62"><g class="half a c${c}"><path d="${HALF.a}"/><g class="mark" transform="translate(36 25)">${MARK[c]}</g></g></svg>`;
+// Two of them in a row face each other, like the halves they are. dead: it has a scab on it.
+export const cell = (c, s = 'a', dead) => `<svg class="cap one" viewBox="${s === 'a' ? -6 : 56} -6 74 62"><g class="half ${s} c${c}"><path d="${HALF[s]}"/><g class="mark" transform="translate(${s === 'a' ? 36 : 88} 25)">${MARK[c]}</g></g>${dead ? scab(s).replace('class="scab ' + s, 'class="scab on ' + s) : ''}</svg>`;
 export const capsule = () => `<svg class="cap" viewBox="-6 -6 136 62"><g class="half a"><path d="${HALF.a}"/><g class="mark" transform="translate(36 25)"></g></g><g class="half b"><path d="${HALF.b}"/><g class="mark" transform="translate(88 25)"></g></g>${scab('a')}${scab('b')}</svg>`;
 // Fill one in: cells are [older, newer].
 export function dose(svg, cells, bad) {
@@ -44,7 +45,7 @@ export class Hud {
     this.plates.forEach((p, i) => { p.className = i < this.hp ? 'on' : ''; });
     dose(this.cap, run.cells, null); this.name.className = 'name'; this.word.className = 'word'; this.bar(); this.chain.classList.remove('on'); this.root.classList.remove('mutate');
     this.dx.textContent = DIAGNOSIS[this.d]; this.score.textContent = run.score ? commas(run.score) : ''; this.root.dataset.d = this.d;
-    this.on = {}; this.show('armor', 4); this.show('gun', 4); this.show('tr', 4);
+    this.on = {}; this.out = false; this.show('armor', 4); this.show('gun', 4); this.show('tr', 4);
   }
   // A new try starts with a full bar, and the old one is gone at once: seeing it slide off at 40% gives false hope.
   bar() { const s = this.boss.style; s.transition = 'none'; this.boss.className = 'boss'; this.lk = 0; this.hd = false; s.setProperty('--hp', 1); s.setProperty('--lag', 1); this.bk = 1; this.nk = 1; this.nt = -1; void this.boss.offsetWidth; s.transition = ''; }
@@ -63,6 +64,9 @@ export class Hud {
     else if (e.type === 'kill') this.show('tr', 2.2);
     else if (e.type === 'boss') this.lag = 1;
   }
+  // The first few guns are put together where he stands (ui/fuse.js): the corner is empty until the capsule comes back.
+  away(run) { this.show('gun', 5); this.out = true; this.name.className = 'name'; this.cap.classList.remove('slam'); dose(this.cap, [], null); }
+  back(run) { if (!this.out) return; this.out = false; this.show('gun', 3); dose(this.cap, run.cells, this.bad); this.say(gunSpec(run.gun.key).name); kick(this.cap, 'slam'); }
   // One message at a time: what a gun is called can wait for what has happened.
   say(t) { if (this.told()) return; this.name.textContent = t; kick(this.name, 'go'); }
   told() { return !!this.stamped || this.busy > 0 || !!this.bad && !this.later; }
@@ -90,7 +94,7 @@ export class Hud {
     if (key !== this.key) {
       this.key = key;
       const bad = run.adapted && run.cells.includes(run.adapted) ? run.adapted : null;
-      if (bad && bad !== this.bad) this.crust(run, bad, true); else { this.bad = bad; dose(this.cap, run.cells, bad); if (bad && !this.later) this.do(...this.cure(run)); }
+      if (bad && bad !== this.bad) this.crust(run, bad, true); else { this.bad = bad; if (!this.out) dose(this.cap, run.cells, bad); if (bad && !this.later) this.do(...this.cure(run)); }
       this.show('gun', 2.5);
     }
     // What to do about a dead cell, once he has a moment to read it. The picture and the sound were there at once.
@@ -124,7 +128,7 @@ export class Hud {
   }
   bossBar(run, dt) {
     const b = run.boss, live = b && b.max > 1 && b.hp > 0 && !b.quiet;
-    if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.lag = 1; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
+    if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.lag = clamp(b.hp / b.max, 0, 1) || 0; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
     if (!live) return;
     const k = clamp(b.hp / b.max, 0, 1);
     // Whatever he takes off it leaves a nick at the end of the bar, and small shots add up to a twitch of all of it.

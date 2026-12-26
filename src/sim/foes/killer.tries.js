@@ -13,12 +13,14 @@ import { makeTape, record, at, tick, wear, retell, solidNow, DEEP, WALLED } from
 //   under  FEVER  nearly right, but it goes along the underside of what you walk on, sole to sole, in
 //                 step. The first time you jump it jumps too, and its up is down. (o.fights: by the
 //                 second time it has learned to come back, and it shoots up through the floor.)
-export const TRIES = { first: { hp: 26, v: 1 }, arms: { hp: 330, v: 2 }, under: { hp: 40, v: 3 }, body: { hp: 1e6, v: 2 }, start, step }, FLY = .5, SPRAWL = 1.05, PLANT = .24;
+export const TRIES = { first: { hp: 26, v: 1 }, arms: { hp: 330, v: 2 }, under: { hp: 40, v: 3 }, body: { hp: 1e6, v: 2 }, puffed: { hp: 1e6, v: 2 }, start, step }, FLY = .5, SPRAWL = 1.05, PLANT = .24;
 function start(run, f, o) {
   const K = TRIES[o.mode]; f.mode = o.mode; f.v = o.v ?? K.v; f.hp = f.max = (o.fights ? 210 : K.hp) * (1 + run.diagnosis * .1); f.fights = !!o.fights; f.mem = memory(run); f.mem.met++; f.key = 'R'; f.phase = 1;
   f.home = perch(run, f); f.x = f.home.x; f.y = f.home.y; f.b = makePlayer(f.x, f.y); f.b.dir = f.b.aimDir = f.dir; f.b.aim = f.look = f.dir > 0 ? 0 : Math.PI; f.b.st = 'ground';
   f.env = Object.create(run, { p: { value: f.b }, god: { value: false }, strike: { value: null }, hurt: { value: () => false }, emit: { value: (t, d) => run.emit('ktMove', { move: t, f, ...d }) } });
   f.tape = makeTape(); record(run, f.tape); f.lag = 0; f.slow = o.mode === 'arms' ? 1.5 : 1; f.deep = 1; f.ghost = true; f.touch = 0; f.shy = o.mode === 'first' || o.mode === 'under' && !o.fights; f.keep = true; f.age = 0; f.poise = 0; f.g = { st: 'ready', t: 1.2, n: 0 }; f.x0 = run.p.x; f.points = o.fights || o.mode === 'arms' ? 2500 : 600;
+  // The one with the arms, if you left it behind in the first room. It has run after you all the way up.
+  if (o.mode === 'puffed') { f.deep = 0; f.shy = f.ghost = true; f.goal = o.to; f.deck = o.y + 1.7; f.b.y = f.y = o.y; f.b.on = null; f.b.st = 'air'; f.b.vy = 19; f.b.vx = Math.sign(o.to - f.x) * 3; to(f, 'over'); return; }
   if (o.mode === 'body') { f.deep = 0; f.shy = true; f.resist = null; to(f, 'after'); return; }
   f.onHit = pained; f.boot = null; if (o.mode === 'under') { f.plank = run.T.ground(f.x, f.y + .5)?.o; f.line = f.y - 1.2; } to(f, 'hid'); run.emit('nemesis', { f, mode: 'watch', key: f.key, met: f.mem.met });
 }
@@ -40,11 +42,29 @@ const gone = f => { f.dead = f.lost = true; };
 const come = (run, f, dt, next) => { f.deep = Math.max(0, f.deep - dt / .5); f.ghost = f.deep > .3; f.touch = 0; if (f.deep <= 0) { f.ghost = false; to(f, next); } };
 const TRY = {
   // back into the wall
-  sunk(run, f, dt) { f.ghost = true; f.touch = 0; f.deep = Math.min(1, f.deep + dt / .45); if (f.b.st !== 'down') stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); if (f.deep >= 1) { gone(f); if (f.mode === 'arms') run.emit('nemesisGone', { f }); } },
+  sunk(run, f, dt) { if (f.mode === 'arms' && !f.spoke) run.flags.arms = 'left';   // you ran on: it won't let that rest (puffed)
+    f.ghost = true; f.touch = 0; f.deep = Math.min(1, f.deep + dt / .45); if (f.b.st !== 'down') stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); if (f.deep >= 1) { gone(f); if (f.mode === 'arms') run.emit('nemesisGone', { f }); } },
   // off the edge, or off the rib, doing his best
   drop(run, f, dt) {
     const b = f.b; f.touch = 0; f.ghost = f.stT > .5; if (f.words && f.stT > .8) { run.emit('say', { id: f.words }); f.words = null; } if (f.stT > .16 && f.stT < .16 + 1.1 && Math.floor(f.stT / .3) !== Math.floor((f.stT - dt) / .3)) run.emit('ktFlail', { f, x: f.x, y: f.y });
     b.st = 'air'; b.on = null; b.stT = f.stT; b.vx *= 1 - .6 * dt; b.vy = f.mode === 'under' ? Math.min(b.vy + 46 * dt, 40) : Math.max(b.vy - 52 * dt, -34); b.x += b.vx * dt; b.y += b.vy * dt; if (Math.abs(b.y - f.fellAt) > 26 || f.stT > 2.6) gone(f);
+  },
+  // At the lift, much too late: over the edge, along, and no breath left. Then the gun, by the wrong end.
+  // It's aimed at you, so the shot goes the other way and it goes at the lift. That's shut by now. Nothing here can hurt you.
+  puffed: {
+    over(run, f, dt) { const b = f.b, way = Math.sign(f.goal - b.x) || -1; f.look = way > 0 ? 0 : Math.PI; stepPlayer(f.env, { x: way, y: 0, aim: dir(f.look) }, dt); if (b.on) to(f, 'late'); else if (f.stT > 2) gone(f); },
+    late(run, f, dt) { const b = f.b, dx = f.goal - b.x; f.look = dx > 0 ? 0 : Math.PI; const near = Math.abs(dx) < 4.6; stepPlayer(f.env, { x: near ? 0 : Math.sign(dx), y: 0, aim: dir(f.look) }, dt); if (near && Math.abs(b.vx) < 1 || f.stT > 3) { b.vx = 0; to(f, 'pant'); } },
+    pant(run, f, dt) { const b = f.b; stepPlayer(f.env, { x: 0, y: f.stT > .12 ? -1 : 0, aim: dir(f.look > 1 ? Math.PI + .7 : -.7) }, dt); const n = Math.floor(f.stT / .42); if (n !== f.puffs) { f.puffs = n; run.emit('ktPuff', { f, x: b.x + Math.sign(f.goal - b.x) * .5, y: b.y + .95 }); } if (f.stT > 1.55) { run.emit('ktTell', { f, key: 'RB', T: .6 }); to(f, 'aim'); } },
+    aim(run, f, dt) {
+      const b = f.b, dx = f.goal - b.x, a = f.look + Math.PI; f.look = dx > 0 ? 0 : Math.PI; f.g.k = f.stT / .6; stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); if (f.stT < .6) return;
+      for (let i = 0; i < 6; i++) bolt(run, 'kt', b.x + Math.cos(a) * 1.1, b.y + 1.3, Math.cos(a + (i - 2.5) * .12) * 20, Math.sin(a + (i - 2.5) * .12) * 20, { r: .17, life: .45, el: 'R', sh: 'flak', harmless: true });
+      b.vx = dx / .42; b.vy = 11; b.on = null; b.st = 'air'; b.stT = 0; to(f, 'fly'); run.emit('ktFire', { f, key: 'RB', x: b.x + Math.cos(a) * 1.3, y: b.y + 1.3, a }); run.emit('ktKick', { f, x: b.x, y: b.y + 1, a: f.look });
+    },
+    fly(run, f, dt) {   // against the gate, and down it
+      const b = f.b, on = run.T.ground(f.goal, f.deck + .5); b.stT += dt; b.x += b.vx * dt; b.vy -= 52 * dt; b.y += b.vy * dt; if (!f.met && (f.goal - b.x) * b.vx <= 0) { f.met = true; b.x = f.goal; b.vx *= -.12; b.vy = Math.min(b.vy, 0); run.emit('ktSplat', { f, x: b.x, y: b.y }); }
+      if (on && b.y <= on.y && b.vy < 0) { b.y = on.y; b.on = on.o; b.vx = b.vy = 0; b.st = 'down'; b.stT = .3; to(f, 'lies'); if (!f.met) run.emit('ktSplat', { f, x: b.x, y: b.y }); f.words = 'kt_6'; }
+    },
+    lies(run, f, dt) { f.b.stT += dt; if (f.words && f.stT > .35) { run.emit('say', { id: f.words }); f.words = null; } },
   },
   first: {
     hid(run, f, dt) { const p = run.p; f.b.st = 'ground'; if (f.stT > .2 && Math.abs(p.x - f.b.x) < 21 && Math.abs(p.y - f.b.y) < 9 && !run.path.bendBetween(p.x, f.b.x)) { if (f.deep === 1) run.emit('ktBorn', { f, x: f.b.x, y: f.b.y, quick: true }); come(run, f, dt, 'copy'); } },

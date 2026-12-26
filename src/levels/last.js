@@ -6,8 +6,9 @@ import { FINALE } from '../core/finale.js';
 // shot: the trigger. white: nothing left to see. out: from outside, light in every seam. dark: two eyes go.
 // ride: along the body, while its fire goes out. knee: still there. wide: from far away. dust, eye, morning, title.
 export const AT = { gather: 0, shot: .5, hit: 1.15, white: 1.75, out: 3.1, oh: 5.3, dark: [6.2, 7.2], ride: 8.8, beats: [9.7, 13], knee: 14, wide: 16.2 };
+// done: three seconds with the name alone, then any key counts (13.5 s was too long: "does it want a key?"). The picture and the song go on by themselves.
 // Everything after the cut to the plain counts from there. The sounds do too: nobody else keeps these numbers.
-for (const [k, s] of Object.entries({ eye: 27.2, small: 29.8, last: 34, morning: 38.6, title: 45.1, done: 58.6 })) AT[k] = AT.wide + s;
+for (const [k, s] of Object.entries({ eye: 27.2, small: 29.8, last: 34, morning: 38.6, title: 45.1, done: 48.3 })) AT[k] = AT.wide + s;
 // Sound is slow, and he is far away. What you see down there you hear a second later.
 export const LATE = 1;
 // One way of coming down: when the far view opens, when the head hits, when the tail does, and the last blow of all.

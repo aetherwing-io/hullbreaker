@@ -153,7 +153,10 @@ export function fever() {
   rib(f, [[22.4, 163.2], [34, 165.8]], { t: 1.5, base: [-4, -1, -13], tip: [4, 4, 5] });
   f.rungs(7.2, 165, 9.4, 172);
   rib(f, [[4.8, 173.6], [9.6, 172.8], [22, 171.8], [31, 173]], { t: 1.8, base: [-6, 3, -13], tip: [6, 1, 5] });
-  shaft(f, 35, 40, 153, 178, 23);
+  // The breath up the gap is the quick way, the ladder on the left the sure one. The same lamps as at the lung, and
+  // whoever jumps when it's holding its breath lands on the stub below and waits for the next.
+  shaft(f, 35, 40, 151, 178, 23); f.prop('ribLine', 35.4, 160.4, { to: [f.X(41.4), 176.4], n: 7 });
+  rib(f, [[32.6, 151.6], [39, 151.1], [47, 152.2]], { t: 1.6, base: [-4, -5, -13], tip: [4, -4, 5] });
   rib(f, [[40.6, 174], [48, 177.2], [54, 178.8]], { t: 2.2, base: [-3, 5, -13], tip: [3, -5, 5] });
   f.point(12, 156.6).item(28, 161.4, 'R').item(12, 168, null, { heal: 1 })
     .wave([14, 155, 36, 165], [['killer', 24, 163.4, { mode: 'under', fights: true }]])

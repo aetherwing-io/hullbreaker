@@ -34,10 +34,12 @@ export function stepCells(run, dt) {
   for (const c of run.pickups) {
     c.t += dt; c.swap = Math.max(0, c.swap - dt); c.wait = Math.max(0, (c.wait || 0) - dt); if (c.wait < HELD - AGAIN && run.time - c.lit > .25) c.wait = 0;
     if (c.lock) { c.y = c.y0; continue; }   // it holds a gate shut (sim/lock.js)
+    // The first one of his life isn't left behind: jump past it, and it comes after him.
+    if (c.come && able && (c.gift || !full(run)) && p.x > c.x + .6 && p.x < c.x + 12) { c.cap = c.come = false; c.seek = true; c.t = 1; c.life = 99; }
     if (c.cap && !c.heal) c.hold = able && nearly(p, c) ? .25 : Math.max(0, (c.hold || 0) - dt);
-    if (c.heal) { c.y = c.y0 + Math.sin(c.t * 2.4) * .16; }
+    if (c.heal && !c.seek) { c.y = c.y0 + Math.sin(c.t * 2.4) * .16; }
     else if (c.cap) { c.y = c.y0 + Math.sin(c.t * 2.2) * .22; }
-    else if (c.seek && c.t > .5 && !full(run)) { // a gift: it hangs a moment, then comes to him
+    else if (c.seek && c.t > .5 && (c.heal ? p.hp < TUNE.armor : c.gift || !full(run))) { // a gift: it hangs a moment, then comes to him
       const dx = p.x - c.x, dy = p.y + .9 - c.y, d = hypot(dx, dy) || 1, k = Math.min(1, 7 * dt), v = 9 + (c.t - .5) * 9;
       c.vx += (dx / d * v - c.vx) * k; c.vy += (dy / d * v - c.vy) * k; c.x += c.vx * dt; c.y += c.vy * dt; if (c.t > c.life) c.gone = true;
     }
@@ -51,7 +53,7 @@ export function stepCells(run, dt) {
     if (c.gone || !able || c.loose && c.t < .35) continue;
     // His body, from boots to helmet, against the ring you see (view/shots.js). Armor he has no
     // room for waits for him. With a free slot, what he touches he takes.
-    if (c.heal ? p.hp < TUNE.armor : !full(run)) { if (touches(p, c, p.x, p.y, RING)) take(run, c); continue; }
+    if (c.heal ? p.hp < TUNE.armor : c.gift || !full(run)) { if (touches(p, c, p.x, p.y, RING)) take(run, c); continue; }
     if (c.heal || !inReach(p, c)) continue;
     const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < bd) { bd = d; at = c; }
   }
@@ -63,7 +65,7 @@ export function stepCells(run, dt) {
   if (p.press?.jump || !able) { run.asked = -9; run.pick = null; }
   if (at && run.time - (run.asked ?? -9) < EARLY) { run.pick = at; run.asked = -9; }
   const c = run.pick; for (const q of run.pickups) if (q !== c && q.fill > 0) q.fill = Math.max(0, q.fill - dt * 5);
-  if (c) { if (c.gone || !full(run)) run.pick = null; else if ((c.fill = (c.fill || 0) + dt / WAIT) >= 1 || !p.held.down) take(run, c); }
+  if (c) { if (c.gone || !full(run)) run.pick = null; else if ((c.fill = (c.fill || 0) + dt / WAIT) >= 1 || !p.held.down) take(run, c, true); }
   run.pickups = run.pickups.filter(c => !c.gone);
 }
 const full = run => run.cells.length > 1;
@@ -74,13 +76,13 @@ export function spare(run, n = run.cells.length) {
   const i = run.adapted ? run.cells.slice(0, n).indexOf(run.adapted) : 0;
   return run.cells.splice(Math.max(0, i), 1)[0];
 }
-function take(run, c) {
+function take(run, c, asked = false) {
   c.gone = true; run.asked = -9; run.pick = null;
   if (c.heal) { run.heal(c.heal); run.emit('heal', { x: c.x, y: c.y }); return; }
   run.cells.push(c.el);
   let out = null;
   if (run.cells.length > 2) out = spare(run, run.cells.length - 1);
-  run.emit('cell', { x: c.x, y: c.y, el: c.el, out });
+  run.emit('cell', { x: c.x, y: c.y, el: c.el, out, asked });
   run.regun();
   // Two halves, one gun. The first few times in his life the world waits for it: half a second.
   if (out) run.emit('half', { x: run.p.x, y: run.p.y + 1.15, el: out, dir: run.p.dir });

@@ -1,0 +1,160 @@
+// How things move, close up: 30 pictures a second, in the size a player sees them on a big screen, side by side on one sheet.
+// Nobody can see a wrong movement in a picture every second, and a bot sees nothing at all. Before a release somebody who
+// built none of it goes through the sheets with one question: what looks wrong here?
+//   node tools/look.mjs <folder>                 every strip there is, one sheet each: <folder>/<name>.jpg
+//   node tools/look.mjs <folder> rig.run guns    only these: whole names, or how they begin
+//   node tools/look.mjs --list
+// --zoom 2 comes closer than a player can, --fps 60 shows every picture he gets, --from 1 skips the first second of a strip.
+// Under each picture: seconds, what the sim calls it, what the view draws. A few seconds a strip; more than a dozen at a time
+// go in pieces. To add one, write it into STRIPS below.
+import { chromium } from './browser.mjs';
+import { own } from './own.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// name: { level, at, cells, sec, wait, crop, on, set, play }
+//   play(t, p, run)  the player's hands, t seconds after the start: { x, y, jump, fire, dash, purge, aim }
+//   set(run)         once before it starts: put somebody there
+//   wait, lead       seconds that pass before it starts; lead: that much of play first, with t below 0, unseen
+//   fps, scale       fewer or smaller pictures, for what is big and slow
+//   crop             metres across and up, or 'all' for the whole picture; on(p, run): its middle. Without `on` it goes along with RIG
+//   play0, until     how he gets there: play0(t, p, run) moves him until until(run) says so (a minute at most), nothing is filmed
+//   each             one strip under the other, the same scene each time: a list of { name, cells, ... }, laid over the entry
+//   cells            his gun; what floats about is taken away then, so that he can't lose it (keep: leave it there)
+//   w                how wide the screen is: 2560 if nothing is said, at 1440 up and down
+//   crowd            leave the level's own enemies in (they're kept out otherwise, or no two strips could be compared)
+const BRIGHT = { level: 'itch', at: '1.5,0' }, DARK = { level: 'fever', at: '17.8,4.6' };
+const both = (name, o) => ({ [`rig.${name}.bright`]: { ...BRIGHT, ...o }, [`rig.${name}.dark`]: { ...DARK, ...o, ...o.dark } });
+const STRIPS = {
+  ...both('stand', { sec: 1, play: () => ({}) }),
+  // Off, along, and dead stop.
+  ...both('run', { sec: 1.3, play: t => ({ x: t > .1 && t < .95 ? 1 : 0, ...{ aim: { x: 1, y: 0 } } }) }),
+  ...both('back', { sec: 1.3, at: '9,0', dark: { at: '26,4.6' }, play: t => ({ x: t > .1 && t < .95 ? -1 : 0, aim: { x: 1, y: 0 } }) }),   // backward, the gun still pointing at them
+  ...both('turn', { sec: 1.3, play: t => ({ x: t < .5 ? 1 : t < .95 ? -1 : 1 }) }),
+  ...both('jump', { sec: 1, play: t => ({ x: t > .05 ? .001 : 0, jump: t > .1 && t < .45 }) }),
+  ...both('leap', { sec: 1.3, play: t => ({ x: 1, jump: t > .25 && t < .6 }) }),   // running jump, and he runs on
+  ...both('double', { sec: 1.3, play: t => ({ x: t < 1.1 ? .6 : 0, jump: t > .1 && t < .35 || t > .45 && t < .75 }) }),
+  ...both('dash', { sec: 1, play: t => ({ x: 1, dash: t > .25 && t < .35 }) }),
+  ...both('slide', { sec: 1.2, play: t => ({ x: 1, y: t > .4 && t < .5 ? -1 : 0 }) }),
+  ...both('crouch', { sec: 1, play: t => ({ y: t > .1 && t < .7 ? -1 : 0 }) }),
+  ...both('hit', { sec: 1.2, play: (t, p, run) => { if (t > .15 && !run.lookHit) { run.lookHit = true; run.hurt(1, p.x + 1, p.y + .8, 'look'); } return {}; } }),
+  ...both('aim', { sec: 1.2, play: t => { const a = -1.3 + t * 2.4; return { aim: { x: Math.cos(a), y: Math.sin(a) }, fire: true }; } }),   // from his boots to straight up, shooting
+  'rig.swap': { ...BRIGHT, at: '17.6,5.6', cells: 'R', keep: true, sec: 1, crop: [4.4, 4], play: t => ({ x: t > .1 ? .7 : 0, jump: t > .2 && t < .5, aim: { x: 1, y: 0 } }) },   // he jumps through a cell and has another gun
+  'rig.wall.up': { level: 'itch', at: '37.6,2.6', sec: 1.6, crop: [3.4, 3.8], play: (t, p) => ({ x: 1, y: p.st === 'cling' || t > .2 ? 1 : 0, jump: t > .05 && t < .2 }) },
+  'rig.wall.down': { level: 'itch', at: '37.6,2.6', sec: 1.3, play0: (t, p) => ({ x: 1, y: p.y > 8 ? 0 : 1, jump: !!p.on }), until: run => run.p.y > 8.2, play: t => ({ x: t < .3 ? 1 : 0, y: t < .3 ? 0 : -1 }) },
+  'rig.wall.kick': { level: 'itch', at: '37.6,2.6', sec: 1, play0: (t, p) => ({ x: 1, y: p.y > 6 ? 0 : 1, jump: !!p.on }), until: run => run.p.y > 6.2, play: t => ({ x: t < .15 ? 1 : -1, jump: t > .15 && t < .4 }) },
+  'rig.ladder.up': { level: 'itch', at: '54.3,11', sec: 1.6, crop: [3.2, 3.8], play: () => ({ y: 1 }) },
+  'rig.ladder.down': { level: 'itch', at: '54.3,11', sec: 1, crop: [3.2, 3.8], play0: () => ({ y: 1 }), until: run => run.p.y > 17, play: () => ({ y: -1 }) },
+  'rig.ladder.dark': { level: 'fever', at: '55.3,35.2', sec: 1.4, crop: [3.2, 3.8], play: () => ({ y: 1 }) },
+  'rig.bar': { level: 'itch', at: '93,31.6', sec: 1.6, crop: [3.4, 3.8], play: (t, p) => ({ x: p.st === 'hang' ? 1 : 0, y: 0, jump: t > .05 && t < .5 }) },
+  'rig.ledge': { level: 'itch', at: '23.8,2.6', sec: 1.3, crop: [3.6, 4], play: t => ({ x: t > .1 ? .8 : 0, jump: t > .05 && t < .5 || t > .55 && t < .75 }) },   // short of an edge, and up by his hands
+  'rig.drop': { level: 'itch', at: '27,8.4', sec: 1.2, crop: [3.4, 4], play: t => ({ x: t < .7 ? -.001 : 0, y: t > .1 && t < .2 ? -1 : 0, jump: t > .12 && t < .3 }) },   // down through a thin floor, and a hard landing
+  // Next to a hound, for the size and the outline. It's held where it is and runs on the spot.
+  ...both('hound', { sec: .6, crop: [6, 3.4], on: p => [p.x + 1.6, p.y + 1.1], set: run => { run.lookAt = run.addFoe('hound', run.p.x + 3.4, run.p.y + .1); }, play: (t, p, run) => { run.lookAt.x = p.x + 3.4; return { aim: { x: 1, y: 0 } }; } }),
+};
+
+// All fourteen guns, from the barrel to the hit: the same open knuckle, the same lamp, every time. Two that work on letting go do that at 0.
+const GUNS = [['R', 'RR'], ['RA', 'RS'], ['RB', 'A'], ['AA', 'AS'], ['AB', 'S'], ['SS', 'SB'], ['B', 'BB']];
+GUNS.forEach(g => {
+  const n = g.join('-'), hand = STRIPS['guns.hand.' + n] = { level: 'hand', at: '26.4,0', god: true, lead: .5, sec: .4, crop: [6.2, 6.8], each: g.map(k => ({ name: k, cells: k })),
+    play0: (t, p) => ({ x: p.x < 34 ? 1 : 0 }), until: run => { const p = run.p; return run.foes.some(f => f.k === 'part' && f.weak && !f.ghost && !f.dead && Math.abs(f.x - p.x) < 5 && f.y - p.y < 7); },
+    on: (p, run) => { const f = run.lookAt; return f ? [(f.x + p.x) / 2, (f.y + f.h / 2 + p.y + 1) / 2 + .3] : [p.x, p.y + 3]; },
+    play: (t, p, run) => { const f = run.lookAt ||= run.foes.filter(f => f.k === 'part' && f.weak && !f.ghost && !f.dead).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return { fire: run.gun.key === 'AA' || run.gun.key === 'AS' ? t < 0 : t >= 0, aim: f ? { x: f.x - p.x, y: f.y + f.h / 2 - p.y - 1.2 } : { x: 0, y: 1 } }; } };
+  STRIPS['guns.face.' + n] = { ...hand, level: 'sepsis', at: '286.4,148.8', crop: [8, 6],
+    play0: (t, p) => ({ x: p.x < 292 ? 1 : 0 }), until: run => { const b = run.boss, f = b?.k === 'face' && b.t > 1 && b.parts.find(f => f.clamp === 1 && !f.dead); if (!f) return false; const e = b.eyes[0]; Object.assign(run.p, { x: e.x + 16.6, y: e.y - 7.9, vx: 0, vy: 0 }); return true; } };
+});
+// Does every shot stay in front of a closed finger, and of the palm? The hand stops where it is; he hangs in the air before it.
+const still = `const b = run.boss, w = run.foes.some(f => f.k === 'part' && f.weak && !f.ghost && !f.dead); if (!b?.f || b.t < 4 || w || b.phase !== 'scratch') { run.held = 0; return false; }`, stop = `b.script = { next: () => ({ done: false }) }; b.over = false; return true;`;
+const before = (t, p, run) => { const f = run.lookAt, k = run.gun.key, far = k[0] === 'B' && k !== 'BB' ? 4.4 : 6.2, s = Math.max(-.2, Math.min(.78, (f.y - 1.1) / far)), c = Math.sqrt(1 - s * s); Object.assign(p, { x: f.x - far * c, y: f.y - 1 - far * s, vx: 0, vy: 0, on: null, st: 'air', dir: 1, inv: 1 }); return { fire: k === 'AA' || k === 'AS' ? t < 0 : t >= 0, aim: { x: c, y: s } }; };
+const POSES = {
+  closed: `run => { ${still} const a = b.f.filter(q => q.body?.armor && !q.body.ghost && !q.body.dead && q.J && Math.abs(q.J[2][2]) < 5 && q.J[2][1] < run.p.y + 9); run.held = a.length ? (run.held || 0) + 1 : 0; if (run.held < 10) return false; const F = a.reduce((m, q) => Math.abs(q.J[2][0] - run.p.x) < Math.abs(m.J[2][0] - run.p.x) ? q : m); run.lookAt = { x: (F.J[1][0] + F.J[2][0]) / 2, y: (F.J[1][1] + F.J[2][1]) / 2 }; ${stop} }`,
+  palm: `run => { ${still} const a = b.f.filter(q => q.body?.armor && !q.body.ghost && !q.body.dead && q.J && Math.abs(q.J[2][2]) < 5 && q.J[2][1] < run.p.y + 9); run.held = a.length ? (run.held || 0) + 1 : 0; if (run.held < 10) return false; run.lookAt = { x: b.O[0] + b.F[0] * 8, y: b.O[1] + b.F[1] * 8 }; ${stop} }`,
+};
+for (const [pose, until] of Object.entries(POSES)) [GUNS.slice(0, 4).flat(), GUNS.slice(4).flat()].forEach((g, i) => { STRIPS[`guns.${pose}.${i + 1}`] = { ...STRIPS['guns.hand.R-RR'], until, play: before, fps: 15, scale: .6, crop: [8.4, 8], on: (p, run) => [run.lookAt.x - 1.2, run.lookAt.y - 1.2], each: g.map(k => ({ name: k, cells: k })) }; });
+// The first moments of what comes into the picture.
+// Has it an entrance of its own? Put down as a level does it, five metres in front of him, after the first picture.
+[['mite', 'hound', 'bulwark', 'mast', 'phage', 'platelet'], ['ywing', 'carrier', 'iris', 'killer', 'kite', 'shoal'], ['whitecell', 'casket', 'lodger', 'scrap', 'rod', 'rider']].forEach((g, i) => {
+  STRIPS[`comes.kinds.${i + 1}`] = { ...BRIGHT, god: true, crowd: true, fps: 15, sec: .47, crop: [8, 6], scale: .5, on: (p, run) => [run.lookX + 4, run.lookY + 2.2], each: g.map(k => ({ name: k, set: `run => { run.lookX = run.p.x; run.lookY = run.p.y; }`, play: `(t, p, run) => { if (t > .1 && !run.lookAt) run.lookAt = run.addFoe('${k}', p.x + 5, p.y + ${/ywing|carrier|kite|shoal|platelet|iris/.test(k) ? 3.4 : 1}) || {}; return {}; }` })) };
+});
+Object.assign(STRIPS, {
+  'comes.tears': { level: 'sepsis', at: '286.4,148.8', god: true, sec: 1.8, fps: 10, scale: .4, crop: [22, 20], play0: (t, p) => ({ x: p.x < 292 ? 1 : 0 }), until: run => { const b = run.boss, p = run.p; if (b?.k !== 'face') return false; if (p.y < 158 && b.t > .5) Object.assign(p, { x: b.eyes[0].x - 11.5, y: b.eyes[0].y - 7.8, vx: 0, vy: 0 }); return b.tears.length > 0; }, on: p => [p.x + 4, p.y + 7], play: () => ({}) },
+  'comes.tears.near': { level: 'sepsis', at: '286.4,148.8', god: true, sec: 3.4, fps: 15, scale: .55, crop: [5, 11], play0: (t, p) => ({ x: p.x < 292 ? 1 : 0 }), until: run => { const b = run.boss, p = run.p; if (b?.k !== 'face') return false; if (p.y < 158 && b.t > .5) Object.assign(p, { x: b.eyes[0].x - 11.5, y: b.eyes[0].y - 7.8, vx: 0, vy: 0 }); return b.tears.length > 0; }, on: (p, run) => { const q = run.lookAt ||= run.boss.tears.filter(q => Math.abs(q.x - run.boss.eyes[0].x) < 9)[0] || run.boss.tears[0]; return [q.x, q.y1 - .6]; }, play: () => ({}) },   // from the first swelling until the last of it is down
+  'comes.cell': { level: 'itch', at: '6,0', sec: .8, crop: [4.4, 4.4], set: run => { run.lookAt = run.addFoe('carrier', 11, 2.2, { cell: 'S' }); }, on: () => [11, 3.8], play: (t, p, run) => { if (t > .1 && !run.lookAt.dead) run.slay(run.lookAt); return { aim: { x: 1, y: .3 } }; } },
+  'comes.turned': { level: 'itch', at: '14.5,0', cells: 'R', keep: true, sec: .8, crop: [4, 3.4], on: () => [20.5, 7.5], play: () => ({ fire: true, aim: { x: 6, y: 6.35 } }) },   // a floating cell, shot into another colour
+  'comes.turned.near': { level: 'itch', at: '18.4,5.6', cells: 'R', keep: true, sec: .4, crop: [4, 3.4], on: () => [20.4, 7.4], play: () => ({ fire: true, aim: { x: 2, y: .95 } }) },   // and from close by, where its colour no longer changes
+  'comes.mites': { level: 'itch', at: '10,0', crowd: true, sec: .6, crop: [4, 3], play0: () => ({ x: 1 }), until: run => run.foes.some(f => f.k === 'mite'), on: (p, run) => { const f = run.lookAt ||= run.foes.find(f => f.k === 'mite'); return [f.x, f.y + .8]; }, play: () => ({}) },
+  // Does anybody come out of nothing? The whole picture, from an ordinary start.
+  'comes.mites.wide': { level: 'itch', at: '1.5,0', crowd: true, sec: .5, crop: [30, 10], scale: .32, play0: () => ({ x: 1 }), until: run => run.p.x > 9.9, on: (p, run) => [HB.view.cam.x, p.y + 4], play: () => ({ x: 1 }) },
+  // Three that are put down close to him. He runs in from the left; before and after, one under the other.
+  'comes.near': { crowd: true, sec: .4, fps: 15, crop: [16, 10], scale: .5, god: true, on: (p, run) => [p.x + 3, p.y + 2.5], play0: () => ({ x: 1 }), play: () => ({ x: 1 }),
+    each: [['itch', 103.2, 42.8, 105.6], ['rash', 94.2, 46.6, 96.6], ['itch', 226.2, 108.3, 228.6]].map(([level, x, y, to]) => ({ name: level, level, at: x + ',' + y, until: `run => run.p.x > ${to}` })) },
+  'comes.hound': { level: 'itch', at: '97,33', crowd: true, w: 3440, sec: 1.2, crop: [8, 4.4], play0: () => ({}), until: run => run.foes.some(f => f.k === 'hound'), on: (p, run) => { const f = run.lookAt ||= run.foes.find(f => f.k === 'hound'); return [f.x, f.y + 1]; }, play: () => ({}) },
+  // How the big ones bend.
+  'joints.hand': { level: 'hand', at: '26.4,0', god: true, sec: 3, fps: 8, scale: .45, crop: [18, 15], play0: (t, p) => ({ x: p.x < 34 ? 1 : 0 }), until: run => run.boss?.phase === 'scratch' && run.boss.t > 6, on: (p, run) => [run.boss.O[0], run.p.y + 6.4], play: () => ({}) },
+  // Both hands, the whole picture, in each of their moods. `to` lets them have got that far already.
+  ...Object.fromEntries([['arrive', 0, 5], ['rub', 0, 5], ['catch', 1, 6], ['cage', 2, 6], ['cup', 3, 4]].map(([n, gate, sec]) => ['hands.' + n, { level: 'hands', at: '26,0', god: true, sec, crop: 'all', scale: .48, fps: 2.5, play: () => ({}),
+    play0: (t, p) => ({ x: p.x < 45 ? 1 : 0 }), until: `run => { const b = run.boss; if (!b) return false; const g = ${gate}; if (b.phase !== 'arrive' && g) b.hp = Math.min(b.hp, g < 3 ? b.gates[g - 1] - 1 : b.phase === 'cage' ? 0 : b.gates[1] - 1); return b.phase === '${n}'; }` }])),
+  'hands.near': { level: 'hands', at: '26,0', god: true, sec: 2.4, fps: 6, scale: .62, crop: [17, 11], play0: (t, p) => ({ x: p.x < 45 ? 1 : 0 }), on: p => [p.x, p.y + 2], play: () => ({}),   // RIG in the middle of it: can one still see him, does he stand on something?
+    each: [['clap', 1, 'catch', 2.2], ['cup', 3, 'cup', 1.6]].map(([name, gate, phase, lead]) => ({ name, lead, until: `run => { const b = run.boss; if (!b) return false; if (b.phase !== 'arrive') b.hp = Math.min(b.hp, ${gate} < 3 ? b.gates[${gate} - 1] - 1 : b.phase === 'cage' ? 0 : b.gates[1] - 1); return b.phase === '${phase}'; }` })) },
+  'joints.hands': { level: 'hands', at: '26,0', god: true, sec: 2, fps: 8, scale: .6, crop: [16, 11], play0: (t, p) => ({ x: p.x < 45 ? 1 : 0 }), until: run => run.boss?.phase === 'rub' && Math.abs(run.boss.h[0].O[0] + run.boss.h[0].F[0] * 12 - run.p.x) < 6, on: (p, run) => { const h = run.boss.h[0]; return [h.O[0] + h.F[0] * 12, h.O[1] + h.F[1] * 12]; }, play: () => ({}) },
+  'joints.wyrm.head': { level: 'fever', at: '412,179.2', god: true, sec: 1.2, fps: 15, scale: .8, crop: [9, 6.6], play0: (t, p) => ({ x: p.x < 424 ? 1 : 0 }), until: run => run.boss?.t > 6 && Math.hypot(run.boss.H.x - run.p.x, run.boss.H.y - run.p.y) < 12, on: (p, run) => [run.boss.H.x, run.boss.H.y], play: () => ({}) },
+  'joints.wyrm': { level: 'fever', at: '412,179.2', god: true, sec: 3, fps: 8, scale: .4, crop: [26, 15], play0: (t, p) => ({ x: p.x < 424 ? 1 : 0 }), until: run => run.boss?.t > 6 && Math.hypot(run.boss.H.x - run.p.x, run.boss.H.y - run.p.y) < 12, on: (p, run) => [run.boss.H.x, run.boss.H.y], play: () => ({}) },
+});
+
+const av = process.argv.slice(2), F = {}, pos = []; for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) F[av[i].slice(2)] = av[i + 1] && !av[i + 1].startsWith('--') && av[i] !== '--list' ? av[++i] : true; else pos.push(av[i]);
+if (F.list || !pos.length) { console.log(Object.keys(STRIPS).join('\n')); process.exit(0); }
+const [out, ...want] = pos, names = Object.keys(STRIPS).filter(n => !want.length || want.some(w => n === w || n.startsWith(w + '.'))), W = 2560, H = 1440, FPS = +(F.fps || 30), ZOOM = +(F.zoom || 1);
+if (!names.length) { console.log('no such strip, see --list'); process.exit(1); }
+mkdirSync(out, { recursive: true });
+
+// In the page: step, draw, and copy the piece around him out of the canvas before it's gone. No screenshots, so a strip takes about a second.
+const film = async o => {
+  const run = HB.run, view = HB.view, play = (0, eval)('(' + o.play + ')'), set = o.set && (0, eval)('(' + o.set + ')'), on = o.on && (0, eval)('(' + o.on + ')'), V = new HB.THREE.Vector3(), kept = new Set();
+  const quiet = () => { if (o.crowd) return; for (const w of run.director.waves) if (!w.boss && !w.do) w.done = true; run.director.pending.length = 0; run.director.ambient = 1e9; if (run.foes.some(f => !kept.has(f) && !f.part)) run.foes = run.foes.filter(f => kept.has(f) || f.part); };
+  if (o.zoom !== 1) view.cam.hold = { view: (run.level.view || 17) / o.zoom };
+  quiet(); const play0 = o.play0 && (0, eval)('(' + o.play0 + ')'), until = o.until && (0, eval)('(' + o.until + ')');
+  if (until) { let T = 0; while (!until(run)) { if (T > 60) throw new Error('it never came to that'); for (let j = 0; j < 2; j++) { quiet(); run.step(run.stop > 0 ? {} : { x: 0, y: 0, ...play0?.(T, run.p, run) }); T += 1 / 120; } HB.flush(1 / 60, false); } }
+  else HB.advance(o.wait ?? 1.2, () => (quiet(), play0?.(run.time, run.p, run) || {}));
+  if (o.cells) { run.cells = [...o.cells]; run.regun(); if (!o.keep) run.pickups.length = 0; }
+  const before = new Set(run.foes); set?.(run); for (const f of run.foes) if (!before.has(f) || o.crowd) kept.add(f);
+  const src = view.r.domElement, n = Math.round(o.sec * o.fps), at = (x, y) => { run.path.at(x, y, 0, V).project(view.cam.c); return [(V.x * .5 + .5) * src.width, (-V.y * .5 + .5) * src.height]; };
+  const m = src.height / (view.cam.view || 17), K = o.scale || 1, all = o.crop === 'all', [sw, sh] = all ? [src.width, src.height] : (o.crop || [3.2, 3.2]).map(q => Math.round(q * m)), cw = Math.round(sw * K), ch = Math.round(sh * K), cols = Math.max(1, Math.min(o.cols || 99, Math.floor(2570 / (cw + 4)))), rows = Math.ceil(n / cols), T = 18;
+  let off = 0;
+  const c = document.createElement('canvas'); c.width = cols * (cw + 4); c.height = rows * (ch + T + 4); const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height); g.font = '13px monospace';
+  let t = -(o.lead || 0); const step = 1 / 60, per = Math.max(1, Math.round(60 / o.fps));
+  for (let k = 0; k < Math.round(((o.from || 0) + (o.lead || 0)) * 60); k++, t += step) HB.advance(step, () => (quiet(), play(t, run.p, run) || {}));
+  for (let i = 0; i < n; i++) {
+    HB.advance(per * step, () => { quiet(); const q = play(t, run.p, run) || {}; t += step; return q; });
+    const p = run.p, [a, b] = on ? on(p, run) : [p.x, p.y + .95], [sx, sy] = all ? [src.width / 2, src.height / 2] : at(a, b), dx = (i % cols) * (cw + 4), dy = Math.floor(i / cols) * (ch + T + 4);
+    if (sx < 0 || sy < 0 || sx > src.width || sy > src.height) off++;
+    g.drawImage(src, Math.round(sx - sw / 2), Math.round(sy - sh / 2), sw, sh, dx, dy, cw, ch);
+    g.fillStyle = '#ddd'; g.fillText(`${o.name ? o.name + ' ' : ''}${t.toFixed(2)} ${p.st} ${view.rig.seen || ''}`.slice(0, Math.floor(cw / 7.9)), dx + 3, dy + ch + 13);
+  }
+  return { url: c.toDataURL('image/png'), off: off / n };
+};
+
+const { port, srv } = await own();
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars'] });
+let bad = 0;
+try {
+  for (const name of names) {
+    const { each = [{}], ...one } = STRIPS[name], t0 = Date.now(), files = [], errs = new Set(), dir = mkdtempSync(join(tmpdir(), 'hblook-'));
+    for (const v of each) {
+      const s = { ...one, ...v }, p = await b.newPage({ viewport: { width: s.w || W, height: H } });
+      p.on('pageerror', e => errs.add('PAGE ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.add(m.text().slice(0, 300)); });
+      try {
+        await p.goto(`http://127.0.0.1:${port}/?manual&level=${s.level}${s.at ? '&at=' + s.at : ''}${s.cells ? '&cells=' + s.cells : ''}${s.god ? '&god' : ''}`);
+        await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 30000 });
+        const o = { ...s, fps: F.fps ? FPS : s.fps || FPS, zoom: ZOOM * (s.zoom || 1), from: +(F.from || 0) }; for (const k of ['play', 'play0', 'until', 'set', 'on']) if (s[k]) o[k] = String(s[k]);
+        const shot = await p.evaluate(film, o); files.push(join(dir, files.length + '.png')); writeFileSync(files.at(-1), Buffer.from(shot.url.split(',')[1], 'base64')); if (shot.off > .5) console.log(`${name} ${v.name || ''}: mostly outside the picture`);
+      } catch (e) { bad++; console.log(`${name} ${v.name || ''}: COULD NOT FILM ${e.message.split('\n')[0]}`); }
+      await p.close();
+    }
+    if (files.length) execFileSync('magick', [...files, '-background', '#111', '-append', '-quality', '90', join(out, name + '.jpg')]);
+    if (errs.size) { bad++; console.log([...errs].slice(0, 4).join('\n')); }
+    console.log(`${name.padEnd(24)} ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  }
+} finally { await b.close(); srv.kill(); }
+process.exit(bad ? 1 : 0);

@@ -40,7 +40,7 @@ climb quicker and prettier.
 
 RIG's gun holds **two cells**. The gun *is* whatever they fuse into. With a free slot,
 a new cell is taken at a touch. With both full he has to press down in its
-ring, and the older one drops out: no gun is ever swapped away in passing, or while he rests. Armor he has no room for
+ring, and the older one drops out: no gun is ever swapped away in passing, or while he rests. (One exception, once: the first gate's cell, or whoever runs on would never see SUNLANCE.) Armor he has no room for
 waits for him. Shoot a floating capsule to change its element before you take it. **Purge** throws the older cell (or the one the titan has antibodies for) as a room-clearing bomb and
 leaves you with a single until you find another.
 
@@ -126,7 +126,7 @@ The same sign always means the same thing, on every level.
 | A dark disc with a sign | Take it: nut, bolt, arrow, flame, or a plus for armor |
 | Three sparks circling it | A shot changes it |
 | The sparks stand still, joined by a broken ring | This one, now: from 3 m off, or half a second before RIG touches it, no shot changes it |
-| A striped gate with a cell in it, a sign over it | The cell is the lock. Shoot it until it shows the sign, and the gate goes up. Any hit on the gate counts, from every gun; after 25 s it opens by itself |
+| A striped gate with a cell in it, a sign over it | The cell is the lock. Shoot it until it shows the sign, and the gate goes up. Any hit on the gate counts, from every gun; after 25 s it opens by itself. The first time in his life he gets the cell by walking on, with a full gun too |
 | Half a capsule tumbling out of the gun | The older half, making room for the new one |
 | An arrow over the ring | RIG's gun is full. Down, and they change places, when he lets go or after .2 s; a jump before that is only the way down through the floor. The arrow is there exactly as long as the key would work. Running through, stopping or resting in it takes nothing. Until he's done it once, the key stands under the gun's name |
 | A mark that fills on the floor | Something lands there when it's full |

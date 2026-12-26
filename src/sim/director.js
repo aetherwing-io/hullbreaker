@@ -33,7 +33,7 @@ export function stepDirector(run, dt) {
   for (const q of d.items) if (!q.done && Math.abs(q.x - p.x) < 26 && Math.abs(q.y - p.y) < 20) {
     q.done = true;
     const c = dropCell(run, q.x, q.y, q.el || '?', { cap: true });
-    if (q.heal) c.heal = q.heal;
+    if (q.heal) c.heal = q.heal; if (q.keep) c.keep = true; if (q.come) c.come = true;   // shots go through it: it's still the same one when he gets there
   }
   checkpoints(run, d, p);
   for (const q of d.lines) if (!q.done && (q.box ? inside(q.box, p) : p.y >= q.y) && !(q.after > run.kills)) { q.done = true; run.emit('say', { id: q.id }); }

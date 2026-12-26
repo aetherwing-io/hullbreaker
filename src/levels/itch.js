@@ -2,8 +2,10 @@ import { Level, RIM } from './kit.js';
 import { handArena } from './arenas/hand.js';
 
 // ITCH. The leg, from the boot to the knee. Six-sided, raining, walking.
-// Teaches by placement: run, jump, shoot a cell to change it, double jump,
-// climb a wall, climb rungs, swing on a pipe, ride a piston. Then mixes them.
+// Teaches by placement: run, jump, double jump, climb a wall, climb rungs, swing on
+// a pipe, ride a piston. Then mixes them. And his gun, in the first two minutes: two
+// halves make a new one (1), shoot a cell to change it (2), throw a half (3).
+const HEAP = [[23.9, .72], [24.4, 1], [24.7, .72], [25.1, 1], [25.4, .72], [25.8, 1], [26.2, .72]];   // [x, size]
 export function itch() {
   const L = new Level('itch', { title: 'ITCH', theme: 'leg', framed: true, seen: .35, rim: RIM, gait: 8.5, start: { x: 7, y: 0 }, enter: { dx: -2, dy: 17, t: 1.15 },
     // Where no shell may hang: [x0, y0, x1, y1]. The sky behind the camp, the engine before the Hand.
@@ -18,20 +20,22 @@ export function itch() {
     .ledge(18, 23, 5.6).ledge(24.5, 31, 8.4).ledge(33, 37.5, 5.8)
     .block(39, 2.6, 43, 11).ledge(38.6, 47, 11, 11, { look: 'plate' })
     .prop('camp', 5.5, 0).prop('trace', 11.5, 7.5, { of: 'beast', w: 8.1, rot: -.035, hung: 1, lit: 1 }).prop('suit', 35.6, 2.6).prop('rope', 41, 11, { l: 8.4, d: 1.3 })
-    .item(20.5, 7.6, 'A')
-    .wave([12, -2, 26, 9], [['mite', 26.5, 3], ['mite', 34, 3, { wait: .4 }]])
+    .item(16.6, 3.2, 'A', { keep: 1, come: 1 })   // in his way whether he runs (helmet) or jumps the ramp (boots), and after him if he misses it. Blue whatever he shoots at it: NAILBOMB, and later SUNLANCE
+    .wave([4, -2, 26, 9], HEAP.map(([x, size]) => ['mite', x, 3, { den: 2, yard: 1.1, size }]))   // and what it's good for, right behind it
     .wave([14, -1, 34, 10], [['bulwark', 33, 2.7, { asleep: 1 }]])   // the sentry: asleep, with its back to you. The dark side is the soft side
     .wave([24, 8, 47, 20], [['iris', 41, 14.6]])
     .say([12, -1, 19, 7], 'sign_1').say([24, 2, 46, 20], 'itch_1', { after: 1 });      // he feels the chalk before he feels RIG
 
   // 2. THE HEEL CORD. Rungs, then a zigzag with a turret reading your landings.
   f = L.face(36, 60);
-  f.ledge(-1, 11, 11, 11, { look: 'plate' }).point(5, 11)
-    .rungs(7, 11.6, 10, 20.6).ledge(2.5, 11, 20.8).ledge(13.5, 19, 17.4)
+  f.ledge(-1, 11, 11, 11, { look: 'plate' }).point(2, 11)
+    .lock(5.5, 11, 24, { el: 'A', want: 'B' }).block(5.05, 9.7, 11, 10.98, { slick: true, look: 'duct' }).prop('trace', 3, 17.1, { of: 'gate', w: 3.5, d: -1.7, rot: .03, hung: 1, lit: 1 })   // shoot it until it's the one you want. So high, and closed below, or a double jump gets by. The board no further left or forward: it would hang across the beast on the title
+    .wave([-1, 10, 6, 14], [7.9, 8.6, 9.3, 10, 10.6].map(x => ['mite', x, 11.4, { den: 2, yard: .8, wake: 2.2, size: 1 }]))   // in a row, for SUNLANCE: they let him take the flame first
+    .rungs(7, 11.6, 10, 20.6).ledge(6, 11, 20.8).ledge(13.5, 19, 17.4)
     .ledge(14, 21, 23.4, 24.6, { look: 'rib' }).ledge(23.5, 29, 21.6).block(30, 17, 33.4, 29).ledge(29.6, 37, 29, 29, { look: 'plate' })
     .ledge(4, 10, 27).ledge(12.5, 18, 29.4).ledge(20, 26.5, 31, 32, { look: 'rib' })
-    .prop('rope', 21.5, 31, { l: 12 }).prop('suit', 24.4, 21.6).prop('harpoons', 5.6, 23.9, { l: 1.1 }).prop('lantern', 9.4, 25.6)
-    .item(5, 23.2, 'S').item(15, 32, '?', { heal: 2 }).item(16.5, 19.2, '?', { heal: 1 })   // under the rib: here you learn to drop
+    .prop('rope', 21.5, 31, { l: 12 }).prop('suit', 24.4, 21.6).prop('harpoons', 8.6, 23.9, { l: 1.1 }).prop('lantern', 6.8, 25.6)
+    .item(8, 23.2, 'S').item(15, 32, '?', { heal: 2 }).item(16.5, 19.2, '?', { heal: 1 })   // under the rib: here you learn to drop
     .wave([4, 11, 14, 22], [['iris', 19, 27.6]])
     .wave([2, 18, 36, 27], [['mast', 23, 31.7, { post: 1 }]])          // the bell tower: it lobs down the zigzag, always at your next ledge
     .wave([22, 27, 36, 36], [['ywing', 30, 38], ['ywing', 34, 40, { wait: .4 }]])
@@ -45,9 +49,9 @@ export function itch() {
     .ledge(8, 15, 42.6, 43.4, { look: 'rib' }).ledge(1.5, 6.5, 39).ledge(3, 8, 46.4).ledge(11, 17, 48).block(19, 45.4, 22.4, 53).ledge(18.6, 27, 53, 53, { look: 'plate' })
     .ledge(28.5, 33.5, 49.8).ledge(34, 41, 53, 54, { look: 'plate' })
     .prop('lantern', 20.7, 44.3, { l: .8 }).prop('lantern', 24.4, 50.7, { l: 1.1 })   // up the block: from light to light
-    .item(4, 41, 'B').item(14, 50.2, '?')
-    .wave([8, 29, 24, 42], [['hound', 29, 36]])
-    .wave([24, 37.6, 34, 43], [['mite', 26.6, 43], ['mite', 31.4, 43], ['mite', 22.5, 42, { wait: .2 }], ['mite', 36, 41, { wait: .2 }]])   // a swarm: over the ledge and under it
+    .item(4, 41, 'B').item(14, 50.2, '?').item(29, 40.4, 'S')   // the last one: for the hole the bomb leaves
+    .wave([-1, 28, 19, 42], [24.4, 25.2, 26, 26.8, 27.6, 28.4, 29.2, 30].map(x => ['mite', x, 35.6, { den: 2, yard: 1.4, size: 1 }]))   // eight at once: a bomb clears them at one blow, a gun needs a second and a half and good aim
+    .wave([8, 29, 24, 42], [['hound', 29, 39.4]])   // on the ledge above them
     .wave([1, 41, 18, 50], [['iris', 24, 47], ['carrier', 14, 52]])
     .wave([18, 50, 41, 60], [['hound', 36, 56], ['ywing', 24, 60, { wait: .6 }]])
     .say([18, 38, 41, 50], 'itch_3');

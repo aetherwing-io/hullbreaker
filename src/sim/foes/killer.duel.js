@@ -13,8 +13,9 @@ import { makeTape, record, at, tick, wear, retell, solidNow, makeCords, stepCord
 //   BEFORE  it knows you now. It's already where you're going. And those it threw away come too.
 // Half of the voice box each: the mirror stands in the middle, where the two cords hang.
 // States: wall (in it, or on the way out), after, with, sink, roam, know, zip, there, vent,
-//         crow (your victory pose, too soon), near, wait (you're standing still, and it has nothing to do), daze, join, crack (a third gone), dying
-const SHARE = [.35, .27, .38], LAG = 1, CREEP = .36, STUN = .85, GAG_BITE = 70, LINE = [1, 1.75, 2.5];
+//         show (those it kept come out, and nobody can hit anybody), crow (your victory pose, too soon), near, wait (you're standing still, and it has nothing to do), daze, join, crack (a third gone), dying
+// share: of its health. least: whatever you throw at it, a part takes that many seconds, and no single blow more than a third of it.
+const SHARE = [.28, .34, .38], LEAST = [11, 14.5, 12], SHOW = 2.85, HOP = .42, OUT = [.55, 1.05, 1.55], LAG = 1, CREEP = .36, STUN = .85, GAG_BITE = 70, LINE = [1, 1.75, 2.5];
 const KNOW = .42, THERE = [.62, .5], WRONG = .85, ROAM = .42, CROW = 1.15, PEEK = 1.5, BORED = 2.7, WIND = .5;
 const say = (run, id) => run.emit('say', { id });
 const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -22,13 +23,13 @@ const half = (run, x) => { const F = run.path.face(x); return { i: F.i, m: (F.x0
 
 export function born(run, f) {
   const p = run.p, lost = run.flags.lost?.killer || 0; f.ego = f.base = clamp(lost * .4, 0, .9);   // whoever it has beaten before gets it a little full of itself
-  f.tape = makeTape(); record(run, f.tape); f.lag = 0; f.room = Math.min(.3, lost * .1); f.slow = LAG + f.room; f.idle = 0; f.deep = 1; f.touch = 0; f.ghost = true; f.half = half(run, p.x); f.boast = 0; f.steady = 0; f.ramAt = Infinity; f.crowT = 0;
+  f.tape = makeTape(); record(run, f.tape); f.lag = 0; f.room = Math.min(.3, lost * .1); f.slow = LAG + f.room; f.idle = f.stood = 0; f.cap = f.max * SHARE[0] / 3; f.deep = 1; f.touch = 0; f.ghost = true; f.half = half(run, p.x); f.boast = 0; f.steady = 0; f.ramAt = Infinity; f.crowT = 0;
   wear(f.b, at(f.tape, 0)); f.first = { ...at(f.tape, 0) }; f.home = { x: p.x, y: p.y }; f.g = { st: 'ready', t: .5, n: 0 }; to(f, 'wall'); run.emit('nemesis', { f, mode: 'duel', key: f.key, met: f.mem.met });
   const skip = run.flags.ktAt | 0; if (skip > 1) { f.phase = skip; f.hp = f.max * (1 - SHARE.slice(0, skip - 1).reduce((a, q) => a + q, 0)); f.deep = 0; to(f, 'crack'); f.stT = 1; }   // for pictures: straight to part two or three
 }
 function duelling(run, f, dt) {
   const b = f.b, p = run.p; record(run, f.tape); f.age += dt; f.poise = Math.max(0, f.poise - 18 * dt); f.crowT -= dt;
-  f.idle = p.on && p.st === 'ground' && Math.abs(p.vx) < .6 && !run.gun.firing ? f.idle + dt : 0; if (f.words && (f.wordT -= dt) <= 0) { say(run, f.words); f.words = null; }
+  f.stood = p.on && p.st === 'ground' && Math.abs(p.vx) < .6 ? f.stood + dt : 0; f.idle = run.gun.firing ? 0 : Math.min(f.idle + dt, f.stood); { const S = f.max * SHARE[f.phase - 1]; f.cap = Math.min(S / 3, f.cap + S * 2 / 3 / LEAST[f.phase - 1] * dt); } if (f.words && (f.wordT -= dt) <= 0) { say(run, f.words); f.words = null; }
   if (run.hits > f.hits) { f.hits = run.hits; if (f.st === 'after' && f.touch && Math.abs(f.b.x - p.x) < 1.6) f.room = Math.min(.5, f.room + .15);   // caught you up? It gives you a little more room
     f.ego = Math.min(1, f.ego + .22); f.crowT = 1.2; }
   if (p.st === 'down' && f.phase === 3 && b.on && !['crow', 'crack', 'dying', 'zip'].includes(f.st)) { f.boast = 99; f.beam = f.omen = null; b.vx = 0; to(f, 'crow'); }
@@ -45,7 +46,7 @@ function bump(run, f, glass) {
   run.emit('ktBump', { f, x: (b.x + p.x) / 2, y: p.y + 1, glass }); return true;
 }
 function shove(p, s, vx, vy) { p.on = null; p.st = 'air'; p.stT = 0; p.vx = s * vx; p.vy = vy; p.hurtT = .14; p.slide = p.flat = 0; p.dive = false; p.crouch = false; p.h = 1.7; }
-function crows(run, f) { if (f.crowT > 0 && f.b.on && run.p.st !== 'down') { f.crowT = 0; f.beam = null; f.g = { st: 'ready', t: .6, n: 0 }; f.boast = CROW + f.ego * .5; f.b.vx = 0; f.aside = Math.sign(f.b.x - run.p.x) || -run.p.dir; to(f, 'crow'); run.emit('ktSalute', { f }); return true; } return false; }
+function crows(run, f) { if (f.crowT > 0 && f.crowT < .75 && f.b.on && run.p.st !== 'down') { f.crowT = 0; f.beam = null; f.g = { st: 'ready', t: .6, n: 0 }; f.boast = CROW + f.ego * .5; f.b.vx = 0; f.aside = Math.sign(f.b.x - run.p.x) || -run.p.dir; to(f, 'crow'); run.emit('ktSalute', { f }); return true; } return false; }
 
 const PART = {
   wall(run, f, dt) {
@@ -56,7 +57,7 @@ const PART = {
   },
   after(run, f, dt) {
     const T = f.tape, p = run.p; f.slow = LAG + f.room - CREEP * (1 - f.ego * .5) * clamp((f.max - f.hp) / (f.max * SHARE[0]), 0, 1); if (f.lag > f.slow) f.lag = Math.max(f.slow, f.lag - .8 * dt);
-    if (f.idle > .5 && hypot(p.x - f.b.x, p.y - f.b.y) < 2.6) { if (f.b.on && Math.abs(p.x - f.b.x) > 1.35) { to(f, 'wait'); f.beam = null; f.touch = 0; } else beside(run, f); return; }   // you've stopped, and it's nearly there
+    if (f.stood > .5 && hypot(p.x - f.b.x, p.y - f.b.y) < 2.6) { if (f.idle > .5 && f.b.on && Math.abs(p.x - f.b.x) > 1.35) { to(f, 'wait'); f.beam = null; f.touch = 0; } else beside(run, f); return; }   // you've stopped, and it's nearly there
     const s = at(T, f.lag); retell(run, f, T, tick(T, f.lag)); wear(f.b, s); solidNow(f, s); newGun(run, f, s.key); if (!f.knows) { f.touch = 0; if (bump(run, f)) { f.knows = true; f.crowT = 1.2; } } if (crows(run, f)) return; volley(run, f, dt);
   },
   with(run, f, dt) {
@@ -68,7 +69,7 @@ const PART = {
   // it looks at you, and then it gives you a shove, so that you do something. No harm meant.
   near(run, f) {
     const b = f.b, j = f.from, s = f.goal, u = ease(f.stT / j.T); f.ghost = true; f.touch = 0; b.x = lerp(j.x, s.x, u); b.y = lerp(j.y, s.y, u) + Math.sin(u * Math.PI) * 1.4; b.st = 'dash'; b.on = null; b.dx = Math.sign(s.x - j.x) || 1; b.dy = 0; b.dir = b.dx;
-    if (u >= 1) { b.st = 'air'; b.stT = 0; b.vx = 0; b.vy = -1; to(f, 'wait'); f.stT = .4; }
+    if (u >= 1) { b.st = 'air'; b.stT = 0; b.vx = 0; b.vy = -1; if (f.idle > .3) { to(f, 'wait'); f.stT = .4; } else takeAim(run, f, 99); }   // you stand there and shoot? Then so does it: at you, and you see the line
   },
   wait(run, f, dt) {
     const b = f.b, p = run.p, dx = p.x - b.x, way = Math.sign(dx) || b.dir; f.lag = Math.min(3.9, f.lag + dt); f.touch = 0; f.ghost = false;
@@ -98,8 +99,18 @@ const PART = {
     if (f.stT < 1.75) return; f.half = half(run, run.p.x); f.g = { st: 'ready', t: f.phase === 2 ? 1.5 : .4, n: 0 }; newGun(run, f, run.gun.key);
     if (f.phase === 2) { run.emit('ktWith', { f, x: f.half.m, y: f.b.y }); leap(f, .4); return; }
     const lost = run.flags.lost?.killer || 0, line = LINE.slice(0, lost > 2 ? 1 : lost > 1 ? 2 : 3);   // lost to it twice? Then not all of them come
-    line.forEach((lag, i) => { const q = run.addFoe('killer', run.p.x, run.p.y, { mode: 'late', of: f, lag, v: 3 - i }); q.keep = q.duel = true; }); for (const c of run.boss?.cords || []) c.times = line.length;
-    run.emit('ktLine', { f }); f.words = 'kt_8'; f.wordT = .8; f.boast = CROW + .5; f.crowT = f.aside = 0; to(f, 'crow');   // already celebrating
+    const N = line.length, S = stage(run, f), AT = [[2.4], [-2.4, 2.4], [-4.8, -2.4, 2.4]][N - 1]; f.from = { x: f.b.x, y: f.b.y }; f.goal = S;   // the last one out is the one with its head on a stalk, between it and you
+    line.forEach((lag, i) => { const q = run.addFoe('killer', clamp(S.x + AT[i] * S.way, f.box[0] + .8, f.box[2] - .8), S.y, { mode: 'late', of: f, lag, v: N - i, n: i }); q.keep = q.duel = true; }); for (const c of run.boss?.cords || []) c.times = N;
+    run.emit('ktLine', { f }); say(run, 'kt_8'); f.beam = f.omen = null; for (const b of run.bolts) if (b.k === 'kt' || b.k === 'kfire') b.gone = true; f.crowT = f.aside = 0; to(f, 'show');
+  },
+  // Those it kept. One after the other they come out of the wall round it, each wrong in its own
+  // way, and it stands there in your pose, as proud as anything. Until they're all out nobody can hurt anybody.
+  show(run, f, dt) {
+    f.lag = Math.min(3.9, f.lag + dt); f.ghost = true; f.touch = 0; const b = f.b, j = f.from, s = f.goal, u = ease(f.stT / HOP);
+    if (u < 1) { b.x = lerp(j.x, s.x, u); b.y = lerp(j.y, s.y, u) + Math.sin(u * Math.PI) * 1.6; b.st = 'dash'; b.on = null; b.dx = Math.sign(s.x - j.x) || 1; b.dy = 0; b.dir = b.dx; b.crow = 0; f.landed = false; return; }
+    if (!f.landed) { f.landed = true; b.x = s.x; b.y = s.y + .02; b.st = 'air'; b.stT = 0; b.vx = 0; b.vy = -2; b.dir = b.aimDir = s.way; f.look = s.way > 0 ? 0 : Math.PI; }
+    stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); inRoom(f); f.b.crow = f.b.on ? 1 : 0; f.cap = f.max * SHARE[2] / 3;
+    if (f.stT > SHOW) { f.b.crow = 0; f.ghost = false; next(run, f); }
   },
   // ---- before
   roam(run, f, dt) {
@@ -115,10 +126,10 @@ const PART = {
   zip(run, f) {
     const b = f.b, j = f.from, s = f.spot, u = ease(f.stT / j.T), d = hypot(s.x - j.x, s.y - j.y) || 1; f.ghost = true; f.touch = 0;
     b.x = lerp(j.x, s.x, u); b.y = lerp(j.y, s.y, u) + Math.sin(u * Math.PI) * .8; b.st = 'dash'; b.on = null; b.dx = (s.x - j.x) / d; b.dy = (s.y - j.y) / d; b.dir = Math.sign(b.dx) || 1;
-    if (f.stT >= j.T) { b.x = s.x; b.y = s.y + .02; b.st = 'air'; b.stT = 0; b.vx = 0; b.vy = -2; b.safe.x = s.x; b.safe.y = s.y; f.look = Math.atan2(run.p.y - s.y, run.p.x - s.x); f.g = { st: 'tell', t: 0, n: 0, T: Math.max(G[f.key].tell, THERE[f.hp < f.max * .2 ? 1 : 0]) + f.ego * .25, N: shotsOf(f, 1) }; f.shotAt = run.hits; f.miss = (run.rng.next() + run.rng.next() - 1) * .1 * (1 + f.ego); f.omen = null; to(f, 'there'); run.emit('ktTell', { f, key: f.key, T: f.g.T }); }
+    if (f.stT >= j.T) { b.x = s.x; b.y = s.y + .02; b.st = 'air'; b.stT = 0; b.vx = 0; b.vy = -2; b.safe.x = s.x; b.safe.y = s.y; takeAim(run, f, f.guess); }
   },
   there(run, f, dt) {
-    const g = f.g, K = G[f.key], b = f.b, p = run.p; f.ghost = false; f.touch = 1; look(run, f);
+    const g = f.g, K = G[f.key], b = f.b, p = run.p; f.ghost = false; f.touch = f.phase === 3 ? 1 : 0; look(run, f);
     if (crows(run, f)) return; stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); inRoom(f); g.t += dt;
     if (g.st === 'tell') { g.k = clamp(g.t / g.T, 0, 1); g.lock = g.t > g.T - .13; if (!g.lock) f.look = angTo(f.look, Math.atan2(p.y + .85 - b.y - 1.2, p.x - b.x) + f.miss, 7 * dt); if (g.t >= g.T) { g.st = 'fire'; g.t = 0; g.lock = false; const w = Math.sign(angDiff(f.look, Math.atan2(p.y + 1 - b.y - 1.2, p.x + p.vx * .5 - b.x))) || 1; g.a0 = f.look - w * .4; g.a1 = f.look + w * .4; } return; }
     if (K.track) f.look = angTo(f.look, Math.atan2(p.y + .85 - b.y - 1.2, p.x - b.x), K.track * dt);
@@ -127,10 +138,15 @@ const PART = {
     f.wrong = run.hits === f.shotAt; f.vent = WRONG + f.ego * .5; run.emit('ktVent', { f, x: b.x, y: b.y + 1.2, T: f.vent }); to(f, 'vent');
   },
   // It was so sure. The barrel hangs, and it looks at its hands.
-  vent(run, f, dt) { f.ghost = false; f.touch = 0; f.vent -= dt; if (crows(run, f)) return; stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look = angTo(f.look, f.b.dir > 0 ? -.9 : Math.PI + .9, 9 * dt)) }, dt); inRoom(f); if (f.vent <= 0) { f.vent = 0; f.actT = 9; f.plan = null; to(f, 'roam'); } },
+  vent(run, f, dt) { f.ghost = false; f.touch = 0; f.vent -= dt; if (crows(run, f)) return; stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look = angTo(f.look, f.b.dir > 0 ? -.9 : Math.PI + .9, 9 * dt)) }, dt); inRoom(f); if (f.vent <= 0) { f.vent = 0; next(run, f); } },
   dying(run, f, dt) { f.touch = 0; f.ghost = true; const b = f.b; if (b.st === 'down' && f.stT > 1.9 && b.on && !f.sat && run.flags.truce === 'kept') {   // the one thing it learned that wasn't fighting
        f.sat = true; b.st = 'ground'; b.stT = 0; b.vx = 0; b.warm = b.x + Math.sign(run.p.x - b.x || 1) * 1.2; run.emit('ktSit', { f, x: b.x, y: b.y }); } if (f.sat) { b.vx = 0; b.stT += dt; } else stepPlayer(f.env, { x: 0, y: 0 }, dt); inRoom(f); if (f.stT > (f.sat ? 4.4 : 3.6)) { f.ghost = false; run.slay(f, f.last || 'R'); } },
 };
+// Its gun goes up, and stays on you till it's done: a line first, always.
+function takeAim(run, f, guess) {
+  const p = run.p; f.guess = guess; f.look = Math.atan2(p.y - f.b.y, p.x - f.b.x); f.g = { st: 'tell', t: 0, n: 0, T: Math.max(G[f.key].tell, THERE[f.phase === 3 && f.hp < f.max * .2 ? 1 : 0]) + f.ego * .25, N: shotsOf(f, 1) };
+  f.shotAt = run.hits; f.miss = (run.rng.next() + run.rng.next() - 1) * .1 * (1 + f.ego); f.omen = null; to(f, 'there'); run.emit('ktTell', { f, key: f.key, T: f.g.T });
+}
 const inRoom = f => { if (f.box) f.b.x = clamp(f.b.x, f.box[0], f.box[2]); };
 const shotsOf = (f, k) => { const K = G[f.key]; return K.n > 8 ? Math.round(K.n * .7 * k) : K.n; };
 // Where it belongs right now, by the rule it's playing.
@@ -152,13 +168,13 @@ function foresee(run, f) {
 // Its shots, while it plays you back: only when you fired, and where you fired. Everything it
 // needs is on the tape, so the line it draws is true from the first moment.
 function volley(run, f, dt) {
-  const g = f.g, K = G[f.key], p = run.p, T = f.tape, live = f.phase === 2, tell = Math.max(K.tell, live ? .5 : .42); g.t += g.st === 'ready' ? -dt : dt; f.look = f.b.aim;
+  const g = f.g, K = G[f.key], p = run.p, T = f.tape, live = f.phase === 2, tell = Math.max(K.tell, live ? .58 : .42); g.t += g.st === 'ready' ? -dt : dt; f.look = f.b.aim;
   if (g.st === 'ready') {
     if (g.t > 0 || p.st === 'down' || p.st === 'recover' || (live && Math.abs(p.x - f.b.x) > 24)) return; if (!(live ? at(T, 0) : at(T, Math.max(0, f.lag - tell))).fire) return;
-    f.volley = (f.volley || 0) + 1; f.g = { st: 'tell', t: 0, n: 0, T: tell, N: shotsOf(f, live ? .9 : .8), k: 0 }; run.emit('ktTell', { f, key: f.key, T: tell }); return;
+    f.volley = (f.volley || 0) + 1; f.g = { st: 'tell', t: 0, n: 0, T: tell, N: shotsOf(f, .8), k: 0 }; run.emit('ktTell', { f, key: f.key, T: tell }); return;
   }
   if (g.st === 'tell') { const left = Math.max(0, g.T - g.t); g.k = 1 - left / g.T; g.lock = !live || left < .12; if (!live) f.look = at(T, Math.max(0, f.lag - left)).aim; if (left <= 0) { g.st = 'fire'; g.t = 0; } return; }
-  if (spit(run, f, K)) { f.beam = null; f.g = { st: 'ready', t: (K.again || .55) * (live ? 1.1 : 1) + f.ego * .6, n: 0 }; }
+  if (spit(run, f, K)) { f.beam = null; f.g = { st: 'ready', t: (live ? 2 : .8) + f.ego * .6, n: 0 }; }
 }
 // One volley of what it's holding. True once it's over.
 function spit(run, f, K) {
@@ -168,11 +184,11 @@ function spit(run, f, K) {
   return g.n >= g.N && g.t > g.N * K.gap + .1;
 }
 function wounded(run, f, hurt, at) {
-  const b = f.b;
+  const b = f.b, much = Math.min(hurt, f.cap); f.hp += hurt - much; f.cap -= much; f.poise -= hurt - much;
   const floor = f.max * (1 - SHARE.slice(0, f.phase).reduce((a, q) => a + q, 0)); if (f.st === 'dying') return;
   if (f.phase < 3 && f.hp <= floor) {
-    f.hp = floor; f.phase++; f.ego *= .5; f.beam = null; f.b.crow = 0; f.crowT = 0; f.dazed = 0; b.vx = Math.sign(at.vx || 1) * 9; b.vy = 9; b.on = null; b.st = 'air'; b.stT = 0; b.crouch = false; b.h = 1.7; b.spin = 0; b.hurtT = .35; f.deep = 0; f.ghost = true; f.g = { st: 'ready', t: 9, n: 0 }; to(f, 'crack'); run.emit('nemesisPhase', { f, phase: f.phase, x: b.x, y: b.y });
-    dropCell(run, b.x, b.y + 1.2, '?'); if (run.p.hp < (f.base ? 5 : 3)) dropCell(run, b.x, b.y + 1.2, 'R', { vx: -Math.sign(at.vx || 1) * 4, vy: 11 }).heal = 1 + Math.min(2, run.flags.lost?.killer || 0); return;
+    f.hp = floor; f.phase++; f.ego *= .5; f.beam = null; f.cap = f.max * SHARE[f.phase - 1] / 3; f.b.crow = 0; f.crowT = 0; f.dazed = 0; b.vx = Math.sign(at.vx || 1) * 9; b.vy = 9; b.on = null; b.st = 'air'; b.stT = 0; b.crouch = false; b.h = 1.7; b.spin = 0; b.hurtT = .35; f.deep = 0; f.ghost = true; f.g = { st: 'ready', t: 9, n: 0 }; to(f, 'crack'); run.emit('nemesisPhase', { f, phase: f.phase, x: b.x, y: b.y });
+    dropCell(run, b.x, b.y + 1.2, '?'); if (run.p.hp < (f.base ? 5 : 4)) dropCell(run, b.x, b.y + 1.2, 'R', { vx: -Math.sign(at.vx || 1) * 4, vy: 11 }).heal = 1 + Math.min(2, (run.p.hp < 3) + (run.flags.lost?.killer || 0)); return;
   }
   if (f.hp <= 0) { f.hp = .01; f.ghost = true; f.beam = null; f.omen = null; b.hurtT = 0; b.crow = 0; b.vx = Math.sign(at.vx || 1) * 7; b.vy = 12; b.on = null; b.st = 'down'; b.stT = 0; b.spin = 0; b.crouch = false; b.h = 1.7; f.g = { st: 'ready', t: 9, n: 0 }; f.words = 'kt_12'; f.wordT = 1.2; to(f, 'dying'); run.emit('nemesisDown', { f, x: b.x, y: b.y }); for (const q of run.foes) if (q.of === f && !q.dead) { q.fade = .5 + q.v * .35; } return; }
   if (f.poise > 34 && f.age > f.steady && ['after', 'with', 'roam', 'know', 'vent', 'crow'].includes(f.st)) daze(run, f, STUN, at);
@@ -181,19 +197,32 @@ function daze(run, f, T, at) {
   const b = f.b; f.poise = 0; f.steady = f.age + T + 5; f.dazed = T; f.beam = null; b.crow = 0; f.crowT = 0; b.hurtT = .3; b.vx = Math.sign(at?.vx || -b.dir) * 8; b.vy = 8; b.on = null; b.st = 'air'; b.stT = 0; b.spin = 0; b.crouch = false; b.h = 1.7; b.dive = false; f.g = { st: 'ready', t: .4, n: 0 }; to(f, 'daze'); run.emit('ktFlinch', { x: b.x, y: b.y + 1, f });
 }
 
+// Where they all have room to stand: on the floor, never on a ledge, a few steps from you, on the side with more
+// space. way: from it to you. Two and a half metres each, or you see a heap instead of four of them.
+function stage(run, f) {
+  const p = run.p, F = run.path.face(p.x), lo = Math.max(F.x0, f.box[0]) + 1, hi = Math.min(F.x1, f.box[2]) - 1, side = Math.sign(f.b.x - p.x) || 1, fits = q => q > 0 ? p.x + 11.2 < hi : p.x - 11.2 > lo, q = fits(side) || !fits(-side) ? side : -side;
+  let x = p.x + q * 6.2; const m = (F.x0 + F.x1) / 2, near = x - q * 2.4 - m; if (Math.abs(near) < 2.2) x += q * (2.2 - near * q);   // and the cords don't hang in front of the one with the stalk
+  x = clamp(x, lo + 4.9, hi - 4.9); return { x, y: run.T.ground(x, f.box[1] + 1)?.y ?? f.box[1], way: -q };
+}
 // The ones that came out wrong. No gun that works, no idea of their own: they come after you in
 // a line, each a little later than the last. v: 1 the helmet, 2 the arms, 3 the wrong way up.
 export function late(run, f, o) {
   Object.assign(f, { mode: 'late', of: o.of, lag: 0, slow: o.lag, v: o.v, hp: 55, max: 55, w: .85, points: 300, heat: .15, touch: 0, ghost: true, deep: 1, age: 0, key: 'R', g: { st: 'ready', t: 0 }, look: 0, mem: { scars: [] }, phase: 1, poise: 0, onHit: null, flashy: 0 });
-  f.b = makePlayer(f.x, f.y); f.first = { ...at(o.of.tape, 0) }; to(f, 'wall');
+  f.b = makePlayer(f.x, f.y); f.n = o.n; f.off = 0; f.b.on = run.T.ground(f.x, f.y + .3)?.o || null; f.b.st = 'ground'; to(f, 'show');
 }
+// You've stopped? Then they queue, one behind the other, instead of all standing in one another.
+function queue(f, M, p) { if (M.stood <= .25) { f.side = 0; return 0; } return (f.n + 1) * 1.5 * (f.side ||= Math.sign(M.b.x - p.x) || -p.dir); }
 function follow(run, f, dt) {
   const b = f.b, p = run.p, M = f.of, T = M.tape; f.age += dt;
   if (f.fade !== undefined && (f.fade -= dt) <= 0) { f.ghost = false; run.slay(f, 'R'); return; }
-  if (f.st === 'wall') {
-    wear(b, f.first); if (f.out === undefined) { if (f.stT > f.slow * .6 && hypot(p.x - b.x, p.y - b.y) > WALLED) { f.out = 0; run.emit('ktBorn', { f, x: b.x, y: b.y }); } }
-    else { f.out += dt; f.deep = 1 - ease(f.out / .5); if (f.out > .6) { f.deep = 0; f.lag = Math.min(3.9, f.age); to(f, 'after'); } }
-  } else { if (f.lag > f.slow) f.lag = Math.max(f.slow, f.lag - .8 * dt); const s = at(T, f.lag); retell(run, f, T, tick(T, f.lag)); wear(b, s); solidNow(f, s); f.look = b.aim; if (M.dead && f.fade === undefined) f.fade = .3; }
+  if (f.st === 'show') {   // on all fours first, then up, and a look at you
+    const t = M.stT - OUT[f.n]; f.ghost = true; f.touch = 0; if (t > 0 && f.out === undefined) { f.out = 0; run.emit('ktBorn', { f, x: b.x, y: b.y }); } f.deep = 1 - ease(t / .45); b.vx = b.vy = 0; b.stT += dt; b.crouch = t < .55; b.h = b.crouch ? 1.05 : 1.7; b.dir = b.aimDir = Math.sign(p.x - b.x) || 1; b.aim = f.look = b.dir > 0 ? 0 : Math.PI;
+    if (M.st !== 'show') { f.deep = 0; b.crouch = false; b.h = 1.7; f.from = { x: b.x, y: b.y }; f.lag = f.slow; to(f, 'go'); }
+  } else if (f.st === 'go') {   // and off, into the line behind you
+    const s = at(T, f.lag), u = ease(f.stT / .45), j = f.from; f.off = queue(f, M, p); f.ghost = true; f.touch = 0; b.x = lerp(j.x, clamp(s.x + f.off, M.box[0], M.box[2]), u); b.y = lerp(j.y, s.y, u) + Math.sin(u * Math.PI) * 1.2; b.st = 'dash'; b.on = null; b.dx = Math.sign(s.x - j.x) || 1; b.dy = 0; b.dir = b.dx; if (u >= 1) { f.told = undefined; to(f, 'after'); }
+  } else { if (f.lag > f.slow) f.lag = Math.max(f.slow, f.lag - .8 * dt); const s = at(T, f.lag); retell(run, f, T, tick(T, f.lag)); wear(b, s); solidNow(f, s); f.look = b.aim;
+    f.off += clamp(queue(f, M, p) - f.off, -9 * dt, 9 * dt); if (f.off) { const x = clamp(b.x + f.off, M.box[0], M.box[2]), g = run.T.ground(x, b.y + .5); if (g) { b.x = x; if (b.on) { b.y = g.y; b.on = g.o; } } if (Math.abs(f.off) > 1) f.touch = 0; }
+    if (M.dead && f.fade === undefined) f.fade = .3; }
   b.z = -DEEP * f.deep; f.vx = b.vx; f.vy = b.vy; f.x = b.x; f.y = b.y; f.h = b.h; f.dir = b.aimDir;
 }
 
@@ -205,10 +234,10 @@ export const duel = {
     return { f, cords, hp: f.hp, max: f.max, name: 'You', phase: 1, view: 1.5, focus: { x: p.x, y: p.y + 1, k: 0 }, pair: null, still: false, quiet: true, then: o.then, end: 0 };
   },
   step(run, b, dt) {
-    const f = b.f; b.quiet = f.st === 'wall'; b.pair = f.dead || f.st === 'wall' && f.out === undefined ? null : f; b.hp = f.dead ? 0 : Math.max(f.hp, .02 * (f.st !== 'dying')); b.phase = f.phase;
+    const f = b.f; b.quiet = f.st === 'wall'; const show = f.st === 'show', q = b.row ||= { x: 0, y: 0 }; q.x = f.x - (Math.sign(run.p.x - f.x) || 1) * 1.6; q.y = f.y; b.still = show; b.pair = f.dead || f.st === 'wall' && f.out === undefined ? null : show ? q : f; b.hp = f.dead ? 0 : Math.max(f.hp, .02 * (f.st !== 'dying')); b.phase = f.phase;   // while they come out the camera goes in close
     b.focus.x = f.x; b.focus.y = f.y + 1; b.focus.k = f.dead ? 0 : f.st === 'dying' ? .5 : f.st === 'wall' ? 0 : .3;
     if (f.dead || f.st === 'dying') for (const c of b.cords) { c.st = 'slack'; c.t = 0; }
-    else { const L = b.bodies ||= []; L.length = 0; for (const q of run.foes) if (q.k === 'killer') L.push(q); stepCords(run, b.cords, dt, L, (q, c) => bitten(run, q, c), f.phase === 1 ? clamp(f.lag - .1, .5, 2.6) : 0); }
+    else { const L = b.bodies ||= []; L.length = 0; for (const q of run.foes) if (q.k === 'killer') L.push(q); stepCords(run, b.cords, dt, L, (q, c) => bitten(run, q, c), f.phase === 1 ? clamp(f.lag - .1, .5, 2.6) : 0, f.phase === 1 ? f.st === 'after' : f.phase === 3 && run.foes.some(q => q.of === f && !q.dead && q.st === 'after')); }
     if (f.dead && (b.end += dt) > 1.4) { run.boss = null; b.then?.(run); }
   },
   // What anyone can see coming: whoever walks in your footsteps, the line it has drawn, the

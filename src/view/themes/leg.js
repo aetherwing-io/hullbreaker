@@ -105,12 +105,28 @@ function lamped(H, m, q, dx, top) {
   for (const s of [-1, 1]) { m.at(...at(s), d, q.rot || 0); m.tube('bronze', [[0, 0, -.1], [0, .34, .1], [0, .36, .5]], .05, 5); m.box('dark', -.24, .22, .34, .24, .42, .7, .04); m.lamp(0, .32, .71, .36, .12, WARM, 7); m.at(); }
   H.live.push(run => { if (Math.abs(run.p.y - q.y) < 22) for (const s of [-1, 1]) { const [x, y] = at(s); H.view.draw.glow(x, y + .2, 1.9, WARM, .3, d + .8); } });
 }
-// What they left without a word: { k: 'trace', x, y, of: 'beast' | 'hands' | 'tally', w, d, rot }.
-// One picture holds all three; each hangs on its own scrap of plate. hung: on two ropes. lit: with lamps on it.
-const TRACE = { beast: [0, 0, 512, 384], hands: [512, 0, 256, 512], tally: [768, 0, 256, 512] };
-function traces() {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), r = new Rng(53), chalk = '#e8dcc2'; c.width = 2048; c.height = 1024; g.scale(2, 2); g.lineCap = g.lineJoin = 'round';
+// What they left without a word: { k: 'trace', x, y, of: 'beast' | 'hands' | 'tally' | 'gate', w, d, rot }.
+// One picture holds the first three, the gate has a small one of its own (only ITCH needs it); each hangs on its own scrap of plate. hung: on two ropes. lit: with lamps on it.
+const TRACE = { gate: [0, 0, 384, 320], beast: [0, 0, 512, 384], hands: [512, 0, 256, 512], tally: [768, 0, 256, 512] };
+const CHALK = '#e8dcc2';
+function chalked(w, h, seed, dust, draw) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), r = new Rng(seed), chalk = CHALK; c.width = w * 2; c.height = h * 2; g.scale(2, 2); g.lineCap = g.lineJoin = 'round';
   const line = (pts, w = 7, hue = chalk) => { g.strokeStyle = hue; for (let k = 0; k < 7; k++) { g.lineWidth = w * r.range(.25, .5); g.globalAlpha = r.range(.35, .9); const a = r.range(-.4, .4) * w, b = r.range(-.4, .4) * w; g.beginPath(); pts.forEach(([x, y], i) => { const X = x + a + r.range(-1, 1), Y = y + b + r.range(-1, 1); if (!i) g.moveTo(X, Y); else if (i < pts.length - 1) g.quadraticCurveTo(X, Y, (X + pts[i + 1][0]) / 2, (Y + pts[i + 1][1]) / 2); else g.lineTo(X, Y); }); g.stroke(); } };
+  draw(line, g, r);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < dust; i++) { g.globalAlpha = r.range(.1, .8); g.beginPath(); g.arc(r.range(0, w), r.range(0, h), r.next() ** 3 * 6 + .6, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// The same hand, before the first gate: a little man shoots the ring in it, and up it goes. Which sign it wants stands on the gate itself.
+const gateway = () => chalked(384, 320, 71, 260, line => {
+  line([[66, 142], [46, 126], [58, 102], [82, 104], [88, 128], [66, 142]], 15); line([[68, 144], [70, 180], [64, 220]], 18); line([[64, 220], [48, 256], [32, 292]], 17); line([[64, 220], [86, 256], [96, 292]], 17);
+  line([[70, 168], [98, 184], [124, 176]], 15); line([[96, 178], [160, 176]], 22);   // both hands on it
+  for (const x of [178, 210]) line([[x, 176], [x + 18, 175]], 15, '#e8803c');
+  const X = [256, 344]; for (const x of X) line([[x, 294], [x + 2, 200], [x, 104]], 20); for (const y of [118, 252, 280]) line([[X[0], y], [X[1], y + 2]], 14);
+  line(Array.from({ length: 13 }, (_, i) => [300 + Math.cos(i * .5236) * 33, 184 + Math.sin(i * .5236) * 33]), 18);
+  line([[300, 88], [301, 54], [300, 18]], 24, '#e8803c'); line([[268, 50], [284, 32], [300, 16]], 22, '#e8803c'); line([[332, 50], [316, 32], [300, 16]], 22, '#e8803c');
+});
+const traces = () => chalked(1024, 512, 53, 1500, (line, g, r) => {
+  const chalk = CHALK;
   // The beast from the side, by somebody who meant to kill it: the way up in dots, and a cross where he wanted to get to.
   line([[112, 124], [146, 66], [212, 56], [286, 106], [348, 146]], 12); line([[142, 146], [190, 120], [248, 160], [300, 208]], 9);
   line([[286, 162], [346, 136], [420, 164], [486, 232]], 12); line([[486, 232], [400, 254], [298, 214]], 10);
@@ -129,13 +145,11 @@ function traces() {
   hand(576, 420, .92, -.12, 1); hand(694, 392, .95, .16, -1); hand(626, 176, 1, .05, 1, 118);
   // Days. The last row isn't finished.
   for (let j = 0; j < 7; j++) for (let k = 0; k < (j === 6 ? 1 : 2); k++) { const x = 792 + k * 114, y = 34 + j * 66, n = j === 6 ? 3 : 4; for (let i = 0; i < n; i++) line([[x + i * 19 + r.range(-3, 3), y + r.range(-4, 4)], [x + i * 19 + r.range(-4, 4), y + 42 + r.range(-4, 6)]], 6); if (n === 4) line([[x - 13, y + 36 + r.range(-4, 4)], [x + 76, y + 6 + r.range(-4, 4)]], 6); }
-  g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 1500; i++) { g.globalAlpha = r.range(.1, .8); g.beginPath(); g.arc(r.range(0, 1024), r.range(0, 512), r.next() ** 3 * 6 + .6, 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
+});
 PROPS.trace = (H, m, q) => {
-  const [u, v, a, b] = TRACE[q.of], w = q.w || 3, h = w * b / a, d = q.d ?? -2.7, r = new Rng(Math.floor(q.x * 7)), j = () => r.range(-.06, .06) * w; H.traces ||= traces();
+  const [u, v, a, b] = TRACE[q.of], w = q.w || 3, h = w * b / a, d = q.d ?? -2.7, r = new Rng(Math.floor(q.x * 7)), j = () => r.range(-.06, .06) * w, own = q.of === 'gate', tex = own ? H.gateway ||= gateway() : H.traces ||= traces();
   m.at(q.x, q.y, d, q.rot || 0); m.plate('plate_dark', [[-w * .5 + j(), -h * .54], [w * .48, -h * .52 + j()], [w * .55, -h * .4], [w * .54 + j(), h * .42], [w * .42, h * .54], [-w * .5, h * .52 + j()], [-w * .56, h * .38]], -.4, 0, .1, { tint: 1.15 }); for (const [x, y] of [[-.44, -.47], [.42, -.46], [.45, .41], [-.45, .44]]) m.bolt(x * w, y * h, 0, .08); m.at();
-  const o = plane(H, H.traces, w * .96, h * .96, q.x, q.y, d + .02, { rot: q.rot }), U = o.geometry.attributes.uv; for (let i = 0; i < 4; i++) U.setXY(i, (u + U.getX(i) * a) / 1024, 1 - (v + (1 - U.getY(i)) * b) / 512);
+  const o = plane(H, tex, w * .96, h * .96, q.x, q.y, d + .02, { rot: q.rot }), U = o.geometry.attributes.uv; if (!own) for (let i = 0; i < 4; i++) U.setXY(i, (u + U.getX(i) * a) / 1024, 1 - (v + (1 - U.getY(i)) * b) / 512);
   if (q.lit) lamped(H, m, { ...q, d }, w * .3, h * .52);
   if (q.hung) { const c = Math.cos(q.rot || 0), n = Math.sin(q.rot || 0); for (const s of [-1, 1]) { const x = q.x + s * w * .46 * c - h * .47 * n, y = q.y + s * w * .46 * n + h * .47 * c; m.tube('bronze', [[x, y, d + .06], [x + s * .1, y + .9, d], [x + s * .12, y + 2, d - .2]], .045, 5, { tint: 1.3 }); H.feet.push({ x: x + s * .12, y: y + 2, d: d - .2, up: 1, r: .045, of: q }); } }
 };

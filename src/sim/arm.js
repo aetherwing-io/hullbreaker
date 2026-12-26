@@ -31,10 +31,26 @@ export function layArms(L) {
 export function buildArms(run, L) {
   const all = L.arms.map(spans); L.spans = all.flat(); L.plates = [];
   for (const f of run.T.floors) if (f.arm) { const { k, i, j } = f.arm, q = f.plate = { n: L.arms[k].n, i, x0: f.x0, x1: f.x1, s: all[k][j], f }; L.plates.push(q); }
+  L.curl = Array.from({ length: CURL }, (_, i) => run.T.addDriven('floor', { x0: 0, x1: 1, y0: 0, y1: 0, plate: { s: L.spans[0], curl: i } })); layCurl(run, L, true);
   for (const s of L.spans) s.hooks = [.28, .5, .72].map((u, i) => {
     const x = lerp(s.x0, s.x1, u); return run.addFoe('part', x, height(s.n, s, x) + sit(s), { hook: true, over: !!s.o.numb, i, w: 1.4, h: 1.6, hw: .7, hp: ARM.hook, touch: 0, weak: true, ghost: !s.o.numb, points: 30, heat: .02, onDie: (r, f) => r.emit('hookOff', { x: f.x, y: f.y, f }) });
   });
 }
+
+// The rolled-up tip goes on where its last plate ends: seventeen more plates, smaller and smaller, up and round. Here is where each one
+// ends, for whoever draws them (sway: how much it's moving just now) and for the first CURL of them, which one can stand on: the next is a wall already, and it's behind him. Red carries.
+export const CURL = 2;
+export function curl(f, sway = () => 0) {
+  let x = f.x0, y = f.y0, a = Math.PI + Math.atan2(f.y1 - f.y0, f.x1 - f.x0), l = 2.2; const P = [{ x, y }];
+  for (let i = 0; i < 17; i++) { a -= (i < 3 ? .52 : .27 + i * .015) + sway(i); x += Math.cos(a) * l; y += Math.sin(a) * l; P.push({ x, y }); l *= .915; }
+  return P;
+}
+function layCurl(run, L, first) {
+  const P = curl(L.plates[0].f), up = first ? [] : loose(run).map(b => [b, over(run, L.curl, b.x)]);
+  L.curl.forEach((f, i) => { run.T.place(f, P[i + 1].x, P[i + 1].y, P[i].x, P[i].y); if (first) f.dx = f.dy = 0; });
+  for (const [b, y] of up) if (y !== null && b.y >= y - .05) { const z = over(run, L.curl, b.x); if (z !== null) lift(b, z); }
+}
+const over = (run, list, x) => { const f = list.find(f => f.live && x >= f.x0 && x <= f.x1); return f ? run.T.height(f, x) : null; };
 
 export function stepArms(run, L, dt) {
   const p = run.p, was = L.spans.map(s => s.k), click = (s, t) => { while (s.clicks < 3 && t >= s.clicks * ARM.tell / 3) { const h = s.hooks[s.clicks]; run.emit('clicks', { x: h.x, y: h.y, s, n: s.clicks++, down: s.st === 'up' }); } };
@@ -43,7 +59,7 @@ export function stepArms(run, L, dt) {
     const on = p.on?.plate?.s === s, u = (p.x - s.x0) / (s.x1 - s.x0), to = st => { s.st = st; s.t = 0; }, x = (s.x0 + s.x1) / 2, y = height(s.n, s, x);
     const go = () => { to('swing'); run.emit('swing', { s, on, x, y }); if (s.o.numb) shakeOff(run, s); };
     if (s.st === 'rest') {
-      s.felt = on && u > (s.o.tip ? 0 : .22) && u < .78 ? s.felt + dt : 0; s.clicks = 0;
+      s.felt = on && u > (s.o.tip ? -.6 : .22) && u < .78 ? s.felt + dt : 0; s.clicks = 0;
       if (s.hooks.every(h => h.dead)) go(); else if (!s.o.numb && s.felt > ARM.feel) to('click');
     } else if (s.st === 'click') {
       click(s, s.t); if (s.t > ARM.tell) go();
@@ -53,6 +69,7 @@ export function stepArms(run, L, dt) {
   }
   L.spans.forEach((s, i) => { if (s.k !== was[i]) take(run, s, was[i], L.plates); });
   for (const q of L.plates) if (q.s && Math.abs(q.x0 - p.x) < NEAR) run.T.place(q.f, q.x0, height(q.n, q.s, q.x0), q.x1, height(q.n, q.s, q.x1));
+  if (Math.abs(L.plates[0].x0 - p.x) < NEAR) layCurl(run, L);
   ride(run);
   for (const s of L.spans) if (Math.abs(s.x0 - p.x) < NEAR + 30) for (const h of s.hooks) h.y = height(s.n, s, h.x) + sit(s);
 }

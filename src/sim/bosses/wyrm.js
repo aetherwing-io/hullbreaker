@@ -17,7 +17,7 @@ const FLANK = [5, 9, 13], RIDE = [12, 8, 4], HOOK = [3, 7, 11];
 // on by a thread.
 // WARN: how long a rib shakes before it goes. CAMP: how long you can mostly
 // keep to one place in the nest before it comes for that place. LIE: how long its back waits for you.
-const WARN = 2.3, CAMP = 5, WEAK = .22, CALM = 3, FREE = 8, TELL = .62, LIE = 3.2, HP = { flank: 78, ride: 58, nape: 70, hook: 52 };
+const WARN = 2.3, CAMP = 5, WEAK = .22, CALM = 3, FREE = 8, TELL = .62, LIE = 3.2, ROAR = .45, NOTICE = 2.15, STUMP = 26, CROWN = 34, HP = { flank: 78, ride: 58, nape: 70, hook: 52 };
 // NECK, HEAD: the most one joint of the neck bends, and the head on the last of them. BOW: the
 // tightest turn it swims. GOB: how fast what it spits over its shoulder falls.
 const RAD = Math.PI / 180, NECK = 18 * RAD, HEAD = 58 * RAD, BOW = 4.4, GOB = 20;
@@ -27,10 +27,10 @@ export const wyrm = {
     BOLTS.quill ||= quill; BOLTS.gob ||= gob;
     const L = run.level.lair, late = o.phase === 4, again = !late && run.flags.wyrm === 'ride'; // died on its back: straight back to that
     const b = {
-      name: 'WYRM', t: 0, L, phase: late ? 'mouth' : 'arrive', done: false, view: 5, focus: null, heat: 0, blow: 0,
+      name: 'WYRM', t: 0, L, phase: late ? 'mouth' : 'arrive', late, done: false, view: 5, focus: null, heat: 0, blow: 0,
       J: Array.from({ length: SEGS + 1 }, () => ({ x: 0, y: 0, d: -30 })), H: { x: 0, y: 0, d: -30 }, dir: { x: 1, y: 0, d: 0 }, face: { x: 1, y: 0, d: 0 }, bend: [0, 0, 0, 0], axis: { x: 0, y: 0, d: 1 }, trail: [], s: 0, u: 0, len: 0, route: [], v: 0, sway: .2,
       segs: Array.from({ length: SEGS }, (_, i) => ({ i, broken: false, gone: false, spine: 0, warn: 0, up: 0, open: 0, shut: 0, node: null })),
-      jaw: 0, eye: 0, gates: late ? [] : [2, 5, 8].map((i, n) => { const q = track(L)[i]; return { x: q[0], y: q[1], n, hit: false }; }), lane: null, mark: null, holes: [], been: [], ridden: 0, floors: [], left: SEGS,
+      jaw: 0, eye: 0, gates: late ? [] : [1, 5, 8].map((i, n) => { const C = track(L), q = C[i], z = C[i + 1], a = C[i - 1], up = (z[1] - a[1]) / (z[0] - a[0]); return { x: q[0], y: q[1], n, hit: false, past: false, X: q[0] + .9, Y: q[1] + .9 * up + BACK + 1.32 }; }), lane: null, mark: null, holes: [], been: [], ridden: 0, floors: [], left: SEGS,
     };
     for (let i = 0; i < SEGS; i++) b.floors.push(run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, live: false, loose: true, wyrm: i }));
     // What the gun can touch. Nodes first: they're soft, the rest of it rings.
@@ -38,8 +38,8 @@ export const wyrm = {
     const node = (kind, i, hp, r, out) => { const f = run.addFoe('part', 0, 0, { w: r * 2, h: r * 2, hw: r, touch: 0, weak: true, ghost: true, boss: b, kind, seg: i, hp, r, out }); f.hp = f.max = hp; f.shape = (...a) => disc(f.x, f.y + r, r, ...a); f.onDie = () => pop(run, b, f); f.k2 = kind; b.nodes.push(f); b.segs[Math.max(0, i)].node = f; return f; };
     if (!late) { if (!again) for (const i of FLANK) node('flank', i, HP.flank, 1.15, 0); else for (const i of FLANK) b.segs[i].broken = true; for (const i of RIDE) node('ride', i, HP.ride, 1.05, 1.9); node('nape', 0, HP.nape, 1.25, 1.7); }
     for (const i of HOOK) node('hook', i, HP.hook, 1.2, 0);
-    b.max = b.nodes.reduce((a, f) => a + f.max, 0); b.hp = b.max;
-    b.maw = run.addFoe('part', 0, 0, { w: 3, h: 3, hw: 1.5, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => { const m = mouth(b); return disc(m.x, m.y, 1.5, ...a); }, onHit: (r, q, n) => gulp(r, b, n) });
+    b.skull = late ? 0 : CROWN * b.gates.length; b.max = b.nodes.reduce((a, f) => a + f.max, 0) + b.skull; b.hp = b.max;   // skull: what its own ribs can do to it on the ride. Like the bulbs on its back, what's left of that goes when the ride is over
+    b.maw = run.addFoe('part', 0, 0, { w: 3, h: 3, hw: 1.5, touch: 0, weak: true, ghost: true, boss: b, shape: (...a) => { const m = b.stuck ? skull(b) : mouth(b); return disc(m.x, m.y, b.stuck ? 2.1 : 1.5, ...a); }, onHit: (r, q, n) => gulp(r, b, n) });
     // Armor, a piece per segment, so whatever sticks to it travels with it.
     b.hide = b.segs.map(q => run.addFoe('part', 0, 0, { w: 2, h: 2, hw: 1, touch: 0, armor: true, ghost: true, boss: b, seg: q.i, guard: () => true, shape: (...a) => disc(b.hide[q.i].x, b.hide[q.i].y + 1, q.i === 0 && b.jaw > .4 ? .9 : 1.15, ...a) }));
     seed(b, late ? L.mouth.x0 - 10 : L.nest.x0 - 7, (late ? L.mouth.y : L.nest.y) + (late ? 2 : 6), late ? -27 : -22);
@@ -51,7 +51,7 @@ export const wyrm = {
     b.t += dt; if (b.phase === 'thread' && run.frame % 30 === 0) { b.been.push(run.p.x); if (b.been.length > CAMP * 4) b.been.shift(); }
     if (!b.over && b.script.next().done) b.over = true;
     pose(run, b, dt); contact(run, b, dt);
-    b.hp = b.done ? 0 : Math.max(1, b.nodes.reduce((a, f) => a + (f.dead ? 0 : Math.max(0, f.hp)), 0));
+    b.hp = b.done ? 0 : Math.max(1, b.nodes.reduce((a, f) => a + (f.dead ? 0 : Math.max(0, f.hp)), b.skull));
   },
 };
 
@@ -183,8 +183,16 @@ function* ride(run, b) {
   b.rode = 0; let wave = CALM, gap = CALM + 1.6, spat = CALM + .4, n = 0, called = false, off = 0;
   const seat = () => { let k = 12, bd = 99; for (let i = 1; i < b.left; i++) { const e = Math.abs((b.J[i].tx + b.J[i + 1].tx) / 2 - p.x); if (e < bd) { bd = e; k = i; } } return k; };
   while (b.u < b.len) {
-    // Three of the body's own ribs are in the way. Not for long.
-    for (const g of b.gates) if (!g.hit && Math.max(b.J[0].x, b.J[1].x, b.J[2].x) > g.x - 2.2) { g.hit = true; run.emit('wyrmGate', { x: g.x, y: g.y, n: g.n }); run.shake(p.x, p.y, .75); run.stop = Math.max(run.stop, .05); b.heat = 1; }
+    // Three of the body's own ribs are in the way. It roars them apart, and early: whoever stands
+    // on its head is right behind its teeth, and has to see what's left hanging there in time.
+    const closing = Math.max(4, (run.ride?.v ?? b.v) + clamp(p.vx, 0, 9) * .6), next = b.gates.find(g => !g.past && p.x < g.X + 1), eta = next && b.rode ? (next.X - p.x) / closing : 9;
+    for (const g of b.gates) {
+      const ram = Math.max(b.J[0].x, b.J[1].x, b.J[2].x) > g.x - 2.2;
+      if (!g.hit && !g.roar && (ram || g === next && eta < NOTICE || b.J[0].x > g.x - 2.2 - b.v * ROAR)) { g.roar = ROAR; const m = mouth(b); run.emit('wyrmBellow', { x: m.x, y: m.y, tx: g.x, ty: g.y }); }
+      if (!g.hit && (ram || (g.roar -= DT) <= 0)) { g.hit = true; g.roar = 0; run.emit('wyrmGate', { x: g.x, y: g.y, n: g.n }); run.shake(p.x, p.y, .75); run.stop = Math.max(run.stop, .05); b.heat = 1; hang(run, b, g); }
+      if (g.drop) fall(run, b, g);
+    }
+    const bellow = b.gates.some(g => g.roar > 0);
     b.heat = damp(b.heat, .25, 1.2, DT);
     const k = seat(), on = p.on?.wyrm !== undefined; if (on) { b.aboard = true; off = 0; } else off += DT;
     if (b.aboard || b.rode) b.rode += DT;
@@ -192,19 +200,28 @@ function* ride(run, b) {
     b.v = damp(b.v, home ? 7 : near && !alive(b, 'nape').length ? 7.4 : 5.7, 2, DT); b.u += b.v * DT; advance(b);
     { const a = b.J[Math.max(0, k - 1)], c = b.J[k + 1], z = b.J[b.left]; run.ride = { v: b.v * Math.abs(a.x - c.x) / (hypot(a.x - c.x, a.y - c.y) || 1), k: (a.y - c.y) / ((a.x - c.x) || 1), x0: z.x - 5, x1: b.H.x + 1, y0: z.y - 4 }; } // see wind.js
     if (home || (p.on && p.on.wyrm === undefined && p.x > M.x0)) break;
+    // What it leaves hanging there is as low as your belt: duck, or shoot it off, and it drops on
+    // its skull. One thing at a time: nothing else is started that would arrive with it.
+    const rib = next?.hit ? next : null;
+    b.low = rib && eta < 2.4 ? { x: rib.X, y: rib.Y, k: clamp(1.5 - eta / 1.9, 0, 1), n: rib.n, hp: rib.f && !rib.f.dead ? rib.f.hp / rib.f.max : 0 } : null;
+    if (eta < 2.8) wave = Math.max(wave, eta + .6); if (eta < 1.2) { spat = Math.max(spat, eta + .3); gap = Math.max(gap, eta + .3); }
+    if (rib && Math.abs(p.x - rib.X) < .7 && p.st !== 'recover' && p.st !== 'down' && p.y + p.h > rib.Y + .05 && p.y < rib.Y + 9) stump(run, b, rib);
+    else if (rib && p.x > rib.X + .7) { rib.past = true; rib.f.dead = true; if (on) { run.score += 250 * (1 + run.diagnosis); run.emit('wyrmUnder', { x: p.x, y: p.y + 1 }); } }
+    if (b.shove) { if (p.x > b.J[b.left].x + 5) p.x += b.shove * DT; b.shove = Math.abs(b.shove) < .3 ? 0 : b.shove * Math.exp(-5 * DT); }
     // Spines: a ripple running back down the body toward you.
     if (!b.rode) { yield; continue; } // nothing starts until you've landed on it
     // The bulb on its neck is the last word: after that it only runs.
     const beaten = !alive(b, 'nape').length;
-    wave -= DT; if (wave < 0 && b.aboard && !(beaten && near)) { wave = 4.3 * pace(run); n++; const a = Math.max(1, k - 7), z = Math.min(b.left - 1, k + 3); for (let i = a; i <= z; i++) if (!b.segs[i].node && b.segs[i].open <= 0) b.segs[i].wait = TELL + (i - a) * .15; run.emit('wyrmRipple', { x: mid(b, a).x, y: mid(b, a).y }); }
+    // Once there's nothing left on its neck to shoot, that's its last way to be rid of you, and it keeps at it.
+    wave -= DT; if (wave < 0 && b.aboard) { const [back, next] = beaten ? SHAKE[n % SHAKE.length] : [false, 4.3]; wave = next * pace(run); n++; ripple(run, b, k, back); }
     // Plates: a segment opens like a gill, and there's nothing under it.
     gap -= DT; if (gap < 0 && b.aboard) { gap = 3.9 * pace(run); const i = k - 2 - (n % 2); if (i > 1 && !b.segs[i].node && !b.segs[i].wait) { b.segs[i].shut = .55; run.emit('wyrmGill', { x: mid(b, i).x, y: mid(b, i).y }); } }
     // It minds you more the closer you get to its head: it rears up as far as the piece
     // you're on lets it, spits over its shoulder, and comes down again. That's your turn.
-    const rate = (near ? 2 : 2.1) * pace(run), risen = near && !beaten && k > 2; b.stare = risen && (spat < 1 || spat > rate - .3); b.free = k - 1; const nape = b.nodes.find(f => f.k2 === 'nape'); nape.ghost = k > 5; nape.charge = b.bend[0] / HEAD; nape.out = 1.7 + .45 * nape.charge;   // rearing pushes the bulb out toward you: there it is
+    const rate = (near ? 2 : 2.1) * pace(run), risen = near && !beaten && k > 2; b.stare = risen && !bellow && (spat < 1 || spat > rate - .3); b.free = k - 1; const nape = b.nodes.find(f => f.k2 === 'nape'); nape.ghost = k > 5; nape.charge = b.bend[0] / HEAD; nape.out = 1.7 + .45 * nape.charge;   // rearing pushes the bulb out toward you: there it is
     spat -= DT; const live = alive(b, 'ride').map(f => f.seg).filter(i => i < k && k - i < 6)[0];
     if (risen && spat < .8) wave = Math.max(wave, .6);   // one thing at a time
-    b.jaw = damp(b.jaw, risen && spat < .7 ? 1 : 0, 9, DT); b.glow = risen ? clamp(1 - spat / .8, 0, 1) : 0;
+    b.jaw = damp(b.jaw, bellow || risen && spat < .7 ? 1 : 0, bellow ? 16 : 9, DT); b.glow = bellow ? 1 : risen ? clamp(1 - spat / .8, 0, 1) : 0; b.nod = damp(b.nod || 0, 0, 3.5, DT);
     for (const f of alive(b, 'ride')) f.charge = f.seg === live ? clamp(1 - spat / .7, 0, 1) : 0;
     if (spat < 0 && b.aboard) {
       spat = rate;
@@ -217,8 +234,37 @@ function* ride(run, b) {
   }
   run.ride = null; b.free = undefined; drop(b, 'ride'); drop(b, 'nape'); for (const q of b.segs) { q.wait = q.up = q.warn = 0; q.open = q.shut = 0; }
   // It rolls, and that's the end of the ride.
-  b.heat = 0; for (const g of b.gates) g.hit = true;
-  run.emit('wyrmRoll', { x: p.x, y: p.y }); b.riding = false; b.stare = false; b.jaw = 0; b.smooth = true; if (p.on?.wyrm !== undefined) { p.on = null; p.st = 'air'; p.vy = 11; }
+  b.heat = 0; b.skull = b.nod = 0; for (const g of b.gates) { g.hit = g.past = true; g.roar = 0; g.drop = null; if (g.f) g.f.dead = true; }
+  run.emit('wyrmRoll', { x: p.x, y: p.y }); b.riding = false; b.low = null; b.shove = 0; b.stare = false; b.jaw = 0; b.smooth = true; if (p.on?.wyrm !== undefined) { p.on = null; p.st = 'air'; p.vy = 11; }
+}
+
+// The shaking at the end of the ride: from behind or from the front, and how long until the next.
+const SHAKE = [[true, 2.5], [false, 2.5], [true, 1.9], [true, 2.9]];
+// Spines, one piece after the other. They start at least three pieces away from you, whichever
+// end that takes, so you always see them coming.
+function ripple(run, b, k, back) {
+  const last = b.left - 1; if (back ? last - k < 3 : k - 1 < 3) back = !back;
+  const from = back ? Math.min(last, k + 6) : Math.max(1, k - 7), to = back ? Math.max(1, k - 2) : Math.min(last, k + 3), s = back ? -1 : 1;
+  for (let i = from, j = 0; (to - i) * s >= 0; i += s, j++) if (b.segs[i].node?.k2 !== 'ride' && b.segs[i].open <= 0) b.segs[i].wait = TELL + j * .15;   // the hooks sleep under the skin: their pieces bristle like the rest
+  run.emit('wyrmRipple', { x: mid(b, from).x, y: mid(b, from).y });
+}
+// The end of a broken rib. Generous: he's moving, it's moving, and it hangs where everybody shoots.
+function hang(run, b, g) {
+  g.f = run.addFoe('part', g.X, g.Y - .15, { w: 2.4, h: 2, hw: 1.2, touch: 0, weak: true, boss: b, kind: 'stump', hp: STUMP, points: 150, shape: (...a) => disc(g.X, g.Y + .85, 1.45, ...a), onDie: () => { g.past = g.off = true; b.low = null; g.drop = { hang: 9, u: 0, x: g.X, y: g.Y }; run.emit('wyrmCrack', { x: g.X, y: g.Y + 1 }); } });
+}
+// Shot off: it dangles until the skull is nearly under it, and drops. Skull gone by already? Then its back will do.
+function fall(run, b, g) {
+  const q = g.drop, m = skull(b), late = m.x > g.X + 1; let tx = m.x, ty = m.y + 1; q.hang = late ? 0 : Math.max(0, (g.X - m.x) / b.v - .32); if (q.hang > 0 && !q.u) return;
+  if (late && !q.u || q.back) { q.back = true; let i = 0; while (i < b.left - 1 && b.J[i + 1].x > g.X) i++; tx = g.X; ty = lerp(b.J[i].y, b.J[i + 1].y, .5) + BACK; }
+  q.u = Math.min(1, q.u + DT / .32); q.x = lerp(g.X, tx, q.u * q.u); q.y = lerp(g.Y, ty, q.u * q.u) + 1.6 * q.u * (1 - q.u); if (q.u < 1) return;
+  g.drop = null; b.skull = Math.max(0, b.skull - CROWN); b.nod = 1; b.shudder = 1; b.v *= .5; run.stop = Math.max(run.stop, .08); run.shake(q.x, q.y, .6); run.score += 250 * (1 + run.diagnosis);
+  run.emit('wyrmCrown', { x: q.x, y: q.y, left: b.gates.filter(o => !o.off).length });
+}
+// Neither. It costs a few steps and your dignity, no armor. And no spikes where it throws you.
+function stump(run, b, g) {
+  for (const q of b.segs) q.wait = q.warn = 0; if (g.f) g.f.dead = true;
+  const p = run.p; g.past = g.off = true; p.on = null; p.st = 'air'; p.stT = 0; p.vy = 6.5; p.slide = 0; p.cutable = false; p.hurtT = .24; b.shove = -7; b.low = null; b.bumped = b.t;
+  run.shake(p.x, p.y, .5); run.emit('wyrmStump', { x: g.X, y: g.Y });
 }
 
 // Phase 3: the mouth of a lung. It lunges; the titan breathes in, and everything
@@ -245,17 +291,17 @@ function* finale(run, b) {
 // It dives, and the rib under you starts to go, from x0 to x1. Be somewhere else.
 function* under(run, b, q, v, snap) {
   const p = run.p, y = q.y, x = clamp(p.x, q.x0 + Math.min(5, (q.x1 - q.x0) / 2), q.x1 - Math.min(5, (q.x1 - q.x0) / 2)); let n = 0;
+  const g = run.T.ground(x + .6, y + 8, 0), up = g && g.y > y + 2.5 ? g.y : null;   // a ledge over that spot won't stop it, so that's marked too
   b.doomed = { k: 0, done: false, ...q }; run.emit('wyrmHeave', { x, y });
-  const tell = () => { b.doomed.k = Math.min(1, b.doomed.k + DT / WARN); n -= DT; if (n < 0) { n = .26; run.shake(x, y, .15 + .3 * b.doomed.k); run.emit('wyrmGrind', { x, y }); } b.mark = { x, y, k: b.doomed.k }; };
+  const tell = () => { b.doomed.k = Math.min(1, b.doomed.k + DT / WARN); n -= DT; if (n < 0) { n = .26; run.shake(x, y, .15 + .3 * b.doomed.k); run.emit('wyrmGrind', { x, y }); } b.mark = { x, y, k: b.doomed.k, up, rise: true }; };
   yield* swim(b, [[x - 9, y + 4, -15], [x - 5, y - 9, -12], [x, y - 9, -3], [x, y - 8, 0]], 27, tell);
   while (b.doomed.k < 1) { b.v = 0; b.jaw = .6; b.shudder = .4; tell(); yield; }
-  b.mark = null;
   yield* swim(b, [[x, y - 3, 0], [x + 1, y + 6, 0], [x + 4, y + 13, -5], [x + 2, y + 14, -16]], v, () => {
-    b.jaw = 1; if (b.doomed.done || b.J[0].y < y - 2) return; b.doomed.done = true; snap();
+    b.jaw = 1; if (b.doomed.done || b.J[0].y < y - 2) return; b.doomed.done = true; b.mark = null; snap();
     run.emit('ribSnap', { rib: q.rib, x0: q.x0, x1: q.x1, x, y }); run.shake(x, y, .9); run.stop = Math.max(run.stop, .06);
     if (p.on?.rib === q.rib && p.x > q.x0 - .3 && p.x < q.x1 + .3) { p.on = null; p.st = 'air'; p.vy = 5; }
   });
-  b.jaw = 0; b.doomed = null;
+  b.jaw = 0; b.doomed = b.mark = null;
 }
 // The last phase: half of what you're standing on.
 function* half(run, b) {
@@ -291,10 +337,10 @@ function* lunge(run, b) {
   yield* swim(b, [[at() + s * 9, M.y + 10, -15]], 24, null, true); const hx = at();
   yield* swim(b, [[hx + s * 3, M.y + 9.6, -5], [hx, M.y + 8.2, -.4]], 24, null, true);
   b.stare = true; b.gape = 0; run.emit('wyrmGape', { x: hx, y: M.y + 8 });
-  yield* wait(.7 * pace(run), k => { b.v = .4; b.jaw = smooth(0, .5, k); b.glow = k; if (k < .72) tx = clamp(run.landing(.3).x, M.x0 + 7, M.x0 + 44); keep(b, tx, s, 5, -7); b.mark = { x: tx, y: M.y, k }; });
+  yield* wait(.7 * pace(run), k => { b.v = .4; b.jaw = smooth(0, .5, k); b.glow = k; if (k < .72) tx = clamp(run.landing(.3).x, M.x0 + 7, M.x0 + 44); keep(b, tx, s, 5, -7); b.mark = { x: tx, y: M.y, k, up: null, rise: false }; });
   run.emit('wyrmStrike', { x: tx, y: M.y }); b.glow = 0; b.stare = false; const y = run.T.ground(tx, M.y + 2, 0)?.y ?? M.y;
   yield* swim(b, [[(b.H.x + tx) / 2, M.y + 5.4, 0], [tx - s * .6, y + 1.5, 0]], 38, () => { b.biting = true; }); b.biting = false; b.mark = null;
-  run.emit('wyrmBite', { x: tx, y }); run.shake(tx, y, .6); b.stuck = true;
+  run.emit('wyrmBite', { x: tx, y }); run.shake(tx, y, .6); b.stuck = true; run.emit('wyrmNow', skull(b));
   yield* wait(2.1, k => { b.v = 0; b.jaw = .45 + .12 * Math.sin(k * 80); b.shudder = .35; return b.gape > 90; }); b.stuck = false; b.jaw = 0;
   // Out the way it came in, and on over your head: nothing with a neck this long turns on the spot.
   // Low enough that everything hanging from it comes past you; its teeth have had their turn.
@@ -346,7 +392,7 @@ function* swallowed(run, b) {
   run.gusts = [{ x0: M.x0 - 10, x1: H.x + 3, y0: M.y - 6, y1: M.y + 22, v: [-13, 5], k: 1, kind: 'gust', soft: .1 }]; b.heat = 1.8;
   yield* wait(.9, k => { run.gusts[0].k = 1 - k; b.heat = 1.8 * (1 - k); });
   run.gusts = []; yield* wait(.3); run.emit('say', { id: 'fever_5' }); b.focus = null; b.view = 0;
-  const B = b.broke, wide = [Math.min(M.x0 + M.lift[0], B ? B.x0 - 2 : 1e9), Math.max(M.x0 + M.lift[1], B ? B.x1 + 1 : 0)]; // out through the hole, wherever there is one
+  const B = b.broke, wide = [Math.min(M.x0 + M.lift[0], B ? B.x0 - 2 : 1e9), M.x0 + 57]; // out through the hole, wherever there is one, and as far as he gets by holding right all the way up
   run.gusts = [{ x0: wide[0], x1: wide[1], y0: M.y - 9, y1: M.y + 25, v: [0, 23], k: 1, kind: 'shaft' }]; b.way = true; run.flags.wyrm = 'dead'; run.emit('bossDead', { k: 'wyrm' }); for (const k of [9, 16]) dropCell(run, M.x0 + 29, M.y + k, '?', { cap: true }).heal = 2; run.emit('wyrmWay', { x: M.x0 + M.lift[0] + 2.5, y: M.y + 2 });
   yield* wait(2.4); run.arenaKill = undefined; run.boss = null;
 }
@@ -401,6 +447,8 @@ function advance(b) {
 function* swim(b, pts, v, each, loose) { route(b, pts, loose); while (b.u < b.len - .01) { b.v = damp(b.v, v, 5, DT); b.u = Math.min(b.len, b.u + b.v * DT); advance(b); each?.(); yield; } }
 
 const mid = (b, i) => { const a = b.J[i], c = b.J[i + 1]; return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, d: (a.d + c.d) / 2 }; };
+// Its teeth in the bone, all of its head is there for the taking.
+export const skull = b => { const h = b.J[0], n = b.J[1]; return { x: lerp(h.x, n.x, .12), y: lerp(h.y, n.y, .12) + .3 }; };
 export const mouth = b => { const h = b.J[0], f = b.face, l = hypot(f.x, f.y) || 1; return { x: h.x + f.x / l * JAW * .55, y: h.y + f.y / l * JAW * .55 }; };
 
 function pose(run, b, dt) {
@@ -432,9 +480,10 @@ function pose(run, b, dt) {
   for (const f of b.nodes) {
     if (f.dead) continue; const nape = f.k2 === 'nape', i = nape ? 1 : f.seg, a = b.J[i], c = b.J[i + 1], m = nape ? a : mid(b, i), l = hypot(a.x - c.x, a.y - c.y) || 1, s = b.riding || a.x > c.x ? 1 : -1;   // the bulb on its neck sits behind the first joint, where the head can't cover it
     f.x = m.x - (a.y - c.y) / l * s * f.out; f.y = m.y + (a.x - c.x) * s / l * f.out - f.r; f.d = m.d;
-    if (f.k2 === 'flank') f.ghost = Math.abs(m.d) > 2.2 || b.phase !== 'thread' && b.phase !== 'arrive'; else if (f.k2 === 'ride') f.ghost = !b.riding && (b.phase !== 'heave' || Math.abs(m.d) > 2.2); else if (f.k2 === 'hook') f.ghost = !!f.shut || b.phase !== 'mouth' || b.segs[i].gone || Math.abs(m.d) > 2.2;
+    if (f.k2 === 'flank') f.ghost = Math.abs(m.d) > 2.2 || b.phase !== 'thread' && b.phase !== 'arrive'; else if (f.k2 === 'ride') f.ghost = !b.riding && (b.phase !== 'heave' || Math.abs(m.d) > 2.2); else if (f.k2 === 'hook') { if (b.phase === 'mouth' && (b.late || Math.abs(m.d) > 4)) f.bare = true; }   // it unfolds them where nobody sees it, behind the ribs
+    if (f.k2 === 'hook') f.ghost = !!f.shut || !f.bare || b.phase !== 'mouth' || b.segs[i].gone || Math.abs(m.d) > 2.2;
   }
-  const h = mouth(b); b.maw.x = h.x; b.maw.y = h.y - 1.5; b.maw.ghost = !(b.jaw > .4 && Math.abs(b.J[0].d) < 2) || b.riding || b.hold > 0;
+  const h = mouth(b); b.maw.x = h.x; b.maw.y = h.y - 1.5; if (b.stuck) { const m = skull(b); b.maw.x = m.x; b.maw.y = m.y - 1.5; } b.maw.ghost = !((b.stuck || b.jaw > .4) && Math.abs(b.J[0].d) < 2) || b.riding || b.hold > 0;
   for (const q of b.segs) { const f = b.hide[q.i], m = mid(b, q.i); f.x = m.x; f.y = m.y - 1; const n = q.i === 1 && !q.node ? b.segs[0].node : q.node; f.ghost = b.done || q.gone || Math.abs(m.d) > 1.7 || !!(n && !n.ghost); }
 }
 
@@ -461,7 +510,7 @@ function curl(run, b, dt) {
 
 // A fall that costs nothing: the line has him before the drop does.
 function spare(run) {
-  const p = run.p; if (run.out || p.y > run.arenaKill + 4 || p.st === 'recover' || p.st === 'down') return;
+  const p = run.p; if (run.out || run.arenaKill === undefined || p.y > run.arenaKill + 4 || p.st === 'recover' || p.st === 'down') return;
   p.from = { x: p.x, y: p.y }; p.st = 'recover'; p.stT = 0; p.vx = p.vy = 0; p.on = null; p.hurtT = 0; run.emit('reel', { x: p.x, y: p.y });
 }
 function contact(run, b, dt) {
@@ -494,7 +543,7 @@ function contact(run, b, dt) {
     let best = null, bd = 1e9; for (const f of b.floors) if (f.live && !(b.segs[f.wyrm].spine > .3) && f.wyrm > 1 && !(b.riding && f.wyrm > b.left - 4)) { const x = (f.x0 + f.x1) / 2, e = Math.abs(x - p.x); if (e < bd) { bd = e; best = f; } }
     if (best && b.riding) { p.safe.x = (best.x0 + best.x1) / 2; p.safe.y = Math.max(best.y0, best.y1); run.arenaKill = p.safe.y - 11; }
     // Fall off while you're still finding your feet and it only costs the moment.
-    if (b.riding && b.rode < FREE) spare(run);
+    if (b.riding && (b.rode < FREE || b.t - (b.bumped ?? -9) < 2)) spare(run);
   } else if (b.phase === 'thread' || b.phase === 'arrive') run.arenaKill = b.L.nest.y - 9;
 }
 
@@ -510,6 +559,7 @@ function lob(run, b, m, x, y) {
 }
 
 // What a player can already see coming, for the bot (see CODE.md).
+// Not in here: the broken ribs. It can't duck, and knowing about them it would run off the tail.
 function danger(run, b, x, y, t) {
   if (b.done) return 0; let k = 0; const h = b.J[0], P = pace(run);
   if (b.riding) {

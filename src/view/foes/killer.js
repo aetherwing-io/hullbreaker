@@ -18,7 +18,7 @@ VIEWS.killer = {
     const b = f.b, D = v.draw, S = f.st, G = f.g || {}; if (!b) return;
     const seat = f.mode === 'truce' && ['sit', 'look', 'share'].includes(S), arms = f.v === 2;
     if (f.mode === 'truce') b.warm = seat ? f.vent + (Math.abs(f.vent - b.x) < .4 ? .8 : 0) : null;
-    o.twin.act(v.run, b, v.cam, dt, { crow: S === 'crow' && b.on, bow: S === 'rise' || S === 'honor2', firing: G.st === 'fire', deep: f.deep || 0, skin: SKIN[v.run.level.id], white: f.flash, over: f.mode === 'under' ? f.line : f.v === 3 ? b.y + .9 : undefined,
+    o.twin.act(v.run, b, v.cam, dt, { crow: (S === 'crow' || S === 'show' && !f.of) && b.on, bow: S === 'rise' || S === 'honor2', firing: G.st === 'fire', deep: f.deep || 0, skin: SKIN[v.run.level.id], white: f.flash, over: f.mode === 'under' ? f.line : f.v === 3 ? b.y + .9 : undefined,
       looks: seat && S === 'look' || S === 'wait' && f.stT > 1.4, like: seat && S === 'share' && Number.isFinite(v.run.p.warm) ? V0?.rig : null, holds: S === 'hold', calm: seat || S === 'shift' });
     if (!f.of && claps.length) drawClaps(v, dt);
     if (f.omen && f.st !== 'dying') { if (!o.omen) { o.g.add(o.g2 = new THREE.Group()); o.omen = new Twin(o.g2, v.draw); } o.g2.visible = true; const k = f.st === 'know' ? clamp(f.stT / .3, 0, 1) : 1; o.omen.omen(v.run, f.omen, v.cam, dt, .12 + .22 * k + .05 * Math.sin(v.t * 40)); } else if (o.g2) o.g2.visible = false;   // you, a moment from now
@@ -164,3 +164,5 @@ when('ktSit', (v, e, run, fx) => { fx.smoke(e.x, e.y + .2, 5, DUST, 1.4, { w: .3
 when('ktBump', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, .3), .3, e.glass ? 3.4 : 2.2, e.glass ? [1.4, 1.7, 1.6] : G1, .28); fx.flash(fx.at(e.x, e.y, .4), 1.4, [1.6, 1.8, 1.4], .07); cam.shake(.2, 0); });
 when('ktWind', (v, e, run, fx) => { fx.smoke(e.x, e.y - .9, 4, DUST, 1.2, { w: .25, op: .45, life: .5 }); });
 when('ktShove', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .4), 1.1, [1.6, 1.8, 1.4], .06); fx.smoke(e.x, e.y, 6, DUST, 3, { vx: e.dir * 5, w: .3, op: .5, life: .45 }); cam.shake(.22, 0); });
+// No breath left.
+when('ktPuff', (v, e, run, fx) => { const w = Math.sign(e.x - e.f.b.x) || 1; fx.smoke(e.x, e.y, 5, [.85, .86, .82], 1.1, { vx: w * 2.6, vy: -.4, w: .26, r: .3, op: .75, life: .55 }); });

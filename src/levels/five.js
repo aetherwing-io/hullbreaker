@@ -19,7 +19,7 @@ export function five() {
   // 1. THE DOORS. The lift stops because the tip of an arm lies across the shaft.
   f = L.face(W, 60); f.block(-9, -12, -1, 24, { slick: true }).block(-1, -3, 14, 0, { look: 'armor' }); steel(5, 10, 4.4);
   f.item(7.4, 6.4, 'A').wave([6, -1, 16, 6], [['mite', 24, 5], ['mite', 27, 6, { wait: .4 }]]);
-  arm(14, 90, 0, [[14, 34, -RISE + 1.2, { tip: true }], [60, 90, RISE]]);
+  arm(10, 90, 0, [[10, 34, -RISE + 1.2, { tip: true }], [60, 90, RISE]]);
 
   // 2. THE FIRST BEND. Fast, on a road that takes you up and round.
   f = L.face(W, 60); steel(9, 15, 15.6); steel(17.5, 24, 19.4); mark(3, 0).item(20.6, 21, 'S')
@@ -71,6 +71,8 @@ function step(run, input, dt) {
   const L = this;
   if (!L.plates) { buildArms(run, L); ramp(run, L); run.T.floors.find(f => f.stub).live = false; if (run.checkpoint.i === THROWN) throwArm(run, L); }
   count(run, L);
+  // The tea place. Somebody stops there and looks up at the lamp: it swings. That's all, and it's enough.
+  if (!L.fall && run.p.on && run.p.y > 125 && run.p.x > 310 && run.p.x < 324) { const q = L.tea ||= { t: -9 }, look = input.y > 0 && Math.abs(run.p.vx) < .5; if (look && !q.look && run.time > q.t + 1.2) { q.t = run.time; run.emit('teaLamp', { x: 317, y: 125.6 }); } q.look = look; }
   const own = L.fall ? stepFall(run, L, input, dt) : stepArms(run, L, dt);
   return own || firm(run.p, input);
 }

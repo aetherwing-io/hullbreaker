@@ -9,10 +9,12 @@ const MAX = 6000;
 
 // Something big stands between you and RIG's plane (a hand, mostly). What must be seen all the same comes nearer along
 // your line of sight: same place in the picture, same size, only in front. Not right beside him: there the hand opens anyway.
-export const LIFT = { by: 0, eye: new THREE.Vector3(), him: new THREE.Vector3() };
+// And never as far as the camera's near cut, worked out for each point: past it, it would be gone.
+export const LIFT = { by: 0, near: 0, eye: new THREE.Vector3(), way: new THREE.Vector3(), him: new THREE.Vector3() };
+export function forward(by, cam, him) { LIFT.by = by; if (!by) return; LIFT.near = cam.near + .6; LIFT.eye.copy(cam.position); cam.getWorldDirection(LIFT.way); LIFT.him.copy(him); }
 export function lift(x, y, z, all = false) {
-  if (!LIFT.by) return 1; const e = LIFT.eye, h = LIFT.him, k = all ? 1 : Math.min(1, Math.max(0, (Math.hypot(x - h.x, y - h.y, z - h.z) - 1) / 1.2));
-  return k ? 1 - LIFT.by * k / Math.hypot(x - e.x, y - e.y, z - e.z) : 1;
+  if (!LIFT.by) return 1; const e = LIFT.eye, h = LIFT.him, w = LIFT.way, dx = x - e.x, dy = y - e.y, dz = z - e.z, by = Math.min(LIFT.by, dx * w.x + dy * w.y + dz * w.z - LIFT.near); if (by <= 0) return 1;
+  const k = all ? 1 : Math.min(1, Math.max(0, (Math.hypot(x - h.x, y - h.y, z - h.z) - 1) / 1.2)); return k ? 1 - by * k / Math.hypot(dx, dy, dz) : 1;
 }
 
 class Batch {

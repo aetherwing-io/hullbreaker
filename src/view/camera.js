@@ -62,7 +62,7 @@ export class Camera {
       else if (prev && p.x < prev.x + lead(prev, p.vx < -1)) way = -1;
       if (way) {
         const from = this.head, to = P.faceHeading(this.face + way);
-        this.turn = { t: 0, from, to, way, x: (way > 0 ? next : prev).x }; this.events.push({ type: 'turnWind', x: this.turn.x, y: p.y });
+        const soft = !!run.boss?.riding; this.turn = { t: 0, from, to, way, x: (way > 0 ? next : prev).x, soft }; if (!soft) this.events.push({ type: 'turnWind', x: this.turn.x, y: p.y });   // carried round, not run round: no catches, one long swing
       } else {
         // Coming up to a corner, lean and look round it: nobody should have to jump to find out what's there.
         const c = this.lead > 0 ? next : prev, d = c ? Math.abs(c.x - p.x) : 99, home = P.faceHeading(this.face);
@@ -71,10 +71,10 @@ export class Camera {
       }
     }
     if (this.turn) {
-      const q = this.turn, was = q.t; q.t += dt * (late > 1 ? 1 + late : 1);
-      const k = ratchet(q.t); this.head = q.from + angDiff(q.from, q.to) * k;
+      const q = this.turn, was = q.t; q.t += dt * (late > 1 ? 1 + late : 1) * (q.soft ? .4 : 1);
+      const k = q.soft ? smooth(0, T5, q.t) : ratchet(q.t); this.head = q.from + angDiff(q.from, q.to) * k;
       const hit = (t, n) => { if (was < t && q.t >= t) { this.events.push({ type: 'turnClank', n, x: q.x, y: p.y }); this.trauma = Math.max(this.trauma, .34 + n * .14); this.roll += q.way * (.011 + n * .006); this.kick = Math.max(this.kick, .5); } };
-      hit(T2 - .035, 0); hit(T4 - .035, 1);
+      if (!q.soft) { hit(T2 - .035, 0); hit(T4 - .035, 1); }
       if (q.t >= T5) { this.face += q.way; this.head = q.to; this.turn = null; this.peek = 0; this.calm = CALM; this.calmX = q.x; }
     }
 

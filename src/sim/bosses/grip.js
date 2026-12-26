@@ -74,6 +74,7 @@ export const grip = {
     b.t += dt; b.hp = Math.max(0, b.hooks.reduce((a, h) => a + (h.dead ? 0 : Math.max(0, h.hp)), 0));
     if (!b.done && b.script.next().done) b.done = true;
     if (run.boss !== b) return;
+    const up = run.p.on?.steel; b.perch = up ? (b.perch || 0) + dt : 0;
     for (const h of b.hooks) { h.weak = !h.dead && h.open > .5; h.sag = approach(h.sag || 0, h.dead ? .8 : h.st === 'open' ? .4 : 0, dt * 5); } lay(run, b.L.ramp); feel(run, b, dt);
   },
   stand(run, b) { const G = b.L.grip, p = run.p, up = b.hooks.filter(h => !h.dead), h = up.find(h => h.weak) || up.sort((a, c) => Math.abs(a.x - p.x) - Math.abs(c.x - p.x))[0]; return h ? { x: clamp(h.x + (h.x < G.x0 + 16 ? 5 : -5), G.x0 + 2, G.x1 - 2), y: G.y } : { x: G.x0 + 14, y: G.y }; },
@@ -81,14 +82,14 @@ export const grip = {
   danger(run, b, x, y, t) {
     const G = b.L.grip; let d = 0;
     for (const q of b.ripples) if (y < G.y + 2.6) { const c = b.L.ramp.x0 + (q.at + q.dir * RIPPLE.v * Math.max(0, t - q.left)) * 4; if (t >= q.left - .05 && Math.abs(c - x) < 2.4) d = .9; }
-    for (const m of [b.tip, b.reach]) if (m && m.st === 'mark' && Math.abs(m.x - x) < 2.3 && y < G.y + 4 && t > m.left - .15 && t < m.left + .35) d = 1;
+    for (const m of [b.tip, b.reach]) if (m && m.st === 'mark' && Math.abs(m.x - x) < 2.3 && y < (m.high ? m.y : G.y) + 4 && t > m.left - .15 && t < m.left + .35) d = 1;
     return d;
   },
 };
 const HANG = 3.4, wait = function* (t, fn) { for (let s = 0; s < t; s += DT) { if (fn?.(s / t, s)) return; yield; } };
 const left = b => b.hooks.filter(h => !h.dead).length;
 // v: plates a second. TELL: how long the edges glow, how long the mark fills.
-const RIPPLE = { v: 3.6, wide: 1.15, high: 1.6, tell: .65 }, TIP = { tell: 1.05, stay: .9, r: 1.5 };
+const RIPPLE = { v: 3.6, wide: 1.15, high: 1.6, tell: .65 }, TIP = { tell: 1.05, stay: .9, r: 1.5 }, PERCH = 2.6;      // so long on one of the little ledges, and the tail comes for him there
 function* play(run, b) {
   const R = b.L.ramp; run.emit('gripOn', { x: b.focus.x, y: b.focus.y });
   R.kick = i => { let y = 0; for (const h of b.hooks) if (h.sag) y -= h.sag * bump((i - (h.x0 - R.x0) / 4) / 2.2); for (const q of b.ripples) if (!q.left) y += RIPPLE.high * smooth(FALL.flat + 1.2, FALL.flat - .5, q.at) * bump((i - q.at) / RIPPLE.wide); return y; };
@@ -108,7 +109,7 @@ function* turns(run, b) {
   for (let n = 0; left(b); n++) {
     const k = left(b);
     if (k === 1) { const h = b.hooks.find(h => !h.dead); if (h.st !== 'last') { h.st = 'last'; run.emit('hookLast', { x: h.x, y: h.y, f: h }); } yield* wait(.8, u => { h.open = Math.max(h.open, u); }); h.open = 1; yield* tip(run, b); }
-    else if (k <= 3 && n % 3 === 2 && tired(b) < .5) yield* tip(run, b);
+    else if (b.perch > PERCH && b.t > (b.tipT || 0) + 5 || k <= 3 && n % 3 === 2 && tired(b) < .5) yield* tip(run, b);
     else if (n % 3 === (k > 3 ? 2 : 0)) yield* reach(run, b, pick());
     else yield* regrip(run, b, pick());
     yield* wait((REST(left(b)) - run.diagnosis * .1) * (1 - .85 * tired(b)));
@@ -117,7 +118,7 @@ function* turns(run, b) {
 // It lets go, feels along the ring, green and wide open, and takes hold again. That jerk is the ripple; the edges glow while it's still open.
 function* regrip(run, b, h) {
   const G = b.L.grip, R = b.L.ramp, from = h.x, room = x => Math.min(...b.hooks.map(o => (o === h ? 99 : Math.abs(o.x - x)))), side = run.p.x > h.x ? 1 : -1,
-    to = [side, -side, 0].map(d => clamp(h.x0 + d * REGRIP.way, G.x0 + 2.5, G.x1 - 2.5)).find(x => room(x) > 2.6 && Math.abs(x - from) > .5) ?? h.x0,      // towards him, where no other hand has hold already
+    to = [side, -side, 0].map(d => clamp(h.x0 + d * REGRIP.way, G.x0 + 2.5, G.x1 - 2.5)).find(x => room(x) > 3 && Math.abs(x - from) > .5) ?? h.x0,      // towards him, where no other hand has hold already
     q = Math.round((h.x0 - R.x0) / 4 - .5);
   h.st = 'tell'; h.took = 0; h.flinch = false; run.emit('hookTell', { x: h.x, y: h.y, f: h }); yield* wait(REGRIP.tell, u => { h.open = u; return h.dead; }); if (h.dead) return;
   h.st = 'open'; run.emit('hookOpen', { x: h.x, y: h.y, f: h }); let told = false; const jerk = () => { told = true; for (const dir of [-1, 1]) b.ripples.push(ripple(run, b, q, dir)); };
@@ -149,17 +150,18 @@ function* roll(run, b, q) {
 }
 // The rolled-up end of the arm comes down where he stands. It breaks a bit off itself every time.
 function* tip(run, b) {
-  const p = run.p, G = b.L.grip, m = b.tip = { x: clamp(run.landing(.5).x, G.x0 + 2, G.x1 - 2), y: G.y, st: 'mark', left: TIP.tell, k: 0 }; run.emit('tipTell', { x: m.x, y: m.y });
-  yield* wait(TIP.tell, (k, s) => { m.k = k; m.left = TIP.tell - s; if (k < .55) m.x = clamp(damp(m.x, run.landing(.4).x, 5, DT), G.x0 + 2, G.x1 - 2); });
-  m.st = 'down'; m.left = 0; run.emit('tipDown', { x: m.x, y: m.y }); run.shake(m.x, m.y, .7); if (Math.abs(p.x - m.x) < TIP.r + p.hw && p.y < G.y + 3.2) run.hurt(1, m.x, p.y, 'tip');
-  if (run.foes.filter(f => f.k === 'scrap' && !f.dead).length < 2) run.addFoe('scrap', m.x, m.y + 1, { gen: 1, vx: (m.x < G.x0 + 16 ? 1 : -1) * 5, vy: 9 }); yield* wait(TIP.stay, k => { m.k = k; }); m.st = 'up'; run.emit('tipUp', { x: m.x, y: m.y }); yield* wait(.4, k => { m.k = k; }); b.tip = null;
+  const p = run.p, G = b.L.grip, m = b.tip = { x: clamp(run.landing(.5).x, G.x0 + 2, G.x1 - 2), y: G.y, high: false, st: 'mark', left: TIP.tell, k: 0 }; b.tipT = b.t; run.emit('tipTell', { x: m.x, y: m.y });
+  yield* wait(TIP.tell, (k, s) => { m.k = k; m.left = TIP.tell - s; if (k < .55) { m.x = clamp(damp(m.x, run.landing(.4).x, 5, DT), G.x0 + 2, G.x1 - 2); m.high = !!p.on?.steel; m.y = m.high ? p.on.y0 : G.y; } });
+  m.st = 'down'; m.left = 0; run.emit('tipDown', { x: m.x, y: m.y }); run.shake(m.x, m.y, .7); if (Math.abs(p.x - m.x) < TIP.r + p.hw && p.y < m.y + 3.2) run.hurt(1, m.x, p.y, 'tip');
+  if (run.foes.filter(f => f.k === 'scrap' && !f.dead).length < 2) run.addFoe('scrap', m.x, G.y + 1, { gen: 1, vx: (m.x < G.x0 + 16 ? 1 : -1) * 5, vy: 9 }); yield* wait(TIP.stay, k => { m.k = k; }); m.st = 'up'; run.emit('tipUp', { x: m.x, y: m.y }); yield* wait(.4, k => { m.k = k; }); b.tip = null;
 }
-// A hook that's been shot loose feels about for something to hold. That may be his boot. It holds him up, finds out, and lets him go.
+// A hook that's been shot loose feels about for something to hold. That may be his boot. It holds him up, finds out who it is, and sets
+// him down on the road: slowly, so that one sees it's meant.
 function feel(run, b, dt) {
   const p = run.p, G = b.L.grip;
   for (const h of b.hooks) {
     if (!h.dead) continue; h.idle = (h.idle || 0) + dt; h.off = Math.max(0, (h.off ?? 1.2) - dt);
-    if (h.hold) { h.hold.t += dt; const k = smooth(0, .3, h.hold.t); p.caught = { x: lerp(h.hold.x, h.x, k), y: lerp(h.hold.y, G.y + 4.4, k) }; if (h.hold.t > .9 || p.hurtT > 0) { p.caught = null; h.hold = null; h.off = 7; p.vx = 0; p.vy = 0; p.air = p.airDash = 1; run.emit('hookBoot', { x: p.x, y: p.y, done: true }); } }
+    if (h.hold) { h.hold.t += dt; const k = smooth(0, .3, h.hold.t); const down = smooth(.95, 1.75, h.hold.t); h.hold.down = down; p.caught = { x: lerp(h.hold.x, h.x, k), y: lerp(lerp(h.hold.y, G.y + 4.4, k), G.y + 1.85, down) }; if (h.hold.t > 1.85 || p.hurtT > 0) { p.caught = null; h.hold = null; h.off = 7; p.vx = 0; p.vy = 0; p.air = p.airDash = 1; run.emit('hookBoot', { x: p.x, y: p.y, done: true }); } }
     else if (!h.off && !p.caught && p.st === 'air' && b.phase === 'hold' && Math.abs(p.x - h.x) < 1.3 && p.y > G.y + 1 && p.y < G.y + 4.6) { h.hold = { t: 0, x: p.x, y: p.y + 1.7 }; run.emit('hookBoot', { x: p.x, y: p.y }); }
   }
 }
@@ -211,7 +213,7 @@ function* ride(run, L, F) {
   go('loop'); run.top = Infinity; run.hush = .001;      // from here on nothing pays, and no hint says what to do (ui/teach.js goes by run.hush)
   for (const f of run.foes) if (!f.part && !f.dead) f.dead = f.lost = true; shape(L.ramp, RING, { rate: 1.5, lag: .002 }); L.view = 44; F.g = 3.4; F.hop = 7.6;
   yield* until(F, LOOP[1] + 2, 2.5, t => { F.loop = smooth(.2, 1.3, t); });      // with the three clicks: three and a half seconds in all. It's over before he has had enough of it
-  go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 20); p.vy = FALL.hop; p.flat = .7; } } run.emit('spring', { x: run.p.x, y: run.p.y });
+  go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 20); p.vy = FALL.hop; p.flat = .7; p.spin = .42; p.on = null; } run.shake(p.x, p.y, .5); } run.emit('spring', { x: run.p.x, y: run.p.y });
   // The last one only comes when he's over the last hole.
   yield* patient(run, L, F, 72);
   go('three'); yield* bite(run, L, F, 0); F.last = true; shape(L.ramp, STEEP, { rate: .5, lag: .001 });
@@ -257,9 +259,9 @@ function hang(run, F, R, input, dt) {
 //   Shoot the hand, and it lets go. Wait, and it moves a finger, twice, and then it lets go of him by itself.
 // Nothing says so, neither pays, and the run remembers which it was: run.flags.let, 'shot' or 'go'.
 // signs, go: how long he has stood there. Hurting it sets that back. fall: how long he sees the arm go down before the lift goes up.
-export const LET = { signs: [2.5, 5], go: 9, back: 2, fall: 2.8 };
+export const LET = { signs: [2.5, 5], touch: [6.9, 7.6, 8.3], go: 9, back: 2, fall: 2.8 };
 function cabin(run, L) {
-  const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), wall: run.T.addDriven('block', { x0: 0, x1: 1, y0: -999, y1: -998, slick: true }), up: 0, v: 0, t: 0, wait: 0, sign: 0, let: null }, off = (r, f) => { f.dead = true; c.let ||= 'shot'; r.emit('hookOff', { x: f.x, y: f.y, f, let: c.let }); };
+  const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), wall: run.T.addDriven('block', { x0: 0, x1: 1, y0: -999, y1: -998, slick: true }), up: 0, v: 0, t: 0, wait: 0, sign: 0, touch: 0, touched: false, let: null }, off = (r, f) => { f.dead = true; c.let ||= 'shot'; r.emit('hookOff', { x: f.x, y: f.y, f, let: c.let }); };
   c.hook = run.addFoe('part', 0, 0, { hook: true, cab: true, w: 1.6, h: 1.8, hw: .8, hp: 40, touch: 0, weak: true, ghost: true, points: 0, heat: 0, onHit: (r, f) => { c.wait = Math.min(c.wait, LET.back); if (f.hp <= 0) off(r, f); } });      // not a kill: no points, no chain
   c.off = off; return c;
 }
@@ -268,6 +270,8 @@ function lift(run, L, F, dt) {
   if (!c.hook.dead) {
     const h = c.hook, on = p.on === c.f; h.x = c.x; h.y = c.y + 4.4; h.ghost = !on; if (on) c.wait += dt;
     const n = LET.signs.filter(t => c.wait > t).length; if (n > c.sign) run.emit('handSign', { x: h.x, y: h.y, n }); c.sign = n;
+    // He hasn't hurt it at all. Before it lets go, one finger comes down and touches the floor beside him: a small touch, and back again.
+    const T = LET.touch, w = c.wait; c.touch = h.hp >= h.max ? smooth(T[0], T[1], w) * smooth(T[2] + .5, T[2], w) : 0; if (c.touch > .97 && !c.touched) { c.touched = true; c.at = clamp(p.x + (p.x > c.x ? -1 : 1) * .95, c.x - 1.6, c.x + 1.3); run.emit('handTouch', { x: c.at, y: c.y }); } if (!c.touched) c.at = clamp(p.x + (p.x > c.x ? -1 : 1) * .95, c.x - 1.6, c.x + 1.3);
     if (on && c.wait > LET.go) { c.let = 'go'; c.off(run, h); }
   }
   if (c.hook.dead) { F.stage = 'up'; F.st = 'loose'; c.t = 0; run.taken = true; run.flags.let = c.let; for (const q of F.P) q.f.live = false; for (const f of run.foes) if (!f.dead) f.dead = f.lost = true; run.emit('liftOff', { x: c.x, y: c.y, let: c.let }); }

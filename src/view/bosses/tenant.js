@@ -305,7 +305,7 @@ function setCar(W, i, ax, ay, az, bx, by, bz, s) {
 BOSS_VIEWS.tenant = {
   make(view, run, b) {
     const W = build(view), sky = view.sky; stage(W, view, run, b.m); Object.assign(W, { t: 0, yaw: -PI / 2, last: 2, warm: false, dark: 0, blink: 2, blinkT: 0, junk: 0, was: null, hemi: sky.hemi.intensity, fill: sky.fill.intensity }); for (const f of W.feet) { f.set = false; f.t = 1; } view.tenant = W;
-    return { W, update: (run, b, dt) => update(W, run, b, dt), dispose() { sky.hemi.intensity = W.hemi; sky.fill.intensity = W.fill; view.tenant = null; view.gloom = 0; view.scene.remove(W.root); } };
+    return { W, front: 15, update: (run, b, dt) => update(W, run, b, dt), dispose() { sky.hemi.intensity = W.hemi; sky.fill.intensity = W.fill; view.tenant = null; view.gloom = 0; view.scene.remove(W.root); } };
   },
 };
 

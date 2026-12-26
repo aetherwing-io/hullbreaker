@@ -4,9 +4,10 @@ import { Materials, pending } from './materials.js';
 import { Camera } from './camera.js';
 import { Hull } from './hull.js';
 import { Sky } from './sky.js';
-import { Draw, SMOKE, GLOW, STAR, RING, LIFT } from './draw.js';
+import { Draw, SMOKE, GLOW, STAR, RING, LIFT, forward } from './draw.js';
 import { Fx, HUE } from './fx.js';
 import { RigView, sheet } from './rig.js';
+import { lightOf } from './rig.light.js';
 import { FoesView, VIEWS } from './foes.js';
 import { preheat, HOT } from './foes/parts.js';
 import { meet } from './foes/meet.js';
@@ -39,7 +40,7 @@ export class View {
     this.foes = new FoesView(this.scene, this.draw, this.fx, this.mats); this.foes.hue = HUE; this.cam = new Camera(null); this.hurt = 0; this.fade = 0; this.t = 0;
     this.scaleCap = 2; this.quality = 1; this.wait = 8; this.resize(); addEventListener('resize', () => this.resize());
   }
-  async load() { [this.rigSheet, this.suitSheet] = await Promise.all([sheet('rig'), sheet('suits')]); this.rig = new RigView(this.scene, this.rigSheet, this.draw); for (const k of ['sky_storm', 'sky_above', 'sky_fever', 'sky_dawn']) this.sky.map(k);   // painted before the first frame, not a second later
+  async load() { [this.rigSheet, this.suitSheet, this.climbSheet] = await Promise.all([sheet('rig', true), sheet('suits'), sheet('rig_climb', true)]); this.rig = new RigView(this.scene, this.rigSheet, this.draw, this.climbSheet); for (const k of ['sky_storm', 'sky_above', 'sky_fever', 'sky_dawn']) this.sky.map(k);   // painted before the first frame, not a second later
     await Promise.all(pending); }
   // Can't keep up? Draw a little smaller rather than stutter: a step down after a bad second
   // and a half, a step back up after a good while. If going up was too much, wait three times as long.
@@ -82,7 +83,7 @@ export class View {
     for (let i = 0; i < 9; i++) D.sprite(i, p.x, p.y, .001, [0, 0, 0], .01); D.streak(p.x, p.y, p.x + .001, p.y, .001, .001, [0, 0, 0], .01); D.beam(p.x, p.y, p.x + .001, p.y, .001, [0, 0, 0], .01);
     this.m0 ||= new THREE.Matrix4().makeScale(1e-4, 1e-4, 1e-4); fx.chunk.setMatrixAt(0, this.m0); fx.chunk.count = 1; fx.chunk.instanceMatrix.needsUpdate = true;
     const hot = this.warmHot ||= new THREE.Mesh(new THREE.PlaneGeometry(1e-4, 1e-4), new THREE.MeshBasicMaterial({ color: '#000' })); hot.position.copy(this.cam.look); this.scene.add(hot);
-    this.hull.update(run.time, run, 0, this.cam); this.sky.update(run, this.cam, 0); this.rig.update(run, this.cam, 0); D.flush();
+    this.hull.update(run.time, run, 0, this.cam); this.sky.update(run, this.cam, 0); lightOf(this.sky, this.cam.c, this.rig.g.position); this.rig.update(run, this.cam, 0); D.flush();
     this.post.final.uniforms.fade.value = 0; this.post.render(this.scene, this.cam.c);   // once as it is, so three knows the lights. Its very first shadows are built as if there were none
     // Everyone who could come, and what they look like when they're hit. Nobody is to see this: the picture stays black.
     guard('preheat', () => preheat(this.foes, VIEWS)); const part = guard('meet', () => meet(this.foes, run.level, this.cam, this.t, () => this.hull.update(run.time, run, 0, this.cam))); D.flush(); const cast = [];
@@ -114,9 +115,10 @@ export class View {
     const u = this.post.final.uniforms;
     this.cam.update(run, dt, this.aspect); this.sky.update(run, this.cam, dt); this.hull.update(run.time, run, dt, this.cam);
     U.fever.value = damp(U.fever.value, Math.max(0, (run.heat - 1.6) / 2.4) * .55, 1, dt);
-    const front = run.boss && this.boss?.front || 0; if (front) { run.path.at(run.p.x, run.p.y + .9, 0, LIFT.him); LIFT.eye.copy(this.cam.c.position); LIFT.by = Math.min(front, this.cam.dist - 9); LIFT.light = false; }
+    const front = run.boss && this.boss?.front || 0; const him = front && run.path.at(run.p.x, run.p.y + .9, 0, this.him ||= new THREE.Vector3()); LIFT.light = false; forward(front, this.cam.c, him);
     drawShots(run, this.draw, this.fx, this.t); drawCells(run, this.draw, this.t); LIFT.by = 0;
-    this.foes.update(run, this.cam, dt, this.t); this.rig.update(run, this.cam, dt); if (run.boss) guard('boss ' + run.boss.k, () => this.boss?.update?.(run, run.boss, dt)); if (front) { LIFT.by = Math.min(front, this.cam.dist - 9); LIFT.light = true; } this.fx.update(dt); LIFT.by = 0;   // sparks too, but not the smoke
+    lightOf(this.sky, this.cam.c, this.rig.g.position);   // the light RIG stands in
+    this.foes.update(run, this.cam, dt, this.t); this.rig.update(run, this.cam, dt); if (run.boss) guard('boss ' + run.boss.k, () => this.boss?.update?.(run, run.boss, dt)); if (front) { LIFT.light = true; forward(front, this.cam.c, him); } this.fx.update(dt); LIFT.by = 0;   // sparks too, but not the smoke
     if (run.tide) this.tide(run);
     this.hurt = damp(this.hurt, run.p.hp === 1 && !run.over ? .28 + .12 * Math.sin(this.t * 6) : 0, 5, dt); this.fade = damp(this.fade, run.over && run.p.stT > .9 ? 0 : 1, 7, dt);
     u.time.value = this.t; u.kick.value = this.cam.kick; u.hurt.value = this.hurt; u.fever.value = U.fever.value; u.fade.value = this.fade;

@@ -30,8 +30,33 @@ THEMES.throat = Object.assign(H => {
   const put = (k, m, o) => { const g = H.add(m, o); set[k].add(g); return g; };
   gullet(H, put); mouth(H, put); skull(H, put); ear(H, put); crown(H, put);
   H.face = new FaceView(H, set.head);
-  bile(H, set); machines(H, set); weather(H, set);
+  bile(H, set); machines(H, set); weather(H, set); upward(H, put);
 }, {});
+
+// After the duel the way on is up, out of the picture, and it's the only one. So the picture goes up there for a moment,
+// and boards and lamps light from below to above, as after each eye of the Face. The boards hang there all along, dark.
+const WAYLIGHT = [3, 1.75, .6];
+function upward(H, put) {
+  const L = H.level, mid = L.arena.mid, m = H.batch(), boards = [[mid - 7, 5.7, 0], [mid + 14.5, 10, 1], [mid + 18.9, 14.9, 1], [mid + 19.3, 20.2, 1], [mid + 25.6, 24.4, 0]].map(([x, y, up]) => [x, FLOOR + y, up]);   // [x, y, up or right]
+  const chevron = (up, c, g) => { const at = (a, b) => (up ? [b, a] : [a, b]); return [at(c - .22, g * .55), at(c + .3, 0)]; };
+  for (const [x, y, up] of boards) {
+    m.at(x, y, -1.7); m.plate('plate_dark', [[-1.15, -.85], [1.15, -.85], [1.3, -.7], [1.3, .7], [1.15, .85], [-1.15, .85], [-1.3, .7], [-1.3, -.7]], -.22, 0, .08, { tint: 1.5 });
+    for (const [a, b] of [[-1.1, -.65], [1.1, -.65], [1.1, .65], [-1.1, .65]]) m.bolt(a, b, .02, .08);
+    for (const s of [-.8, .8]) m.tube('bronze', [[s, .8, -.1], [s * 1.05, 1.9, -.5], [s * 1.1, 3, -1.4]], .05, 5, { tint: 1.3 });
+  }
+  m.at(); put('throat', m);
+  const lamps = L.floors.filter(f => f.gate === 'duel').sort((a, b) => a.y0 - b.y0).map(f => [[f.x0 + .45, f.y0 - .3], [f.x1 - .45, f.y1 - .3]]); let k = 0, glance = 0, shown = 0, due = false, held = null;
+  H.live.push((run, t, dt, cam) => {
+    const p = run.p, on = !!run.flags.quiet && !run.duel && !run.boss && p.y < FLOOR + 21.4 && Math.abs(p.x - mid) < 34;
+    if (run.duel) due = true; if (due && on && p.x > mid + 1.5 && !cam.turn) { due = false; glance = 3.8; } if (!on) glance = 0;   // from the near half the picture can't look round the corner: there the first board sends him on
+    glance = Math.max(0, glance - dt); shown = clamp(shown + (glance > 0 ? dt / .9 : -dt / 1.2), 0, 1);
+    if (shown > 0) { const u = smooth(0, 1, shown); cam.hold = held = { x: mid + 19, y: FLOOR + 15, k: .8 * u, view: lerp(17.5, 31, u) }; } else if (held) { if (cam.hold === held) cam.hold = null; held = null; }
+    k = damp(k, on ? 1 : 0, on ? 5 : 2, dt); if (k < .02) return;
+    const D = H.view.draw, run3 = n => Math.max(0, Math.sin(t * 4.4 - n * .8)) ** 3;   // the light runs upward
+    lamps.forEach((q, n) => { const a = k * (.5 + .9 * run3(n + 2)); for (const [x, y] of q) { D.sprite(GLOW, x, y, 1.9, WAYLIGHT, a * .55, 1.2); D.beam(x - .2, y, x + .2, y, .14, WAYLIGHT, a, 1.1); } });
+    boards.forEach(([x, y, up], n) => { for (let j = 0; j < 2; j++) { const a = k * (.45 + .9 * run3(n + j * .5)); for (const g of [-1, 1]) { const [u, v] = chevron(up, (j - .5) * .62, g); D.beam(x + u[0], y + u[1], x + v[0], y + v[1], .13, WAYLIGHT, a, -1.6); } } D.glow(x, y, 2.6, WAYLIGHT, k * .18, -1.4); });
+  });
+}
 
 // ---------------------------------------------------------------- the throat
 const W = { gulp: { value: -99 }, k: { value: 0 } };

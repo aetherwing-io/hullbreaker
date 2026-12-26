@@ -316,20 +316,20 @@ function shoot(run, f, a, v, o = {}) { const q = muzzle(f); return bolt(run, 'kt
 const MARK = .85;
 export const G = {
   R: { tell: .38, n: 5, gap: .1, v: 24, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.03, .03), 24) },
-  A: { tell: .42, again: .4, n: 2, gap: .24, v: 34, fire: (r, f, a) => shoot(r, f, a, 34, { r: .2, sh: 'bolt' }) },
-  S: { tell: .42, again: .45, n: 3, gap: .12, v: 13, fire: (r, f, a, i) => shoot(r, f, a + (i - 1) * .4, 12.5, { home: 1.5, life: 1.8, sh: 'dart' }) },
-  B: { tell: .4, again: .45, n: 10, gap: .055, v: 13, want: 5, track: 1.2, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.13, .13), 13, { r: .3, life: .45, sh: 'flame' }) },
-  RR: { tell: .62, again: .5, n: 13, gap: .075, v: 21, want: 9, track: .6, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.06, .06), 21, { skips: 1 }) },
-  RA: { tell: .48, again: .22, n: 5, gap: .07, v: 14, fire: (r, f, a, i) => { const p = r.landing(.5), q = muzzle(f), t = .52, x = p.x + (i - 2) * 2.2; shoot(r, f, a, 0, { vx: clamp((x - q.x) / t, -24, 24), vy: clamp((p.y - q.y) / t + 11 * t, -8, 20), grav: 22, nail: f.volley, wait: f.mode === 'duel' ? .55 : .75, harmless: true, life: 3, r: .16, sh: 'nail' }); } },
-  RS: { tell: .52, again: .3, n: 2, gap: .34, v: 13, fire: (r, f, a, i) => shoot(r, f, a - (i ? .25 : 0), 15, { saw: true, grav: 34, r: .34, life: 3.2, sh: 'saw', skips: 3 }) },
-  RB: { tell: .46, again: .45, n: 1, gap: .1, v: 20, want: 5, fire: (r, f, a) => { for (let i = 0; i < 7; i++) shoot(r, f, a + (i - 3) * .1, 20 - Math.abs(i - 3), { life: .5, sh: 'flak' }); f.b.vx -= Math.cos(a) * 11; f.b.vy = Math.max(f.b.vy, 8 - Math.sin(a) * 9); f.b.on = null; } },
-  AA: { tell: .95, again: .15, n: 1, gap: .1, v: 200, want: 11, root: true, hold: .3, fire: rail },
+  A: { tell: .42, n: 2, gap: .24, v: 34, fire: (r, f, a) => shoot(r, f, a, 34, { r: .2, sh: 'bolt' }) },
+  S: { tell: .42, n: 3, gap: .12, v: 13, fire: (r, f, a, i) => shoot(r, f, a + (i - 1) * .4, 12.5, { home: 1.5, life: 1.8, sh: 'dart' }) },
+  B: { tell: .4, n: 10, gap: .055, v: 13, want: 5, track: 1.2, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.13, .13), 13, { r: .3, life: .45, sh: 'flame' }) },
+  RR: { tell: .62, n: 13, gap: .075, v: 21, want: 9, track: .6, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.06, .06), 21, { skips: 1 }) },
+  RA: { tell: .48, n: 5, gap: .07, v: 14, fire: (r, f, a, i) => { const p = r.landing(.5), q = muzzle(f), t = .52, x = p.x + (i - 2) * 2.2; shoot(r, f, a, 0, { vx: clamp((x - q.x) / t, -24, 24), vy: clamp((p.y - q.y) / t + 11 * t, -8, 20), grav: 22, nail: f.volley, wait: f.mode === 'duel' ? .55 : .75, harmless: true, life: 3, r: .16, sh: 'nail' }); } },
+  RS: { tell: .52, n: 2, gap: .34, v: 13, fire: (r, f, a, i) => shoot(r, f, a - (i ? .25 : 0), 15, { saw: true, grav: 34, r: .34, life: 3.2, sh: 'saw', skips: 3 }) },
+  RB: { tell: .46, n: 1, gap: .1, v: 20, want: 5, fire: (r, f, a) => { for (let i = 0; i < 7; i++) shoot(r, f, a + (i - 3) * .1, 20 - Math.abs(i - 3), { life: .5, sh: 'flak' }); f.b.vx -= Math.cos(a) * 11; f.b.vy = Math.max(f.b.vy, 8 - Math.sin(a) * 9); f.b.on = null; } },
+  AA: { tell: .95, n: 1, gap: .1, v: 200, want: 11, root: true, hold: .3, fire: rail },
   // Three marks round where you'll be. They fill, and then one bolt runs through all three.
-  AS: { tell: .45, again: .3, n: 3, gap: .1, v: 200, want: 10, marks: true, fire: (r, f, a, i) => { const q = r.landing(.5), m = muzzle(f), T = MARK - i * .1; if (!i) f.road = [{ x: m.x, y: m.y }]; const b = shoot(r, f, a, 0, { still: true, through: true, harmless: true, stay: true, life: T + .3, r: .3, sh: 'mark', mark: true, T, last: i === 2, road: f.road }); b.x = q.x + (i - 1) * 3.1; b.y = q.y + .9; f.road.push({ x: b.x, y: b.y, n: 2 }); r.emit('ktMark', { f, x: b.x, y: b.y, i }); } },
-  AB: { tell: .85, again: .3, n: 1, gap: .95, v: 200, want: 8, root: true, hold: .2, lance: true, fire() {} },
-  SS: { tell: .55, again: .2, n: 8, gap: .06, v: 11, want: 9, fire: (r, f, a, i) => shoot(r, f, a + (i - 3.5) * .36, 9, { home: 2.3, rush: 10, life: 2.5, soft: true, sh: 'missile' }) },
-  SB: { tell: .5, again: .4, n: 5, gap: .09, v: 10, fire: (r, f, a, i) => shoot(r, f, a + (i - 2) * .3, 9.5, { home: 1.1, grav: 6, life: 2.3, burn: true, r: .2, sh: 'ember' }) },
-  BB: { tell: .55, again: .35, n: 15, gap: .055, v: 15, want: 4.6, track: 1.3, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.1, .1), 16, { r: .4, life: .46, sh: 'flame', push: 5 }) },
+  AS: { tell: .45, n: 3, gap: .1, v: 200, want: 10, marks: true, fire: (r, f, a, i) => { const q = r.landing(.5), m = muzzle(f), T = MARK - i * .1; if (!i) f.road = [{ x: m.x, y: m.y }]; const b = shoot(r, f, a, 0, { still: true, through: true, harmless: true, stay: true, life: T + .3, r: .3, sh: 'mark', mark: true, T, last: i === 2, road: f.road }); b.x = q.x + (i - 1) * 3.1; b.y = q.y + .9; f.road.push({ x: b.x, y: b.y, n: 2 }); r.emit('ktMark', { f, x: b.x, y: b.y, i }); } },
+  AB: { tell: .85, n: 1, gap: .95, v: 200, want: 8, root: true, hold: .2, lance: true, fire() {} },
+  SS: { tell: .55, n: 8, gap: .06, v: 11, want: 9, fire: (r, f, a, i) => shoot(r, f, a + (i - 3.5) * .36, 9, { home: 2.3, rush: 10, life: 2.5, soft: true, sh: 'missile' }) },
+  SB: { tell: .5, n: 5, gap: .09, v: 10, fire: (r, f, a, i) => shoot(r, f, a + (i - 2) * .3, 9.5, { home: 1.1, grav: 6, life: 2.3, burn: true, r: .2, sh: 'ember' }) },
+  BB: { tell: .55, n: 15, gap: .055, v: 15, want: 4.6, track: 1.3, fire: (r, f, a) => shoot(r, f, a + r.rng.range(-.1, .1), 16, { r: .4, life: .46, sh: 'flame', push: 5 }) },
 };
 export const TELLS = Object.fromEntries(Object.entries(G).filter(q => q[1]).map(([k, q]) => [k, q.tell]));
 

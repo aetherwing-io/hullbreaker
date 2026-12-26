@@ -6,6 +6,7 @@ import { Hud, capsule, dose } from './hud.js';
 import { Voice } from './voice.js';
 import { Teach, hushed } from './teach.js';
 import { Offer } from './offer.js';
+import { Fuse } from './fuse.js';
 import { busy } from './room.js';
 import { Cards, GRADES, PLACE, grade, journey } from './cards.js';
 import { Menu, way, meant } from './menu.js';
@@ -33,7 +34,7 @@ const meet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom 
 export class Ui {
   constructor(game) {
     this.game = game; const { view, sound, input } = game, body = this.body = document.body;
-    this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near, input);
+    this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near, input); this.fuse = new Fuse(this.near, this.hud);
     this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view); $('#title').addEventListener('click', () => this.fold()); this.settle(); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.settle());
     this.menu = new Menu($('#title .menu'), sound); this.sheetMenu = new Menu($('#pause .menu'), sound);
     this.scheme = null; this.state = 'boot'; this.dead = 0;
@@ -125,7 +126,7 @@ export class Ui {
     const back = fresh && this.restored?.level === L.id ? this.restored : null; this.restored = null;
     if (fresh || this.tally?.id !== L.id) this.tally = back?.tally ? { ...back.tally } : { id: L.id, time: 0, hits: 0, chain: 0, kills: 0, deaths: 0, base: run.score };
     if (fresh) this.carry = back?.carry || { cells: [...run.cells], score: run.score, flags: structuredClone(run.flags || {}) };
-    this.hud.root.classList.toggle('live', !(fresh && card)); this.hud.enter(run); this.teach.enter(run); this.near.querySelectorAll('.cap.loose,.empty').forEach(e => e.remove());
+    this.hud.root.classList.toggle('live', !(fresh && card)); this.fuse.stop(); this.hud.enter(run); this.teach.enter(run); this.near.querySelectorAll('.cap.loose,.empty').forEach(e => e.remove());
     save.begun(L.id); this.point = run.checkpoint;
     if (this.advance || !fresh) this.keep(run); this.advance = false;
     if (fresh) this.voice.clear();
@@ -144,8 +145,8 @@ export class Ui {
     if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
     if (e.type === 'fuse' && e.big) { save.taught.fuse = (save.taught.fuse || 0) + 1; save.put(); }   // the first three in his life are an event (sim/cells.js)
     if (e.type === 'lockOpen' && e.shot) save.taughtOne('lock');
-    if (e.type === 'cell' && e.out) save.taughtOne('take');   // changed one on purpose: nobody has to tell him again
-    this.hud.event(e, run); this.teach.event(e, run);
+    if (e.type === 'cell' && e.out && e.asked) save.taughtOne('take');   // changed one on purpose: nobody has to tell him again
+    this.hud.event(e, run); this.teach.event(e, run); if (e.type === 'fuse' && e.big) this.fuse.start(e, run, (x, y) => this.screen(run, x, y), this.rem, this.voice.line?.box);
   }
   // Write the climb down: here, with these guns, and this much behind you.
   keep(run) {
@@ -155,7 +156,7 @@ export class Ui {
   add(run) { const t = this.tally; t.time += run.time - (run.out?.t || 0);   // the walk out is nobody's time
     t.hits += run.hits; t.kills += run.kills; t.score = run.score - t.base; }
   // What the whole climb came to, level by level. It travels with his flags, so a climb that's put away keeps it, and the last card can read it.
-  toll(run) { if (!FINALE) return; const t = this.tally; (run.flags.trip ||= {})[t.id] = { time: +t.time.toFixed(1), hits: t.hits, kills: t.kills, deaths: t.deaths, chain: t.chain, score: t.score, grade: grade(t, run.level) }; }
+  toll(run) { if (!FINALE) return; const t = this.tally; (run.flags.trip ||= {})[t.id] = { time: +t.time.toFixed(3), hits: t.hits, kills: t.kills, deaths: t.deaths, chain: t.chain, score: t.score, grade: grade(t, run.level) }; }
   // One level goes over into the next without a card (the ear into SHOCK): it's counted and kept all the same.
   through(run) {
     this.add(run); const t = this.tally; t.time -= run.ending?.t || 0; this.toll(run); save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.after(t.id); this.advance = true;
@@ -214,10 +215,12 @@ export class Ui {
     this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     // One hint and one message at a time. An order in the corner, or a picture beside RIG, and the hints wait.
     const at = (x, y) => this.screen(run, x, y), H = this.hud, thumbs = input.scheme === 'touch' && !!this.touch.ghosts?.on, pic = !!this.loose?.isConnected || this.rattle > 0; this.teach.busy = H.told() || !!H.later || pic || !!this.flag;
-    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.offer.frame(run, last || hushed(run) || this.teach.busy || thumbs || !!this.teach.k && this.teach.k !== 'cell' || this.teach.gone > 0, at, dt, this.rem); this.game.sound.prompt = !!this.teach.k || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
+    // The row beside a bubble is there whenever he's near one. While his gun has room the hints wait for it; with a full gun he may not want it, and they don't.
+    this.teach.row = !!this.offer.c && run.cells.length < 2;
+    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.offer.frame(run, last || hushed(run) || this.fuse.on || pic || !!this.flag, at, dt, this.rem, L?.box); this.game.sound.prompt = !!this.teach.k || this.teach.row || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
-    this.offer.box.classList.toggle('under', !!said && !!this.offer.c && meet(said, this.offer.area(u)));
+    this.offer.box.classList.toggle('under', !!this.offer.c && (!!said && meet(said, this.offer.area(u)) || !!T.k && T.k !== 'cell' && meet(T.area(u), this.offer.area(u))));
     if (run.checkpoint !== this.point) { this.point = run.checkpoint; if (!run.over) this.keep(run); }
     if (this.flag) {
       const f = this.flag, q = this.screen(run, f.x, f.y), y = Math.max(90, q.y), off = this.aside(q.x, y) - y; f.off = Math.abs(off) >= Math.abs(f.off || 0) ? off : this.aside(q.x, y + damp(f.off, off, 9, dt)) - y;   // out of the way at once, back gently, and never back through the words
@@ -253,7 +256,7 @@ export class Ui {
     const { sound, input } = this.game, S = save.set, bar = k => ({ get: () => S[k], set: v => { S[k] = v; save.put(); sound.mix?.({ [k]: v }); } });
     const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.taught = {}; save.put(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
     return [{ label: 'SOUND', gap: true, bar: bar('sfx') }, { label: 'MUSIC', bar: bar('music') }, { label: 'VOICE', bar: bar('voice') },
-      { label: 'CAMERA', flag: { words: ['NORMAL', 'CALM'], get: calm, set: v => { S.calm = v; save.put(); this.settle(); } } }, { label: 'CONTROLS', go: () => this.controls() }, hints];
+      { label: 'CAMERA', flag: { words: ['NORMAL', 'CALM'], get: calm, set: v => { S.calm = v; save.put(); this.settle(); } } }, { label: 'CONTROLS', go: () => this.controls() }, hints, ...(this.game.mark?.rows() || [])];
   }
   // CAMERA. Views read view.calm, the camera cam.still: it works at once, also from the pause sheet.
   settle() { choose(save.set.calm); const v = this.game.view; v.calm = v.cam.still = calm(); }

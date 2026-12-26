@@ -41,7 +41,7 @@ function scale(m, r, x, y, d, w, h, rz, rx, k, tint = 1, o = {}) {
   m.at(x, y, d, rz, 1, 0, rx); const a = w / 2, b = h / 2, n = Math.min(w, h) * .16;
   m.plate(k, [[-a + n, -b], [a - n, -b], [a, -b + n], [a, b - n * .4], [a - n * .5, b], [-a + n * .5, b], [-a, b - n * .4], [-a, -b + n]], -.7, 0, .17, { lift: (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7, strips: 6, side: 'plate_dark', tint: tint * r.range(.86, 1.12), du: r.next(), dv: r.next(), ...o });
   // Its top edge, worn to the metal, with the low sun on it.
-  if (o.worn) for (let i = 0; i < 6; i++) { const z = (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7 + .02, X = a - n * .6, u0 = lerp(-X, X, i / 6), u1 = lerp(-X, X, (i + 1) / 6), v0 = b - .2 - o.worn * (.75 + .5 * Math.sin(i * 2.3 + x)), v1 = b - .2 - o.worn * (.75 + .5 * Math.sin(i * 2.3 + 2.3 + x)); m.poly('bone_plain', [[u0, v0, z(u0, v0)], [u1, v1, z(u1, v1)], [u1, b - .12, z(u1, b)], [u0, b - .12, z(u0, b)]], { hue: [2.4, 1.6, .72], tint: o.sun, shade: [.12, .12, 1, 1] }); }
+  if (o.worn) for (let i = 0; i < 6; i++) { const z = (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7 + .02, X = a - n * .6, u0 = lerp(-X, X, i / 6), u1 = lerp(-X, X, (i + 1) / 6), v0 = b - .2 - o.worn * (.75 + .5 * Math.sin(i * 2.3 + x)), v1 = b - .2 - o.worn * (.75 + .5 * Math.sin(i * 2.3 + 2.3 + x)); m.poly('bone_plain', [[u0, v0, z(u0, v0)], [u1, v1, z(u1, v1)], [u1, b - .12, z(u1, b)], [u0, b - .12, z(u0, b)]], { hue: [2.1, 1.72, 1.02], tint: o.sun, shade: [.12, .12, 1, 1] }); }
   if (r.chance(.5)) for (const s of [-1, 1]) m.bolt(s * (a - n - .25), -b + .5, .26, .11); m.at();
 }
 // What you stand on: the same white edge on every part of him.
@@ -104,7 +104,7 @@ const DRESS = {
       if (bare === k && k) gap(m, r, x, v + h - s / 2, d + c / 2, w * .94, 5, sl, a - 1.571); else { const two = tall && k === 1; scale(m, r, x, v + h - s / 2 - (two ? 2.4 : 0) + r.range(-.3, .3), d + c / 2 + (two ? .8 : r.range(0, .45)), w * r.range(1.06, 1.18), two ? 10.6 : 5.9, sl + r.range(-.045, .045), a - 1.571, two ? 'shell' : r.pick(['shell', 'shell', 'painted', 'plate']), [.70, .43, .26, .17][k], o); }
       d += c * .86; h -= s * .86; });
     m.at(mid, v, 0, sl); m.box('plate_dark', -w / 2, -1.6, -4.8, w / 2, -.5, .35, .08, { tint: 1.1 }); if (r.chance(.45)) for (let i = 0; i < 5; i++) m.lamp(-1 + i * .5, -1.1, .38, .26, .16, WARM, 4); m.at();
-    [[-6.6, .7, .95], [-10.6, 3.1, .62], [-16.4, 5, .34]].forEach(([q, up, a], k) => scale(m, r, mid + (k % 2 ? -1.6 : 1), v + up + r.range(-.25, .25), q, w * 1.12, 6.4 + k * 1.2, sl + r.range(-.03, .03), a - 1.571, r.pick(['shell', 'shell', 'painted', 'plate']), [.66, .5, .5][k], { hue: k === 2 ? [1.02, .92, .84] : [.84, .92, 1.04], fan: u => .4 + .2 * u + (k === 2 ? .12 * u * u : 0), worn: [0, .3, 1.25][k], sun: [0, .7, 2.9][k] }));
+    [[-6.6, .7, .95], [-10.6, 3.1, .62], [-16.4, 5, .34]].forEach(([q, up, a], k) => scale(m, r, mid + (k % 2 ? -1.6 : 1), v + up + r.range(-.25, .25), q, w * 1.12, 6.4 + k * 1.2, sl + r.range(-.03, .03), a - 1.571, r.pick(['shell', 'shell', 'painted', 'plate']), [.66, .5, .5][k], { hue: k === 2 ? [1.02, .92, .84] : [.84, .92, 1.04], fan: u => .4 + .2 * u + (k === 2 ? .12 * u * u : 0), worn: [0, .3, 1.25][k], sun: [0, .6, 1.9][k] }));
     if (r.chance(.4)) { const q = r.range(2.6, 5.4); m.at(mid + r.range(-1.5, 1.5), v + 5.6, -18.4, sl); m.tube('bone_plain', [[0, -1, 0], [-q * .12, q * .4, 0], [-q * .4, q * .8, 0], [-q * .85, q, 0]], u => lerp(q * .17, .03, u ** .8), 8, { hue: [.42, .40, .44] }); m.at(); }   // spines, dark against the sky: the tail's comb begins here
   },
   // Ring after ring, thinner and thinner, and a comb of spikes along the top.
@@ -223,11 +223,13 @@ function heavens(H) {
         float d = alt / max(.003, -r.y); vec2 P = cameraPosition.xz + r.xz * d, gx = dFdx(P), gy = dFdy(P);   // out here: inside an if nobody knows how big a pixel is
         if (f.z > 0.) { float to = mod(az - city + 3.14159, 6.28318) - 3.14159, sun = length(vec2(to - .07, (e - .035) * 1.1)), under = smoothstep(.35, .9, f.z);
           C += (vec3(1.5, .78, .26) * exp(-sun * 5.5) * .75 + vec3(3., 1.9, .8) * smoothstep(.062, .054, sun)) * under * step(0., e);
-          // The last city, the one the ending stands in front of (studio/ending/gen/city_dawn). Its tower stands in the sun there, so it does here. It gets bigger the lower you are.
-          float big = mix(1.2, .55, smoothstep(60., 700., alt)), X = (to - .058) / big, Y = (e + .012 * big) / big; vec2 at = vec2(X / .4 + .548, (Y + .013) / .112); vec4 K = texture2D(t, clamp(at, .002, .998)); float town = K.a * step(abs(at.x - .5), .498) * step(abs(at.y - .5), .498);
-          for (int i = 0; i < 4; i++) { float j = float(i), q0 = i < 2 ? (i < 1 ? -.090 : -.052) : (i < 3 ? .041 : .082), up = Y - (i == 1 || i == 2 ? .055 : .043); if (up > 0.) { float wv = q0 + up * .42 + .006 * sin(up * 70. - time * .7 + j * 2.), sm = smoothstep(.002 + up * .13, 0., abs(X - wv)) * exp(-up * 17.); C = mix(C, vec3(1.05, .72, .46), sm * .5 * under); } }
-          // The sun stands behind it: dark against the light, and only the windows lit: its sunny walls would look like a fire.
-          vec3 T = mix(vec3(.050, .028, .016), K.rgb * vec3(.95, .58, .34), .30) + vec3(1.1, .52, .15) * smoothstep(.62, .92, K.r) * smoothstep(.3, .6, K.r - K.b);
+          // The last city, the small round one with the wall: the same that one sees far below before the shot, and in front of him in the morning (studio/tex/masters/last_city).
+          // Its tower stands in the sun. It gets bigger the lower you are.
+          float big = mix(1.25, .62, smoothstep(60., 700., alt)), X = (to - .066) / big, Y = (e + .006 * big) / big; vec2 at = vec2(X / .27 + .503, (Y + .004) / 0.0543); vec4 K = texture2D(t, clamp(at, .002, .998)); float town = K.a * step(abs(at.x - .5), .498) * step(abs(at.y - .5), .498);
+          for (int i = 0; i < 3; i++) { float j = float(i), q0 = i < 1 ? -.049 : (i < 2 ? .026 : .047), up = Y - (i < 1 ? .020 : .024); if (up > 0.) { float wv = q0 + up * .42 + .005 * sin(up * 80. - time * .7 + j * 2.), sm = smoothstep(.0013 + up * .12, 0., abs(X - wv)) * exp(-up * 24.); C = mix(C, vec3(1.05, .72, .46), sm * .45 * under); } }
+          // The sun stands behind it: dark against the light, and here and there a window. Nothing in it burns: it's still there in the morning.
+          vec2 wi = at * vec2(170., 34.); float lit = step(.955, h1(floor(wi) + 3.)) * smoothstep(.34, .16, max(abs(fract(wi.x) - .5), abs(fract(wi.y) - .5))) * step(.2, at.y) * step(at.y, .62) * K.a;
+          vec3 T = mix(vec3(.050, .028, .016), K.rgb * vec3(.95, .62, .40), .34) + vec3(.62, .34, .12) * lit;
           float mask = town * under * .96;
           if (e < 0.) { vec3 W = texture2D(b, vec2(q.x, clamp(.402 - e * .9, .004, .996)), -1.).rgb; W = mix(W, vec3(dot(W, vec3(.4, .5, .1))) * vec3(1.3, 1.1, .85), .3); W = mix(W, far * 1.3, exp(e * 5.5) * .85) * 2.; vec3 G = land(P, d, gx, gy, W); G = mix(G, far * .92, 1. - exp(-d / 2300.)); C = mix(C, G, under); } C = mix(C, T, mask); }
         C = mix(C, mix(vec3(.86, .80, .70), vec3(.72, .54, .36), f.z), f.w); gl_FragColor = vec4(C, 1.); }` }));

@@ -6,7 +6,7 @@ import { mesher, build, orb, flash, IVORY } from '../foes/parts.js';
 import { ACID, WARM } from '../mesher.js';
 import { GLOW, RING, STAR, ORB } from '../draw.js';
 import { bend } from '../themes/ribs.js';
-import { SEGS, LINK, BACK, mouth } from '../../sim/bosses/wyrm.js';
+import { SEGS, LINK, BACK, mouth, skull as brow } from '../../sim/bosses/wyrm.js';
 import { clamp, lerp, damp, smooth, TAU } from '../../core/math.js';
 
 // THE WYRM, drawn. Local space of every piece: x toward the head, y up its back,
@@ -85,6 +85,7 @@ function bulb(v, f) {
 const veil = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 q; void main(){ q = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; uniform float k; void main(){ float a = smoothstep(1., .25, length(q)); gl_FragColor = vec4(.006, .012, .022, a * k); }' })); m.renderOrder = 1.5; m.frustumCulled = false; m.scale.set(7.4, 6.4, 1); return m; };
 let kit = null;
 export function prime(v) { if (kit?.v !== v) { kit = { v, S: Array.from({ length: SEGS }, (_, i) => segment(v, i)), H: skull(v), bits: debris(v), veil: veil(), bulbs: {}, gates: new Map(), shown: false }; shelve(); v.r.compile(kit.veil, v.cam.c, v.scene); } return kit; }
+const CALM = { flash: 0 };
 const shelve = () => { for (const o of [...kit.S, kit.H]) kit.v.scene.remove(o.g); kit.v.scene.remove(kit.veil); kit.bits.clear(); };
 
 BOSS_VIEWS.wyrm = {
@@ -94,18 +95,24 @@ BOSS_VIEWS.wyrm = {
     const gates = b.gates.map(g => {
       const key = g.x.toFixed(1) + ',' + g.y.toFixed(1), was = kit.gates.get(key); if (was) { v.scene.add(was.g); return { ...was, q: g }; }
       const G = new THREE.Group(), P = [[-7, -19, -13], [-5, -12, -5], [-2.2, -6, -.4], [0, 0, .9], [1.8, 6, -.2], [3.4, 12, -5], [4.4, 19, -14]].map(([x, y, d]) => bend(run.path, g.x + x, g.y + y, d)), C = new THREE.CatmullRomCurve3(P), part = (a, z, taper) => { const m = mesher(.55), n = 12, T = Array.from({ length: n + 1 }, (_, i) => C.getPoint(lerp(a, z, i / n)).toArray()); m.at(0, 0, 0); m.tube('bone', T, u => 1.5 * (1 + .12 * Math.sin(u * 9 + g.n)) * (taper > 0 && u > .8 ? lerp(1, .35, (u - .8) * 5) : taper < 0 && u < .2 ? lerp(.35, 1, u * 5) : 1), 11, { hue: IVORY, tint: .95 }); const q = C.getPoint(lerp(a, z, .5)); const o = build(m, v); G.add(o); return o; };
-      part(0, .37, 1); part(.63, 1, -1); const mid2 = part(.35, .65, 0); v.scene.add(G); kit.gates.set(key, { g: G, mid: mid2 }); return { g: G, mid: mid2, q: g };
+      let tip = .5; while (tip < .64 && C.getPoint(tip).y < g.Y - .05) tip += .002; part(0, .37, 1); part(tip + .085, 1, 0); const low = part(tip, tip + .105, -1), mid2 = part(.35, tip + .02, 0); v.scene.add(G); kit.gates.set(key, { g: G, mid: mid2, low }); return { g: G, mid: mid2, low, q: g };   // low: how far down the upper stump hangs. Whoever runs into it breaks that off
     });
-    let spin = 0, dust = 0, rush = 0; v.wyrm = { bits }; const back = new Float32Array(SEGS + 1);
+    let spin = 0, dust = 0, rush = 0, bare = 0; v.wyrm = { bits }; const back = new Float32Array(SEGS + 1);
     const out = x => { const h = (run.path.heading(x - 1.5) + run.path.heading(x + 1.5)) / 2; return N3.set(Math.sin(h), 0, Math.cos(h)); };   // straight out of the picture, at x
     const place = (o, a, z, along, dt, roll, rear) => { // origin between two joints, x from z to a. rear: its back stays its back, even past the vertical
       t.subVectors(a, z).normalize(); if (rear) up.crossVectors(rear, t); else up.copy(UP).addScaledVector(t, -t.y); if (up.lengthSq() < .06) up.copy(o.up).addScaledVector(t, -o.up.dot(t)); up.normalize(); o.up.lerp(up, dt ? 1 - Math.exp(-14 * dt) : 1).addScaledVector(t, -o.up.dot(t)).normalize();
       side.crossVectors(t, o.up).normalize(); M.makeBasis(t, o.up, side); o.g.quaternion.setFromRotationMatrix(M); if (roll) o.g.quaternion.multiply(q.setFromAxisAngle(c.set(1, 0, 0), roll)); o.g.position.lerpVectors(z, a, along);
     };
     return {
+      front: 15,   // shots pass before its neck and skull (view.js)
       dispose() { shelve(); for (const o of [...N.values(), ...gates]) v.scene.remove(o.g); v.wyrm = null; },
       update(run, b, dt) {
-        const D = v.draw, P = run.path, T = v.t; bits.update(dt); for (const o of gates) o.mid.visible = !o.q.hit;
+        const D = v.draw, P = run.path, T = v.t; bits.update(dt); for (const o of gates) {
+          const g = o.q, L = o.low; o.mid.visible = !g.hit; L.visible = !g.off || !!g.drop;
+          // Shot off, it dangles, swings, and drops: turned about its own middle, moved along the way it falls.
+          if (g.drop) { const q2 = g.drop, a = q2.u ? .5 + 1.5 * q2.u : .28 * Math.sin(T * 9) + .16; o.at ??= bend(P, g.X, g.Y + 1.6, .4); q.setFromAxisAngle(out(g.X), -a); L.quaternion.copy(q); L.position.copy(bend(P, q2.x, q2.y + 1.6, .4, t)).sub(c.copy(o.at).applyQuaternion(q)); } else if (L.position.x || L.position.y || L.position.z) { L.position.set(0, 0, 0); L.quaternion.identity(); }
+          flash(L, g.f && !g.f.dead ? g.f : CALM);
+        }
         // Riding: the air comes past you, and the horizon leans into the turns.
         rush = damp(rush, b.riding && b.aboard ? 1 : 0, 2, dt); v.rush = rush;
         if (rush > .05) { const X = v.cam.x, Y = v.cam.y, W2 = v.cam.view, slope = Math.atan2(b.J[2].y - b.J[8].y, b.J[2].x - b.J[8].x); v.cam.roll += (Math.sin(b.u * .07) * .035 - slope * .02) * rush * dt * 7; for (let i = 0; i < 3; i++) { const x = X + (Math.random() - .5) * W2 * 2, y = Y + (Math.random() - .5) * W2, l = 2.5 + Math.random() * 4; D.streak(x + l, y + l * Math.tan(slope), x, y, .01, .05, [.55, .75, 1], .55 * rush, -4 + Math.random() * 8); } }
@@ -138,15 +145,15 @@ BOSS_VIEWS.wyrm = {
           // that it looks at you the right way up.
           const A = b.axis, n = out(b.J[0].x), turned = b.bend[0], over = b.riding ? Math.PI * smooth(1.3, 2.2, Math.atan2(b.face.y, b.face.x)) : 0;
           ax.set(n.z * A.x + n.x * A.d, A.y, -n.x * A.x + n.z * A.d); nose.subVectors(W[0], W[1]).normalize(); if (turned > .001) nose.applyAxisAngle(ax.normalize(), turned);
-          place(H, nose.add(W[1]), W[1], 0, dt, over, b.riding ? n : null); H.g.position.lerpVectors(W[1], W[0], .82);
+          place(H, nose.add(W[1]), W[1], 0, dt, over, b.riding ? n : null); H.g.position.lerpVectors(W[1], W[0], .82); if (b.nod > .01) H.g.position.y -= .8 * b.nod;
           const k0 = smooth(.08, .5, turned), o = S[0]; o.g.visible = k0 > 0; // the piece of neck the skull covers while it looks ahead
           if (o.g.visible) { o.wreck.visible = o.blades.visible = false; for (const h of o.half) { h.visible = true; h.rotation.x = 0; } place(o, W[0], W[1], lerp(.55, .4, k0), dt, 0, b.riding ? n : null); o.g.scale.set(.66, 1, 1).multiplyScalar(lerp(.55, .92, k0)); }
           H.jaw.rotation.z = -.78 * b.jaw - (b.shudder ? Math.sin(T * 70) * .06 * b.shudder : 0);
-          const E = .5 + .5 * (b.glow || 0) + b.eye * .3; for (const [x, y, z, r] of H.eyes) { c.set(x, y, z).applyMatrix4(H.g.matrixWorld.compose(H.g.position, H.g.quaternion, H.g.scale)); D.world(GLOW, c, r * 4, GREEN, E * .4); }
+          const E = .5 + .5 * (b.glow || 0) + b.eye * .3 + 1.6 * bare; for (const [x, y, z, r] of H.eyes) { c.set(x, y, z).applyMatrix4(H.g.matrixWorld.compose(H.g.position, H.g.quaternion, H.g.scale)); D.world(GLOW, c, r * 4, GREEN, E * .4); }
           if (b.jaw > .2) { c.set(1.5, -.7, 0).applyMatrix4(H.g.matrixWorld); D.world(GLOW, c, 1 + 2.4 * b.jaw, GREEN, .35 * b.jaw + .5 * (b.glow || 0)); if (b.glow > 0) D.world(ORB, c, .5 + .8 * b.glow, HOT, b.glow); }
         }
         for (const [f, o] of N) {
-          const nape = f.k2 === 'nape', i = Math.max(0, f.seg), s = b.segs[i], base = nape ? S[1] : S[i]; o.g.visible = !f.dead && !s.gone && (f.k2 !== 'ride' || b.phase !== 'arrive') && (f.k2 !== 'hook' || b.phase === 'mouth'); if (!o.g.visible) continue;
+          const nape = f.k2 === 'nape', i = Math.max(0, f.seg), s = b.segs[i], base = nape ? S[1] : S[i]; o.g.visible = !f.dead && !s.gone && (f.k2 !== 'ride' || b.phase !== 'arrive') && (f.k2 !== 'hook' || b.phase === 'mouth'); if (f.k2 === 'hook') { o.out = f.bare ? Math.min(1, (o.out ?? 0) + dt * 1.8) : 0; if (o.out <= 0) o.g.visible = false; o.g.scale.setScalar(smooth(0, 1, o.out) || 1); } if (!o.g.visible) continue;
           o.g.quaternion.copy(base.g.quaternion); if (f.k2 === 'flank' || f.k2 === 'hook') { c.set(0, .05, 1.25); const s2 = Math.sign(c.clone().applyQuaternion(o.g.quaternion).dot(t.subVectors(v.cam.c.position, base.g.position))) || 1; c.z *= s2; if (s2 < 0) o.g.quaternion.multiply(q.setFromAxisAngle(up.set(0, 1, 0), Math.PI)); } else c.set(nape ? 1.5 : 0, f.out * (nape ? .95 : 1), 0);
           o.g.position.copy(c.applyQuaternion(base.g.quaternion)).add(base.g.position); const u = f.hp / f.max, beat = .5 + .5 * Math.sin(T * (9 - 5 * u) + i), live = !f.ghost, wide = o.wide = dt ? damp(o.wide ?? 0, live ? 1 : 0, live ? 13 : 7, dt) : +live, k = 1 + .1 * beat + .35 * (f.charge || 0) + (b.lies ? .25 * beat : 0); o.lamp.scale.setScalar(lerp(.34, k, wide)); flash(o.lamp, f);   // out of reach it shuts them: a small dark bead
           D.world(GLOW, o.g.position, f.r * lerp(.8, 2.3, wide) * k, u < .35 && wide > .5 ? [2.4, .9, .15] : GREEN, lerp(.05, .38 + .25 * beat + .4 * (f.charge || 0), wide));
@@ -156,7 +163,33 @@ BOSS_VIEWS.wyrm = {
         // Tells on the ground.
         if (b.lane) { const L = b.lane, k = L.k, y = L.y + .12, a = Math.min(L.from, L.to), z = Math.max(L.from, L.to); for (const [e, w] of [[.1, .05], [2.6, .03]]) D.beam(a, y + e, z, y + e, w + .05 * k, AMBER, (.2 + .6 * k) * (.7 + .3 * Math.sin(T * 40)), .8); for (let n = 0; n < 5; n++) { const u = (T * 2.2 + n / 5) % 1, x = lerp(L.from, L.to, u); D.streak(x - L.s * 3, y + .5 + (n % 3) * .8, x, y + .5 + (n % 3) * .8, .02, .12, FIRE, .8 * k * (1 - u), .4); } dust -= dt; if (dust < 0) { dust = .035; const x = lerp(a, z, Math.random()); v.fx.smoke(x, y, 1, [.55, .52, .48], 1, { vx: L.s * 5, vy: 1.5, w: .4, op: .5 * k, life: .6 }); } D.sprite(STAR, L.from + L.s, y + 1.2, 1 + 3.5 * k, FIRE, k, .5, T * 3); }
         if (b.doomed && !b.doomed.done) { const q = b.doomed, y = q.y + .16; for (const [e, w] of [[0, .07], [.5, .03]]) D.beam(q.x0 + .3, y + e, q.x1 - .3, y + e, w + .08 * q.k, AMBER, (.25 + .7 * q.k) * (.65 + .35 * Math.sin(T * (14 + 30 * q.k))), .8); }
-        if (b.mark) { const m = b.mark, r = lerp(3.4, 1.3, m.k); D.sprite(RING, m.x, m.y + .5, r, FIRE, .4 + .6 * m.k, .4, 0, .6); D.streak(m.x - r, m.y + .08, m.x + r, m.y + .08, .1, .1, AMBER, .5 + .5 * m.k, .7); D.glow(m.x, m.y + .4, 1.6, AMBER, .5 * m.k, .3); }
+        if (b.mark) {
+          const m = b.mark, r = lerp(3.4, 1.3, m.k); for (let n = m.up === null ? 1 : 0; n < 2; n++) { const y = n ? m.y : m.up; D.sprite(RING, m.x, y + .5, r, FIRE, .4 + .6 * m.k, .4, 0, .6); D.streak(m.x - r, y + .08, m.x + r, y + .08, .1, .1, AMBER, .5 + .5 * m.k, .7); D.glow(m.x, y + .4, 1.6, AMBER, .5 * m.k, .3); }
+          // From below: sparks show how far up it goes, through whatever's there.
+          if (m.rise) for (let n = 0; n < 8; n++) { const u = (T * (.9 + m.k) + n / 8) % 1; D.glow(m.x + Math.sin(n * 2.4) * .8, m.y + .4 + u * 8.4, .34 + .3 * m.k, AMBER, (.3 + .7 * m.k) * Math.sin(Math.PI * u), .9); }
+        }
+        // Its teeth are stuck: the skull is the lamp now, and rings close in on it. Green: shoot it.
+        bare = b.stuck ? Math.min(1, bare + dt * 9) : Math.max(0, bare - dt * 5);
+        if (bare > .01) {
+          const m = brow(b), p = .75 + .25 * Math.sin(T * 17); D.glow(m.x, m.y, 3.6, GREEN, .3 * bare * p, -1.4); D.glow(m.x, m.y + .5, 1.5, HOT, .3 * bare * p, 1.7);
+          for (let n = 0; n < 2; n++) { const u = (T * 1.7 + n * .5) % 1; D.sprite(RING, m.x, m.y, lerp(4.2, 1.9, u), HOT, Math.sin(Math.PI * u) * .6 * bare, 1.8, 0, .9); }
+        }
+        // It roars at the rib in front of it: rings run ahead, and the rib shakes.
+        for (const o of gates) if (o.q.roar > 0) { const g = o.q, m = mouth(b), u = 1 - g.roar / .45; for (let n = 0; n < 3; n++) { const w = clamp(u * 1.5 - n * .16, 0, 1); if (w > 0 && w < 1) D.sprite(RING, lerp(m.x, g.x, w), lerp(m.y, g.y, w), 1 + 2.4 * w, HOT, .8 * (1 - w * .6), .8, 0, .7); } D.glow(g.x, g.y, 3.4, AMBER, .6 * u, 1.2); }
+        // A stump in your way. Orange, at head height, all the way to you: whatever's above that line gets hit.
+        // Its green heart is the other answer: shoot it off.
+        if (b.low) {
+          const L = b.low, k = L.k, p = .7 + .3 * Math.sin(T * 22), x0 = rig.x + 1.3, y0 = rig.y + 1.45, x1 = L.x - .9, y1 = L.y + .12;
+          if (x1 > x0) {
+            // It comes from the stump and is gone before it gets to him: one that starts at his gun would be his own.
+            for (let n = 0; n < 8; n++) { const u = (T * 1.1 + n / 8) % 1, e = Math.min(1, u * 8) * (1 - u); D.glow(lerp(x1, x0, u * .8), lerp(y1, y0, u * .8), .4 + .35 * k * (1 - u), AMBER, (.45 + .55 * k) * Math.min(1, e * 1.7), 1.2); }   // the same sparks as before the spikes
+            for (let n = 0; n < 4; n++) { const u = (T * 1.9 + n / 4) % 1, v0 = Math.max(0, u - .16); D.streak(lerp(x1, x0, v0), lerp(y1, y0, v0) + .17, lerp(x1, x0, u), lerp(y1, y0, u) + .17, .02, .15, FIRE, k * Math.sin(Math.PI * u), 1.2); }
+          }
+          if (L.hp > 0) { const r = 1 + .5 * (1 - L.hp); D.glow(L.x, L.y + 1.25, 1.5 * r, GREEN, .75 * p, 2); D.glow(L.x, L.y + 1.25, .6 * r, HOT, .9, 2.1); const u = (T * 1.6) % 1; D.sprite(RING, L.x, L.y + 1.25, lerp(2.4, 1, u), HOT, Math.sin(Math.PI * u) * .7, 2, 0, .85); }
+          for (const e of [-.75, 0, .75]) D.glow(L.x + e, L.y + .2 + Math.abs(e) * .3, .85, AMBER, .95 * k * p, 1.5);
+          D.streak(L.x - .95, L.y + .22, L.x + .95, L.y + .22, .1, .1, FIRE, k, 1.6);
+          for (let n = 0; n < 5; n++) { const u = (T * 2.1 + n * .37) % 1, x = L.x + (n - 2) * .42; D.streak(x, L.y - u * 1.2, x, L.y - .4 - u * 1.2, .02, .1, FIRE, Math.sin(Math.PI * u) * k, 1.5); }
+        }
         // Its back, waiting: the edge you can stand on, and light falling into the gap.
         if (b.lies) {
           const L = b.lies, on = Math.min(1, L.k * 9), pulse = .6 + .4 * Math.sin(T * 7); for (const f of b.floors) if (f.live && f.x1 > L.x0 - 2 && f.x0 < L.x1 + 2) D.beam(f.x0, f.y0 + .06, f.x1, f.y1 + .06, .05, [2.2, 2.3, 2.1], .85 * on * pulse, .9);
@@ -210,6 +243,12 @@ when('wyrmBreach', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y, 14, [.42, .5, .6
 when('wyrmCharge', (v, e, run, fx, cam) => { cam.shake(.35); cam.kick = Math.max(cam.kick, .4); });
 when('wyrmBite', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y + .2, 14, DUST, 5, { w: .9, op: .6, life: .9 }); fx.chunks(e.x, e.y + .4, 12, 9, .3); fx.ring(fx.at(e.x, e.y + .3, .5), .5, 6, AMBER, .35); fx.light(fx.at(e.x, e.y + 1.6, 3), AMBER, 45, 12, .2); });
 when('wyrmOpen', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, (e.d || 0) + 1), .3, 3.4, GREEN, .4); fx.burst(e.x, e.y, 14, GREEN, 8, { life: .4 }); });
+when('wyrmNow', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, 1.5), .6, 6, HOT, .4); fx.burst(e.x, e.y, 16, HOT, 11, { life: .45 }); fx.light(fx.at(e.x, e.y, 3), GREEN, 80, 13, .35); });
+when('wyrmBellow', (v, e, run, fx, cam) => { cam.shake(.3); fx.ring(fx.at(e.x, e.y, 1), .5, 7, HOT, .4); fx.flash(fx.at(e.x, e.y, .8), 3, GREEN, .12); });
+when('wyrmCrack', (v, e, run, fx, cam) => { fx.burst(e.x, e.y, 26, HOT, 13, { life: .5 }); fx.ring(fx.at(e.x, e.y, 1), .4, 4.5, GREEN, .35); fx.smoke(e.x, e.y + .8, 8, BONE, 4, { w: .7, op: .5, life: .8 }); cam.kick = Math.max(cam.kick, .4); });
+when('wyrmCrown', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 3, GREEN); fx.ring(fx.at(e.x, e.y, 1), .5, 8, HOT, .5); for (let i = 0; i < 11; i++) v.wyrm?.bits.throw(fx.at(e.x + R(-.8, .8), e.y + R(0, 1.5), R(-.5, 1)), fx.dir(e.x, R(-9, 12), R(4, 14), R(1, 8)), R(.35, .8), 1.7); fx.smoke(e.x, e.y + .6, 14, BONE, 6, { w: 1, op: .55, life: 1 }); fx.light(fx.at(e.x, e.y, 3), GREEN, 90, 15, .3); cam.kick = 1; });
+when('wyrmStump', (v, e, run, fx, cam) => { for (let i = 0; i < 9; i++) v.wyrm?.bits.throw(fx.at(e.x + R(-.6, .6), e.y + R(0, 2), R(-.5, 1)), fx.dir(e.x, R(-12, 3), R(1, 10), R(0, 6)), R(.25, .55), 1.4); fx.smoke(e.x, e.y + .8, 12, BONE, 5, { w: .8, op: .55, life: .9 }); fx.ring(fx.at(e.x, e.y + .4, .5), .4, 4, [1.6, 1.5, 1.2], .3); cam.kick = Math.max(cam.kick, .7); });
+when('wyrmUnder', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, .3), .4, 3.2, [1.6, 1.55, 1.3], .32, .7); });
 when('wyrmLie', (v, e, run, fx) => { for (let i = 0; i < 18; i++) fx.smoke(e.x + R(-9, 9), e.y + R(-.5, 1.5), 1, DUST, 2, { vy: R(1, 4), w: .8, grow: 1.8, op: .45, life: 1.1 }); });
 when('wyrmBoard', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y + .3, .5), .5, 5, [2, 2.1, 1.9], .4); fx.smoke(e.x, e.y + .2, 10, DUST, 4, { w: .7, op: .5, life: .7 }); cam.kick = Math.max(cam.kick, .4); });
 when('wyrmSpine', (v, e, run, fx) => fx.burst(e.x, e.y + 1.4, 7, AMBER, 9, { a: Math.PI / 2, arc: .5, life: .25 }));

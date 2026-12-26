@@ -6,6 +6,8 @@ import { ACID } from '../mesher.js';
 import { damp, clamp } from '../../core/math.js';
 import { STAR, RING } from '../draw.js';
 import { when } from '../events.js';
+import { drawHalf } from '../guns.js';
+import { HUE } from '../fx.js';
 
 const FLAME = [.75, 2.2, .22], WAKE = [.85, 1.2, .62];   // between the shell's ivory and the rocket's green: nothing new
 // Outlines are drawn for the upper arm; the lower one is its mirror image.
@@ -57,6 +59,12 @@ VIEWS.ywing = {
     const buzz = f.st === 'peel' ? Math.sin(v.t * 80) * .05 : latch ? Math.sin(v.t * 34) * .09 : Math.sin(v.t * 3 + f.bob) * .04;
     for (const a of o.arms) { a.g.rotation.z = a.s * (.42 + o.claw * .55 + buzz); a.tip.rotation.z = a.s * (-o.shut * .7 + (dive || f.st === 'peel' ? .28 : 0)); }
     stamp(v, o, f);
+    // What it's after comes out of its place a little further with every tug. And what it has, it holds up for everyone to see.
+    if (f.st === 'latch' && f.eyes) {
+      const p = v.run.p, k3 = f.pull < .3 ? f.pull * .5 : f.pull < .55 ? .3 + (f.pull - .3) * .5 : f.pull < .78 ? .6 + (f.pull - .55) * .5 : .9 + (f.pull - .78) * .45, gx = p.x + Math.cos(p.aim) * .55, gy = p.y + 1.15 + Math.sin(p.aim) * .55, x0 = f.eyes.k === 'cell' ? gx : p.x, y0 = f.eyes.k === 'cell' ? gy : p.y + (f.eyes.k === 'scarf' ? 1.5 : 1.05), q = Math.min(1, k3) * .8, x = x0 + (f.x - x0) * q + Math.sin(v.t * 41) * .04, yy = y0 + (y - y0) * q + .25 * Math.sin(q * 3);
+      D.streak(x, yy, f.x, y, .05, .02, G1, .8, .7); prize(D, f.eyes, x, yy, .75, 0, .9, v.t);
+    }
+    if (f.loot) { const hx = f.x + c * 1.25, hy = y + s * 1.25 + Math.sin(v.t * 9) * .05; prize(D, f.loot, hx, hy, .7, Math.sin(v.t * 5) * .35, 1.5, v.t, f.vx); if (f.ghost) D.glow(hx, hy, 2.4, [1.6, 1.5, 1.1], .6, .4); }
     if (f.resist || o.tiles) resist(v, f, .8);
     // Each wingtip leaves a short line behind it, along the way it's going, so a
     // flight draws itself in the sky. A wing that hangs still leaves nothing.
@@ -73,7 +81,15 @@ VIEWS.ywing = {
     else if (Math.random() < .35) v.fx.smoke(f.x - c * .8, y - s * .8, 1, [.16, .17, .15], .8, { w: .22, op: .5, life: .6 });
   },
 };
-const G1 = [1, 2.4, .25];
+const G1 = [1, 2.4, .25], PLATE = [2.6, .95, .14], SCARF = [2.4, .3, .08];
+function prize(D, L, x, y, d, a, s, t, vx = 0) {
+  if (L.k === 'cell') { drawHalf(D, L.el, x, y, d, a, s); D.glow(x, y, 1.5 * s, HUE[L.el], .28 + .1 * Math.sin(t * 8), d - .2); D.sprite(RING, x, y, 1.05 * s, HUE[L.el], .5, d + .05, 0, .85); }
+  else if (L.k === 'plate') { const c = Math.cos(a) * .3 * s, q = Math.sin(a) * .3 * s; D.streak(x - c, y - q, x + c, y + q, .26 * s, .26 * s, PLATE, 1, d, 1); D.glow(x, y, 1.3 * s, PLATE, .3, d - .2); }
+  else if (L.k === 'scarf') { let px = x, py = y; for (let i = 1; i < 7; i++) { const nx = x - Math.sign(vx || 1) * i * .2 * s, ny = y - i * .03 + Math.sin(t * 13 - i * .9) * .07 * i * .5; D.streak(px, py, nx, ny, .15 * s, .13 * s, SCARF, 1, d, 1); px = nx; py = ny; } }
+}
+when('ywingTug', (v, e, run, fx, cam) => { fx.burst(e.x, e.y, 7, [2.6, 2, .8], 9, { life: .25, w: .05 }); cam.shake(.1 + e.k * .12); });
+when('ywingSteal', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .5), 2, [2.6, 2.2, 1.2], .1); fx.ring(fx.at(run.p.x, run.p.y + 1.1, .4), .3, 2.6, e.el ? HUE[e.el] : PLATE, .3, .8); fx.burst(run.p.x, run.p.y + 1.1, 22, [2.8, 2, .8], 14, { life: .4 }); cam.kick = Math.max(cam.kick, .5); });
+when('ywingBack', (v, e, run, fx) => { const c = e.el ? HUE[e.el] : e.what === 'scarf' ? SCARF : PLATE; fx.ring(fx.at(e.x, e.y, .4), .3, 3, c, .35, .9); fx.burst(e.x, e.y, 20, c, 12, { life: .45 }); if (e.hand) fx.flash(fx.at(run.p.x, run.p.y + 1.2, .6), 1.6, c, .1); });
 when('ywingDodge', (v, e, run, fx) => { fx.burst(e.x, e.y, 6, FLAME, 9, { a: Math.atan2(-e.f.vy, -e.f.vx), arc: .5, life: .2 }); });
 when('ywingPeel', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y, .4), .9, G1, .1); });
 when('ywingDive', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, 0), .2, 1.2, G1, .18, .5); });

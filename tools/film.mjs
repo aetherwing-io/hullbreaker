@@ -1,5 +1,6 @@
-// Record the bot playing, as a video. Deterministic, 60 fps, on the real GPU.
-//   node tools/film.mjs out.mp4 itch --seconds 30 --from 20 --skill .8 [--human average] [--seed 3] [--god] [--cells RB] [--w 1280 --h 720] [--sheet out.jpg --every 1.5]
+// Record the bot playing, as a video. Deterministic, on the real GPU. 30 pictures a second of a game that runs at its usual 60;
+// --fps 60 only where smoothness itself is the question: every picture costs the graphics card and the browser the same again.
+//   node tools/film.mjs out.mp4 itch --seconds 30 --from 20 --skill .8 [--human average] [--seed 3] [--god] [--cells RB] [--w 1280 --h 720] [--fps 60] [--sheet out.jpg --every 1.5]
 // With --sheet it saves a contact sheet instead (one picture every N seconds).
 import { chromium } from './browser.mjs';
 import { own } from './own.mjs';
@@ -28,8 +29,10 @@ try {
     const every = +(F.every || 1.5), files = []; for (let t = 0, i = 0; t < sec; t += every, i++) { await p.evaluate(n => ROLL(n, true), Math.round(every * 60)); const f = join(dir, String(i).padStart(3, '0') + '.jpg'); await p.screenshot({ path: f, type: 'jpeg', quality: 88 }); files.push(f); }
     execFileSync('magick', ['montage', ...files, '-tile', `${F.cols || 4}x`, '-geometry', `${F.tw || 640}x+3+3`, '-background', '#111', '-quality', '86', F.sheet]);
   } else {
-    const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'fast', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-    for (let i = 0; i < sec * 60; i++) { await p.evaluate(() => ROLL(1, true)); const s = await p.screenshot({ type: 'jpeg', quality: 92 }); if (!ff.stdin.write(s)) await new Promise(q => ff.stdin.once('drain', q)); }
+    // The Mac has a chip of its own for this: a fourteenth of the processor time of libx264, and one can't tell the pictures apart.
+    const fps = +F.fps === 60 ? 60 : 30, code = process.platform === 'darwin' ? ['-c:v', 'h264_videotoolbox', '-q:v', '65'] : ['-c:v', 'libx264', '-crf', '18', '-preset', 'fast'];
+    const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', ...code, '-pix_fmt', 'yuv420p', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    for (let i = 0; i < sec * fps; i++) { await p.evaluate(n => ROLL(n, true), 60 / fps); const s = await p.screenshot({ type: 'jpeg', quality: 92 }); if (!ff.stdin.write(s)) await new Promise(q => ff.stdin.once('drain', q)); }
     ff.stdin.end(); await new Promise(q => ff.on('close', q));
   }
   if (errs.size) console.log([...errs].slice(0, 8).join('\n'));

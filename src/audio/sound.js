@@ -391,12 +391,12 @@ export class Sound {
     this.thump *= Math.exp(-dt / .38); const line = this.saying && !this.saying.wait, e = run.ending, th = Math.min(1, this.thump); const plain = line && PLAIN.has(this.saying.id); let mus = plain ? .14 : line ? .3 : 1, fx = plain ? .16 : line ? .36 : 1;
     // run.hush: the band stops for a place, not for an event.
     // While the Face's eye is bare, the band holds back: it's looking, or it's leaning, and neither is an attack.
-    if (e) { mus = (line ? .32 : 1) * (e.t < AT.eye - .2 ? 1 : e.t < AT.eye + 3.4 ? .22 : e.t < AT.morning + 2 ? .5 : 1); fx = line ? .45 : 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.sink > 0) mus *= run.level.hurry ? .85 : .45; if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
+    if (e) { mus = (line ? .32 : 1) * (e.t < AT.eye - .2 ? 1 : e.t < AT.eye + 3.4 ? .22 : e.t < AT.morning + 2 ? .5 : 1); fx = line ? .45 : 1; } if (run.won || this.hushed) mus *= .55; if (!run.boss) this.lull = false; if (this.lull) mus = 0; if (run.boss?.eased) mus *= .1; mus *= 1 - (run.hush || 0); const hand = run.boss?.k === 'face' && run.boss.hand; if (hand && (hand.st === 'cover' && hand.open || hand.st === 'press')) mus *= hand.st === 'press' ? .55 : .4; if (this.hole > 0) { this.hole -= dt; mus *= .1; } if (this.sink > 0) mus *= run.level.hurry ? .85 : .45; if (this.gasp > 0) { this.gasp -= dt; mus *= .08; fx *= .15; }
     // While it's being kind, the world keeps its voice down: RIG's boots, the great turning, its own tread.
     const soft = this.clock < this.tender; if (soft) fx = Math.min(fx, .3);
     const fly = run.sheet?.st === 'slide' && run.sheet.up === 1; if (fly) { mus *= .03; fx *= .12; }
     const shut = fly || this.gap && this.clock >= this.gap[0]; if (shut && !fly) { mus = fx = 0; if (this.clock > this.gap[1]) this.gap = null; } if (this.free > 0) { this.free -= dt; fx = 1; }
-    this.glide(this.musDuck.gain, mus * (1 - .6 * th), th > .3 ? .02 : fly ? .06 : plain ? .05 : line ? .1 : .3); this.glide(this.sfxDuck.gain, this.hushed ? .5 : fx, shut ? .02 : soft ? .3 : plain ? .035 : line ? .07 : .2);
+    this.glide(this.musDuck.gain, mus * (1 - .6 * th), run.boss?.eased ? .5 : th > .3 ? .02 : fly ? .06 : plain ? .05 : line ? .1 : .3); this.glide(this.sfxDuck.gain, this.hushed ? .5 : fx, shut ? .02 : soft ? .3 : plain ? .035 : line ? .07 : .2);
     const inside = run.boss?.k === 'macrophage' && run.boss.st === 'inside';   // swallowed
     this.glide(this.muffle.frequency, run.p.st === 'down' && this.mode === 'play' ? 430 : inside ? 1300 : 20000, run.p.st === 'down' ? .09 : .16);
   }
@@ -417,6 +417,7 @@ export class Sound {
       const near = k => run.shots.filter(s => s.k === k && !s.gone).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 2);
       near('saw').forEach((s, i) => this.hold('saw_loop', .9, { key: 'saw' + i, at: s, r: 1 + i * .06 })); if (g.key === 'AS' && g.marks?.length) this.hold('wisp_loop', .4 + .6 * c, { r: .85 + .5 * c, tc: .02, out: .05 });
       if (run.shots.some(s => s.k === 'fire' && !s.gone)) this.hold('torch', .3, { key: 'embers', at: near('fire')[0], r: .8, tc: .2, out: .2 });
+      for (const [i, q] of (run.boss?.spray || []).entries()) if (q.t > 0 && q.t < q.on && i < 3) this.hold('tear_steam', 1.5 * Math.min(1, (q.on - q.t) * 2), { key: 'spray' + i, at: { x: q.x, y: clamp(p.y, q.y0, q.y1) }, far: 2.2, tc: .08, out: .25 });
       if (this.sizzle > 0) { this.sizzle -= dt; this.hold('weld', .8, { key: 'sizzle', at: this.seared, r: 1.35, tc: .02, out: .06 }); }
       // The gear hall moves one notch each time the titan does.
       this.gears = null; let far = 34; for (const w of run.level.wheels || []) { const k = Math.hypot(w.x - p.x, w.y - p.y); if (k < far) { far = k; this.gears = w; } }

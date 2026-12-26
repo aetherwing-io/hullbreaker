@@ -25,6 +25,9 @@ export function makePlayer(x, y) {
     aim: 0, aimDir: 1, air: 1, airDash: 1, coyote: 0, buffer: 0, soon: 0, lock: 0, kickT: 0, dropT: 0, push: 0, vxWas: 0, swing: 0, sure: 0, duck: 0, slide: 0, slideT: 0, dip: false, peak: y, flat: 0, hot: 0, slam: 0, rush: 0, dive: false, diveT: 0,
     dashT: 0, dashWait: 0, dx: 1, dy: 0, hp: TUNE.armor, grace: 0, hurtT: 0, stride: 0,
     crouch: false, spin: 0, stT: 0, safe: { x, y }, safeT: 0, held: {}, recoil: 0,
+    // Nothing yet, but written down: RIG always looks alike to the engine, and it finds his fields much faster (terrain.js, alike).
+    press: undefined, low: undefined, cutable: undefined, wallO: undefined, roof: undefined, upT: undefined, pushT: undefined, upW: undefined, side: undefined, holdO: undefined, away: undefined, rung: undefined, barO: undefined, drop: undefined, dropO: undefined, hotX: undefined,
+    crush: undefined, caught: undefined, from: undefined, dim: undefined, z: undefined, wx: undefined, fell: undefined, hicT: undefined, leapt: undefined, shoved: undefined, flying: undefined,
   };
 }
 
@@ -67,7 +70,7 @@ export function stepPlayer(run, i, dt) {
   p.duck = p.held.down && !p.held.down0 ? K.buffer : Math.max(0, p.duck - dt);
   p.dip = p.held.down && !p.on && (p.dip || !p.held.down0);   // down pressed in the air, not left over from a slide
 
-  aim(run, p, i, ix, iy, dt);
+  if (!run.dream) aim(run, p, i, ix, iy, dt);   // a bot trying out a jump in its head: where he points decides nothing about where he lands
 
   const low = x => { const q = T.solid(x, p.y + 1.72); return !!q && q.y0 + q.py > p.y + 1.04; };   // he stands 1.7 tall
   // Dash goes wherever you're pointing the stick. Untouchable while it lasts.
@@ -224,7 +227,7 @@ function hanging(run, p, i, dt) {
   set(p, 'air'); p.on = null; p.x = x; p.y = y - 1.7; p.h = 1.7; p.crouch = p.cutable = p.dive = false; p.vx = p.vy = p.push = p.slide = p.flat = p.rush = p.spin = p.buffer = p.soon = p.coyote = 0;
   aim(run, p, i, Math.abs(i.x) > .3 ? Math.sign(i.x) : 0, Math.abs(i.y) > .4 ? Math.sign(i.y) : 0, dt); finish(run, p, dt); return true;
 }
-const isFloor = (T, o) => !!o && T.floors[o.id] === o;
+const none = [], isFloor = (T, o) => !!o && T.floors[o.id] === o;
 
 // Sliding. Downhill it doesn't end, and it gathers speed. Whatever is small and in the way gets both boots.
 function skid(run, p, iy, dt) {
@@ -273,7 +276,7 @@ function rush(run, p, v, fell = 0) {
 // put him there: a hand's breadth or less, and he's back outside. But a step he can walk up
 // (body.js: under half a metre) he's on his way up, not inside.
 function shoved(T, p) {
-  for (const q of T.blocksNear(p.x)) {
+  for (const q of T.bb.get(Math.floor(p.x / T.size)) || none) {   // not the driven ones
     if (!q.live || q.mv || q.driven || p.y + (p.on ? .5 : .3) >= q.y1 + q.py || p.y + p.h - .05 <= q.y0 + q.py) continue;
     const l = p.x + p.hw - q.x0 - q.px, r = q.x1 + q.px - p.x + p.hw, s = l < r ? -1 : 1, d = Math.min(l, r);
     if (d > .001 && d < .12 && !T.solid(p.x + s * (p.hw + d), p.y + p.h * .5)) { p.x += s * d; if (p.vx * s < 0) p.vx = 0; }

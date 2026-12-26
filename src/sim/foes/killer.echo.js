@@ -43,16 +43,18 @@ export const DEEP = 2.4, WALLED = 2.7;   // how far back in the wall they wait, 
 // Somebody who does everything you do, a second later, is not.
 export const GAG = { near: .95, tell: .93, shut: .32, half: 1.3, slack: 4.6, y: 26 };
 export const makeCords = xs => xs.map(x => ({ x, st: 'idle', t: 9, n: 0, k: 0 }));
-// wait: how long till they clap, if somebody is known to be on his way.
-export function stepCords(run, cords, dt, bodies, bite, wait) {
+// wait: how long till they clap, if somebody is known to be on his way. armed: is anybody? If nobody
+// follows you through, they don't stir: whatever flares has to do something.
+export function stepCords(run, cords, dt, bodies, bite, wait, armed) {
   const p = run.p;
   for (const c of cords) {
     c.t += dt; const mine = Math.abs(p.x - c.x) < GAG.half && p.st !== 'recover';
-    if (c.st === 'idle') { if (Math.abs(p.x - c.x) < GAG.near) { c.st = 'touched'; c.t = 0; c.wait = wait || GAG.tell; c.left = c.times || 1; c.dir = Math.sign(p.vx) || p.dir; run.emit('gagTouch', { x: c.x, y: p.y + 1 }); } }
+    if (!armed && c.st === 'touched') { c.st = 'idle'; c.t = 0; }
+    if (c.st === 'idle') { if (armed && Math.abs(p.x - c.x) < GAG.near) { c.st = 'touched'; c.t = 0; c.wait = wait || GAG.tell; c.left = c.times || 1; c.dir = Math.sign(p.vx) || p.dir; run.emit('gagTouch', { x: c.x, y: p.y + 1 }); } }
     else if (c.st === 'touched') { if (c.t >= c.wait) { c.st = 'shut'; c.t = 0; c.n++; c.hit = 0; run.emit('gagSnap', { x: c.x, y: p.y + 1, n: c.n }); run.shake(c.x, p.y, .5); } }
     else if (c.st === 'shut') {
       if (mine && c.t < .2) { const away = Math.sign(p.x - c.x) || -c.dir; if (run.hurt(1, c.x, p.y, 'gag') || !(p.grace > 0)) p.vx = away * 9; }
-      for (const f of bodies) if (!f.dead && !f.ghost && f.gagged !== c.n * 10 + c.left && Math.abs(f.x - c.x) < GAG.half) { f.gagged = c.n * 10 + c.left; c.hit++; bite(f, c); run.emit('gagBite', { x: c.x, y: f.y + 1, f }); }
+      for (const f of bodies) if (!f.dead && !(f.deep > .3) && f.gagged !== c.n * 10 + c.left && Math.abs(f.x - c.x) < GAG.half) { f.gagged = c.n * 10 + c.left; c.hit++; bite(f, c); run.emit('gagBite', { x: c.x, y: f.y + 1, f }); }
       if (c.t >= GAG.shut) { c.t = 0; if (--c.left > 0) { c.st = 'touched'; c.t = c.wait - GAG.again; } else c.st = 'slack'; }
     } else if (c.t > GAG.slack) { c.st = 'idle'; c.t = 0; run.emit('gagReady', { x: c.x }); }
     c.k = c.st === 'shut' ? 1 : c.st === 'touched' ? .12 * Math.min(1, c.t / c.wait) : Math.max(0, c.k - dt * 1.4);

@@ -2535,6 +2535,54 @@
    "pitchVar": 0.06,
    "loop": null,
    "max": 2
+  },
+  "face_ease": {
+   "files": [
+    "sfx/face_ease.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "tear_steam": {
+   "files": [
+    "sfx/tear_steam.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": [
+    0.12,
+    4.12
+   ],
+   "max": 3
+  },
+  "five_nail": {
+   "files": [
+    "sfx/five_nail.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
+  },
+  "five_cup": {
+   "files": [
+    "sfx/five_cup.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.03,
+   "loop": null,
+   "max": 1
+  },
+  "blow_tail": {
+   "files": [
+    "sfx/blow_tail.m4a"
+   ],
+   "gain": 0.9,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 1
   }
  },
  "music": {

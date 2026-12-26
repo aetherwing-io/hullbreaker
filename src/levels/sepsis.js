@@ -121,7 +121,7 @@ export function sepsis() {
   const room = (g, m) => { // m mirrors the second half
     const w = g.w, X = (a, b) => (m ? [w - b, w - a] : [a, b]), l = (a, b, y, o) => g.ledge(...X(a, b), y, y, o);
     g.ledge(0, w, FLOOR, FLOOR, plate); for (const q of [4.4, w - 10.4]) l(q, q + 6, FLOOR + 3.4); l(10.8, w - 10.8, FLOOR + 6.6); for (const q of [4.4, w - 10.2]) l(q, q + 5.8, FLOOR + 9.8); l(11, w - 11, FLOOR + 12.8);   // each half the same both ways round its middle: Killer T mirrors you there
-    const [a, b] = X(0, 2.2); g.block(a, FLOOR + 3.6, b, FLOOR + 14);
+    const [a, b] = X(0, 2.2); g.block(a, m ? FLOOR : FLOOR + 3.6, b, FLOOR + (m ? 21.2 : 14));   // on the far side the wall goes all the way: behind it there's only a pit, and the way on is up
   };
   room(f, false);
   L.arena = { x0: f.X(2.9), y0: FLOOR, y1: FLOOR + 20, in: f.X(0) };
@@ -169,7 +169,8 @@ export function sepsis() {
   f.ledge(-2, 12, b1, b1, plate).ledge(15, 30, b1 + .8, b1 + .8, plate).ledge(33, 47, b1, b1, plate)
     .ledge(10.5, 15.5, b1 + 4).ledge(30, 35, b1 + 4).block(18.6, b1 + 5.6, 27.4, b1 + 7.2, { look: 'lip', slick: true })
     .ledge(0, 12.4, b1 + 11, b1 + 11, plate).ledge(33.6, 46, b1 + 11, b1 + 11, plate).ledge(12.5, 17, b1 + 7.6).ledge(29, 33.4, b1 + 7.6);
-  column(f, -2, 1, b1); column(f, 44, -1, b1); perch(f, HEAD.eye2);
+  // No ladders here, and nothing leads up to the eye but its own tears: where one has landed, steam rises. One landing on each side, level with it, and that gives way.
+  for (const [x, d] of [[-2, 1], [44, -1]]) { const X = (a, b) => d > 0 ? [x + a, x + b] : [x - b, x - a], [p, q] = X(11.9, 13.3), [v, w] = X(4, 10.4); f.block(p, b1 + 11, q, b1 + 15.3, { look: 'cheek' }).ledge(v, w, b1 + 22.6, b1 + 22.6, { loose: 4 }); }
   brow(L, f, 'gate2', HEAD.brow2, 38, 43.6);
   f.ledge(43, 48, HEAD.brow2, HEAD.brow2, plate)
     .point(4, b1).item(40, b1 + 1.8, '?').item(23, b1 + 9.2, null, { heal: 2 }).item(2, b1 + 21.6, 'S').item(42.4, b1 + 21.6, 'R');
@@ -324,7 +325,7 @@ function duel(run) {
   const A = run.level.arena;
   if (run.duel || run.flags.quiet) return;
   const [a, b] = [run.T.addBlock({ x0: A.in - 1.6, y0: FLOOR - 1, x1: A.in + 2.2, y1: FLOOR + 36, look: 'valve', slick: true }), run.T.addBlock({ x0: A.out - .2, y0: FLOOR - 1, x1: A.out + 3.4, y1: FLOOR + 36, look: 'valve', slick: true })];
-  const under = run.T.addBlock({ x0: A.in, y0: FLOOR - 1, x1: A.out, y1: FLOOR, look: 'none', slick: true }); // no dropping out of it either
+  const under = run.T.addBlock({ x0: A.in, y0: FLOOR - 1, x1: A.out, y1: FLOOR, look: 'none', slick: true }); // no dropping out of it either, and not afterwards: there's nothing down there
   run.startBoss('killer', { at: [A.x1 - 4, FLOOR], arena: A }); const f = run.boss.f; f.keep = f.duel = true;
   // Nobody follows you in, and losing here never costs you the climb.
   run.director.pending.length = 0; for (const q of run.foes) if (q !== f && !q.dead && !q.part) run.slay(q);
@@ -337,7 +338,7 @@ function after(run, L, dt) {
   if (d.f.st === 'dying') for (const b of run.bolts) b.gone = true;
   if (d.f && !d.f.dead) return;
   if (!d.end) { d.end = run.time; run.flags.quiet = true; run.emit('quiet', {}); for (const b of run.bolts) b.gone = true; for (const f of run.foes) if (f !== d.f && !f.part) run.slay(f); }
-  if (run.time - d.end > 1.6) { d.doors.forEach(b => { b.live = false; }); open(run); L.save(run, 'mouth'); run.emit('valve', { x: d.doors[1].x0, y: FLOOR + 18 }); run.duel = null; }
+  if (run.time - d.end > 1.6) { d.doors[0].live = d.doors[1].live = false; open(run); L.save(run, 'mouth'); run.emit('valve', { x: d.doors[1].x0, y: FLOOR + 18 }); run.duel = null; }
 }
 
 const open = run => { for (const o of run.T.floors) if (o.gate === 'duel') o.live = true; };
@@ -348,7 +349,8 @@ function hush(run, L, input, dt) {
   const p = run.p, e = L.ear, here = p.x > e.x - 7.5 && p.y > e.y - .2 && p.on;   // where he asks, not where the ledge ends
   if (here && !run.flags.atEar) { run.flags.atEar = run.time; run.emit('atEar', { x: p.x, y: p.y }); }
   if (!run.flags.atEar) return;
-  if (here && run.time - run.flags.atEar > 2.6 && p.press?.fire) { begin(run); return; }
+  if (p.x > e.x - 7.5 && p.y > e.y - .2 && run.time - run.flags.atEar > 2.6 && p.press?.fire) L.answered = true;   // a shot in mid-leap is an answer too
+  if (L.answered && here) { begin(run); return; }
   // Nobody tells him what the answer is. After seven seconds of standing there RIG lifts the gun a little toward the spiral, by himself. The shot stays the player's.
   const raw = input.aim ? Math.atan2(input.aim.y, input.aim.x) : p.dir > 0 ? 0 : Math.PI, calm = here && !input.x && !input.y && !input.jump && !input.fire && !input.dash && Math.abs(angDiff(L.aimed ?? raw, raw)) < .02;
   L.aimed = raw; L.waits = calm ? (L.waits || 0) + dt : 0; L.lift = clamp((L.lift || 0) + (L.waits > 7 ? dt / 1.6 : -dt / .3), 0, 1);

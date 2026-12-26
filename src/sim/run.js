@@ -206,7 +206,7 @@ export class Run {
     if (p.hp <= 0) { p.hp = 0; p.st = 'down'; p.stT = 0; p.vx = away * 7; p.vy = 12; this.over = { t: this.time, why }; if (this.foe) { const l = this.flags.lost ||= {}; l[this.foe] = (l[this.foe] || 0) + 1; } this.stop = .16; this.emit('down', { x: p.x, y: p.y, why }); }
     return true;
   }
-  heal(n) { this.p.hp = Math.min(TUNE.armor, this.p.hp + n); }
+  heal(n) { this.p.bare = false; this.p.hp = Math.min(TUNE.armor, this.p.hp + n); }
 
   // Clear sight between two points: no block, and not round a corner.
   sees(x0, y0, x1, y1) { return !this.path.bendBetween(x0, x1) && !this.T.ray(x0, y0, x1, y1); }

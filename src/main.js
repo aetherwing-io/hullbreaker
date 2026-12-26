@@ -15,8 +15,9 @@ const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('c');
 const input = new Input(canvas), sound = new Sound(), view = new View(canvas);
 let run = null, acc = 0, last = 0, mode = 'title', levelId = q.get('level') || ORDER[0], paused = false, wait = 0;
-const game = { view, sound, input, order: ORDER, start, title, pause, get run() { return run; }, get mode() { return mode; }, get level() { return levelId; } };
+const game = { view, sound, input, order: ORDER, start, title, pause, get run() { return run; }, get mode() { return mode; }, get mark() { return mark; }, get level() { return levelId; } };
 const ui = new Ui(game);
+let mark = null, told = null;   // marks while playtesting (ui/mark.js), and the hands of a life that's lived again (tools/mark.mjs)
 
 // from: true to retry at the checkpoint; 'next' to carry the run into a new level.
 // carry: what to walk in with otherwise (a restart keeps the guns it came with).
@@ -25,9 +26,9 @@ function start(id, from, carry) {
   const keep = from ? { cells: run?.cells, score: run?.score, flags: run?.flags, heat: 0, seed: (run?.rng.s % 997) + 1, ...(from === 'next' ? { heat: run?.heat * .6, ...carry } : { from: run?.checkpoint }) } : { seed: +(q.get('seed') || 7), ...carry };
   if (q.has('at') && from !== 'next' && !(from === true && run?.checkpoint.i >= 0)) { const [x, y] = q.get('at').split(',').map(Number); keep.from = { x, y, i: -1 }; }
   if (q.has('cells') && !from) keep.cells = q.get('cells').split('');
-  Object.assign(keep, ui.knows());
-  run = new Run(LEVELS[id](), keep);
-  if (carry?.from && !footing(run, carry.from)) run = new Run(LEVELS[id](), { ...keep, from: undefined });
+  if (!carry?.sure) Object.assign(keep, ui.knows());   // sure: a life that's lived again starts from exactly this
+  mark?.life(id, keep); run = new Run(LEVELS[id](), keep);
+  if (carry?.from && !carry.sure && !footing(run, carry.from)) { delete keep.from; mark?.life(id, keep); run = new Run(LEVELS[id](), keep); }
   warm(run);   // every enemy's map of the level, worked out before anyone moves
   if (q.has('god')) run.god = true;
   view.enter(run, from !== true && !(mode === 'title' && view.level === id && !spent)); view.fade = 1; ui.enter(run, from !== true, !into && (!q.has('level') || q.has('card'))); sound.enter(run); mode = 'play'; paused = false; acc = 0; wait = 0; entered = performance.now();
@@ -42,6 +43,8 @@ function pass() {
 }
 // A saved spot may be from before the level was changed. Is there still a floor there?
 function footing(run, at) { const g = run.T.ground(at.x, at.y + .6); return !!g && at.y - g.y < 4 && !run.T.solid(at.x, at.y + .9); }
+// ?playtest once, and this browser stays a playtester's until ?playtest=off.
+function playtest() { const K = 'hullbreaker.playtest', v = q.get('playtest'); try { if (v === 'off') localStorage.removeItem(K); else if (v !== null) localStorage.setItem(K, '1'); return localStorage.getItem(K) === '1'; } catch { return v !== null && v !== 'off'; } }
 // The title is the first level, already running, with nobody at the controls.
 // But once he has fallen it's the morning after (run.dawn, see view/ending.js), until somebody climbs
 // again: the last picture of the ending stays where it is, and under the name there's a menu.
@@ -51,7 +54,7 @@ function title() {
   else { run = new Run(LEVELS[ORDER[0]](), { seed: 7 }); run.god = true; run.dawn = ui.fallen; levelId = ORDER[0]; view.enter(run, view.level !== levelId); view.fade = 1; }
   ui.title(run, stay); sound.enter(run, 'title');
 }
-function pause(on) { if (mode !== 'play' || on === paused || run.ending) return; paused = on; if (on) input.flush(); ui.pause(on); }
+function pause(on) { if (mark?.frozen || mode !== 'play' || on === paused || run.ending) return; paused = on; if (on) input.flush(); ui.pause(on); }
 function events() {
   const list = run.events; run.events = [];
   for (const e of view.cam.events) list.push(e); view.cam.events.length = 0;
@@ -77,11 +80,13 @@ function step(dt) {
   if (held()) { view.fade = 0; acc = 0; return; }
   if (run.dawn) return;   // nobody walks any more
   if (into && !into.on) return;   // on the way over
-  const i = mode === 'play' ? input.read(view.shoulder(run)) : {};
-  acc += Math.min(steady(dt), .1) * run.slow;
+  const was = told?.(), i = was ? was.i : mode === 'play' ? input.read(view.shoulder(run)) : {}; mark?.hands(i, run);
+  acc += Math.min(steady(dt), .1) * run.slow * (mark ? mark.slow(i, dt) : 1);
   let n = 0;
-  while (acc >= DT - 1e-6 && n++ < 14) { run.step(i); acc -= DT; }
+  if (was) { acc = 0; for (const f = run.frame; n < was.n && (run.stop > 0 || run.frame - f < was.m) || run.frame - f < was.m; n++) run.step(i); }
+  while (acc >= DT - 1e-6 && n < 14) { run.step(i); acc -= DT; n++; }
   if (n >= 14) acc = 0;
+  mark?.frame(dt, n, run);
   events();
   if (mode !== 'play') return;
   if (run.ending?.done) { title(); return; }
@@ -89,7 +94,7 @@ function step(dt) {
   if (run.won && !run.ending) { wait += dt; if (run.out?.done && !(ui.talking && wait < 6) || wait > 9) { if (!ORDER.includes(levelId)) { title(); return; } mode = 'done'; ui.results(run); } }   // once he has left, or stood there for a moment
 }
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); if (mark?.look()) { last = now; return; }
   beat(Math.min(.1, (now - last) / 1000 || .016)); last = now;
 }
 function beat(dt) {
@@ -102,6 +107,7 @@ function beat(dt) {
 window.HB = {
   get run() { return run; }, view, ui, sound, start, THREE,
   tick: beat, input,   // one frame of the real loop, menus and results included
+  told(f) { told = f; },   // f() says for every frame: i his hands, n steps with them, of which m count
   flush(dt, draw = true) { events(); view.frame(run, dt, 'play', !draw); ui.frame(run, dt, 'keys'); },
   // Advance by hand: inputs is a function of time, or a fixed input.
   advance(sec, inp) { const n = Math.round(sec * 60); for (let k = 0; k < n; k++) { const i = typeof inp === 'function' ? inp(run.time, run) : inp; for (let j = 0; j < 2; j++) run.step({ x: 0, y: 0, ...i }); events(); view.frame(run, 1 / 60, 'play', k < n - 1); ui.frame(run, 1 / 60, 'keys'); } },
@@ -110,6 +116,7 @@ window.HB = {
 await Promise.race([Promise.all(['Hull Heavy', 'Hull Plate', 'Hull Breath'].map(f => document.fonts.load(`20px "${f}"`).catch(() => {}))), new Promise(r => setTimeout(r, 6000))]);
 await view.load();
 await ui.ready();
+if (playtest()) mark = new (await import('./ui/mark.js')).Mark(game);
 if (q.has('auto') || q.has('level')) { ui.hideTitle(); start(levelId); } else title();
 addEventListener('blur', () => { if (!q.has('level')) pause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });

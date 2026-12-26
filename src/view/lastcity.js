@@ -20,9 +20,10 @@ export class LastCity {
   }
   // from: where the corner is.
   step(run, view, dt, from) {
-    const p = run.p, cam = view.cam, c = cam.c.position, g = this.g, u = g.material.uniforms, wide = view.aspect, walk = run.flags.still && !run.ending && !run.boss, up = p.x > from + 13 && p.y > run.level.ear.y - 3, here = walk && this.seen < LONG && p.x > from - 5 && p.x < from + 20 && !up;
+    const p = run.p, cam = view.cam, c = cam.c.position, g = this.g, u = g.material.uniforms, wide = view.aspect, walk = run.flags.still && !run.ending && !run.boss, up = p.x > from + 13 && p.y > run.level.ear.y - 3, busy = cam.hold && cam.hold !== this.mine, here = walk && !busy && this.seen < LONG && p.x > from - 5 && p.x < from + 20 && !up;
     // Who runs sees it as well as who strolls, and who falls off gets it back. Up at the ear it's over in any case.
-    if (up && walk) this.seen = LONG; else if (here && p.y > run.level.ear.y - 14) this.seen += dt; this.k = damp(this.k, here ? 1 : 0, here ? 2.6 : 1.8, dt); this.open = damp(this.open, walk && p.x > from - 9 ? 1 : 0, 3, dt);
+    // busy: the picture that shows the way out (view/bosses/face.js) goes first and lets go before this one begins, however fast he climbs.
+    if (up && walk) this.seen = LONG; else if (here && p.y > run.level.ear.y - 14) this.seen += dt; this.k = damp(this.k, here ? 1 : 0, here ? 1.7 : 1.4, dt); this.open = damp(this.open, walk && p.x > from - 9 ? 1 : 0, 3, dt);
     // x, y: where in the picture the town stands. At the lower left the view is free; on an upright picture it is at the lower right, below his skull.
     g.visible = this.open > .01 || this.met++ < 3; if (g.visible) {   // the first three times behind the loading screen, so that it doesn't stop the walk
      

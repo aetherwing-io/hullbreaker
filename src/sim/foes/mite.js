@@ -9,6 +9,8 @@ import { mind, sense, predict, route, jumpTo, turn, done, nerve, cover, note, le
 // Kill one and the rest break for cover. Big ones carry two small ones.
 // { den: 1 } circles the ledge it lands on, top and underside, until RIG comes near;
 // { den: 2 } keeps to the top and paces.
+// { den: 2, yard: 1.2 } no further than that from where it landed: a heap, or a row. It minds RIG only
+// once it sees him, so not through a gate, and from { wake: 3.5 } metres.
 const HOP = know({ jump: 5.2, speed: 12.5, run: 7, g: 46, w: .3, h: .7 });
 const G = HOP.g, UP = [0, -Math.PI / 2, Math.PI, Math.PI / 2], NX = [0, 1, 0, -1], NY = [1, 0, -1, 0];
 const THICK = { plate: 1.25, rib: .95 };
@@ -46,8 +48,8 @@ export const mite = {
     if (f.st === 'hop') { seat(f); if (f.stT > .13) { const v = f.leap; done(f); launch(run, f, v, 'drop'); run.emit('hop', { x: f.x, y: f.y, f }); } return; }
 
     if (f.den && !(f.scare > 0)) {
-      if (hypot(p.x - f.x, p.y - f.y) < 5.5) f.den = 0;
-      else { if (f.den === 2 && f.e === 0) { const R = box(T, f.o); if ((f.cw > 0 ? R.x1 - f.ax : f.ax - R.x0) < .5) f.cw = -f.cw; } f.dir = f.cw; crawl(run, f, f.speed * .55 * dt * f.cw); f.vx = f.speed * .55 * f.cw * (f.e === 0 ? 1 : f.e === 2 ? -1 : 0); seat(f); return; }
+      if (hypot(p.x - f.x, p.y - f.y) < (f.wake || 5.5) && (!f.yard || run.sees(f.x, f.y + .5, p.x, p.y + 1))) f.den = 0;
+      else { if (f.den === 2 && f.e === 0) { const R = box(T, f.o), k = f.yard || 99, c = f.yardX ??= f.ax; if ((f.cw > 0 ? Math.min(R.x1, c + k) - f.ax : f.ax - Math.max(R.x0, c - k)) < .5) f.cw = -f.cw; } f.dir = f.cw; crawl(run, f, f.speed * .55 * dt * f.cw); f.vx = f.speed * .55 * f.cw * (f.e === 0 ? 1 : f.e === 2 ? -1 : 0); seat(f); return; }
     }
     // Where to?
     const s = sense(run, f);

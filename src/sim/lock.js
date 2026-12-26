@@ -19,7 +19,7 @@ export function stepLocks(run, dt) {
   for (const q of run.locks) {
     if (!q.c) {
       if (Math.abs(q.x - p.x) > 26 || Math.abs(q.y - p.y) > 20) continue;
-      q.c = dropCell(run, q.x, q.y, q.el, { cap: true }); q.open ? free(q) : q.c.lock = q;
+      q.c = dropCell(run, q.x, q.y, q.el, { cap: true }); q.open ? free(run, q) : q.c.lock = q;
     }
     if (q.open >= 9) continue;
     if (!q.open) {
@@ -28,6 +28,7 @@ export function stepLocks(run, dt) {
       continue;
     }
     q.open += dt; const u = Math.min(1, Math.max(0, (q.open - SEEN) / UP)), y = LIFT * u * u; q.b.dy = y - q.b.py; q.b.py = y;
+    if (y > 2.2 && q.c.lock) free(run, q);
     if (u === 1) { q.b.live = false; q.open = 9; run.emit('lockUp', { x: q.x, y: q.y1 }); }
   }
 }
@@ -39,7 +40,10 @@ function turn(run, q) {
   if (q.c.el === q.want) unlock(run, q, true);
 }
 function unlock(run, q, shot) {
-  q.open = .001; free(q); (run.flags.unlocked ||= {})[q.id] = 1; run.emit('lockOpen', { x: q.x, y: q.y, el: q.want, shot });
+  q.open = .001; (run.flags.unlocked ||= {})[q.id] = 1; run.emit('lockOpen', { x: q.x, y: q.y, el: q.want, shot });
 }
-// Nobody's lock any more: it's what he wanted, and it stays that.
-function free(q) { q.c.lock = null; q.c.keep = true; }
+// Nobody's lock any more: it's what he wanted, and it stays that. Only once the gate is off the ground
+// and just before he fits under it: earlier, he has his new gun already and never sees what opened it.
+// The first one in his life he gets by walking on, with a full gun too. He has shot at it until it was
+// that; he'd run past and never know. From then on he takes it like any other, or leaves it.
+function free(run, q) { q.c.lock = null; q.c.keep = q.c.come = true; q.c.gift = !run.knowsLock; }

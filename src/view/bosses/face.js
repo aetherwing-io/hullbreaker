@@ -17,7 +17,7 @@ import { Rng } from '../../core/math.js';
 import { brow, flat } from '../themes/throat.js';
 import { gullet, flesh, saying } from '../mouth.js';
 
-BOSS_VIEWS.face = { make: () => ({ update() {}, dispose() {} }) };
+BOSS_VIEWS.face = { make: () => ({ front: 15, update() {}, dispose() {} }) };   // front: shots pass before the hand over the third eye, not behind it (view.js)
 const R = HEAD.R, D0 = -12, DEEP = 3.6, rnd = (a, b) => a + (b - a) * Math.random();
 const PALE = [1.12, 1.08, .98], AMBER = [3, 1.5, .4], FIRE = [3, .95, .2], TEAR = [1.1, 2.1, 2.3];
 let V3 = null;   // the one that's on
@@ -32,8 +32,8 @@ export class FaceView {
     this.ways = [0, 1].map(i => this.signs(i)); this.ways.push(this.lastSigns());
     this.teeth = this.jaw(); this.hand = this.makeHand(); this.breath = 0;
     // A railing at the corner you came round. It comes up when the eye wakes, and goes down when it's shut.
-    this.rails = [HEAD.lip, HEAD.brow1].map((y, i) => { const g = this.stand(AT.head + i, L.head[i] + EDGE - .45, y, 0), m = mesher(1.5); for (const z of [-1.5, -.2, 1.1]) m.box('bronze', -.13, -.3, z - .13, .13, 1.9, z + .13, .05, { tint: 1.6 }); for (const h of [.7, 1.5]) m.box('plate', -.09, h - .16, -1.7, .09, h + .16, 1.3, .05, { tint: 1.3 }); this.add(m, g); return { g, y: g.position.y, k: 0 }; });
-    this.ducts(); this.water = Array.from({ length: 10 }, () => { const w = water(); group.add(w); return w; }); this.dry = 0;
+    this.rails = [HEAD.lip, HEAD.brow1].map((y, i) => { const g = this.stand(AT.head + i, L.head[i] + EDGE[i] - .45, y, 0), m = mesher(1.5); for (const z of [-1.5, -.2, 1.1]) m.box('bronze', -.13, -.3, z - .13, .13, 1.9, z + .13, .05, { tint: 1.6 }); for (const h of [.7, 1.5]) m.box('plate', -.09, h - .16, -1.7, .09, h + .16, 1.3, .05, { tint: 1.3 }); this.add(m, g); return { g, y: g.position.y, k: 0 }; });
+    this.ducts(); this.water = Array.from({ length: 10 }, () => { const w = water(); group.add(w); return w; }); this.beads = Array.from({ length: 6 }, () => { const w = bead(); group.add(w); return w; }); this.steam = Array.from({ length: 4 }, () => { const w = steam(); group.add(w); return w; }); this.dry = 0;
     V3 = this; H.live.push((run, t, dt, cam) => { if (group.visible) this.update(run, t, dt, cam); });
   }
   add(m, parent, o) { const g = m.build(this.H.mats, o); (parent || this.group).add(g); return g; }
@@ -101,10 +101,12 @@ export class FaceView {
   }
   ducts() {
     const L = this.H.level;
+    // Over the first eye the whole brow has a seam, and it's wet.
+    { const g = this.stand(AT.head, this.eyes[0].x - .5, HEAD.brow1 - 2.8, .15), m = mesher(1.5); for (const z of [-.34, .22]) m.box('plate_dark', -20.6, -.2, z, 20.6, .1, z + .16, .05, { tint: 1.5 }); this.add(m, g); }
     for (const [i, y] of [[0, HEAD.brow1 - 2.8], [1, HEAD.brow2 - 2.8]]) for (const d of DUCTS) {
       if (Math.abs(d) < 9) continue;
       const g = this.stand(AT.head + i, this.eyes[i].x + d, y, -.4), m = mesher(3);
-      m.lathe('bronze', [[1.1, .6], [1.1, 0], [.86, -.7], [.98, -.95], [.7, -.95], [.6, -.3]], 14, { axis: 'y', flip: true, tint: 1.4 }); m.tube('plate_dark', [[0, .2, 0], [0, .3, -2], [0, -.5, -3.4]], .7, 9, { tint: 1.4 });
+      m.lathe('bronze', [[1.6, .7], [1.6, 0], [1.25, -.62], [1.42, -.98], [1.06, -.98], [.92, -.3]], 18, { axis: 'y', flip: true, tint: 3.2 }); m.tube('plate_dark', [[0, .2, 0], [0, .3, -2], [0, -.5, -3.4]], 1, 10, { tint: 1.4 }); for (const a of [-1, 0, 1]) m.bolt(a * .95, .3, 1.35 - Math.abs(a) * .5, .15);
       this.add(m, g);
     }
   }
@@ -230,7 +232,7 @@ export class FaceView {
     this.falls = this.falls.filter(q => q.g.visible);
     this.scars = this.scars.filter(s => (s.t += dt) < 3.4); for (const s of this.scars) { const a = (1 - s.t / 3.4) ** 2; D.beam(s.x0, s.y0, s.x1, s.y1, .13, [2.4 * a + .3, .7 * a, .12 * a], .8 * a, -1.6); }
     this.pose(run, F, b, t, dt, D, fx);
-    if (!b) { if (this.dry < 4 || this.wet?.length) { this.dry++; this.wet = null; for (const w of this.water) w.visible = this.dry < 4; } return; }   // drawn once behind the level card, empty, so the first tear doesn't have to build its shader
+    if (!b) { if (this.dry < 4 || this.wet?.length) { this.dry++; this.wet = null; for (const l of [this.water, this.beads, this.steam]) for (const w of l) w.visible = this.dry < 4; } return; }   // drawn once behind the level card, empty, so the first tear doesn't have to build its shader
     // The stare.
     const m = b.beam, e = b.eyes[b.stage - 1], last = b.stage === 3;
     if (m && b.st === 'gazeWarn') {
@@ -250,19 +252,19 @@ export class FaceView {
       const x = f.x, y = f.y + f.r, hot = f.flash > 0 ? 2.2 : 1, pulse = .75 + .25 * Math.sin(t * 6 + f.id);
       if (f.clamp !== undefined) {
         // A shot into the eye while they still hold it: they light up, they're first. And one that stands in the line of its stare shakes.
-        const ask = clamp((e.stung || 0) * 2, 0, 1), dx = x - (e.x + e.gx * 4.9), dy = y - (e.y + e.gy * 4.9), doom = m && Math.abs(angDiff(m.a0, Math.atan2(dy, dx))) < m.arc + .1 && (b.st === 'gazeWarn' || b.st === 'gaze') ? 1 : 0, j = doom * .14, X = x + rnd(-j, j), Y = y + rnd(-j, j);
-        D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom, doom ? FIRE : AMBER, (.5 + .5 * ask) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .12 * Math.sin(t * 6) + 1.1 * ask * Math.abs(Math.sin(t * 14)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
+        if (f.flash > 0 && !(f.sear > 0)) this.lampHit = t; const ask = t - (this.lampHit ?? -9) < .6 ? 0 : clamp((e.stung || 0) * 2, 0, 1), dx = x - (e.x + e.gx * 4.9), dy = y - (e.y + e.gy * 4.9), doom = m && Math.abs(angDiff(m.a0, Math.atan2(dy, dx))) < m.arc + .1 && (b.st === 'gazeWarn' || b.st === 'gaze') ? 1 : 0, near = doom * clamp(1 - Math.abs(angDiff(m?.a ?? 0, Math.atan2(dy, dx))) / .8, 0, 1), eyed = clamp((f.eyed || 0) * 3, 0, 1), j = doom * .14 + near * .2, X = x + rnd(-j, j), Y = y + rnd(-j, j);
+        D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom + 2.6 * near + 1.2 * eyed, doom ? FIRE : AMBER, (.5 + .5 * ask + .4 * eyed) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .9 * near + .6 * eyed * Math.abs(Math.sin(t * 13)) + .12 * Math.sin(t * 6) + .8 * ask * Math.abs(Math.sin(t * 9)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
         // Shot at the eye too early: from where it bounced off, light runs to every lamp that still guards it.
         if (ask > 0) { const n = Math.hypot(dx, dy) || 1, u = 1 - ask; for (let i = 0; i < 3; i++) { const a = clamp(u * 1.5 - i * .12, 0, 1); D.streak(x - dx * (1 - a), y - dy * (1 - a), x - dx * (1 - a) - dx / n * 1.6, y - dy * (1 - a) - dy / n * 1.6, .16, .03, AMBER, ask, .6, 1); } }
         if (f.sear > 0) { fx.burst(x, y, 4, FIRE, 16, { life: .4 }); fx.smoke(x, y, 1, [.1, .08, .07], 2, { w: .6, op: .6, vy: 3 }); }
       }
       else if (last) this.leak(b, e, f, t, hot, D, fx); // no ring: you can see where to shoot, it's looking at you
-      else if (e.lid < .5) D.sprite(RING, x, y, 3.2 + .15 * Math.sin(t * 5), AMBER, .26 * hot, .2, 0, .9);
+      else if (e.lid < .5 && !f.hidden) D.sprite(RING, x, y, 3.2 + .15 * Math.sin(t * 5), AMBER, .26 * hot, .2, 0, .9);
     }
     // Breath. Few, dense puffs: twice as many thin ones look the same and cost the
     // graphics card nearly twice the area. So many a second, however fast the screen is.
     if (b.st === 'breathIn' || b.st === 'breathOut') {
-      const w = b.breath, out = b.st === 'breathOut', from = () => { const a = rnd(-.5, 3.64), r = out ? rnd(1, 5) : rnd(10, 26); return { x: w.x + Math.cos(a) * r, y: w.y + Math.sin(a) * r, c: Math.cos(a), s: Math.sin(a), v: out ? rnd(20, 34) * w.k : -rnd(12, 20) }; };
+      const w = b.breath, out = b.st === 'breathOut', low = HEAD.lip + 1.3, from = () => { const a = Math.random() < .5 ? rnd(-.1, .05) : Math.PI + rnd(-.05, .1), r = out ? rnd(1, 5) : rnd(10, 26); return { x: w.x + Math.cos(a) * r, y: Math.min(low + 1.2, Math.max(low - 1, lerp(w.y, low, Math.min(1, r / 6)) + Math.sin(a) * r)), c: Math.cos(a), s: Math.sin(a), v: out ? rnd(20, 34) * w.k : -rnd(12, 20) }; };
       for (this.gust = Math.min(12, (this.gust || 0) + (out ? 150 : 90) * dt); this.gust >= 1; this.gust--) {
         const q = from(); fx.puff(fx.at(q.x, q.y, rnd(-1.5, 1.5)), fx.dir(q.x, q.c * q.v, q.s * q.v, rnd(-1, 2)), out ? [.72, .56, .44] : [.56, .5, .45], out ? .95 : .6, out ? 1.5 : .8, 2.2, out ? .5 : .31);
       }
@@ -270,10 +272,12 @@ export class FaceView {
       // most of them in the draught that has hold of RIG, fewer the weaker the push, and none
       // where something stands in the way.
       if (out) for (this.draught = Math.min(6, (this.draught || 0) + 130 * w.k * dt); this.draught >= 1; this.draught--) {
-        const dx = p.x - w.x, dy = p.y + 1 - w.y, d = Math.hypot(dx, dy), him = !b.sheltered && d < 32 && Math.random() < .75, a = him ? Math.atan2(dy, dx) + rnd(-.16, .16) : rnd(-.5, 3.64), r = him ? rnd(Math.max(6, d - 13), Math.min(28, d + 3)) : rnd(12, 27);
-        const x = w.x + Math.cos(a) * r, y = w.y + Math.sin(a) * r, k = 1.2 - r / 40; if (Math.random() > k || run.T.ray(w.x, w.y, x, y) || run.path.bendBetween(w.x, x)) continue;
+        const dx = p.x - w.x, dy = p.y + 1 - w.y, d = Math.hypot(dx, dy), him = !b.sheltered && d < 32 && Math.random() < .75, a = him ? Math.atan2(dy, dx) + rnd(-.06, .06) : Math.random() < .5 ? 0 : Math.PI, r = him ? rnd(Math.max(6, d - 13), Math.min(28, d + 3)) : rnd(12, 27);
+        const x = w.x + Math.cos(a) * r, y = him ? w.y + Math.sin(a) * r : low + rnd(-1, 1.2), k = 1.2 - r / 40; if (Math.random() > k || run.T.ray(w.x, w.y, x, y) || run.path.bendBetween(w.x, x)) continue;
         fx.spark(fx.at(x, y, rnd(-.6, 1)), fx.dir(x, Math.cos(a) * 80, Math.sin(a) * 80, 0), [1.7 * k, .7 * k, .2 * k], .17, .06 * k, 0, 2);
       }
+      // Which floor it's going to sweep. Get off it.
+      if (!out) { const k = smooth(0, .9, b.stT) * (.65 + .35 * Math.sin(t * 28)); for (const f of run.T.floors) if (f.live && Math.abs(f.y0 - HEAD.lip) < .3 && f.x1 > w.x - 26 && f.x0 < w.x + 26) D.beam(f.x0, f.y0 + .06, f.x1, f.y0 + .06, .16, FIRE, k, 1.2, 1); }
       if (dt > 0) for (let i = 0; i < (out ? 5 : 3); i++) {
         const q = from(), l = out ? 3.2 : 2; D.streak(q.x + q.c * l, q.y + q.s * l, q.x, q.y, .02, .07, [1.7, .7, .18], .35, rnd(-1, 1), 1);
         if (out && Math.random() < 36 * dt) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, q.c * q.v * 1.4, q.s * q.v * 1.4, 0), FIRE, .8, .07);
@@ -281,23 +285,38 @@ export class FaceView {
     }
     this.weep(run, b, t, dt, D, fx);
   }
-  // Its tears are water. One swells at the duct and runs ahead down the wall, thin; where it's going to land the deck glows orange;
-  // then all of it comes down, breaks on every ledge in its way, and leaves the wall wet.
+  // Its tears are water, and each one comes from somewhere: over the rim of the eye, or out of a duct in the brow. It swells there,
+  // hangs and trembles while the deck under it glows orange, lets go with a round head, breaks on every ledge in its way,
+  // and thins out to nothing behind. In front of the second eye it rises again as steam, and that carries you.
   weep(run, b, t, dt, D, fx) {
-    let n = 0; const W = this.water, pour = (x, top, low, w, k, d = .35) => { const o = W[n++]; if (!o || top - low < .1) return; o.visible = true; this.H.path.at(x, (top + low) / 2, d, o.position); o.rotation.y = this.H.path.heading(x); o.scale.set(w, top - low, 1); o.material.uniforms.k.value = k; o.material.uniforms.size.value.set(w, top - low); o.material.uniforms.at.value = x; };
+    let n = 0, m = 0, l = 0; const W = this.water, S = this.beads, Z = this.steam, put = (o, x, y, d) => { o.visible = true; this.H.path.at(x, y, d, o.position); o.rotation.y = this.H.path.heading(x); };
+    const pour = (x, top, low, w, k, d = .35, cut = 0, head = 0) => { const o = W[n++]; if (!o || top - low < .1) return; put(o, x, (top + low) / 2, d); o.scale.set(w, top - low, 1); const u = o.material.uniforms; u.k.value = k; u.size.value.set(w, top - low); u.at.value = x; u.cut.value = cut; u.head.value = head; };
+    const hang = (x, y, r, tall, taper, k = 1) => { const o = S[m++]; if (!o || r < .03) return; put(o, x, y, .55); o.scale.set(r, r * tall, r); o.material.uniforms.taper.value = taper; o.material.uniforms.k.value = k; };
     const decks = (x, y0, y1) => run.T.floors.filter(f => f.live && f.x0 < x + .8 && f.x1 > x - .8 && f.y0 <= y1 && f.y0 >= y0 - .3), WET = this.wet ||= [];
+    if (b.stage < 3 && b.st !== 'shut') if (b.stage === 1) D.beam(b.eyes[0].x - 21, HEAD.brow1 - 2.95, b.eyes[0].x + 20, HEAD.brow1 - 2.95, .1, TEAR, .3, .5, 1);
+    if (b.stage < 3 && b.st !== 'shut') for (const d of DUCTS) if (Math.abs(d) > 9) D.glow(b.eyes[b.stage - 1].x + d, (b.stage === 1 ? HEAD.brow1 : HEAD.brow2) - 3.7, 1.5, TEAR, .16 + .05 * Math.sin(t * 2 + d), .5);   // wet, always: you can see where the next one may come from
+    const e = b.eyes[b.stage - 1], from = q => (q.y1 < e.y && !q.top ? 4.6 : 0);   // under the eye it runs down from the lid and over the rim first
     for (const q of b.tears) {
+      if (from(q) && q.t < 0) pour(q.x, q.y1 + from(q) * smooth(0, .3, 1 + q.t), q.y1 - .5, .3 + .5 * clamp(1 + q.t, 0, 1), .9, .3, 1, 1);
       if (q.t < 0) {
-        const k = clamp(1 + q.t, 0, 1), run2 = smooth(.15, 1, k); D.sprite(ORB, q.x, q.y1 - .3 * k, .35 + .75 * k, TEAR, .4 + .5 * k, .5); D.glow(q.x, q.y1, .6 + .9 * k, TEAR, .2 + .4 * k, .3); pour(q.x, q.y1, lerp(q.y1, q.y0, run2), .3 + .16 * k, .9);
+        const k = clamp(1 + q.t, 0, 1), full = smooth(0, .75, k), go = smooth(.82, 1, k), shy = Math.sin(t * 41 + q.x) * .07 * smooth(.35, .9, k), rad = .18 + .86 * full;
+        hang(q.x + shy, q.y1 - rad * (.35 + .55 * full + .7 * go), rad * (1 - .14 * go), 1 + .16 * full + .42 * go, .25 + .6 * full);
+        pour(q.x, q.y1, lerp(q.y1, q.y0, smooth(.1, .8, k)), .16, .55, .2, 0, 1); D.glow(q.x, q.y1 - rad, 1 + 1.2 * k, TEAR, .1 + .14 * k, .2);
         for (const f of decks(q.x, q.y0, q.y1)) { const a = k * (.6 + .4 * Math.sin(t * 30)), x0 = Math.max(f.x0, q.x - 1.1), x1 = Math.min(f.x1, q.x + 1.1); D.beam(x0, f.y0 + .06, x1, f.y0 + .06, .16, FIRE, a, 1.2, 1); }
         continue;
       }
       const h = q.head, u = q.tail; if (!q.ran) { q.ran = true; WET.push({ x: q.x, y0: q.y0, y1: q.y1, t: 0, q }); } if (u <= h) continue;
-      pour(q.x, u, h, 2.3, 1); D.glow(q.x, Math.max(h, q.y0) + .6, 2.6, TEAR, .16, .8);
+      const cut = q.t > q.on ? 1 : 0, lid = from(q); pour(q.x, lid ? Math.max(h + .2, q.y1 + lid - Math.max(0, q.t - q.on) * 50) : u, h, 2.5, 1, .35, lid ? 1 : cut, h > q.y0 + .05 ? 1 : 0); if (!cut && !lid) hang(q.x, q.y1 - .1, 1.12 + .06 * Math.sin(t * 23), .62, 0);
       for (const f of decks(q.x, Math.max(h, q.y0), u)) { fx.burst(q.x + rnd(-.9, .9), f.y0 + .12, 2, TEAR, 10, { a: Math.PI / 2, arc: 1.5, life: .42, g: 34 }); if (Math.random() < 14 * dt) fx.smoke(q.x + rnd(-1, 1), f.y0 + .4, 1, [.55, .74, .78], 2.2, { w: .7, op: .28, vy: 1 }); }
     }
-    for (const q of WET) { if (q.q.t < q.q.on) continue; q.t += dt; const k = 1 - q.t / 3; if (k > 0) { pour(q.x, q.y1, q.y0, .2 + .3 * k, .75 * k, .1); if (Math.random() < 5 * dt * k) fx.burst(q.x, q.y0 + .1, 2, TEAR, 4, { a: Math.PI / 2, arc: 1, life: .25, g: 30 }); } }
-    this.wet = WET.filter(q => q.t < 3); for (; n < W.length; n++) W[n].visible = false;
+    for (const q of b.spray || []) {
+      const wait = q.t < 0, k = wait ? 0 : smooth(0, .2, q.t) * (1 - smooth(q.on - .4, q.on, q.t)), top = lerp(q.y0 + .5, q.y1 + 1.5, wait ? 0 : smooth(0, .32, q.t));
+      if (Math.random() < (wait ? 40 : 16) * dt) fx.smoke(q.x + rnd(-1, 1) * q.half, q.y0 + .3, 1, [.8, .86, .88], 2.4, { w: .8, op: .4, vy: wait ? 2 : 7 });
+      const o = Z[l++]; if (!o || k <= 0) continue; put(o, q.x, (q.y0 + top) / 2, -.35); o.scale.set(q.half * 2.1, top - q.y0, 1); const u = o.material.uniforms; u.k.value = k; u.at.value = q.x; u.size.value.set(q.half * 2.1, top - q.y0);
+      if (Math.random() < 30 * dt) { const x = q.x + rnd(-.8, .8) * q.half, y = q.y0 + rnd(0, .8) * (top - q.y0); fx.puff(fx.at(x, y, rnd(-1, .3)), fx.dir(x, 0, 19, 0), [.78, .85, .87], .5, .8, 1.7, .2); }
+    }
+    for (const q of WET) { if (q.q.t < q.q.on) continue; q.t += dt; const k = 1 - q.t / 3; if (k > 0) { pour(q.x, q.y1 + 1, q.y0, .22 + .3 * k, .75 * k, .1, 1, 0); if (Math.random() < 5 * dt * k) fx.burst(q.x, q.y0 + .1, 2, TEAR, 4, { a: Math.PI / 2, arc: 1, life: .25, g: 30 }); } }
+    this.wet = WET.filter(q => q.t < 3); for (; n < W.length; n++) W[n].visible = false; for (; m < S.length; m++) S[m].visible = false; for (; l < Z.length; l++) Z[l].visible = false;
   }
   // What runs down from under the lid.
   leak(b, e, f, t, hot, D, fx) {
@@ -309,7 +328,7 @@ export class FaceView {
   calm(run, e, t) {
     const p = run.p, C = this.still ||= { lid: .14, gx: 0, gy: -.4, pupil: .95, clamps: [], shake: 0, flinch: 0, t }, u = t - C.t, down = p.y < HEAD.brow2 + 4, away = down && u > 1.4 && (u % 5.2 < 4.1 || u < 6);
     const X = away ? run.level.head[2] + 38 : p.x, Y = away ? HEAD.crown + 1 : p.y + 1, dx = X - e.x, dy = Y - e.y, l = Math.min(1, Math.hypot(dx, dy) / 13) / (Math.hypot(dx, dy) || 1);
-    C.gx += (dx * l - C.gx) * .06; C.gy += (dy * l - C.gy) * .06; C.pupil += (.42 - C.pupil) * .02; C.lid = .14 + .8 * Math.max(0, Math.sin(t * .9) - .985) / .015; return C;
+    C.gx += (dx * l - C.gx) * .06; C.gy += (dy * l - C.gy) * .06; C.pupil += (.42 - C.pupil) * .02; C.lid = run.flags.face === 'spared' ? 1 : .14 + .8 * Math.max(0, Math.sin(t * .9) - .985) / .015; return C;
   }
   // Eyes: what makes it a someone.
   act(run, e, s, b, F, t, dt) {
@@ -318,7 +337,7 @@ export class FaceView {
     const sh = s.shake > 0 ? s.shake : 0, jx = Math.sin(t * 71) * sh * .25, jy = Math.sin(t * 83 + 1) * sh * .2;
     e.lid = damp(e.lid, Math.max(s.lid, Math.sin(Math.min(1, e.blink) * Math.PI) * .9 * (live && (b.st.startsWith('gaze') || b.hand.open) ? 0 : 1)), 30, dt);
     const tight = s.lid > .9 && fear > .5 && b?.st !== 'shut' ? .1 : 0, open = 1 - e.lid;
-    const droop = e.i === 2 ? .24 : 0; e.up.rotation.x = lerp(.22 + tight, -1.06 - fear * .12 + droop + .02 * Math.sin(t * 2.1), open); e.dn.rotation.x = lerp(-.2 - tight, .74 + fear * .08, open);
+    const droop = e.i === 2 ? .24 : 0; e.up.rotation.x = lerp(.22 + tight, -1.06 - fear * .12 + droop + .02 * Math.sin(t * 2.1), open); e.dn.rotation.x = lerp(-.2 - tight, .74 + fear * .08, open * (1 - .6 * (s.brim || 0)));
     // Brows up at the inner corners: that's fear, in anything with a face.
     e.tilt = damp(e.tilt, (e.i ? 1 : -1) * (.05 + fear * .16), 3, dt); e.up.rotation.z = e.tilt; e.dn.rotation.z = -e.tilt * .3;
     e.ball.rotation.set(-s.gy * .48 + jy * .1, s.gx * .48 + jx * .1, 0);
@@ -341,7 +360,8 @@ export class FaceView {
     // Between RIG and the eye when it's covering, in front of RIG when it isn't.
     d = H.d = H.d == null ? (over ? -3 : 1.1) : damp(H.d, over ? lerp(-1.4, -3, cov) : F.st === 'still' || run.flags.still ? -1.6 : 1.1, over ? 9 : 7, dt);
     if (F.st === 'still' || run.flags.still) { // it stops, opens, and goes away
-      H.bye += dt; const k = H.bye; x += Math.sin(t * 41) * .14 * (1 - smooth(0, 1.6, k)); open = smooth(1.1, 3, k); curl = .32 * (1 - open); y += 2.2 * smooth(.6, 3, k) + 44 * smooth(3.2, 8.6, k) ** 1.5; d += 1.5 * open; x += -9 * smooth(2.4, 6, k) * (run.p.x > x ? 1 : -1);
+      if (run.flags.face === 'spared') { H.bye = Math.min(8, H.bye + dt); const k = H.bye, E = run.level.head[2] + HEAD.eye3[0], a = smooth(.3, 3.4, k), c = smooth(2.6, 5.2, k); x = lerp(x, E - 15.5, a) + Math.sin(t * 1.1) * .06; y = lerp(y, HEAD.brow2 + 6.5, a) - 5.2 * c; curl = lerp(.16, .52, c); open = .35 * (1 - c); d = lerp(d, -1.7, a); }
+      else { H.bye += dt; const k = H.bye; x += Math.sin(t * 41) * .14 * (1 - smooth(0, 1.6, k)); open = smooth(1.1, 3, k); curl = .32 * (1 - open); y += 2.2 * smooth(.6, 3, k) + 44 * smooth(3.2, 8.6, k) ** 1.5; d += 1.5 * open; x += -9 * smooth(2.4, 6, k) * (run.p.x > x ? 1 : -1); }
     }
     const s = this.H.path.at(clamp(x, 1, run.path.length - 1), y, d, g.position), hd = this.H.path.heading(x);
     H.rz = b?.stage === 3 ? damp(H.rz || 0, side ? h.dir * Math.PI / 2 : 0, 13, dt) : side ? h.dir * Math.PI / 2 : 0; g.rotation.set(0, hd, H.rz, 'YXZ'); g.position.y += side ? 0 : back * 24;
@@ -360,7 +380,7 @@ export class FaceView {
     if (h.st === 'warn') { // where the claws will go
       const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * 34)), c = [2.6, .74, .07];
       if (side) { D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .9, c, a * .3, .1, 1); D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .09, c, a * 1.3, .3, 1); }
-      else for (const q of FINGERS) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .7, c, a * .3, .1, 1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .09, c, a * 1.3, .3, 1); }
+      else for (const q of FINGERS) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .7, c, a * .3, 1.2, 1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .1, c, a * 1.4, 1.25, 1); if (b.stage === 3) { const y = h.y1 + .34, w = .25 + .5 * k; D.beam(h.x + q - w, y, h.x + q + w, y, .16, c, .4 + a, 1.2, 1); } }
     }
     if (h.st === 'rake') for (const q of side ? [0] : FINGERS) { const X = h.px + (side ? 0 : q); fx.burst(X, h.py, 3, FIRE, 14, { a: side ? (h.dir > 0 ? Math.PI : 0) : Math.PI / 2, arc: .7, life: .4 }); D.sprite(STAR, X, h.py, 1.6, FIRE, .8, .5, t * 7); }
   }
@@ -378,15 +398,34 @@ function hang(m, x, d, w, dep, h, tint = 1) {
   m.at(x, 0, d); m.grid('enamel', prof.map(([k, t]) => Array.from({ length: N + 1 }, (_, j) => { const a = j / N * 6.2832, c = Math.cos(a), q = Math.sin(a), X = Math.sign(c) * Math.abs(c) ** .62, Z = Math.sign(q) * Math.abs(q) ** .62; return [X * w * .5 * k, -h * t, Z * dep * .5 * k]; })), { wrap: true, hue: PALE, shade: i => lerp(.45, 1.12, prof[i][1]) * tint, uv: (i, j) => [j / N * 2 + x * .37, .03 + prof[i][1] * .94] });
 }
 
-// Falling water, seen against the light: dark in the middle, bright where it's thin, with the evening sky running over it.
-function water() {
+// A drop that hangs: round below, drawn out above. Dark in the middle, light caught all round it, the sky in its shoulder.
+const BEAD = new THREE.SphereGeometry(1, 22, 16);
+function bead() {
+  return new THREE.Mesh(BEAD, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 }, taper: { value: 0 } }, vertexShader: `uniform float taper; varying vec3 N, V; varying float h;
+    void main(){ vec3 q = position; h = q.y; float s = 1. - taper * smoothstep(-.1, 1., q.y) * .82; q.xz *= s; q.y += taper * .55 * smoothstep(0., 1., q.y); vec4 m = modelViewMatrix * vec4(q, 1.); N = normalize(normalMatrix * normal); V = normalize(-m.xyz); gl_Position = projectionMatrix * m; }`, fragmentShader: `varying vec3 N, V; varying float h; uniform float k;
+    void main(){ vec3 n = normalize(N); float f = 1. - clamp(dot(n, V), 0., 1.); vec3 c = mix(vec3(.05, .24, .3), vec3(.42, .95, 1.05), pow(f, 1.8));
+      c += vec3(2.2, 1.9, 1.5) * smoothstep(.93, .985, dot(n, normalize(vec3(-.45, .5, .74)))) + vec3(.35, .75, .8) * smoothstep(.35, 1., dot(n, normalize(vec3(.5, -.75, .3)))) * .7;
+      gl_FragColor = vec4(c, k * (.72 + .28 * f)); }` }));
+}
+// Steam that carries: soft at the edges, thick at the foot, and crests running up it so you see which way it goes.
+function steam() {
   return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: U.time, k: { value: 0 }, at: { value: 0 }, size: { value: new THREE.Vector2(1, 1) } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform float t, k, at; uniform vec2 size;
     float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+    void main(){ float x = v.x * 2. - 1., y = v.y * size.y, q = t * 17.; float a = n(vec2(x * 1.6 + at, y * .42 - q * .42)) * .55 + n(vec2(x * 3.7 - at, y * .9 - q * .9)) * .3 + n(vec2(x * 8., y * 2. - q * 2.)) * .15;
+      float edge = 1. - smoothstep(.45 + .4 * a, .7 + .3 * a, abs(x)), foot = mix(.62, 1., smoothstep(9., 0., y)), end = smoothstep(0., 5., size.y - y);
+      float c = fract((y + x * x * 1.7 - q) / 4.6), crest = smoothstep(.0, .06, c) * (1. - smoothstep(.06, .34, c)) * (1. - smoothstep(.3, .75, abs(x)));
+      vec3 col = mix(vec3(.5, .62, .66), vec3(.95, 1.02, 1.04), a) + vec3(.5, .52, .5) * crest;
+      gl_FragColor = vec4(col, k * edge * foot * end * (.16 + .5 * a * a + .34 * crest)); }` }));
+}
+// Falling water, seen against the light: dark in the middle, bright where it's thin, with the evening sky running over it.
+function water() {
+  return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: U.time, k: { value: 0 }, at: { value: 0 }, size: { value: new THREE.Vector2(1, 1) }, cut: { value: 0 }, head: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform float t, k, at, cut, head; uniform vec2 size;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
     float body(vec2 p){ return n(vec2(p.x * 2.1 + at, p.y * .32 + t * 7.)) * .6 + n(vec2(p.x * 5.3 - at, p.y * .5 + t * 11.)) * .4; }
-    void main(){ float x = v.x * 2. - 1.; vec2 p = vec2(v.x * size.x, v.y * size.y); float b = body(p), e = .012 + size.x * .03, dx = body(p + vec2(e, 0.)) - b, w = .8 + .2 * n(vec2(at, p.y * .7 + t * 9.)) , a = 1. - smoothstep(w - .22, w, abs(x));
+    void main(){ float x = v.x * 2. - 1.; vec2 p = vec2(v.x * size.x, v.y * size.y); float b = body(p), e = .012 + size.x * .03, dx = body(p + vec2(e, 0.)) - b, up = size.y - p.y, r = size.x * .42, w = (.66 + .16 * n(vec2(at, p.y * .7 + t * 9.))) * mix(1. + .38 * smoothstep(1.7, 0., up), pow(clamp(up / 6., 0., 1.), .6), cut) * mix(1., sqrt(max(0., 1. - pow(1. - min(p.y / r, 1.), 2.))), head) + .0001, a = 1. - smoothstep(w * .74, w, abs(x));
       float thin = smoothstep(.35, .95, abs(x) / w), glint = smoothstep(.10, .26, dx) , cord = smoothstep(.62, .8, b);
       vec3 c = mix(vec3(.03, .17, .22), vec3(.16, .52, .6), thin * .7 + cord * .45); c += vec3(1.5, 1.15, .8) * glint + vec3(.5, 1.1, 1.2) * smoothstep(.1, .24, -dx) * .8 + vec3(.6, .85, .9) * pow(thin, 3.) * .5;
-      float foam = smoothstep(1.6, 0., p.y) * smoothstep(.45, .7, b); c = mix(c, vec3(.75, .95, 1.), foam * .8);
+      float foam = (1. - head) * smoothstep(1.6, 0., p.y) * smoothstep(.45, .7, b); c = mix(c, vec3(.75, .95, 1.), foam * .8);
       gl_FragColor = vec4(c, a * k * (.72 + .28 * max(max(thin, glint), foam))); }` }));
 }
 const DUSK = [1.5, 1.15, .7], WALL = 8, LAMP = [3, 1.75, .6], SUN = [1.7, 1.12, .5], P0 = {}, P1 = {};

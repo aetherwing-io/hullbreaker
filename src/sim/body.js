@@ -9,7 +9,7 @@ export function move(T, b, dt, o = {}) {
   if (was && was.live) { b.x += was.dx; b.y += was.dy; }
 
   // A moving block may have come to us. Step out the short way.
-  for (const q of T.blocksNear(b.x)) {
+  for (let own = 0, l = T.bb.get(Math.floor(b.x / T.size)) || none; own < 2; own++, l = T.driven.blocks) for (const q of l) {
     if (!q.live || !(q.mv || q.driven)) continue;
     const ax = q.x0 + q.px - b.hw, bx = q.x1 + q.px + b.hw, ay = q.y0 + q.py - b.h, by = q.y1 + q.py;
     if (b.x > ax && b.x < bx && b.y > ay && b.y < by) {
@@ -22,7 +22,7 @@ export function move(T, b, dt, o = {}) {
 
   // Sideways.
   const dx = b.vx * dt;
-  let nx = b.x + dx;
+  const x0 = b.x; let nx = b.x + dx;
   if (dx) {
     for (const q of near(T, b.x, nx, b.hw)) {
       if (!q.live) continue;
@@ -44,7 +44,7 @@ export function move(T, b, dt, o = {}) {
   if (b.vy <= 0) {
     let top = -Infinity, hit = null;
     const slack = was ? .34 + Math.abs(dx) * 1.2 : .06 + Math.abs(dx) * 1.1;
-    for (const f of T.floorsNear(b.x)) {
+    for (let own = 0, l = T.fb.get(Math.floor(b.x / T.size)) || none; own < 2; own++, l = T.driven.floors) for (const f of l) {
       if (!f.live || f === b.drop) continue;
       const a = f.x0 + f.px - b.hw * .55, c = f.x1 + f.px + b.hw * .55;
       if (b.x < a || b.x > c) continue;
@@ -61,6 +61,12 @@ export function move(T, b, dt, o = {}) {
     }
     if (hit && !(o.fly)) { ny = top; b.on = hit; }
   } else {
+    // On his way up, and still a floor can overtake his boots: a steep road he's flung against, a lift that
+    // rises faster than he does. Whoever was above it before this step isn't below it after.
+    if (!o.fly) for (let own = 0, l = T.fb.get(Math.floor(b.x / T.size)) || none; own < 2; own++, l = T.driven.floors) for (const f of l) {
+      if (!f.live || f === b.drop || b.x < f.x0 + f.px || b.x > f.x1 + f.px) continue;
+      const h = T.height(f, b.x); if (ny < h && py >= T.height(f, x0 + (f.dx || 0)) - (f.dy || 0) - .02) { ny = h; b.on = f; }
+    }
     for (const q of near(T, b.x, b.x, b.hw)) {
       if (!q.live) continue;
       if (b.x + b.hw * .9 < q.x0 + q.px || b.x - b.hw * .9 > q.x1 + q.px) continue;
@@ -73,12 +79,11 @@ export function move(T, b, dt, o = {}) {
   return b;
 }
 
-function* near(T, x0, x1, r) {
-  const lo = Math.floor((Math.min(x0, x1) - r - .1) / T.size), hi = Math.floor((Math.max(x0, x1) + r + .1) / T.size);
-  let seen = null;
-  for (let i = lo; i <= hi; i++) for (const q of T.bb.get(i) || []) {
-    if (lo !== hi) { if (seen?.has(q)) continue; (seen ||= new Set()).add(q); }
-    yield q;
-  }
-  for (const q of T.driven.blocks) yield q;
+// The blocks near a stretch, each once. Mostly that's one bucket as it stands: nothing to build. Don't change what you get.
+function near(T, x0, x1, r) {
+  const lo = Math.floor((Math.min(x0, x1) - r - .1) / T.size), hi = Math.floor((Math.max(x0, x1) + r + .1) / T.size), d = T.driven.blocks;
+  if (lo === hi && !d.length) return T.bb.get(lo) || none;
+  const out = []; for (let i = lo; i <= hi; i++) { const l = T.bb.get(i); if (l) for (const q of l) if (lo === hi || !out.includes(q)) out.push(q); }
+  for (const q of d) out.push(q); return out;
 }
+const none = [];

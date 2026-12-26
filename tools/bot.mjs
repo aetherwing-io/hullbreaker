@@ -8,39 +8,56 @@ import { stepPlayer, TUNE } from '../src/sim/player.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BOSSES } from '../src/sim/bosses/index.js';
 import { warm } from '../src/sim/brain.js';
+import { offset } from '../src/sim/terrain.js';
 import { Rng, clamp, hypot } from '../src/core/math.js';
 import { gunKey } from '../src/sim/guns/index.js';
 import { spare } from '../src/sim/cells.js';
 
-const S = 1 / 60, none = [];
+const S = 1 / 60, none = [], BACK = [];
 // How much people like each gun, roughly: what two fresh players and range.mjs say. Everyone's taste is a bit their own.
 const LIKE = { RS: 8, AB: 8, AS: 7.5, SS: 7.5, SB: 7.5, RA: 7, BB: 7, RR: 6, AA: 5.5, RB: 5.5 };
+// What a thumb can do in a sixtieth, as a number: x + 1, (y + 1) * 3, 9 for jump, 18 for dash. And the moments of a plan, added up the way the clock does it.
+const PRESS = Array.from({ length: 36 }, (_, c) => Object.freeze({ x: c % 3 - 1, y: (c / 3 | 0) % 3 - 1, jump: c % 18 > 8, dash: c > 17 })), TIME = [0]; for (let i = 1; i < 200; i++) TIME.push(TIME[i - 1] + S);
+// Everything he could try from here. The same few dozen every time, so each list is written down once. act(t): what he'd press then.
+const LISTS = new Map(), ideas = (p, T) => {
+  const side = p.st === 'cling' ? p.side : 0, drop = !!p.on && T.floors[p.on.id] === p.on, key = side * 4 + (T.rungs.length ? 2 : 0) + (drop ? 1 : 0); let C = LISTS.get(key); if (C) return C; C = [];
+  const add = (name, act, len = .5) => { const press = []; for (let k = 0; TIME[k] < len + .5; k++) { const i = act(TIME[k]), on = TIME[k] <= len; press.push(i.x + 1 + (i.y + 1) * 3 + (on && i.jump ? 9 : 0) + (on && i.dash ? 18 : 0)); } C.push({ name, act, len, press }); };
+  const J = (x, y, t0, hold, t2, h2, d) => t => ({ x, y: d && t > d[0] ? d[2] : y, jump: (t >= t0 && t < t0 + hold) || (t2 && t >= t2 && t < t2 + h2), dash: !!d && t >= d[0] && t < d[0] + .05, ...(d && t > d[0] && t < d[0] + .1 ? { x: d[1] } : {}) });
+  for (const x of [-1, 0, 1]) { add('go' + x, t => ({ x, y: 0 }), .28); }
+  for (const x of [-1, 1]) for (const t0 of [0, .1, .22]) { add('j' + x, J(x, 0, t0, .34), .9); add('dj' + x, J(x, 0, t0, .3, t0 + .38, .34), 1.35); if (t0 === 0) { add('djl' + x, J(x, 0, t0, .3, t0 + .56, .34), 1.5); add('djd' + x, J(x, 0, t0, .3, t0 + .42, .3, [t0 + .74, x, 0]), 1.6); add('djud' + x, J(x, 0, t0, .3, t0 + .38, .3, [t0 + .68, x, 1]), 1.6); } }
+  add('up', J(0, 0, 0, .34), .8); add('upup', J(0, 0, 0, .3, .37, .34), 1.2); for (const x of [-1, 1]) add('upthen' + x, t => ({ x: t > .5 ? x : 0, y: 0, jump: t < .3 || (t > .37 && t < .7) }), 1.35);
+  for (const x of [-1, 1]) add('back' + x, t => ({ x: t < .3 ? -x : x, y: 0, jump: t > .02 && t < .3 || t > .42 && t < .75 }), 1.4);
+  if (T.rungs.length) { add('climb', t => ({ x: 0, y: 1, jump: t < .12 }), .6); for (const x of [-1, 1]) { add('climbx' + x, t => ({ x, y: 1 }), .5); add('jclimb' + x, t => ({ x: t < .25 ? x : 0, y: 1, jump: t < .2 }), .7); } }
+  for (const x of [-1, 1]) { add('wall' + x, t => ({ x, y: 1, jump: t < .22 }), .9); add('wallon' + x, t => ({ x, y: 1 }), .7); add('dash' + x, t => ({ x, y: 0, dash: t < .05 }), .4); }
+  if (p.st === 'cling') { add('kick', t => ({ x: -side, y: 0, jump: t < .28 }), .9); add('kickback', t => ({ x: t < .22 ? -side : side, y: 1, jump: t < .25 || (t > .34 && t < .6) }), 1.2); add('hop', t => ({ x: side, y: 1, jump: t < .2 }), .8); }
+  if (drop) add('drop', t => ({ x: 0, y: -1, jump: t > .04 && t < .1 }), .6);
+  add('wait', () => ({ x: 0, y: 0 }), .3); LISTS.set(key, C); return C;
+};
 export class Bot {
   constructor(run, o = {}) { this.skill = o.skill ?? .7; this.own = o.seed || 1; this.rng = new Rng(this.own); this.plan = null; this.t = 0; this.goal = o.goal; this.best = new Map(); this.graphAt = -1; this.stuck = 0; this.last = null; this.mark = { t: 0, c: 1e9 }; }
 
   // Cost to reach the goal from every ledge: Dijkstra backwards over a graph of
   // hops RIG could plausibly make.
   graph(run) {
-    const T = run.T, key = T.blocks.filter(b => b.live).length + ':' + T.floors.filter(f => f.live).length + ':' + T.driven.floors.length; // In a fight, head for where the boss says a sensible player would be.
+    const T = run.T; // In a fight, head for where the boss says a sensible player would be.
     const post = this.wants(run), moved = !!post !== !!this.post || (post && this.post && hypot(post.x - this.post.x, post.y - this.post.y) > 2.5);
     if (moved && run.time - (this.graphAt ?? -9) > .5) { this.post = post && { ...post }; this.key = null; this.graphAt = -9; }
-    if (this.key === key || (this.N && run.time - this.graphAt < 4)) return; this.key = key; this.graphAt = run.time; Bot.maps = (Bot.maps || 0) + 1; const t0 = performance.now();
-    const N = [], swing = q => q.mv ? [Math.min(0, q.mv.x || 0, -(q.mv.r || 0)), Math.max(0, q.mv.x || 0, q.mv.r || 0), Math.min(0, q.mv.y || 0, -(q.mv.r || 0)), Math.max(0, q.mv.y || 0, q.mv.r || 0)] : [0, 0, 0, 0];
+    if (this.N && run.time - this.graphAt < 4) return; const key = T.blocks.filter(b => b.live).length + ':' + T.floors.filter(f => f.live).length + ':' + T.driven.floors.length; if (this.key === key) return; this.key = key; this.graphAt = run.time; Bot.maps = (Bot.maps || 0) + 1; const t0 = performance.now();
+    const N = [], place = q => N.push({ o: q.o, x0: q.x0, x1: q.x1, lo: q.lo, hi: q.hi, y0: q.y0, y1: q.y1, mv: q.mv, side: q.side, rung: q.rung, bar: q.bar, out: q.out, c: Infinity, next: null, done: undefined, leap: undefined }), swing = q => q.mv ? [Math.min(0, q.mv.x || 0, -(q.mv.r || 0)), Math.max(0, q.mv.x || 0, q.mv.r || 0), Math.min(0, q.mv.y || 0, -(q.mv.r || 0)), Math.max(0, q.mv.y || 0, q.mv.r || 0)] : [0, 0, 0, 0];
     // Only the parts with room for RIG count: a ledge that runs into a wall, or a
     // wall sealed by a ceiling, is cut into the stretches he could really use.
     const runs = (lo, hi, open) => { const out = []; let from = null; const n = Math.max(1, Math.ceil((hi - lo) / .5)); for (let i = 0; i <= n; i++) { const v = lo + (hi - lo) * i / n; if (open(v)) { if (from === null) from = v; if (i === n) out.push([from, v]); } else if (from !== null) { out.push([from, v - (hi - lo) / n]); from = null; } } return out.filter(q => q[1] - q[0] > .2 || hi - lo < .6); };
     const room = (x, y) => { const q = T.solid(x, y + .55); return !q || !!q.hp || !!q.mv; };
-    const flat = (o, x0, x1, yAt, w) => { for (const [a, c] of o.mv ? [[x0, x1]] : runs(x0, x1, x => room(x, yAt(x)))) N.push({ o, x0: a + w[0], x1: c + w[1], lo: Math.min(yAt(a), yAt(c)) + w[2], hi: Math.max(yAt(a), yAt(c)) + w[3], y0: yAt(a), y1: yAt(c), mv: o.mv }); };
+    const flat = (o, x0, x1, yAt, w) => { for (const [a, c] of o.mv ? [[x0, x1]] : runs(x0, x1, x => room(x, yAt(x)))) place({ o, x0: a + w[0], x1: c + w[1], lo: Math.min(yAt(a), yAt(c)) + w[2], hi: Math.max(yAt(a), yAt(c)) + w[3], y0: yAt(a), y1: yAt(c), mv: o.mv }); };
     for (const f of T.floors) if (f.live) flat(f, f.x0, f.x1, x => f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0 || 1), swing(f));
     for (const b of T.blocks) if (b.live) {
       flat(b, b.x0, b.x1, () => b.y1, swing(b));
-      if (!b.slick && b.y1 - b.y0 > 1.2) for (const s of [0, 1]) { const x = s ? b.x1 : b.x0, out = x + (s ? .45 : -.45); for (const [lo, hi] of b.mv ? [[b.y0, b.y1]] : runs(b.y0, b.y1, y => room(out, y))) N.push({ side: true, o: b, x0: x - .4, x1: x + .4, lo, hi, y0: lo, y1: hi, out }); }
+      if (!b.slick && b.y1 - b.y0 > 1.2) for (const s of [0, 1]) { const x = s ? b.x1 : b.x0, out = x + (s ? .45 : -.45); for (const [lo, hi] of b.mv ? [[b.y0, b.y1]] : runs(b.y0, b.y1, y => room(out, y))) place({ side: true, o: b, x0: x - .4, x1: x + .4, lo, hi, y0: lo, y1: hi, out }); }
     }
-    for (const r of T.rungs) N.push({ rung: true, o: r, x0: r.x0, x1: r.x1, lo: r.y0 - 1, hi: r.y1 - .6, y0: r.y0, y1: r.y1 });
-    for (const b of T.bars) N.push({ bar: true, o: b, x0: b.x0, x1: b.x1, lo: b.y - 1.95, hi: b.y - 1.95, y0: b.y - 1.95, y1: b.y - 1.95 });
+    for (const r of T.rungs) place({ rung: true, o: r, x0: r.x0, x1: r.x1, lo: r.y0 - 1, hi: r.y1 - .6, y0: r.y0, y1: r.y1 });
+    for (const b of T.bars) place({ bar: true, o: b, x0: b.x0, x1: b.x1, lo: b.y - 1.95, hi: b.y - 1.95, y0: b.y - 1.95, y1: b.y - 1.95 });
     const g = this.goal || this.post || run.level.exit || (() => { const q = run.level.floors.reduce((a, b) => (b.x1 + b.y1 * .5 > a.x1 + a.y1 * .5 ? b : a)); return { x: q.x1 - 2, y: q.y1 }; })();
     this.g = g;
-    for (const n of N) { n.c = Infinity; n.next = null; }
     let end = null, bd = 1e9; for (const n of N) { const d = Math.max(0, n.x0 - g.x, g.x - n.x1) + Math.max(0, n.lo - g.y, g.y - n.hi) * 1.3 + (n.side ? 1 : 0); if (d < bd) { bd = d; end = n; } }
     end.c = 0; const open = [{ n: end, c: 0 }];
     const hop = (a, b) => { // a -> b possible? returns cost
@@ -96,10 +113,15 @@ export class Bot {
   }
   // Danger along a path: enemies and bolts, assumed to keep going as they are.
   threat(run, p, t) {
-    let k = run.boss || run.level.danger ? this.hint(run, p.x, p.y + p.h * .5, t) * 1.5 : 0; const y = p.y + p.h * .5;
-    for (const b of run.bolts) { if (b.harmless) continue; const dx = b.x + b.vx * t - p.x, dy = b.y + b.vy * t - y; if (Math.abs(dx) < b.r + .75 && Math.abs(dy) < b.r + 1.1) k += 1; }
-    for (const f of run.foes) { if (f.dead || !f.touch || f.stun > 0) continue; const dx = f.x + (f.vx || 0) * Math.min(t, .4) - p.x, dy = f.y + f.h / 2 + (f.vy || 0) * Math.min(t, .3) - y; if (Math.abs(dx) < f.w * .5 + .6 && Math.abs(dy) < f.h * .5 + 1) k += .8; }
+    const y = p.y + p.h * .5, tx = Math.min(t, .4), ty = Math.min(t, .3); let k = run.boss || run.level.danger ? this.hint(run, p.x, y, t) * 1.5 : 0;
+    for (const b of this.bolts) if (Math.abs(b.x + b.vx * t - p.x) < b.w && Math.abs(b.y + b.vy * t - y) < b.h) k += 1;
+    for (const f of this.foes) if (Math.abs(f.x + f.vx * tx - p.x) < f.w && Math.abs(f.y + f.vy * ty - y) < f.h) k += .8;
     return k;
+  }
+  // What threat() asks of every step he imagines, looked up once: while he thinks, nothing in the game moves.
+  heed(run) {
+    this.bolts = []; for (const b of run.bolts) if (!b.harmless) this.bolts.push({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, w: b.r + .75, h: b.r + 1.1 });
+    this.foes = []; for (const f of run.foes) if (!f.dead && f.touch && !(f.stun > 0)) this.foes.push({ x: f.x, y: f.y + f.h / 2, vx: f.vx || 0, vy: f.vy || 0, w: f.w * .5 + .6, h: f.h * .5 + 1 });
   }
   think(run) {
     const p = run.p;
@@ -136,36 +158,42 @@ export class Bot {
     let b = null, bd = 9; for (const q of run.T.blocks) { if (!q.live || !q.hp) continue; const x = clamp(e.x, q.x0 + q.px, q.x1 + q.px), y = clamp(e.y, q.y0 + q.py, q.y1 + q.py), d = hypot(x - e.x, y - e.y); if (d < bd) { const h = run.T.ray(e.x, e.y, x + (x - e.x) * .02, y + (y - e.y) * .02); if (!h || h.o === q) { bd = d; b = { x: (x + (q.x0 + q.x1) / 2 + q.px) / 2, y: (y + (q.y0 + q.y1) / 2 + q.py) / 2 }; } } }
     if (!b) return false; const a = Math.atan2(b.y - e.y, b.x - e.x); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = true; return true;
   }
+  // The bolts and foes he has noticed.
+  noticed(run) { return [run.bolts, run.foes]; }
+  // Tries out every idea in his head, on RIG's real physics, and takes the best. Many begin alike (a jump, a double jump and a
+  // jump with a dash are the same thing for a third of a second), so what they share is played once: `set` are those who have
+  // pressed the same so far, and where they part, each goes on from there. Not a hair's breadth different from playing each by itself.
   choose(run, p0 = run.p, lag = 0) {
-    const T = run.T, save = [...T.movers, ...T.driven.floors, ...T.driven.blocks].map(o => [o, o.px, o.py, o.dx, o.dy]), grounded = p0.on || p0.st !== 'air';
-    const C = []; const add = (name, act, len = .5) => C.push({ name, act, len });
-    const J = (x, y, t0, hold, t2, h2, d) => t => ({ x, y: d && t > d[0] ? d[2] : y, jump: (t >= t0 && t < t0 + hold) || (t2 && t >= t2 && t < t2 + h2), dash: !!d && t >= d[0] && t < d[0] + .05, ...(d && t > d[0] && t < d[0] + .1 ? { x: d[1] } : {}) });
-    for (const x of [-1, 0, 1]) { add('go' + x, t => ({ x, y: 0 }), .28); }
-    for (const x of [-1, 1]) for (const t0 of [0, .1, .22]) { add('j' + x, J(x, 0, t0, .34), .9); add('dj' + x, J(x, 0, t0, .3, t0 + .38, .34), 1.35); if (t0 === 0) { add('djl' + x, J(x, 0, t0, .3, t0 + .56, .34), 1.5); add('djd' + x, J(x, 0, t0, .3, t0 + .42, .3, [t0 + .74, x, 0]), 1.6); add('djud' + x, J(x, 0, t0, .3, t0 + .38, .3, [t0 + .68, x, 1]), 1.6); } }
-    add('up', J(0, 0, 0, .34), .8); add('upup', J(0, 0, 0, .3, .37, .34), 1.2); for (const x of [-1, 1]) add('upthen' + x, t => ({ x: t > .5 ? x : 0, y: 0, jump: t < .3 || (t > .37 && t < .7) }), 1.35);
-    for (const x of [-1, 1]) add('back' + x, t => ({ x: t < .3 ? -x : x, y: 0, jump: t > .02 && t < .3 || t > .42 && t < .75 }), 1.4);
-    if (T.rungs.length) { add('climb', t => ({ x: 0, y: 1, jump: t < .12 }), .6); for (const x of [-1, 1]) { add('climbx' + x, t => ({ x, y: 1 }), .5); add('jclimb' + x, t => ({ x: t < .25 ? x : 0, y: 1, jump: t < .2 }), .7); } }
-    for (const x of [-1, 1]) { add('wall' + x, t => ({ x, y: 1, jump: t < .22 }), .9); add('wallon' + x, t => ({ x, y: 1 }), .7); add('dash' + x, t => ({ x, y: 0, dash: t < .05 }), .4); }
-    if (p0.st === 'cling') { add('kick', t => ({ x: -p0.side, y: 0, jump: t < .28 }), .9); add('kickback', t => ({ x: t < .22 ? -p0.side : p0.side, y: 1, jump: t < .25 || (t > .34 && t < .6) }), 1.2); add('hop', t => ({ x: p0.side, y: 1, jump: t < .2 }), .8); }
-    if (p0.on && T.floors[p0.on.id] === p0.on) add('drop', t => ({ x: 0, y: -1, jump: t > .04 && t < .1 }), .6);
-    add('wait', () => ({ x: 0, y: 0 }), .3);
-    const v0 = this.value(run, p0); let best = null; const noise = (1 - this.skill) * .5;
-    const fake = { foes: none, sees() { return false; }, T, path: run.path, p: null, kill: run.kill, emit() {}, hurt() { this.ouch = true; }, rng: run.rng, tide: run.tide };
-    // Everything that moves goes back to where it really is before each idea is tried.
-    const rewind = () => { for (const [o, a, b, c, d] of save) { o.px = a; o.py = b; o.dx = c; o.dy = d; } };
-    for (const c of C) {
-      if (this.rng.next() > .55 + this.skill * .45) continue;
-      rewind();
-      const p = { ...p0, held: { ...p0.held }, safe: { ...p0.safe } }; fake.p = p; fake.ouch = false;
-      let t = 0, harm = 0; const len = c.len;
-      while (t < len + .5) { const i = c.act(t); if (t > len) { i.jump = i.dash = false; } T.step(run.time + lag + t, S); run.level.push?.(fake, S, run.time + lag + t); stepPlayer(fake, i, S); if (t < 1) harm += this.threat(run, p, t + lag) * S * 9; t += S; if (fake.ouch) harm += 1; if (p.y < run.kill) break; if (t > len && (p.on || p.st !== 'air')) break; }
-      const land = p.on || p.st !== 'air';
-      let v = this.value(run, p, p0) + harm * (.5 + this.skill) + t * .32 + (land ? 0 : 1.5) + this.rng.next() * noise; if (p.st === 'dash') v += .5;
-      if (this.tabu && c.name === this.tabu) v += 1.2;
-      this.log?.push([c.name, +v.toFixed(2), +p.x.toFixed(1), +p.y.toFixed(1), p.st, +t.toFixed(2)]);
-      if (!best || v < best.v) best = { v, c, t, land };
-    }
-    rewind();
+    const T = run.T, now = run.time + lag, where = [], M = T.movers.filter(o => Math.max(o.x0 - p0.x, p0.x - o.x1) - Math.abs(o.mv.x || 0) - (o.mv.r || 0) < 150), all = [...M, ...T.driven.floors, ...T.driven.blocks];   // in two seconds nobody gets to what's further away
+    // Everything that moves goes back to where it really is afterwards. BACK[k]: where it all is after k steps, the same whatever he does, so it's noted once, and only where ideas part.
+    const noted = [], note = k => { if (noted[k]) return; noted[k] = true; if (!(BACK[k]?.length >= all.length * 4)) BACK[k] = new Float64Array(all.length * 4 + 40); const B = BACK[k]; for (let i = 0, j = 0; i < all.length; i++) { const o = all[i]; B[j++] = o.px; B[j++] = o.py; B[j++] = o.dx; B[j++] = o.dy; } };
+    // As T.step does it, but where each of them is at a given moment is worked out once for all ideas.
+    const ride = (k, t) => { const W = where[k] ||= M.map(o => offset(o.mv, t)); for (let i = 0; i < M.length; i++) { const o = M[i], [x, y] = W[i]; o.dx = x - o.px; o.dy = y - o.py; o.px = x; o.py = y; } };
+    const put = k => { const B = BACK[k]; for (let i = 0, j = 0; i < all.length; i++) { const o = all[i]; o.px = B[j++]; o.py = B[j++]; o.dx = B[j++]; o.dy = B[j++]; } };
+    note(0); const C = ideas(p0, T), still = !all.length, v0 = this.value(run, p0), noise = (1 - this.skill) * .5, tried = [];
+    // The dice in the order they've always fallen: does he think of it at all, what has he noticed (once), and how far off his judgement is.
+    // For as long as he thinks, the game holds only what he has noticed: a boss that says what's coming looks there too.
+    const real = [run.bolts, run.foes]; let some = null; for (const c of C) { if (this.rng.next() > .55 + this.skill * .45) continue; some ||= this.noticed(run); tried.push({ c, press: c.press, len: c.len, off: this.rng.next() * noise, v: 0, t: 0, land: false, end: null }); }
+    const fake = { dream: true, foes: none, sees() { return false; }, T, path: run.path, p: null, kill: run.kill, emit() {}, hurt() { this.ouch = true; }, rng: run.rng, tide: run.tide }, push = run.level.push ? run.level : null, sure = .5 + this.skill;
+    const play = (set, k, p, harm, ouch) => {
+      for (fake.p = p, fake.ouch = ouch; ; ) {
+        const press = set[0].press[k]; let same = true; for (let i = 1; i < set.length; i++) if (set[i].press[k] !== press) { same = false; break; }
+        if (!same) {   // here they part
+          const ways = new Map(); for (const q of set) { const w = ways.get(q.press[k]); if (w) w.push(q); else ways.set(q.press[k], [q]); }
+          if (!still && k) note(k); let left = ways.size;
+          for (const w of ways.values()) { if (left !== ways.size && !still) put(k); play(w, k, --left ? { ...p, held: { ...p.held }, safe: { ...p.safe } } : p, harm, ouch); }
+          return;
+        }
+        const t = TIME[k]; ride(k, now + t); if (push) push.push(fake, S, now + t); stepPlayer(fake, PRESS[press], S);
+        if (t < 1) harm += this.threat(run, p, t + lag) * S * 9; k++; if (fake.ouch) { ouch = true; harm += 1; }
+        const u = TIME[k], land = p.on || p.st !== 'air', low = p.y < run.kill; let v = null, gone = 0;
+        for (const q of set) if (low || (u > q.len && land) || !(u < q.len + .5)) { v ??= this.value(run, p, p0); q.v = v + harm * sure + u * .32 + (land ? 0 : 1.5) + q.off; if (p.st === 'dash') q.v += .5; q.t = u; q.land = land; q.end = this.log && [+p.x.toFixed(1), +p.y.toFixed(1), p.st]; q.press = null; gone++; }
+        if (gone) { if (gone === set.length) return; set = set.filter(q => q.press); }
+      }
+    };
+    if (some) { [run.bolts, run.foes] = some; this.heed(run); try { play(tried, 0, { ...p0, held: { ...p0.held }, safe: { ...p0.safe } }, 0, false); } finally { [run.bolts, run.foes] = real; } }
+    put(0); let best = null;
+    for (const q of tried) { if (this.tabu && q.c.name === this.tabu) q.v += 1.2; this.log?.push([q.c.name, +q.v.toFixed(2), ...q.end, +q.t.toFixed(2)]); if (!best || q.v < best.v) best = q; }
     best ||= { c: { act: () => ({}), len: .1, name: 'none' }, t: .1 };
     // Not getting anywhere? Stop trusting the favourite.
     if (v0 < this.mark.c - .15) this.mark = { t: run.time, c: v0 }; this.tabu = run.time - this.mark.t > 3 ? (this.rng.chance(.7) ? best.c.name : null) : null; if (run.time - this.mark.t > 9) this.mark = { t: run.time, c: v0 + 3 };
@@ -204,7 +232,7 @@ export class Human extends Bot {
     let s = this.seen.get(o); if (!s) this.seen.set(o, s = { t: run.time, blind: this.rng.chance(this.h.miss) ? 9 : 0 });
     return run.time - s.t >= s.blind || hypot(o.x - run.p.x, o.y - run.p.y) < 3.5;
   }
-  threat(run, p, t) { const B = run.bolts, F = run.foes; const view = Object.create(run, { bolts: { value: B.filter(b => this.notice(run, b)) }, foes: { value: F.filter(f => this.notice(run, f)) } }); return super.threat(view, p, t); }
+  noticed(run) { return [run.bolts.filter(b => this.notice(run, b)), run.foes.filter(f => this.notice(run, f))]; }
 }
 
 // Somebody who has never seen this boss. In a fight it gets no advice: every few seconds it
