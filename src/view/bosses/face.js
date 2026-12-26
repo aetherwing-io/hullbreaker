@@ -10,7 +10,7 @@ import { GLOW, RING, STAR, ORB, BEAM } from '../draw.js';
 import { mesher } from '../foes/parts.js';
 import { lerp, clamp, damp, smooth, angDiff } from '../../core/math.js';
 import { HEAD, AT } from '../../levels/sepsis.js';
-import { DUCTS, FINGERS } from '../../sim/bosses/face.js';
+import { DUCTS, FINGERS, EDGE } from '../../sim/bosses/face.js';
 import * as HAND from './hand.js';
 import { FINGERS as BONES } from '../../sim/bosses/hand.js';
 import { Rng } from '../../core/math.js';
@@ -30,6 +30,8 @@ export class FaceView {
     this.gates = L.blocks.filter(b => b.gate).map(b => { const m = H.batch(); brow(H, m, b.x0, b.x1, b.y0, b.y1); const g = H.add(m); group.add(g); return { g, id: b.gate, k: 0, t: 9 }; });
     this.ways = [0, 1].map(i => this.signs(i));
     this.teeth = this.jaw(); this.hand = this.makeHand(); this.breath = 0;
+    // A railing at the corner you came round. It comes up when the eye wakes, and goes down when it's shut.
+    this.rails = [HEAD.lip, HEAD.brow1].map((y, i) => { const g = this.stand(AT.head + i, L.head[i] + EDGE - .45, y, 0), m = mesher(1.5); for (const z of [-1.5, -.2, 1.1]) m.box('bronze', -.13, -.3, z - .13, .13, 1.9, z + .13, .05, { tint: 1.6 }); for (const h of [.7, 1.5]) m.box('plate', -.09, h - .16, -1.7, .09, h + .16, 1.3, .05, { tint: 1.3 }); this.add(m, g); return { g, y: g.position.y, k: 0 }; });
     this.ducts(); this.water = Array.from({ length: 10 }, () => { const w = water(); group.add(w); return w; }); this.dry = 0;
     H.live.push((run, t, dt, cam) => { if (group.visible) this.update(run, t, dt, cam); });
   }
@@ -202,6 +204,7 @@ export class FaceView {
     const b = run.boss?.k === 'face' ? run.boss : null, F = run.face, V = this.H.view, D = V.draw, fx = V.fx, p = run.p;
     this.eyes.forEach((e, i) => this.act(run, e, i === 2 && run.flags.still ? this.calm(run, e, t) : F?.eyes[i] || ASLEEP, b, F, t, dt));
     for (const q of this.gates) this.lift(run, q, dt, fx, cam);
+    this.rails.forEach((q, i) => { q.k = damp(q.k, b && b.stage === i + 1 && b.st !== 'shut' ? 1 : 0, 9, dt); q.g.visible = q.k > .02; q.g.position.y = q.y - 2.3 * (1 - q.k); });
     this.ways.forEach((w, i) => this.lead(run, w, F && F.stage === i + 1 && F.opened, t, dt, D, fx));
     const j = F && run.boss ? F.jaw.k : 0; this.teeth.g.position.y = this.teeth.y - j * 3.35 + .06 * Math.sin(t * 1.1) + (F?.jaw.st === 'warn' ? Math.sin(t * 60) * .07 : 0);
     { const k = saying(V.t) || 0; this.word = damp(this.word || 0, k, 10, dt); this.ember.value = 1.25 + .2 * Math.sin(t * 1.5) + .7 * this.word; }
@@ -232,6 +235,8 @@ export class FaceView {
         // A shot into the eye while they still hold it: they light up, they're first. And one that stands in the line of its stare shakes.
         const ask = clamp((e.stung || 0) * 2, 0, 1), dx = x - (e.x + e.gx * 4.9), dy = y - (e.y + e.gy * 4.9), doom = m && Math.abs(angDiff(m.a0, Math.atan2(dy, dx))) < m.arc + .1 && (b.st === 'gazeWarn' || b.st === 'gaze') ? 1 : 0, j = doom * .14, X = x + rnd(-j, j), Y = y + rnd(-j, j);
         D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom, doom ? FIRE : AMBER, (.5 + .5 * ask) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .12 * Math.sin(t * 6) + 1.1 * ask * Math.abs(Math.sin(t * 14)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
+        // Shot at the eye too early: from where it bounced off, light runs to every lamp that still guards it.
+        if (ask > 0) { const n = Math.hypot(dx, dy) || 1, u = 1 - ask; for (let i = 0; i < 3; i++) { const a = clamp(u * 1.5 - i * .12, 0, 1); D.streak(x - dx * (1 - a), y - dy * (1 - a), x - dx * (1 - a) - dx / n * 1.6, y - dy * (1 - a) - dy / n * 1.6, .16, .03, AMBER, ask, .6, 1); } }
         if (f.sear > 0) { fx.burst(x, y, 4, FIRE, 16, { life: .4 }); fx.smoke(x, y, 1, [.1, .08, .07], 2, { w: .6, op: .6, vy: 3 }); }
       }
       else if (last) this.leak(b, e, f, t, hot, D, fx); // no ring: you can see where to shoot, it's looking at you

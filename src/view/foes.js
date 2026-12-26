@@ -19,7 +19,7 @@ export class FoesView {
     for (const f of run.foes) {
       const V = VIEWS[f.k]; if (!V) { this.draw.glow(f.x, f.y + f.h / 2, f.w, HUE.foe, f.flash > 0 ? 2 : .8); continue; }
       if (f.dead) continue;
-      let o = this.live.get(f); if (!o) { o = guard('make ' + f.k, () => V.make(this, f)) || {}; if (o.g && rim) edged(o.g); this.live.set(f, o); if (o.g) this.scene.add(o.g); }
+      let o = this.live.get(f); if (!o) { o = guard('make ' + f.k, () => V.make(this, f)) || {}; if (o.g && rim && !o.twin) edged(o.g); this.live.set(f, o); if (o.g) this.scene.add(o.g); }
       seen.add(f); guard('draw ' + f.k, () => V.update(this, f, o, dt));
     }
     for (const [f, o] of this.live) if (!seen.has(f)) { // it comes apart into its own pieces, thrown along the shot that did it

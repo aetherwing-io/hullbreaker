@@ -1,13 +1,14 @@
 import { damp } from '../../core/math.js';
 import { to } from './index.js';
 import { nerve } from '../brain.js';
+import { ROD } from './armlodgers.js';
 
 // Rod: a fat storm fly with the best seat in the house. It puts up its spike, all the steel that
 // hangs together with its own gets a blue edge and hums, and the lightning comes. Whoever has his
 // feet on that steel gets it too, whoever he is. Arms don't conduct, nor does air. It loves this.
 // After the third one it's so full that it bursts. Stand next to it and it makes room for you.
 // { grid } says which steel: floors with the same number. { first } seconds till its first.
-export const ROD = { rest: 4.6, spike: .5, hum: 1.1, bliss: 1.3, full: 3, burst: 4 };
+export { ROD };
 const SEE = 24;
 export const wired = (run, f) => run.T.floors.filter(q => q.grid && q.grid === f.grid && q.live);
 
@@ -34,7 +35,3 @@ function strike(run, f) {
   for (const q of run.foes) if (q !== f && !q.dead && !q.part && q.k !== 'rod' && f.steel.some(s => s === q.on || s === q.o)) { if (q.hp < 12) run.slay(q, 'A'); else q.stun = Math.max(q.stun || 0, 1.6); }
 }
 // How bad it is to be at (x, y) t seconds from now, as anybody can see from the blue edge.
-export function rodDanger(run, x, y, t) {
-  for (const f of run.foes) if (f.k === 'rod' && !f.dead && (f.st === 'hum' || f.st === 'spike')) { const left = (f.st === 'hum' ? ROD.hum : ROD.hum + ROD.spike) - f.stT; if (Math.abs(t - left) < .14) for (const q of f.steel) if (x > q.x0 - .3 && x < q.x1 + .3 && y > q.y0 - .2 && y < q.y0 + 1.15) return .9; }
-  return 0;
-}

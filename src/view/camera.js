@@ -102,7 +102,8 @@ export class Camera {
     // The whole body rolls as it walks.
     const b = run.titan, g = b.walk ? Math.sin((b.t / b.gait) * Math.PI * 2) : 0;
     this.sway = damp(this.sway, g * .011, 2, dt);
-    const s = this.trauma ** 2, t = U.time.value * 38, n = (a, c) => Math.sin(t * a + c) * .6 + Math.sin(t * a * 1.93 + c * 2.1) * .4;
+    const s = this.trauma ** 2 * (this.still ? .15 : 1), lean = this.still ? 0 : this.roll + this.sway, t = U.time.value * 38,   // still: Options, CAMERA: CALM (view.calm)
+      n = (a, c) => Math.sin(t * a + c) * .6 + Math.sin(t * a * 1.93 + c * 2.1) * .4;
     const sx = n(.93, 1) * s * .55, sy = n(1.13, 4) * s * .6;
 
     // If anything above ever goes bad, start clean instead of showing nothing.
@@ -116,9 +117,9 @@ export class Camera {
     this.look.x += sx * cH; this.look.z -= sx * sH; this.look.y += sy;
     const c = this.c;
     c.position.set(this.look.x + sH * Math.cos(pitch) * D, this.look.y + Math.sin(pitch) * D, this.look.z + cH * Math.cos(pitch) * D);
-    c.up.set(Math.sin(this.roll + this.sway + n(.7, 9) * s * .02) * cH, 1, -Math.sin(this.roll + this.sway) * sH);
+    c.up.set(Math.sin(lean + n(.7, 9) * s * .02) * cH, 1, -Math.sin(lean) * sH);
     c.lookAt(this.look);
-    c.aspect = aspect; c.fov = FOV + this.kick * 1.2; c.near = Math.max(1, D - this.cut); c.far = 700;
+    c.aspect = aspect; c.fov = FOV + (this.still ? 0 : this.kick * 1.2); c.near = Math.max(1, D - this.cut); c.far = 700;
     c.updateProjectionMatrix(); c.updateMatrixWorld();
     this.dist = D; U.camY.value = this.look.y; U.fogDepth.value.x = D + 2;
   }

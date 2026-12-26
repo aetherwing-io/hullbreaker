@@ -24,7 +24,7 @@ function moved(s) {
   const far = Math.max(here, ...open.map(place)), past = {}; for (const id of ORDER.slice(here + 1, far + 1)) past[id] = s.best?.[id] ? 1 : 0;
   return { ...s, at: ORDER[far], here: ORDER[here], past };
 }
-const blank = () => ({ far: 0, here: 0, done: false, past: {}, best: {}, taught: {}, heard: {}, climb: null, news: 3, set: { sfx: 1, music: .8, voice: 1, auto: true } });
+const blank = () => ({ far: 0, here: 0, done: false, past: {}, best: {}, taught: {}, heard: {}, climb: null, hound: false, news: 3, set: { sfx: 1, music: .8, voice: 1, auto: true } });
 // A half-finished climb: { level, from: { x, y, i } or null for its start, cells,
 // score, flags, seed, heat, tally, carry }. Anything odd is dropped, not repaired.
 const num = v => typeof v === 'number' && isFinite(v);
@@ -33,13 +33,13 @@ function load() {
   const d = blank();
   try {
     let s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s === 'object') { s = moved(s); Object.assign(d.past, s.past); d.far = place(s.at || FIRST[s.far | 0]); d.here = Math.min(d.far, s.here ? place(s.here) : d.far); if (d.done = !!s.done) d.far = d.here = ORDER.length - 1; if (num(s.last?.g) && Array.isArray(s.last.seen)) d.last = { g: s.last.g, seen: s.last.seen.filter(l => typeof l === 'string') }; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.heard, s.heard); Object.assign(d.set, s.set); d.climb = sane(s.climb); d.news = s.news ?? (d.far || d.climb || Object.keys(d.taught).length ? 0 : 3); d.news |= LATER[d.climb?.level] || 0; }
+    if (s && typeof s === 'object') { s = moved(s); Object.assign(d.past, s.past); d.far = place(s.at || FIRST[s.far | 0]); d.here = Math.min(d.far, s.here ? place(s.here) : d.far); d.hound = !!s.hound; if (d.done = !!s.done) d.far = d.here = ORDER.length - 1; if (num(s.last?.g) && Array.isArray(s.last.seen)) d.last = { g: s.last.g, seen: s.last.seen.filter(l => typeof l === 'string') }; Object.assign(d.best, s.best); Object.assign(d.taught, s.taught); Object.assign(d.heard, s.heard); Object.assign(d.set, s.set); d.climb = sane(s.climb); d.news = s.news ?? (d.far || d.climb || Object.keys(d.taught).length ? 0 : 3); d.news |= LATER[d.climb?.level] || 0; }
   } catch {}
   return d;
 }
 export const save = {
   ...load(),
-  put() { try { localStorage.setItem(KEY, JSON.stringify({ v: MOVED ? V : undefined, at: ORDER[this.far], here: ORDER[this.here], done: this.done, past: this.past, best: this.best, taught: this.taught, heard: this.heard, last: this.last, climb: this.climb, set: this.set, news: this.news })); } catch {} },
+  put() { try { localStorage.setItem(KEY, JSON.stringify({ v: MOVED ? V : undefined, at: ORDER[this.far], here: ORDER[this.here], done: this.done, past: this.past, best: this.best, taught: this.taught, heard: this.heard, last: this.last, hound: this.hound, climb: this.climb, set: this.set, news: this.news })); } catch {} },
   hold(climb) { try { this.climb = climb && JSON.parse(JSON.stringify(climb)); } catch { this.climb = null; } this.put(); },
   // Every level he may start at.
   open() { return ORDER.filter((id, i) => i <= this.far || this.best[id]); },

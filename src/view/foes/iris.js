@@ -15,6 +15,11 @@ VIEWS.iris = {
     for (let i = 0; i < 8; i++) { const a = i * .785 + .39; b.at(); b.at(0, 0, 0); b.bolt(Math.cos(a) * .86, Math.sin(a) * .86, -.04, .05); }
     return b;
     }));
+    // The one that sweeps a ray isn't the one that spits: it wears two long cheeks, like a searchlight's,
+    // and they turn to where the ray will come out. You see which it is from afar, and shut.
+    let hood = null; if (f.mode === 'beam') { hood = new THREE.Group(); hood.add(once('iris.hood', v, () => { const h = mesher(4);
+      for (const s of [-1, 1]) { const q = [[-.55, .98], [.5, .96], [1.75, .6], [2.1, .66], [2.0, .98], [.75, 1.42], [-.5, 1.36]].map(([x, y]) => [x, y * s]); h.at(); h.plate('plate_dark', s > 0 ? q : q.reverse(), -.5, .22, .07, { tint: 1.7 }); h.tube('bronze', [[-.45, 1.4 * s, .1], [.75, 1.46 * s, .1], [2.04, 1.02 * s, .1]], .055, 6, { tint: 1.7 }); }
+      h.at(); h.plate('plate_dark', [[-1.3, -.62], [-.5, -1.3], [-.5, -1.02], [-1.06, -.5], [-1.06, .5], [-.5, 1.02], [-.5, 1.3], [-1.3, .62]], -.5, .1, .06, { tint: 1.4 }); return h; })); g.add(hood); }
     // Shut, six dark blades meet over the socket like a camera's, and nothing shows.
     // Open, they stand up round it as lashes and there's a ring of light, a dark
     // eyeball, a bright iris and a pupil with a gun in it, looking at you.
@@ -38,13 +43,14 @@ VIEWS.iris = {
     }));
     eye.position.z = -.2; g.add(eye); hide(v, g);
     const spots = [30, 90, 150, 210, 270, 330].map(q => [g, Math.cos(q / 57.296) * .985, Math.sin(q / 57.296) * .985, .02]);   // round the rim
-    return { g, spots, petals, ring, eye, parts: [...petals, eye], a: f.aim, kick: 0 };
+    return { g, spots, petals, ring, eye, hood, parts: [...petals, eye], a: f.aim, kick: 0 };
   },
   update(v, f, o, dt) {
     const D = v.draw, y = f.y + .75, c = Math.cos(f.aim), s = Math.sin(f.aim), u = clamp(f.stT / (f.mode === 'beam' ? 1 : f.mode === 'orb' ? .7 : .55), 0, 1);
     v.place(o.g, f.x, y, -.55); o.kick = damp(o.kick, 0, 9, dt);
     o.ring.visible = o.eye.visible = f.open > .04;   // behind the lid there's nothing to leak
     for (const p of o.petals) p.rotation.x = f.open * 1.75 + (f.st === 'fire' ? Math.sin(v.t * 50) * .03 : 0);
+    if (o.hood) { const d = Math.atan2(Math.sin(f.aim - o.hood.rotation.z), Math.cos(f.aim - o.hood.rotation.z)); o.hood.rotation.z += d * Math.min(1, dt * 14); }
     o.eye.rotation.set(-s * .34, c * .34, 0); o.eye.position.set(c * .07, s * .07, -1.35 + f.open * 1.36 - o.kick * .25);   // it leans your way, and the iris stays a whole ring if (f.mode === 'fan') o.eye.rotateZ(f.st === 'fire' ? f.stT * 8 : 0);
     flash(o.g, f); if (f.open > .5) resist(v, f, 1.2);
     if (f.open > .04) D.glow(f.x, y, 1.5 * f.open, [.5, 1.3, .1], f.open * (f.st === 'fire' ? .16 : .07), .1);

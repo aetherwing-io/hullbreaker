@@ -1,5 +1,6 @@
 import { clamp, lerp, smooth, damp, approach, hypot } from '../../core/math.js';
 import { TUNE } from '../player.js';
+import { loose, ride as carry, lift as raise } from '../arm.js';
 
 // FIVE HOOKS, and what comes of it. An arm holds on to a ring over RIG's head. He knows what to
 // do: shoot the hooks and the arm lets go and carries him up. It counted six when he climbed on,
@@ -13,7 +14,7 @@ import { TUNE } from '../player.js';
 // he isn't the cable, and puts him back.
 const DT = 1 / 120, RAD = Math.PI / 180;
 export const THROWN = 99;      // the checkpoint at the crack: whoever comes back there is already falling
-export const FALL = { plates: 90, link: 4, flat: 10, slope: .41, g: 13, hop: 10.5, tell: 1.05, bite: 2.6, gaps: [[16, 2], [27, 4], [67, 4]], from: 140, every: 250, marks: 9 };
+export const FALL = { plates: 82, link: 4, flat: 10, slope: .41, g: 13, hop: 10.5, tell: 1.05, bite: 2.6, gaps: [[16, 2], [27, 4], [67, 4]], from: 140, every: 250, marks: 9 };
 const HP = 90, AT = [4, 10, 16, 22, 28];
 
 // ---- the rest of the arm ------------------------------------------------------------
@@ -22,22 +23,26 @@ const HP = 90, AT = [4, 10, 16, 22, 28];
 export function ramp(run, L) {
   const y = L.grip.y, x0 = L.grip.x0 - 6, P = Array.from({ length: FALL.plates }, (_, i) => ({ i, a: bow(i), to: bow(i), wait: 0, rate: 1, cord: false, f: run.T.addDriven('floor', { x0: x0 + i * 4, x1: x0 + i * 4 + 4, y0: y, y1: y }) }));
   for (const q of P) q.f.plate = q; const R = L.ramp = { P, J: [{ x: x0, y }], r: 0, end: { x: 0, y: 0 }, x0, y }; lay(run, R, true);
+  const k = P.findIndex(q => q.a >= WALL), w = R.J[k]; run.T.addBlock({ x0: w.x, x1: w.x + 7, y0: w.y - 1.5, y1: w.y + 70, look: 'none', slick: true });      // gone with all the other blocks at the throw
 }
 const bump = u => (Math.abs(u) < 1 ? .5 + .5 * Math.cos(Math.PI * u) : 0);
-const bow = i => i < FALL.flat ? 0 : Math.min(1.2, (i - FALL.flat + 1) * 7 * RAD);      // free of the cable, and up out of the picture
+const bow = i => i < FALL.flat ? 0 : Math.min(85, (i - FALL.flat + 1) * 23) * RAD, WALL = .9;      // free of the cable, and straight up out of the picture: a wall, no way on. Steeper than WALL he doesn't get
+const top = (R, x) => { for (const { f } of R.P) if (f.live && x >= f.x0 && x <= f.x1) return f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0 || 1); return null; };
 function lay(run, R, first) {
-  const { P, J } = R, n = P.length;
+  const { P, J } = R, n = P.length, up = first ? [] : loose(run).map(b => [b, top(R, b.x)]);
   if (first) for (let i = 0; i < n; i++) J[i + 1] = { x: 0, y: 0 };
   for (let i = R.r; i < n; i++) { J[i + 1].x = J[i].x + Math.cos(P[i].a) * 4; J[i + 1].y = J[i].y + Math.sin(P[i].a) * 4; }
   for (let i = R.r - 1; i >= 0; i--) { J[i].x = J[i + 1].x - Math.cos(P[i].a) * 4; J[i].y = J[i + 1].y - Math.sin(P[i].a) * 4; }
-  for (let i = 0; i < n; i++) { const f = P[i].f, k = R.kick ? R.kick(i) : 0, l = R.kick ? R.kick(i + 1) : 0; run.T.place(f, J[i].x, J[i].y + k, J[i + 1].x, J[i + 1].y + l); if (first) f.dx = f.dy = 0; f.live = !P[i].cord && (R.loose || P[i].a < 1); }
+  for (let i = 0; i < n; i++) { const f = P[i].f, k = R.kick ? R.kick(i) : 0, l = R.kick ? R.kick(i + 1) : 0; run.T.place(f, J[i].x, J[i].y + k, J[i + 1].x, J[i + 1].y + l); if (first) f.dx = f.dy = 0; f.live = !P[i].cord && (R.loose || P[i].a < WALL); }
+  if (!first) carry(run);
+  for (const [b, y] of up) if (y !== null && b.y >= y - .05) { const z = top(R, b.x); if (z !== null) raise(b, z); }       // no plate ever comes up through him
   R.end.x = J[n].x; R.end.y = J[n].y;
 }
 // The arm takes on a new shape: every joint on its own, one after the other, from the torn end down. Never a wave.
 function shape(R, a, { rate = .9, lag = .009 } = {}) { const n = R.P.length; for (const q of R.P) { q.to = a(q.i); q.wait = (n - q.i) * lag; q.rate = rate; } }
 function joints(R, dt) { for (const q of R.P) { if (q.wait > 0) q.wait -= dt; else if (q.a !== q.to) q.a = approach(q.a, q.to, q.rate * dt); } }
 const SHAPES = [0, 2.2, 4.1, 5.6].map(k => i => lerp(.1, FALL.slope, smooth(1, 11, i)) + .17 * Math.sin(i / 5 + k) * smooth(12, 16, i));
-const RECOIL = i => -.2 + .1 * Math.sin(i / 3), TAUT = i => lerp(.16, FALL.slope + .07, smooth(1, 11, i)), STEEP = i => i < 78 ? FALL.slope + .05 : .62;
+const RECOIL = i => -.2 + .1 * Math.sin(i / 3), TAUT = i => lerp(.16, FALL.slope + .07, smooth(1, 11, i)), STEEP = i => i < 74 ? FALL.slope + .05 : .62;
 
 // It has found something to hold on to: itself. Plates LOOP[0] to LOOP[1] hang in half a ring, as far as a joint
 // bends, and its other end comes over from behind and closes it (F.ring, for whoever draws). In here he weighs least of all: one
@@ -73,7 +78,7 @@ const left = b => b.hooks.filter(h => !h.dead).length;
 const RIPPLE = { v: 3.6, wide: 1.15, high: 1.6, tell: .65 }, TIP = { tell: 1.05, stay: .9, r: 1.5 }, REST = 2.6;
 function* play(run, b) {
   const R = b.L.ramp; run.emit('gripOn', { x: b.focus.x, y: b.focus.y });
-  R.kick = i => { let y = 0; for (const h of b.hooks) if (h.sag) y -= h.sag * bump((i - (h.x - R.x0) / 4) / 2.2); if (b.ripple && !b.ripple.left) y += RIPPLE.high * bump((i - b.ripple.at) / RIPPLE.wide); return y; };
+  R.kick = i => { let y = 0; for (const h of b.hooks) if (h.sag) y -= h.sag * bump((i - (h.x - R.x0) / 4) / 2.2); if (b.ripple && !b.ripple.left) y += RIPPLE.high * smooth(FALL.flat + 1.2, FALL.flat - .5, b.ripple.at) * bump((i - b.ripple.at) / RIPPLE.wide); return y; };
   const fight = (function* () { yield* wait(3); for (let n = 0; ; n++) { if (left(b) > 3 || n % 2) yield* ripple(run, b); else yield* tip(run, b); yield* wait(REST - run.diagnosis * .15); } })();
   while (left(b)) { fight.next(); yield; }
   // Nothing. You wait to be carried up. It has counted, and it has decided.
@@ -114,6 +119,7 @@ function feel(run, b, dt) {
 // ---- the throw ----------------------------------------------------------------------
 export function throwArm(run, L) {
   const p = run.p, R = L.ramp, T = run.T, F = L.fall = { t: 0, s: 0, v: 0, st: 'loose', tight: 0, held: null, x0: R.x0, r: 0, P: R.P, end: R.end, stage: 'throw', far: 0, caught: 0, slams: 0, cab: null, loop: 0, g: FALL.g, hop: FALL.hop, ring: null };
+  for (const w of run.director?.waves || []) w.done = true; run.boss = null;      // whoever comes back at the crack isn't met by the five hooks again
   for (const f of T.floors) if (!f.plate || !R.P.includes(f.plate)) f.live = false; for (const b of T.blocks) b.live = false; T.rungs = []; T.bars = [];       // all that goes up with the cable
   for (const [a, n] of FALL.gaps) for (let i = 0; i < n; i++) R.P[a + i].cord = true;
   R.r = seat(R, p); R.loose = true; R.kick = i => 2.6 * bump((i - F.kink) / 2.4); F.kink = 44; shape(R, RECOIL, { rate: 1.5, lag: .003 }); run.arenaKill = -1e9; run.checkpoint = { x: p.x, y: L.grip.y + .1, i: THROWN };
@@ -138,7 +144,7 @@ function* bite(run, L, F, secs, told) {
   if (secs) { yield* wait(secs); loosen(run, L, F); }
 }
 // What floated near him comes down with everything else: somebody small, ahead of him.
-const lodge = (run, F, ...at) => { for (const k of at) run.addFoe('rider', 0, 0, { fall: true, plate: F.P[k] }); };      // somebody in the bends
+const lodge = (run, F, ...at) => { for (const k of at) run.addFoe('rider', 0, 0, { fall: true, home: F.P[k] }); };      // somebody in the bends
 function drop(run, F, n) { for (let i = 0; i < n; i++) { const q = F.P[Math.min(F.P.length - 1, F.r + 5 + i * 2)]; if (!q.cord) run.addFoe('mite', q.f.x0 + 2, q.f.y0 + 7 + i, { st: 'drop' }); } }
 function loosen(run, L, F) {
   const p = run.p; F.st = 'loose'; F.turn = ((F.turn || 0) + 1) % SHAPES.length; shape(L.ramp, SHAPES[F.turn], { rate: 1.1, lag: .008 }); run.emit('torn', { x: p.x, y: p.y }); run.shake(p.x, p.y, .5);
@@ -155,16 +161,16 @@ function* ride(run, L, F) {
   lodge(run, F, 34, 38); go('two'); yield* bite(run, L, F, FALL.bite); yield* patient(run, L, F, 38);
   // It has found something to hold on to. Itself.
   go('loop'); run.top = Infinity; run.hush = .001;      // from here on nothing pays, and no hint says what to do (ui/teach.js goes by run.hush)
-  for (const f of run.foes) if (!f.part && !f.dead) f.dead = f.lost = true; shape(L.ramp, RING, { rate: .85, lag: .004 }); L.view = 52; F.g = 3.4; F.hop = 7.6;
-  yield* until(F, LOOP[1] + 2, 16, t => { F.loop = smooth(.6, 2.4, t); });
-  go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 15); p.vy = FALL.hop; p.flat = .7; } } run.emit('spring', { x: run.p.x, y: run.p.y });
+  for (const f of run.foes) if (!f.part && !f.dead) f.dead = f.lost = true; shape(L.ramp, RING, { rate: 1.5, lag: .002 }); L.view = 44; F.g = 3.4; F.hop = 7.6;
+  yield* until(F, LOOP[1] + 2, 2.5, t => { F.loop = smooth(.2, 1.3, t); });      // with the three clicks: three and a half seconds in all. It's over before he has had enough of it
+  go('spring'); L.view = 22; yield* clicks(run, F); F.loop = 0; F.g = FALL.g; F.hop = FALL.hop; loosen(run, L, F); { const p = run.p; if (p.st === 'air') { p.vx = Math.max(p.vx, 20); p.vy = FALL.hop; p.flat = .7; } } run.emit('spring', { x: run.p.x, y: run.p.y });
   // The last one only comes when he's over the last hole.
   yield* patient(run, L, F, 72);
   go('three'); yield* bite(run, L, F, 0); F.last = true; shape(L.ramp, STEEP, { rate: .5, lag: .001 });
   while (F.stage !== 'up') yield;
 }
 // Where the numbers should be by now: they wait for him, and they never run out.
-const mark = (F, r) => FALL.from + (FALL.marks - 1) * FALL.every * clamp((r - 12) / 74, 0, 1);
+const mark = (F, r) => FALL.from + (FALL.marks - 1) * FALL.every * clamp((r - 12) / (FALL.plates - 16), 0, 1);
 
 export function stepFall(run, L, input, dt) {
   const F = L.fall, R = L.ramp, p = run.p; F.t += dt; F.script.next();
@@ -174,22 +180,28 @@ export function stepFall(run, L, input, dt) {
   if (F.st !== 'bite') { drift(p, dt, F); for (const f of run.foes) if (!f.dead && !f.part && !f.on && !f.fly) f.vy = Math.max(f.vy + 48 * dt, -4); for (const c of run.pickups) if (!c.cap) c.vy += 40 * dt; }
   if (F.loop) ring(R, F); else F.ring = null;
   if (p.hp < 2 && p.st !== 'down') p.hp = 2;
-  slam(run, F); hang(run, F, R, dt); lift(run, L, F, dt); L.exit.x = F.cab ? F.cab.x : F.end.x; L.exit.y = F.end.y;
+  slam(run, F); hang(run, F, R, input, dt); lift(run, L, F, dt); L.exit.x = F.cab ? F.cab.x : F.end.x; L.exit.y = F.end.y;
 }
 // Nothing weighs much: the hop he knows, about as high, three times as long.
 function drift(p, dt, F) { if (p.st !== 'air' || p.dive || p.caught) return; p.vy = Math.min(p.vy, F.hop) + ((p.vy > 0 ? TUNE.gravity : TUNE.gravity * 1.12) - F.g) * dt; }
 export function driftPush(L, fake, dt) { const F = L.fall; if (F && F.st !== 'bite') drift(fake.p, dt, F); }
 // Not on his feet when the hooks bit: flat on the plates, and up again. It costs him the second he'd have run in, nothing else.
 function slam(run, F) { const p = run.p; if (!F.slam) return; if (F.st !== 'bite' || p.st === 'recover' || p.caught) F.slam = false; else if (p.on) { F.slam = false; F.slams++; p.vx = 0; p.hurtT = .55; p.grace = Math.max(p.grace, .7); run.emit('armSlam', { x: p.x, y: p.y }); run.shake(p.x, p.y, .5); } else p.vy = Math.min(p.vy, -26); }
-// One of its hooks has him by the boot, finds out he isn't the cable, and puts him back.
-function hang(run, F, R, dt) {
-  const p = run.p, y = R.P[F.r].f.y0;
+// One of its hooks has him by the boot, finds out he isn't the cable, and puts him back: two steps from the edge,
+// so that he can run up to it. The second time he misses the same hole it carries him across. A jump he asked
+// for in there comes as soon as it opens. It's slower about it every time.
+const CATCH = [1.25, 1.6, 2];
+function hang(run, F, R, input, dt) {
+  const p = run.p, P = R.P, y = P[F.r].f.y0;
   if (!F.held && p.st === 'air' && p.y < y - 6.5) {
-    let k = F.r; while (k > 0 && (R.P[k].cord || R.P[k].f.x1 > p.x + 1)) k--; F.held = { t: 0, x: p.x, y: p.y + 1.7, k }; F.caught++; run.emit('hookBoot', { x: p.x, y: p.y });
+    let k = F.r; while (k > 0 && (P[k].cord || P[k].f.x1 > p.x + 1)) k--; let hole = k; while (hole < P.length && !P[hole].cord) hole++;
+    const at = hole < P.length && hole - k < 5, again = at && F.missed === hole; F.missed = at && !again ? hole : null;
+    if (again) { k = hole; while (P[k].cord) k++; k++; } else if (at) k = Math.max(0, Math.min(k, hole - 3));
+    F.held = { t: 0, for: again ? CATCH[2] : CATCH[Math.min(F.caught, CATCH.length - 1)], x: p.x, y: p.y + 1.7, k, over: again, jump: 0 }; F.caught++; run.emit('hookBoot', { x: p.x, y: p.y, over: again });
   }
-  const h = F.held; if (!h) return; h.t += dt; const k = smooth(.3, 1.1, h.t), f = R.P[h.k].f;
+  const h = F.held; if (!h) return; h.t += dt; const k = smooth(.3 + .5 * (h.for - CATCH[0]), h.for - .15, h.t), f = P[h.k].f; if (input?.jump && !h.down) h.jump = h.t; h.down = !!input?.jump;
   p.caught = { x: lerp(h.x, (f.x0 + f.x1) / 2, k), y: lerp(h.y, (f.y0 + f.y1) / 2 + 2.7, k) }; h.at = p.caught;
-  if (h.t > 1.25) { p.caught = null; p.vx = p.vy = 0; p.air = p.airDash = 1; F.held = null; }
+  if (h.t > h.for) { p.caught = null; p.vx = p.vy = 0; p.air = p.airDash = 1; F.held = null; if (h.jump > .35) { p.buffer = TUNE.buffer; p.coyote = .1; } }
 }
 
 // ---- the lift -----------------------------------------------------------------------
@@ -199,18 +211,18 @@ function hang(run, F, R, dt) {
 // signs, go: how long he has stood there. Hurting it sets that back. fall: how long he sees the arm go down before the lift goes up.
 export const LET = { signs: [2.5, 5], go: 9, back: 2, fall: 2.8 };
 function cabin(run, L) {
-  const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), up: 0, v: 0, t: 0, wait: 0, sign: 0, let: null }, off = (r, f) => { f.dead = true; c.let ||= 'shot'; r.emit('hookOff', { x: f.x, y: f.y, f, let: c.let }); };
+  const c = { x: 0, y: 0, f: run.T.addDriven('floor', { x0: 0, x1: 1, y0: -999, y1: -999, cab: true }), wall: run.T.addDriven('block', { x0: 0, x1: 1, y0: -999, y1: -998, slick: true }), up: 0, v: 0, t: 0, wait: 0, sign: 0, let: null }, off = (r, f) => { f.dead = true; c.let ||= 'shot'; r.emit('hookOff', { x: f.x, y: f.y, f, let: c.let }); };
   c.hook = run.addFoe('part', 0, 0, { hook: true, cab: true, w: 1.6, h: 1.8, hw: .8, hp: 40, touch: 0, weak: true, ghost: true, points: 0, heat: 0, onHit: (r, f) => { c.wait = Math.min(c.wait, LET.back); if (f.hp <= 0) off(r, f); } });      // not a kill: no points, no chain
   c.off = off; return c;
 }
 function lift(run, L, F, dt) {
-  const c = F.cab, p = run.p; if (!c) return; const a = F.end; c.x = a.x + 2; c.y = a.y - .1; run.T.place(c.f, c.x - 2, c.y, c.x + 1.9, c.y);
+  const c = F.cab, p = run.p; if (!c) return; const a = F.end; c.x = a.x + 2; c.y = a.y - .1; run.T.place(c.f, c.x - 2, c.y, c.x + 1.9, c.y); run.T.place(c.wall, c.x + 1.5, c.y - 3, c.x + 4.5, c.y + 40);      // it has a back wall: nobody runs through it any more
   if (!c.hook.dead) {
     const h = c.hook, on = p.on === c.f; h.x = c.x; h.y = c.y + 4.4; h.ghost = !on; if (on) c.wait += dt;
     const n = LET.signs.filter(t => c.wait > t).length; if (n > c.sign) run.emit('handSign', { x: h.x, y: h.y, n }); c.sign = n;
     if (on && c.wait > LET.go) { c.let = 'go'; c.off(run, h); }
   }
-  if (c.hook.dead) { F.stage = 'up'; F.st = 'loose'; c.t = 0; run.taken = true; run.flags.let = c.let; for (const q of F.P) q.f.live = false; run.emit('liftOff', { x: c.x, y: c.y, let: c.let }); }
+  if (c.hook.dead) { F.stage = 'up'; F.st = 'loose'; c.t = 0; run.taken = true; run.flags.let = c.let; for (const q of F.P) q.f.live = false; for (const f of run.foes) if (!f.dead) f.dead = f.lost = true; run.emit('liftOff', { x: c.x, y: c.y, let: c.let }); }
 }
 // The arm falls away under him (F.P stays as it was, whoever draws lets it fall by F.cab.t). Then up, past
 // everything, slowly past the disc, and out of the storm.

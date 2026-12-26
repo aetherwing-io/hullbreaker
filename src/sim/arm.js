@@ -11,7 +11,7 @@ export const line = (x, n = 0) => 5 + SLOPE * Math.min(x, TOP) + PITCH * n;
 export const ARM = { feel: .12, tell: 1.05, swing: .9, hold: 3.4, sink: 1.6, hook: 13 };
 // Hooks that feel you hold a rail under the road. The numb ones, the ones to shoot, hold one over it, in
 // everybody's reach: like the five at the end.
-const NEAR = 55, sit = s => s.o.numb ? 2.5 : -2.2;
+const NEAR = 55, sit = s => s.o.numb ? 2.5 : -3.8;
 
 // How much of the way each place goes, so that the arm stays in one piece: nothing at the ends, all of it in the middle. A tip hangs free.
 export const share = (s, x) => { const u = (x - s.x0) / (s.x1 - s.x0); return u < 0 || u > 1 ? 0 : (s.o.tip ? 1 : smooth(0, .36, u)) * smooth(1, .64, u); };
@@ -51,18 +51,25 @@ export function stepArms(run, L, dt) {
     else if (s.st === 'up') { if (s.o.numb || s.o.tip) s.t = 0; click(s, s.t - ARM.hold + ARM.tell); if (s.t > ARM.hold) to('sink'); }      // three clicks before it goes down again, too
     else if (s.st === 'sink') { s.k = 1 - smooth(0, 1, Math.min(1, s.t / ARM.sink)); if (s.t >= ARM.sink) to('rest'); }
   }
-  L.spans.forEach((s, i) => { if (s.k !== was[i]) take(p, s, was[i], L.plates); });
+  L.spans.forEach((s, i) => { if (s.k !== was[i]) take(run, s, was[i], L.plates); });
   for (const q of L.plates) if (q.s && Math.abs(q.x0 - p.x) < NEAR) run.T.place(q.f, q.x0, height(q.n, q.s, q.x0), q.x1, height(q.n, q.s, q.x1));
+  ride(run);
   for (const s of L.spans) if (Math.abs(s.x0 - p.x) < NEAR + 30) for (const h of s.hooks) h.y = height(s.n, s, h.x) + sit(s);
 }
-// A piece that moves takes RIG along, also when it comes up under his boots while he's in the air: it never passes
+// Red carries, always. A piece that moves takes RIG along, and everybody else, also when it comes up under his boots while he's in the air: it never passes
 // through him. And the spot he'd be put back on after a fall moves with it, or he'd be put back into thin air.
 // Measured on the plates: they're straight, and lie up to half a metre under the curve.
-function take(p, s, was, plates) {
-  const at = (x, k) => { const q = plates.find(q => q.s === s && x >= q.x0 && x <= q.x1), now = s.k; s.k = k; const y = q ? lerp(height(s.n, s, q.x0), height(s.n, s, q.x1), (x - q.x0) / (q.x1 - q.x0)) : height(s.n, s, x); s.k = now; return y; }, on = x => x > s.x0 && x < s.x1, q = p.safe;
+function take(run, s, was, plates) {
+  const at = (x, k) => { const q = plates.find(q => q.s === s && x >= q.x0 && x <= q.x1), now = s.k; s.k = k; const y = q ? lerp(height(s.n, s, q.x0), height(s.n, s, q.x1), (x - q.x0) / (q.x1 - q.x0)) : height(s.n, s, x); s.k = now; return y; }, on = x => x > s.x0 && x < s.x1, p = run.p, q = p.safe;
   if (on(q.x)) { const a = at(q.x, was); if (Math.abs(q.y - a) < 1.6) q.y += at(q.x, s.k) - a; }
-  if (on(p.x) && p.st === 'air' && !p.caught && p.y >= at(p.x, was) - .05) { const y = at(p.x, s.k); if (p.y < y) { p.y = y + .002; p.vy = Math.min(p.vy, 0); } }
+  for (const b of loose(run)) if (on(b.x) && b.y >= at(b.x, was) - .05) lift(b, at(b.x, s.k));
 }
+// Whoever is in the air just now, and can be carried. And up he goes, if the road has come up past his feet.
+export const loose = run => [run.p, ...run.foes].filter(b => !b.on && !b.caught && (b === run.p ? b.st !== 'recover' && b.st !== 'down' && b.st !== 'rungs' : !b.dead && !b.part && !b.fly));
+// Whoever stands on a plate goes where the plate goes under HIS feet. The terrain moves him by its middle
+// (sim/body.js, next step), and one that tips as it moves would leave him inside it, and he'd fall through.
+export const ride = run => { for (const b of [run.p, ...run.foes]) { const f = b.on; if (f?.plate && f.live && (f.dx || f.dy)) b.y = run.T.height(f, b.x + f.dx) - f.dy; } };
+export const lift = (b, y) => { if (b.y < y) { b.y = y + .002; b.vy = Math.min(b.vy, 0); } };
 // Whoever else stands on it when somebody makes it go.
 function shakeOff(run, s) {
   for (const f of run.foes) if (!f.part && !f.dead && f.on?.plate?.s === s && f.jolt !== false) { f.on = null; f.vy = 17; f.vx = (f.x < (s.x0 + s.x1) / 2 ? -1 : 1) * 7; f.stun = 1.2; }

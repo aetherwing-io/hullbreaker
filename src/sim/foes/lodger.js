@@ -43,14 +43,15 @@ export const lodger = {
         if (near && Math.abs(s.dx) > .8) f.dir = Math.sign(s.dx);
         if (!room(T, f, f.dir, .75)) { if (near) { f.vx = damp(f.vx, 0, 14, dt); } else { f.dir = -f.dir; f.vx = 0; } } else f.vx = damp(f.vx, f.dir * v, 7, dt);
         stay(T, f, dt); if (!f.on) { to(f, 'drop'); return; }
-        if (near && f.cool < 0 && reach(s) && !calm(run) && turn(run, f)) { to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); }
+        if (near && f.cool < 0 && reach(s) && !calm(run) && turn(run, f)) { rear(run, f); }
         return;
       }
       // The tell: up on its back legs, claw open, eyes lit.
       case 'rear': f.vx = damp(f.vx, -f.dir * .8, 8, dt); stay(T, f, dt);
-        if (f.stT > (f.again ? .36 : .46 - n * .1)) { const t = clamp(s.d / 14, .32, .62), q = predict(run, t), d = q.x - f.x; f.dir = Math.sign(d) || f.dir; f.vx = clamp(d / t, -15, 15); f.vy = clamp((q.y - f.y) / t + G * t / 2, 3, 18); f.on = null; f.y += .02; to(f, 'lunge'); run.emit('lunge', { x: f.x, y: f.y, f }); }
+        if (f.beneath) knocks(run, f, dt);
+        if (f.stT > (f.again ? .36 : .46 - n * .1) + (f.beneath ? .5 : 0)) { const R = f.beneath, t = clamp((R ? hypot(R.x - f.x, R.y - f.y) : s.d) / 14, .32, .62), q = R ? { x: R.x, y: R.y + .8 } : predict(run, t), d = q.x - f.x; f.dir = Math.sign(d) || f.dir; f.vx = clamp(d / t, -15, 15); f.vy = clamp((q.y - f.y) / t + G * t / 2, 3, 18); f.on = null; f.y += .02; to(f, 'lunge'); run.emit('lunge', { x: f.x, y: f.y, f }); }
         return;
-      case 'lunge': drop(T, f, dt); if (f.on || f.stT > 1.6) { f.vx = 0; const more = f.skin === 'lamp' && !f.again && f.on && s.sees && reach(s) && !calm(run); f.again = more; if (more) { f.dir = Math.sign(s.dx) || f.dir; to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); } else { done(f); to(f, 'stuck'); } run.emit('clank', { x: f.x + f.dir * .6, y: f.y, f, v: .8 }); } return;
+      case 'lunge': drop(T, f, dt); if (f.on || f.stT > 1.6) { f.vx = 0; const more = f.skin === 'lamp' && !f.again && f.on && s.sees && reach(s) && !calm(run); f.again = more; if (more) { f.dir = Math.sign(s.dx) || f.dir; rear(run, f); } else { done(f); to(f, 'stuck'); } run.emit('clank', { x: f.x + f.dir * .6, y: f.y, f, v: .8 }); } return;
       case 'stuck': f.vx = 0; stay(T, f, dt); if (!f.on) { to(f, 'drop'); return; } if (f.stT > 1.05 - n * .3) { f.cool = .9 - n * .4; to(f, 'walk'); } return;
 
       case 'shut': {
@@ -70,7 +71,7 @@ export const lodger = {
         return;
       }
       // Out it comes, and it hasn't forgotten who that was.
-      case 'peek': f.vx = 0; stay(T, f, dt); f.dir = Math.sign(s.dx) || f.dir; if (f.stT > .3) { if (s.sees && reach(s) && !calm(run) && turn(run, f)) { to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f }); } else to(f, 'walk'); } return;
+      case 'peek': f.vx = 0; stay(T, f, dt); f.dir = Math.sign(s.dx) || f.dir; if (f.stT > .3) { if (s.sees && reach(s) && !calm(run) && turn(run, f)) { rear(run, f); } else to(f, 'walk'); } return;
       // Fire under a pot. Out it comes, hopping.
       case 'cooked': if (f.on) { f.vy = 5; f.vx = f.dir * -1.5; f.on = null; f.y += .02; } drop(T, f, dt); if (f.stT > 1.5) to(f, 'walk'); return;
 
@@ -82,6 +83,19 @@ export const lodger = {
     }
   },
 };
+// Up on its back legs. If you're standing on a roof over its head it comes through that, and it knocks
+// first: twice, from below, and each time the roof bulges higher under your feet. It hears where you
+// walk, until the second knock. After that it has made up its mind, and one step is enough.
+function rear(run, f) {
+  const p = run.p, o = p.on; to(f, 'rear'); run.emit('rear', { x: f.x, y: f.y + 1, f });
+  f.beneath = o && o !== f.on && p.y > f.y + 1.2 && run.T.floors[o.id] === o ? { o, x: p.x, y: p.y, n: 0, u: 0 } : null;
+}
+function knocks(run, f, dt) {
+  const R = f.beneath, p = run.p, at = clamp((f.stT - .1) / .8, 0, 1);
+  if (R.n < 2 && p.on === R.o) { R.x = clamp(damp(R.x, p.x, 14, dt), R.o.x0 + R.o.px + .5, R.o.x1 + R.o.px - .5); R.y = run.T.height(R.o, R.x); }
+  if (R.n < 2 && f.stT > .14 + R.n * .3) { R.n++; run.emit('clank', { x: R.x, y: R.y, f, v: .35 + R.n * .2 }); run.shake(R.x, R.y, .05 + R.n * .05); }
+  R.u = at;
+}
 // Near enough for a leap: across, up a step, or down on your head.
 const reach = s => Math.abs(s.dx) < 9 && s.above > -7 && s.above < 4;
 const soft = f => f.bare || ['lunge', 'stuck', 'cooked', 'drop'].includes(f.st);

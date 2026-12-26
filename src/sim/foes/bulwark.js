@@ -20,6 +20,7 @@ export const bulwark = {
   init(run, f, o) {
     f.hw = HEAVY.w; f.shield = SHIELD * (1 + run.diagnosis * .15); f.full = f.shield; f.cool = 1; f.turnT = 0; f.press = 0; f.recoil = 0; f.on = null;
     f.guard = (r, q, at, els, dmg = 4) => block(r, q, at, els || 'R', dmg);
+    f.shieldAt = () => covers(f) ? f.x + f.dir * 1.05 : null;   // where it stands: fire breaks on it
     if (f.asleep) f.dir = Math.sign(f.asleep); to(f, o.st || 'drop');
   },
   onDie(run, f) { done(f); },
@@ -104,9 +105,9 @@ function fall(T, f, dt) { f.vy = Math.max(f.vy - HEAVY.g * dt, -28); move(T, f, 
 // Metres of deck beyond him in the direction we're pushing.
 function space(T, x, y, dir) { for (let d = .5; d < 9; d += .5) { if (T.solid(x + dir * d, y + .8)) return d; const g = T.ground(x + dir * d, y + .6, 0); if (!g || y - g.y > 1.6) return d; } return 9; }
 
+const covers = f => f.shield > 0 && !(f.st === 'turn' && f.swing > .2 && f.swing < .8);
 function block(run, f, at, els, dmg) {
-  if (f.shield <= 0 || at.blast || els === 'A') return false;
-  if (f.st === 'turn' && f.swing > .2 && f.swing < .8) return false;
+  if (!covers(f) || at.blast || els === 'A') return false;
   const v = hypot(at.vx, at.vy) || 1, front = (at.x - f.x) * f.dir > -.15 || at.vx * f.dir < -v * .5, above = at.vy < -v * .72 || at.y > f.y + f.h * .93 && at.vy < 0;
   if (!front || above || at.vx * f.dir > 0) return false;
   if (!f.dozy) f.asleep = 0; f.shield -= dmg * .19 * (els.includes('A') ? 1.6 : 1); f.recoil = Math.min(1, f.recoil + .16); f.flashS = .07;

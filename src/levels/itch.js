@@ -109,7 +109,7 @@ export function itch() {
     .item(24.6, b + 13, '?').item(24, b - 6.6, '?', { heal: 1 })
     .wave([8, b, 26, b + 10], [['mast', 37.4, b + 6.7, { post: 1 }], ['ywing', 26, b + 14]])
     
-    .wave([22, b + 5, 48, b + 16], [['killer', 45, b + 19.2, { mode: 'watch' }]]);
+    .wave([-1, b - 2, 9.6, b + 8], [['killer', 12.4, b + 1.5, { mode: 'first' }]]);   // the first try at making one of you. It falls, and shows you that these plates don't hold
 
   // 8. It has noticed.
   handArena(L, b + 19);

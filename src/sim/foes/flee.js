@@ -1,5 +1,6 @@
 import { clamp, damp, lerp } from '../../core/math.js';
 import { move } from '../body.js';
+import { replay, flail } from './killer.tries.js';
 
 // Who else is running down his back (SHOCK). Nobody in here fights. An act takes the place of
 // a creature's own mind (f.flees, see stepFoes): it moves f, and picks from the states its body
@@ -28,6 +29,22 @@ export function hug(run, f, dt) {
   const out = f.wide + (f.slip || 0); f.x = s.x + c * f.r + q * out; f.y = s.y + q * f.r - c * out; f.up = a - Math.PI / 2;
   put(f, s.st === 'lies' ? 'dangle' : 'hug'); f.fright = damp(f.fright || 0, s.st === 'down' ? 1 : s.st === 'lies' ? .35 : clamp(1.3 - (s.x - run.p.x) / 26, 0, .5), 6, dt);
   if (s.st === 'lies') f.slip = damp(f.slip || 0, .28, 1.6, dt);   // his grip isn't what it was
+}
+
+// ---- the bad copy ------------------------------------------------------------
+// "I kept the others." One of Killer T's tries, both arms on the same side. It does what RIG did,
+// exactly, half a second later. At the first gap that has to be flown he leaps as everything drops.
+// It leaps too, and sails along behind him, very sure of itself. Then comes the blow, everything
+// weighs something again, and he is across and it isn't.
+const LATE = .6, HANG = .45;
+export function late(run, f, dt) {
+  const p = run.p, b = f.b, L = run.level, gap = L.legs[1]; f.cueT += dt; if (f.cue === 'fell') { if (f.cueT < HANG) { f.vx = f.vy = b.vx = b.vy = b.spin = 0; b.stT += dt; b.dir = b.aimDir = f.dir = p.x > b.x ? 1 : -1; const to = Math.atan2(p.y - b.y, p.x - b.x); b.aim = f.look = b.aim + Math.atan2(Math.sin(to - b.aim), Math.cos(to - b.aim)) * Math.min(1, 14 * dt); return; } b.vx = damp(b.vx, .6, 5, dt); flail(run, f, dt); return; }   // it takes a moment to notice, and looks after him
+  const heard = replay(run, f, LATE); if (!f.cue) { f.deep = 1; if (heard && L.falls > 0 && L.due === null) cue(f, 'on'); return; }   // the first drop is his alone
+  f.deep = Math.max(0, f.deep - dt / .4);
+  // He's standing still, and it has caught up? Then it stops a little short of him: one doesn't stand in the original.
+  f.shy2 = damp(f.shy2 || 0, clamp(2.8 - Math.abs(p.x - b.x), 0, 2.8), 6, dt); if (f.shy2 > .02) { b.x -= f.shy2; const g = b.on && run.T.ground(b.x, b.y + 1, 0); if (g) b.y = g.y; f.x = b.x; f.y = b.y; }
+  // Out over the gap, as long as nothing weighs anything, and never as far as the other side.
+  if (b.x > gap.edge - .3 && (!adrift(run) || b.x > gap.to - 1.6)) { cue(f, 'fell'); b.vx = clamp(b.vx, 0, 4); b.vy = Math.min(b.vy, 0); run.emit('ktCut', { x: b.x, y: b.y, f }); }   // it would like to jump once more. The sound of it breaks off
 }
 
 // ---- the hound ---------------------------------------------------------------
@@ -67,15 +84,15 @@ export function brink(run, f, dt) {
   // The end of the tail. This time it's there before him, and leaves him the edge. It looks at the
   // gap, it looks at him. He jumps, and time runs slow. Well then.
   const L = run.level, e = L.tip.x - 5.4; if (f.cue === 'heel' && L.tip.x - f.x < 15 && (f.on || !adrift(run))) { cue(f, 'verge'); f.stay = 0; }
-  if (L.off && f.cue !== 'last' && f.cue !== 'after') { if (f.cue === 'lost') { f.x = p.x - 11; f.vx = 17; } f.stay = f.cue === 'verge' ? .1 : 0; cue(f, 'last'); }
+  if (L.off && f.cue !== 'last' && f.cue !== 'after') { if (f.cue === 'lost') { f.x = p.x - 11; f.vx = 17; } f.stay = f.cue === 'verge' ? .1 : 0; cue(f, 'last'); run.flags.hound = 'alive'; }   // wherever it is by now: it goes after him, and it's there in the morning
   if (f.cue === 'verge' || f.cue === 'last' || f.cue === 'after') f.d = damp(f.d, f.cue === 'verge' && Math.abs(p.x - f.x) < 3.4 ? -3.2 : -.7, 4, dt);   // out of the dust: this has to be seen. But he runs past in front
  
   if (f.cue === 'verge' || f.cue === 'last') {
     // Wherever he stops, it sits half a length away, on the side with more room: out at the edge if he hangs back, behind him if he's there himself.
-    const at0 = p.x - L.tip.x; if (at0 > -4.3) f.behind = true; else if (at0 < -5) f.behind = false; const room = f.cue !== 'verge' ? f.x : f.behind ? L.tip.x + clamp(at0 - 4.8, -7.6, -5.4) : L.tip.x + clamp(at0 + 4.8, -5.4, -1.9);
-    f.row = false; f.goal = null; f.vx = f.x < room - .05 ? Math.min(22, 4 + (room - f.x) * 14) : f.x > room + .05 && f.on ? -9 : 0; f.x = f.vx < 0 ? Math.max(room, f.x + f.vx * dt) : Math.min(room > f.x ? room : f.x, f.x + f.vx * dt); const q = track(run, f); if (f.y > q.y + .15) { f.on = null; f.vy = Math.max(f.vy - G * dt, -34); f.y = Math.max(q.y, f.y + f.vy * dt); put(f, 'vault'); return; } f.y = q.y; f.vy = 0; f.on = q.o; if (f.x > e - 2.6) f.stay += dt;
+    const at0 = p.x - L.tip.x; if (at0 > -4.3) f.behind = true; else if (at0 < -5) f.behind = false; const room = f.cue !== 'verge' ? Math.max(f.x, e) : f.behind ? L.tip.x + clamp(at0 - 4.8, -7.6, -5.4) : L.tip.x + clamp(at0 + 4.8, -5.4, -1.9);
+    f.row = false; f.goal = null; f.vx = f.x < room - .05 ? Math.min(22, 4 + (room - f.x) * 14) : f.x > room + .05 && f.on ? -9 : 0; f.x = f.vx < 0 ? Math.max(room, f.x + f.vx * dt) : Math.min(room > f.x ? room : f.x, f.x + f.vx * dt); const q = track(run, f); if (f.y > q.y + .15) { if (f.cue === 'last' && f.cueT > .55) { f.on = null; cue(f, 'after'); return; } f.on = null; f.vy = Math.max(f.vy - G * dt, -34); f.y = Math.max(q.y, f.y + f.vy * dt); put(f, 'vault'); return; } f.y = q.y; f.vy = 0; f.on = q.o; if (f.x > e - 2.6 || f.cue === 'last' && f.cueT > .3) f.stay += dt;
     const gap = f.cue === 'last' ? f.stay < .1 : f.stay % .95 < .5, him = !gap && f.cue === 'verge' && p.x < f.x - .5; f.dir = him ? -1 : 1; f.gaze = gap ? look(f, e + 4, f.y - 4) : null; put(f, f.vx > 6 ? 'go' : him ? '' : f.cue === 'last' && f.stay > .2 ? 'gather' : 'stalk');
-    if (f.cue === 'last' && f.stay > .27) { f.on = null; f.vx = 19; f.vy = 9; put(f, 'vault'); run.emit('hop', { x: f.x, y: f.y, f }); cue(f, 'after'); run.flags.hound = 'alive'; } return;
+    if (f.cue === 'last' && f.stay > .27) { f.on = null; f.vx = 19; f.vy = 9; put(f, 'vault'); run.emit('hop', { x: f.x, y: f.y, f }); cue(f, 'after'); } return;
   }
   if (f.cue === 'after') {   // beside him, a little behind and above, rowing for all it's worth
     const u = Math.min(1, f.cueT / .5), vx = (p.x - (f.hx ?? p.x)) / dt, vy = (p.y - (f.hy ?? p.y)) / dt; f.hx = p.x; f.hy = p.y;   // how he really moves: the level carries him here

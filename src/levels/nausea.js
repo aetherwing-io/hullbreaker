@@ -284,7 +284,7 @@ function acid(run, L, dt) {
   const a = L.pools[i].y; (run.tide ||= { y: a, v: 0, surge: 0 }).y = a; run.tide.v = 0; run.tide.max = a;   // the engine burns and throws you, and the bot keeps clear
   // Whoever falls in is gone, and so is whoever sits still while it climbs over them. The fish live here.
   for (const f of run.foes) if (!f.part && !f.dead && f.y < L.pools[run.path.face(f.x).i].y - .5 && (!f.fly && f.vy < 0 || f.k === 'phage' && L.pools[run.path.face(f.x).i].y > f.y + 1)) { f.dead = f.lost = true; run.emit('acidEat', { x: f.x, y: L.pools[run.path.face(f.x).i].y, k: f.k }); }
-  for (const c of run.pickups) if (!c.cap && !c.heal) { const y = L.pools[run.path.face(c.x).i].y + .5; if (c.y < y) { c.y = y; c.vy = Math.max(c.vy, 2.5); if (c.loose) c.seek = true; } }   // a cell you lost doesn't lie about in there behind the furniture: it spits that back as well
+  for (const c of run.pickups) if (!c.cap && !c.heal) { const y = L.pools[run.path.face(c.x).i].y + .5 + .1 * Math.sin(c.t * 2.6); if (c.y < y) { c.y = y; c.vy = Math.max(c.vy, 0); if (c.loose) c.seek = true; } }   // a cell you lost doesn't lie about in there behind the furniture: it spits that back as well
 }
 // It can't stand the taste of you. It spits you on to the nearest firm thing, leaning the way
 // you're steering, never straight up over the hole you fell in. Half a second, then you fly yourself.
@@ -360,8 +360,6 @@ function step(run, input, dt) {
   // On a second try nobody sits right beside you.
   if (!run.director.homes && run.checkpoint.i >= 0) for (const w of run.director.waves) if (w.foes) w.foes = w.foes.filter(q => q[0] !== 'lodger' || Math.abs(q[1] - p.x) > 7 || Math.abs(q[2] - p.y) > 3);
   settle(run); visitors(run, L, dt); gulls(run, L, dt); p.fell = p.vy;
-  // The line that reels you in after fifteen metres of falling isn't needed where there's a floor to land on.
-  if (!run.boss) { let low; if (p.y < p.safe.y - 8) { const g = T.ground(p.x, p.y, .5); if (g && g.y > L.pools[run.path.face(p.x).i].y) low = g.y - 2; } run.arenaKill = low; }
   // Down out of the mouth, all the way, on to what's left of a pier. Everything near by feels it.
   if (!L.landed && !run.arrival) { if (run.checkpoint.i >= 0 || run.time > 4) L.landed = true; else if (p.on) { L.landed = true; run.emit('plunge', { x: p.x, y: L.pools[0].y }); run.shake(p.x, p.y, .6); for (const q of L.floats) if (q.i === 0 && q.f.x0 < p.x + 26) q.vy -= 3.4; } }
   // The beat.

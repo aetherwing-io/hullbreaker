@@ -171,7 +171,7 @@ function begin(run, L) {
   L.walls = L.road.filter((f, i) => i && f.x0 - L.road[i - 1].x1 > 2).flatMap(f => { const deep = WALL[L.parts.find(q => f.x0 >= q.x0 - .1 && f.x0 < q.x1 - .1)?.name]; if (!deep) return []; const y1 = Math.min(f.y0, f.y0 + (f.y1 - f.y0) * .7 / (f.x1 - f.x0)) - .04, b = T.addDriven('block', { x0: f.x0 + .02, x1: f.x0 + .7, y0: f.y0 - deep, y1 }); b.of = f; return [b]; });
   if (run.flags.shockRun) run.flags.shockOnce = true; run.flags.shockRun = true; L.lead = 0; L.ahead = false;
   L.lash = L.road.filter(f => f.whip); for (const f of L.lash) { f.b0 = f.y0; f.b1 = f.y1; } L.crack = 0;
-  if (p.x > 12) { while (L.legs[L.n].at || L.legs[L.n].edge < p.x) L.n++; L.falls = L.n; L.wake = p.x - 16; L.fv = 0; L.rest = run.time + .6; L.road.forEach(f => { if (f.x1 < L.wake) f.live = false; }); }
+  if (p.x > 12) { while (L.legs[L.n] && (L.legs[L.n].at || L.legs[L.n].edge < p.x)) L.n++; L.falls = L.n; L.wake = p.x - 16; L.fv = 0; L.rest = run.time + .6; L.road.forEach(f => { if (f.x1 < L.wake) f.live = false; }); }
 }
 // Where the road is, roughly, below or above x.
 export function line(L, x) { const S = L.slab; if (S && x > S.x0 && x < S.end + 5) return track(S, x); const R = L.road || L.floors; let a = R[0]; for (const f of R) { if (f.x0 > x) return a.x1 >= x ? a.y0 + (a.y1 - a.y0) * clamp((x - a.x0) / (a.x1 - a.x0), 0, 1) : a.y1 + (f.y0 - a.y1) * (x - a.x1) / (f.x0 - a.x1); a = f; } return a.y1; }

@@ -8,6 +8,7 @@ import { Ui } from './ui/ui.js';
 import { Sound } from './audio/sound.js';
 import { retell } from './audio/script.js';
 import { skip } from './ui/skip.js';
+import { FINALE } from './core/finale.js';
 
 document.documentElement.dataset.code = '1';   // the watchman in index.html can go home
 const q = new URLSearchParams(location.search);
@@ -20,10 +21,10 @@ const ui = new Ui(game);
 // from: true to retry at the checkpoint; 'next' to carry the run into a new level.
 // carry: what to walk in with otherwise (a restart keeps the guns it came with).
 function start(id, from, carry) {
-  levelId = id; const spent = run?.dawn && id !== ORDER[0];   // the last level is still standing there, but it's been through its ending
+  ahead = false; levelId = id; const spent = run?.dawn && id !== ORDER[0];   // the last level is still standing there, but it's been through its ending
   const keep = from ? { cells: run?.cells, score: run?.score, flags: run?.flags, heat: 0, seed: (run?.rng.s % 997) + 1, ...(from === 'next' ? { heat: run?.heat * .6, ...carry } : { from: run?.checkpoint }) } : { seed: +(q.get('seed') || 7), ...carry };
-  if (q.has('at')) { const [x, y] = q.get('at').split(',').map(Number); keep.from = { x, y, i: -1 }; }
-  if (q.has('cells')) keep.cells = q.get('cells').split('');
+  if (q.has('at') && from !== 'next' && !(from === true && run?.checkpoint.i >= 0)) { const [x, y] = q.get('at').split(',').map(Number); keep.from = { x, y, i: -1 }; }
+  if (q.has('cells') && !from) keep.cells = q.get('cells').split('');
   run = new Run(LEVELS[id](), keep);
   if (carry?.from && !footing(run, carry.from)) run = new Run(LEVELS[id](), { ...keep, from: undefined });
   warm(run);   // every enemy's map of the level, worked out before anyone moves
@@ -32,7 +33,7 @@ function start(id, from, carry) {
 }
 // From one level straight into the next, with no card and no black: run.ending.into names it. The last picture stays
 // on the glass, as a copy, until the new level has drawn its first; that takes a moment.
-let glass = null, into = null;
+let glass = null, into = null, ahead = false;
 function pass() {
   if (!into) { into = { to: run.ending.into }; glass ||= Object.assign(document.createElement('canvas'), { className: 'glass' }); glass.width = canvas.width; glass.height = canvas.height; glass.getContext('2d').drawImage(canvas, 0, 0); glass.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; canvas.after(glass); return; }
   if (into.on) { if (held()) return; if (view.fade < 1) { view.fade = 1; return; } into = null; glass.remove(); return; }   // no fading up either: it's a cut
@@ -93,6 +94,7 @@ function frame(now) {
 function beat(dt) {
   menu(); skip(run, input, dt); step(dt); if (mode === 'play' && !paused) view.pace(dt);
   const still = paused || held(); view.frame(run, still ? 0 : dt, mode); ui.frame(run, still ? 0 : dt); sound.frame(run, dt, mode); if (into || run?.ending?.into) pass();
+  if (FINALE && !ahead && mode === 'play' && levelId === 'sepsis' && run.flags.still) { ahead = true; view.mats.ahead('shock'); }   // the walk to the ear is long enough
 }
 
 // Automation: drive the game deterministically from tools/shot.mjs.

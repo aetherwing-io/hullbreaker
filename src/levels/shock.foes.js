@@ -1,9 +1,11 @@
-import { cast, hug, hound, stream, can, gust, nerves, line, peg, slip } from '../sim/foes/flee.js';
+import '../sim/foes/index.js';   // first: flee.js and the list of creatures need each other, and only this way round does it work
+import { cast, late, hug, hound, stream, can, gust, nerves, line, peg, slip } from '../sim/foes/flee.js';
 
 // Who runs with you in SHOCK. The road is in shock.js; this only puts people on it. Everything
 // hangs on the road's own edges and spires, so whoever moves those moves them too.
 // The rule: one at a time, one big gesture, read in half a second at full speed, beside the way
 // or above it, never in it. Nobody attacks. Everybody has his own trouble.
+//   the crown   one of Killer T's bad copies: everything he does, half a second late
 //   the neck    a hound that can't decide about a gap, and stays with you from there on;
 //               a bulwark who trusts a spire
 //   the spine   a lodger rolls past in its can, and then all the mites
@@ -19,6 +21,8 @@ export function people(L) {
   // The gaps that are only gaps: no leg breaks there, and nothing comes down across them.
   const gaps = F.slice(1).map((f, i) => ({ edge: F[i].x1, y: F[i].y1, to: f.x0 })).filter(g => g.to - g.edge > .5 && !wide.some(x => Math.abs(x - g.edge) < 1) && !L.spires.some(s => Math.abs(s.x - g.edge) < 3));
   const acts = [], add = (x, go, ahead = AHEAD) => acts.push({ x, go, ahead }), neck = gaps.filter(g => inside('neck', g.edge)), post = L.spires.findIndex(s => inside('neck', s.x)), leg = n => L.legs.find(l => inside(n, l.edge)), on = (T, x) => { const o = T.floors.find(f => f.road && x >= f.x0 && x <= f.x1); return o && { o, x, y: T.height(o, x) }; };
+  // Killer T's copy: with him from the first step, seen from the first blow on, and only as far as the first wide gap.
+  if (L.legs[1]) add(L.start.x, run => cast(run, 'killer', run.p.x, run.p.y, late, { deep: 1 }, { mode: 'body', v: 2 }), 60);
   if (neck[0]) add(neck[0].edge, run => hound(run, neck[0].edge - 2.1, neck[0].y + .8, { edge: neck[0].edge }));
   if (post >= 0) add(L.spires[post].x, run => cast(run, 'bulwark', 0, 0, hug, { spire: run.level.spires[post], r: 6.6, wide: 2.9, big: 1.55, shield: 0, full: 1 }));
   // The mites: from the start of the spine, where the small gaps come, so that they go over them like a wave.
@@ -38,7 +42,7 @@ export function people(L) {
   const tick = L.tick; let n = null;
   L.tick = function (run, dt) {
     tick?.call(this, run, dt);
-    if (n === null) { n = 0; while (acts[n] && acts[n].x < run.p.x + (acts[n].ahead ? 12 : 0)) n++; if (neck[0] && run.p.x > neck[0].edge) hound(run, run.p.x - 13, run.p.y - 26, { cue: 'lost', away: 1.6 }); }   // back at a checkpoint: whoever you'd passed is gone. The hound isn't
+    if (n === null) { n = 0; while (acts[n] && acts[n].x < run.p.x + (acts[n].ahead ? 12 : 0) && !(acts[n].x === L.start.x && run.p.x < L.start.x + 3)) n++; if (neck[0] && run.p.x > neck[0].edge) hound(run, run.p.x - 13, run.p.y - 26, { cue: 'lost', away: 1.6 }); }   // back at a checkpoint: whoever you'd passed is gone. The hound isn't
     while (acts[n] && acts[n].x - run.p.x < acts[n].ahead) acts[n++].go(run);
   };
   return L;

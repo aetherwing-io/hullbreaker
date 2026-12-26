@@ -51,6 +51,14 @@ export function stepBurns(run, dt) {
   }
 }
 // Push something small, without pushing it into a wall or round a corner.
+// Whoever carries the shield that stands between x0 and s, or nobody.
+export function behind(run, s, x0) {
+  for (const f of run.foes) {
+    const x = alive(f) ? f.shieldAt?.() : null; if (x == null || s.y < f.y - .1 || s.y > f.y + f.h + .1) continue;
+    if ((x0 - x) * f.dir > -.25 && (s.x - x) * f.dir < s.r * .45) return f;
+  }
+  return null;
+}
 export function shove(run, f, dx, dy = 0) {
   if (!light(f)) return;
   const x = f.x + dx;

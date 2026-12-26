@@ -121,7 +121,9 @@ const pace = run => (run.boss?.shell === 'ferry' ? .77 : .68) - run.diagnosis * 
 const fair = (T, fall = 0) => Math.max(T, .81 - fall);
 // It learns to aim where you're going: running straight on no longer does it, the mark is there first.
 const lead = run => run.p.vx * Math.min(.36, (run.boss?.shell === 'ferry' ? .12 : .24) + run.diagnosis * .05);
-const act = (run, b, k, floor) => { b.phase = k; b.since = b.t; b.floor = floor; b.purse = 45; run.emit('tenPhase', { k }); };
+// What's left for its next house can't be won in this one: the bar shows that part barred, with a padlock (see hud.js).
+const locks = b => { b.lock = b.floor > 1 && b.phase !== 'light' ? b.floor / b.max : 0; b.held = b.lock > 0 && b.hp <= b.floor + 1; };
+const act = (run, b, k, floor) => { b.phase = k; b.since = b.t; b.floor = floor; b.purse = 45; locks(b); run.emit('tenPhase', { k }); };
 const mark = (b, m) => { m.k = 0; b.marks.push(m); return m; };
 const unmark = (b, m) => { const i = b.marks.indexOf(m); if (i >= 0) b.marks.splice(i, 1); };
 const bareAt = (b, kind, k2 = 1) => { b.soft.kind = kind; b.soft.k2 = k2; };
@@ -689,7 +691,7 @@ function harm(run, b, n) {
   if (b.phase === 'bare') { n = Math.min(n, b.purse); b.purse -= n; }
   // The bar flashes for a step you can see, not for a trickle. So small hits are saved up into steps.
   b.due = (b.due || 0) + n; if (b.due < STEP && b.hp - b.due > b.floor) return;
-  b.hp = Math.max(b.floor, b.hp - b.due); b.due = 0; if (b.phase === 'light' && b.hp <= .01) b.hp = 0;
+  b.hp = Math.max(b.floor, b.hp - b.due); b.due = 0; if (b.phase === 'light' && b.hp <= .01) b.hp = 0; locks(b);
 }
 // Down to your last plates? Once an act, something useful floats up.
 function tend(run, b) {

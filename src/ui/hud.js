@@ -47,7 +47,7 @@ export class Hud {
     this.on = {}; this.show('armor', 4); this.show('gun', 4); this.show('tr', 4);
   }
   // A new try starts with a full bar, and the old one is gone at once: seeing it slide off at 40% gives false hope.
-  bar() { const s = this.boss.style; s.transition = 'none'; this.boss.className = 'boss'; this.lk = 0; this.hd = false; s.setProperty('--hp', 1); s.setProperty('--lag', 1); this.bk = 1; void this.boss.offsetWidth; s.transition = ''; }
+  bar() { const s = this.boss.style; s.transition = 'none'; this.boss.className = 'boss'; this.lk = 0; this.hd = false; s.setProperty('--hp', 1); s.setProperty('--lag', 1); this.bk = 1; this.nk = 1; this.nt = -1; void this.boss.offsetWidth; s.transition = ''; }
   // Everything is hidden unless it has just changed or still matters.
   show(k, t = 2.6) { this.on[k] = Math.max(this.on[k] || 0, t); }
 
@@ -127,8 +127,10 @@ export class Hud {
     if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.lag = 1; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
     if (!live) return;
     const k = clamp(b.hp / b.max, 0, 1);
-    if (k < this.bk - .002) kick(this.boss, 'hit');
-    this.bk = k; this.lag = k > this.lag ? k : damp(this.lag, k, 3, dt);
+    // Whatever he takes off it leaves a nick at the end of the bar, and small shots add up to a twitch of all of it.
+    if (k < this.nk && Math.abs(run.time - this.nt) > .08) { kick(this.boss, 'nick'); this.nt = run.time; } this.nk = k;
+    if (k < this.bk - .002) { kick(this.boss, 'hit'); this.bk = k; } else if (k > this.bk) this.bk = k;
+    this.lag = k > this.lag ? k : damp(this.lag, k, 3, dt);
     this.boss.style.setProperty('--hp', k); this.boss.style.setProperty('--lag', this.lag);
     // Health nobody can get at yet (b.lock, a share of the whole) is barred, with a padlock on it. b.held: you're down to it.
     const L = b.lock || 0; if (L !== this.lk) { this.lk = L; if (L) this.boss.style.setProperty('--lock', L); this.boss.classList.toggle('locked', L > 0); } if (!!b.held !== this.hd) this.boss.classList.toggle('held', this.hd = !!b.held);

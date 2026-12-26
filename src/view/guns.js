@@ -488,6 +488,8 @@ when('strayFlame', (v, e, run) => {
   });
 });
 when('mark', (v, e, run, fx) => { fx.burst(e.x, e.y, 4, ARC, 8, { life: .18, w: .04, g: 0 }); fx.light(fx.at(e.x, e.y, 1), WISP, 22, 7, .08); });
+// Teeth on a shell that's shut: grey chips, no light. Nothing went in.
+when('sawClank', (v, e, run, fx) => { fx.burst(e.x, e.y, 6, [.5, .47, .42], 7, { a: PI / 2, arc: 1.2, life: .4, w: .06 }); fx.smoke(e.x, e.y, 2, [.3, .28, .25], 1, { vy: 1.5, w: .22, op: .4, life: .4 }); });
 when('sawSpring', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, .2), .3, 1.5, VIO_HOT, .18); fx.burst(e.x, e.y, 9, GOLD, 15, { a: e.a + PI, arc: .7, life: .3, w: .05 }); fx.burst(e.x, e.y, 5, VIO, 9, { a: e.a, arc: .4, life: .2 }); });
 when('charged', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, -.5), 2, .3, ARC, .2); fx.flash(fx.at(e.x, e.y, -.4), 1.6, ARC_HOT, .08); });
 when('swarmTurn', (v, e, run, fx) => { fx.light(fx.at(e.x, e.y, 1), VIO, 90, 16, .2); });

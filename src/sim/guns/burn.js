@@ -1,5 +1,5 @@
 import { shoot, spawn, fired } from './index.js';
-import { touches, due, nip, ignite, shove, latch, crawl, poke, swat } from './kit.js';
+import { touches, due, nip, ignite, shove, latch, crawl, poke, swat, behind } from './kit.js';
 import { flying } from './rivet.js';
 import { hypot } from '../../core/math.js';
 
@@ -43,6 +43,19 @@ function puff(run, m, a, v, o) {
   return s;
 }
 
+// A shield is a wall somebody carries. Fire that meets it spreads up and down its face and is
+// gone: nothing behind it burns. The shield gets it all.
+function shatter(run, s, f) {
+  const v = s.o ? s.v : hypot(s.vx, s.vy), up = s.o || s.seed < .7 ? 1 : -1;
+  s.on = f; s.o = null; s.crawl = s.free = s.still = false; s.ride = 0; s.r1 = Math.min(s.r1, .7); s.r = Math.min(s.r, s.r1); s.life = Math.min(s.life, s.t + .16 + .1 * s.seed);
+  s.x = f.x + f.dir * (1.05 + s.r * .45); s.vx = f.vx + f.dir * (1 + 3 * s.seed); s.vy = up * v * (.3 + .35 * (s.seed * 7 % 1)); lap(run, s);
+}
+// The quarter more is for the burning, which doesn't take on steel.
+function lap(run, s) {
+  const f = s.on, x = f.dead ? null : f.shieldAt?.();
+  if (x != null && due(run, f, s.els, s.tick)) nip(run, f, s.dmg * 1.25, s.els, { x, y: s.y, vx: -f.dir * 14, vy: 2, k: 'flame' });
+}
+
 function shade(run) {
   const g = run.gun;
   if (!(run.frame - g.shadeAt < 12)) { g.shadeAt = run.frame; g.shaded = 0; }
@@ -68,7 +81,9 @@ export const shots = {
         s.v *= k;
         if (!crawl(run, s, s.v * dt, s.r * .45, !s.big)) { s.o = null; s.crawl = s.free = s.still = false; s.vx = s.tx * s.v; s.vy = s.ty * s.v + 2; }
       } else { const w = s.ride * (1 - u * .5); s.vx *= k; s.vy = w + (s.vy - w) * k + (s.big ? 7 : 5) * u * dt; }
+      if (s.on) return lap(run, s);
       if (s.t > s.life * .85) return;
+      const w = behind(run, s, s.t < .02 ? run.p.x : s.px); if (w) return shatter(run, s, w);
       for (const f of run.foes) {
         if (!touches(f, s.x, s.y, s.r * .8) || !due(run, f, s.els, s.tick)) continue;
         // In a crowd the first bodies take the brunt and shade the ones behind.

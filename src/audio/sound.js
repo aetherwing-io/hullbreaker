@@ -40,7 +40,7 @@ const HIS = new Set(['hand', 'crush', 'ring']), OUTSIDE = new Set(['itch', 'feve
 // The hundredth clank in a row says no more than the fourth did. These fade as they repeat.
 const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom_s: .07, maw_crunch: .2, saw_bounce: .15, can_knock: .08, tub: .08, can_shut: .1 };
 // Lines the whole scene stops for.
-const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_2', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4', 'kt_12', 'five_7', 'five_10']);
+const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_2', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4', 'kt_12', 'five_7', 'five_10', 'shock_falling', 'shock_falling2']);
 // Sounds that only one level makes. They're fetched when it begins, and on a tablet let go of after it.
 const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|tub|boil_up|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|frost|snow_|hands_|cry$|white_|kite_|scoot)/, five: /^five_/ };
 // The fights can be played on their own; they sound like the place they belong to.
@@ -203,12 +203,34 @@ export class Sound {
   }
 
   // BRITTLE's lift shaft. Rain on steel, and the wind that comes up it. While the arm falls it's the wind of the fall. Then
-  // the arm has hold of itself: no rain, no wind, and it purrs, until the first click. And above the clouds there's nothing at all.
+  // the arm has hold of itself: no rain, no wind, only its breath, until the first click. And above the clouds there's nothing at all.
   shaft(run, k) {
-    const F = run.level.fall, ring = F?.stage === 'loop' ? F.loop || 0 : 0, dry = (1 - ring) ** 2, watch = F?.stage === 'up' && !F.cab?.gone, over = watch ? 0 : F?.stage === 'up' ? clamp((F.s + 170) / 200) : 1, fast = F ? clamp(Math.abs(F.v) / 70) : 0;
+    const F = run.level.fall, ring = F?.stage === 'loop' ? F.loop || 0 : 0, dry = (1 - ring) ** 2 * (F?.cab && run.p.on === F.cab.f ? .45 : 1), watch = F?.stage === 'up' && !F.cab?.gone, over = watch ? 0 : F?.stage === 'up' ? clamp((F.s + 170) / 200) : 1, fast = F ? clamp(Math.abs(F.v) / 70) : 0;
     this.hold('five_rain', k * dry * over * (F ? .75 : 1), { tc: ring || watch ? .35 : .15, out: .3 }); this.hold('wind', k * dry * (.12 + .75 * fast) * (.3 + .7 * over), { tc: ring ? .35 : .2, r: .8 + .5 * fast, out: .3 });
-    if (ring > .12) this.hold('five_purr', k * ring * .38, { tc: .5, out: .05 });
   }
+
+  // The hand that holds the lift is worn out, and doesn't say so. It breathes, every breath slower than the last, for as long as its
+  // fingers slip (cab.wait), and the old wood creaks where it's holding on. In the ring it has got hold of itself, and rests.
+  weary(run, dt) {
+    const F = run.level.fall, c = F?.cab, held = c && !c.hook.dead && Math.hypot(c.x - run.p.x, c.y - run.p.y) < 9, ring = F?.stage === 'loop' && F.loop > .5, q = this.tired ||= {};
+    if (!held && !ring) { q.t = .5; q.w = 1.1; q.n = 0; return; }
+    const at = held ? { x: c.hook.x, y: c.hook.y } : null, o = held ? { far: 3 } : { self: true };
+    if ((q.t -= dt) <= 0) { const n = Math.min(2, held ? q.n : 1); q.n++; q.t = held ? 3.4 + .7 * n : 4.6; this.play('five_breath', at, held ? 1 : .6, 1 - .03 * Math.max(0, q.n - 3), { ...o, pick: n }); }
+    if (held && (q.w -= dt) <= 0) { q.w = 1.5 + 1.8 * Math.random(); this.play('five_wood', at, .55 + .05 * c.wait, .92 + .16 * Math.random(), o); }
+  }
+  // FIVE's music. Five notes, one for every arm, and they never quite come home. On the way up they're hardly there. Under the
+  // hooks they go round. A hook that lets go takes its note down with it, and leaves its place empty. While he falls there's nothing. And when he
+  // comes out into the sun it begins to count once more, and gets as far as four.
+  five(run, dt) {
+    const F = run.level.fall, G = run.boss?.k === 'grip' ? run.boss : null, at = F ? (F.stage === 'up' && F.s < -170 && !this.saying ? 'sun' : '') : G ? (G.phase === 'hold' ? 'hooks' : '') : 'climb', q = this.tune ||= {};
+    if (at && at !== q.at || q.run !== run) Object.assign(q, { run, at, i: 0, t: at === 'climb' ? 5 : at === 'hooks' ? 1.2 : 0 }); if (!at && q.at !== 'sun') { q.at = ''; return; }
+    if ((q.t -= dt) > 0) return; const n = q.i++ % 5;
+    if (q.at === 'hooks') { q.t += .74; if (!G || G.hooks[n].dead) return; this.note(n, 1.5); this.note(n, 1.6, .5); }
+    else if (q.at === 'sun') { if (q.i > 4) { q.t = 1e9; return; } q.t += 1.15; this.note(n, 1); }
+    else { q.t += n < 4 ? [1.5, 1.5, 1.55, 1.8][n] : 17 + 9 * Math.random(); this.note(n, .3); }
+  }
+  // fall: the last time it's heard. It goes down with its hook.
+  note(i, g, r = 1, fall) { const m = this.man.sfx.five_note, b = m && this.buf[m.files[i]]; if (!b) return; const c = this.ctx, src = c.createBufferSource(), v = c.createGain(); src.buffer = b; src.playbackRate.value = r; v.gain.value = g * m.gain; if (fall) { const t = c.currentTime; src.playbackRate.setValueAtTime(r, t); src.playbackRate.exponentialRampToValueAtTime(r * .3, t + 1.5); v.gain.setTargetAtTime(0, t + .8, .3); } src.connect(v).connect(this.musBus); src.start(); }
 
   // ---- Music. Each theme is two recordings of the same performance, calm and
   // full, running in step; heat slides between them. A new theme that should hit
@@ -255,7 +277,7 @@ export class Sound {
     if (run.flags?.still || this.still) return this.music(null, { out: .08 });
     if (k === 'face') return this.music('face', { hit: true });
     if (run.duel?.end || id === 'sepsis' && run.flags?.quiet) return this.music('drone', { in: 3, out: 1.2 });
-    if (k === 'grip' && run.boss.phase === 'still') return this.music(null, { out: .3 });       // it has counted
+    if (id === 'five') return this.music(null, { out: .5 });       // five notes, and the game plays them itself: five()
     if (run.boss?.st === 'fall') return this.music(null, { out: .25 });         // it's a long way down
     // Two that end quietly: the band is gone before the last word.
     if (k === 'tenant' && run.boss.phase === 'die' || k === 'hands' && ['calm', 'cup', 'gone'].includes(run.boss.phase)) return this.music(null, { out: .5 });
@@ -354,6 +376,8 @@ export class Sound {
     if (mode && mode !== this.mode && mode !== 'done') this.mode = mode; if (run !== this.run) this.run = run;
     if (this.known !== run.level.id + this.mode) { this.known = run.level.id + this.mode; this.stock(songs(run, this.mode)); }
     if (this.staged(run)) this.solemn(dying(run, this.buried));
+    // Straight from the ear into SHOCK: the picture stands still while the next level is built, but this doesn't. He groans right across the cut.
+    if (run.ending?.into && this.crossed !== run) { this.crossed = run; this.play('sit_groan', null, .9, .8, { self: true }); this.play('aloft', null, .6, .55, { self: true, at: .15 }); this.play('quake_tell', null, .8, .7, { self: true, at: .9 }); }
     this.talk(dt);
     if (!this.hushed) {
       this.clock += dt; for (const q of this.later) if ((q.t -= dt) <= 0) q.go(); this.later = this.later.filter(q => q.t > 0); this.bide(run, dt); if (this.mode === 'play' && !run.over && !run.won && !run.ending) this.mind(run, dt);
@@ -446,9 +470,9 @@ export class Sound {
     // Air. It thins out to nothing for the ending, and there are birds after.
     if (this.sky && run.boss?.st === 'fall') this.hold('thin', .55, { tc: .1, out: .5 }); else this.sky = false;   // on top of the shaft, under an open sky
     const open = this.out || run.flags?.still || run.boss?.k === 'face' || !!e, low = title ? .8 : 1;
-    if (e || run.dawn) { const t = e ? e.t : AT.done; this.hold('wind', t < 1.2 ? .4 : t < 2.6 ? .16 : t < AT.eye - .6 ? Math.max(.07, .16 - (t - 2.6) * .02) : .13, { tc: .8, r: .8, out: 1 }); if (t > AT.morning - 1.5) this.hold('dawn', smooth(AT.morning - 1.5, AT.morning + 5, t) * .9, { tc: 1.5, out: 2 }); }
+    if (e || run.dawn) { const t = e ? e.t : AT.done; this.hold('wind', t < AT.white ? .4 : t < AT.out ? .16 : t < AT.eye - .6 ? Math.max(.07, .16 - (t - AT.out) * .02) : .13, { tc: .8, r: .8, out: 1 }); if (t > AT.morning - 1.5) this.hold('dawn', smooth(AT.morning - 1.5, AT.morning + 5, t) * .9, { tc: 1.5, out: 2 }); }
     else if (open) { this.hold('wind', .75, { tc: .6, r: .95, out: .8 }); this.hold('amb_ribs', .5, { tc: 1 }); }
-    else if (id === 'five' && !title) this.shaft(run, (run.over ? .5 : 1) * dip);
+    else if (id === 'five' && !title) { this.shaft(run, (run.over ? .5 : 1) * dip); if (this.mode === 'play' && !run.over) { this.five(run, dt); this.weary(run, dt); } }
     else if (AIR[home(id)]) this.hold(AIR[home(id)], low * (run.over ? .5 : 1) * (1 - .7 * (run.hush || 0)) * dip, { tc: this.sink > 0 ? .06 : .5, out: .5 });
     const blow = Math.max(Math.abs(T.wind || 0) * .5, run.air ? Math.min(1, Math.hypot(run.air.x, run.air.y) / 22) : 0); if (!e && blow > .05) this.hold('wind', blow * dip, { key: 'breath', tc: .1, r: .8 + .5 * blow, out: .25 });
   }

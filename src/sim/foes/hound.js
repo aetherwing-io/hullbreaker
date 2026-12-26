@@ -11,7 +11,7 @@ const G = LEAPER.g;
 
 export const hound = {
   hp: 54, w: 2.3, h: 1.1, points: 180, heat: .09, touch: 1,
-  init(run, f, o) { f.hw = LEAPER.w; f.cool = run.rng.range(.1, .5); f.fakes = 0; f.sore = 0; f.on = null; f.look = 0; to(f, o.st || 'drop'); },
+  init(run, f, o) { f.hw = LEAPER.w; f.cool = run.rng.range(.1, .5); f.fakes = 0; f.sore = 0; f.every = o.every || 0; f.ate = -99; f.on = null; f.look = 0; to(f, o.st || 'drop'); },
   onHit(run, f, hurt) {
     if (f.st === 'skid') f.hp -= hurt * .8;                       // belly up: everything counts double
     f.sore += hurt;
@@ -36,9 +36,9 @@ export const hound = {
         else if (r === 'prep') f.dir = Math.sign((f.nav.hop?.tx ?? p.x) - f.x) || f.dir;
         if (!f.on || r === 'prep') return;
         // He's in the air and coming down close by: never mind the plan.
-        if (f.cool < .3 && passing(f, s) && turn(run, f)) { face(); f.quick = f.ambush = true; to(f, 'wind'); return; }
+        if (f.cool < .3 && passing(f, s) && may(run, f)) { face(); f.quick = f.ambush = true; to(f, 'wind'); return; }
         // Shot at within reach: the straight way through is at him.
-        if (s.shot && s.d < 10 && level(s) && f.cool < .6 && turn(run, f)) { face(); f.dared = f.t; f.quick = true; to(f, 'wind'); return; }
+        if (s.shot && s.d < 10 && level(s) && f.cool < .6 && may(run, f)) { face(); f.dared = f.t; f.quick = true; to(f, 'wind'); return; }
         // Under fire on open deck: come on in bounds, not in a straight line.
         if (s.shot && s.aimT > .16 && Math.abs(s.above) < 2 && s.d > 7 && (f.vault ?? -9) < f.t - .5) { const x = f.x + Math.sign(s.dx) * Math.min(6.5, s.d - 3), g = T.ground(x, f.y + 1); if (g && Math.abs(g.y - f.y) < 1.2) { f.vault = f.t; f.over = { x, y: g.y, low: true }; to(f, 'gather'); return; } }
         if (goal.lurk ? r === 'there' : near(run, f, s)) { face(); to(f, goal.lurk ? 'lurk' : 'stalk'); }
@@ -49,7 +49,7 @@ export const hound = {
       case 'lurk': {
         f.vx = damp(f.vx, 0, 12, dt); stay(T, f, dt); face();
         const L = s.land, soon = passing(f, s) || Math.abs(L.y - f.y) < 1.6 && Math.abs(L.x - f.x) < 9.5 && s.sees;
-        if (soon && f.cool < .3 && turn(run, f)) { f.ambush = true; to(f, 'wind'); }
+        if (soon && f.cool < .3 && may(run, f)) { f.ambush = true; to(f, 'wind'); }
         else if (near(run, f, s)) to(f, 'stalk');
         else if (f.stT > 1 && (p.y > f.y + 5 || p.y < f.y - 9 || Math.abs(s.dx) > 20)) to(f, 'go');
         return;
@@ -65,9 +65,9 @@ export const hound = {
         if (!f.on) { to(f, 'drop'); return; }
         if (!near(run, f, s) && f.stT > .5) { to(f, 'go'); return; }
         // Come too close? It bites.
-        if (Math.abs(s.dx) < 2.7 && Math.abs(s.above) < 1.2 && f.cool < .5 && turn(run, f)) { f.quick = true; to(f, 'wind'); return; }
+        if (Math.abs(s.dx) < 2.7 && Math.abs(s.above) < 1.2 && f.cool < .5 && may(run, f)) { f.quick = true; to(f, 'wind'); return; }
         // Shot at: through the fire one time, over his head the next.
-        if (s.shot && s.aimT > .06 && !(f.dared > (f.vault ?? 0)) && f.cool < .7 && Math.abs(s.dx) < 10 && level(s) && turn(run, f)) { f.dared = f.t; f.quick = true; to(f, 'wind'); return; }
+        if (s.shot && s.aimT > .06 && !(f.dared > (f.vault ?? 0)) && f.cool < .7 && Math.abs(s.dx) < 10 && level(s) && may(run, f)) { f.dared = f.t; f.quick = true; to(f, 'wind'); return; }
         // Stared at, or stuck in front: go over his head.
         if (f.stT > .18 && (wrong && (f.vault ?? -9) < f.t - 2.6 || s.shot && s.aimT > .24 - n * .1 && (f.vault ?? -9) < f.t - 1.3)) {
           const x = p.x + Math.sign(s.dx) * 5.2, g = T.ground(x, p.y + 2.2);
@@ -75,7 +75,7 @@ export const hound = {
           if (s.shot && !free) f.cool = Math.min(f.cool, .1);   // cornered: attack instead
         }
         // Not under fire? Then take the trouble to be behind him first.
-        if (f.cool < 0 && (s.behind || s.shot || f.stT > .9) && Math.abs(s.dx) < 9.5 && level(s) && s.sees && turn(run, f)) to(f, f.fakes < 1 && f.hp > f.max * .6 && Math.abs(p.vx) < 6 || run.rng.chance(.25 * (1 - n)) ? 'fake' : 'wind');
+        if (f.cool < 0 && (s.behind || s.shot || f.stT > .9) && Math.abs(s.dx) < 9.5 && level(s) && s.sees && may(run, f)) to(f, f.fakes < 1 && f.hp > f.max * .6 && Math.abs(p.vx) < 6 || run.rng.chance(.25 * (1 - n)) ? 'fake' : 'wind');
         return;
       }
 
@@ -112,7 +112,7 @@ export const hound = {
         const hits = run.hits;
         fall(T, f, dt);
         if (f.wall) { f.vx = -f.wall * 2; f.vy = Math.min(f.vy, 2); f.slam = true; }
-        if (hypot(s.dx, s.dy) < 1.7 && p.hurtT > 0 && !f.fed) { f.fed = true; f.vx *= -.45; f.vy = Math.max(f.vy, 8); }
+        if (hypot(s.dx, s.dy) < 1.7 && p.hurtT > 0 && !f.fed) { f.fed = true; f.ate = run.time; f.vx *= -.45; f.vy = Math.max(f.vy, 8); }
         if (f.on) {
           done(f); f.fakes = f.fed ? 0 : f.fakes;
           run.emit('skid', { x: f.x, y: f.y, f, dir: Math.sign(f.vx) }); f.open = f.fed ? .35 : (f.slam ? 1.35 : 1.05) - n * .25; f.fed = f.slam = false; to(f, 'skid');
@@ -134,6 +134,8 @@ export const hound = {
 function fall(T, f, dt) { f.vy = Math.max(f.vy - G * dt, -28); const vx = f.vx; move(T, f, dt); if (f.on) f.vy = 0; else f.vx = vx; }
 // Close enough to start something: level with him, or looking down on him.
 const near = (run, f, s) => { if (Math.abs(s.dx) > 9.2 || !s.sees) return false; const d = (run.T.ground(run.p.x, run.p.y + .3)?.y ?? run.p.y) - f.y; return d < 3 && d > -6.5; };
+// { every }: so long after a bite before it goes for him again.
+const may = (run, f) => run.time - f.ate >= f.every && turn(run, f);
 const level = s => s.above < 3.4 && s.above > -6.5;
 
 // Where to be. Level with him: beside him. Below him: never mind him, get in front.

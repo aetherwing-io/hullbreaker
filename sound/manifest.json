@@ -2500,6 +2500,41 @@
    "pitchVar": 0,
    "loop": null,
    "max": 1
+  },
+  "five_note": {
+   "files": [
+    "sfx/five_note_1.m4a",
+    "sfx/five_note_2.m4a",
+    "sfx/five_note_3.m4a",
+    "sfx/five_note_4.m4a",
+    "sfx/five_note_5.m4a"
+   ],
+   "gain": 0.6,
+   "pitchVar": 0,
+   "loop": null,
+   "max": 8,
+   "seq": true
+  },
+  "five_breath": {
+   "files": [
+    "sfx/five_breath_1.m4a",
+    "sfx/five_breath_2.m4a",
+    "sfx/five_breath_3.m4a"
+   ],
+   "gain": 0.8,
+   "pitchVar": 0.02,
+   "loop": null,
+   "max": 2
+  },
+  "five_wood": {
+   "files": [
+    "sfx/five_wood_1.m4a",
+    "sfx/five_wood_2.m4a"
+   ],
+   "gain": 0.5,
+   "pitchVar": 0.06,
+   "loop": null,
+   "max": 2
   }
  },
  "music": {

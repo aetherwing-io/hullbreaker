@@ -199,6 +199,8 @@ function grind(run, s, dt) {
     else {
       // A shield, or a shut eye. Up and over, and at it again from the other side; twice, no more.
       s.f = null; s.free = false; s.skip = f; s.skipT = .26; s.foe = null; s.air = 0; s.slow = 0; s.vx = (Math.sign(s.hx) || 1) * 15; s.vy = 17; s.look = .2;
+      // A shell that's shut has no other side: one dull clank, and off to somebody else.
+      if (!f.shieldAt && !f.part) { s.bit.set(f, SAW.each); run.emit('sawClank', { x: s.x, y: s.y, vx: s.hx, f }); return; }
       if ((s.tries = (s.tries || 0) + 1) > 1) s.bit.set(f, SAW.each); return;
     }
   }

@@ -305,7 +305,7 @@ function* hunting(run, b, L, mark, pose, each) {
 // while the other hand pulls up out of the way.
 function* answer(run, b, by) {
   if (b.hp <= floorOf(b) + .02) return; const p = run.p, Y = b.map.y, O = other(b, by); for (const h of b.h) { h.solid = ''; h.f.forEach(q => free(q)); }
-  for (let n = 0; n < 2; n++) { const f = by.f[n], H = { f, t: warned(run, b, n ? .85 : .95), press: { C: [by.dir * .28, -.95, -.05], N: [by.side * .7, .6, .3] } };
+  for (let n = 0; n < 2; n++) { const f = by.f[n], H = { f, t: warned(run, b, .95), press: { C: [by.dir * .28, -.95, -.05], N: [by.side * .7, .6, .3] } };
   yield* hunting(run, b, [H], H => { H.x = clamp(p.x + p.vx * lead(run), X(b, 4), X(b, 60)); const g = run.T.ground(H.x, p.y + .5); H.y = g ? g.y : Y; H.on = H.bar = null; },
     (H, k) => { f.aim = [H.x, H.y, 0]; f.to = [H.x + by.side * 2.2, H.y + 8 + 3 * smooth(.3, .8, k), 2.8]; f.Ct = [by.dir * .3, -.93, -.2]; f.Nt = [by.side * .6, .5, .6]; },
     () => { const x = H.x ?? p.x; place(by, [x + by.side * 7, (H.y ?? Y) + 25.5 + up(H), 5.4], [by.dir * .3, -.95, -.05], BACK(by), [-by.dir * .55, .8, .25], H.hit ? 11 : 7); by.curl = .85; wall(O, x + O.side * 38, Y + 9, 5); look(b, x, Y + 8.4, .6); });
@@ -512,7 +512,7 @@ function seen(run, b, f) {
 }
 // A finger is as thick as it looks: a claw at the tip, a post at the joint.
 // It hits where it was announced: straight down the shaft of light, however the finger bows beside it.
-const pokes = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], u = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * u, y - A[1] - dy * u) < lerp(1.45, .8, u); };
+const pokes = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], u = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * u, y - A[1] - dy * u) < lerp(1.2, .7, u); };   // a little narrower than the light: who only brushes it gets away
 function contact(run, b, dt) {
   const p = run.p, Y = b.map.y, live = !['calm', 'cup', 'gone'].includes(b.phase);
   for (const h of b.h) {
@@ -561,10 +561,10 @@ function press2(run, b, h, bottom) {
   if (p.y + p.h > bottom && p.y < h.O[1] + 1.5 && p.vy > -4) { p.vy = -4; p.on = p.on?.hand ? p.on : null; if (p.y + p.h > bottom + .6 && !p.on) p.y -= .12; return true; }
   return false;
 }
-// It doesn't hurt him. It strips the older cell off his gun and sweeps it along the deck: his to fetch. Never the last one.
+// It doesn't hurt him. It strips the older cell off his gun and sweeps it along the deck: his to fetch. Never the last one, and never past a wall.
 function rob(run, h) {
-  const p = run.p; if (run.cells.length < 2) return; const el = spare(run); run.regun();
-  dropCell(run, p.x + h.dir * 1.2, p.y + 1.2, el, { vx: h.dir * 15, vy: 6, loose: true, life: 14 }); run.emit('handsRob', { x: p.x, y: p.y + 1.2, el, dir: h.dir }); run.shake(p.x, p.y, .3);
+  const p = run.p, b = run.boss; if (run.cells.length < 2) return; const el = spare(run); run.regun();
+  const x = clamp(p.x + h.dir * 1.2, X(b, 6), X(b, 58)), to = clamp(x + h.dir * 10, X(b, 6), X(b, 58)); dropCell(run, x, p.y + 1.2, el, { vx: (to - x) * 1.5, vy: 6, loose: true, life: 14 }); run.emit('handsRob', { x: p.x, y: p.y + 1.2, el, dir: h.dir }); run.shake(p.x, p.y, .3);
 }
 function bump(run, b, x, y, by = 'slam') { if (run.hurt(1, x, y, 'hand')) { b.hitT = b.t; b.by = by; run.emit('handSwat', { x: run.p.x, y: run.p.y }); } }
 const near = (x, y, A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], k = clamp(((x - A[0]) * dx + (y - A[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - A[0] - dx * k, y - A[1] - dy * k); };

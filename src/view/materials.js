@@ -26,12 +26,13 @@ const PLAN = {
   chills: [`${BASE} enamel enamel_b frost frost_b gullet guts ice ice_tall painted plate_b shell snow trim_ice`, 'sky/sky_aurora sky/titan ending/eye'],
   nausea: [`${BASE} acid bone_plain chitin corroded crust enamel enamel_b painted planks salvage softflesh stomach stone swallowed trim_wreck`, 'sky/sky_gut'],
   sepsis: [`${BASE} bone_plain enamel enamel_b gullet guts membrane painted trim_flesh`, 'sky/sky_fever sky/sky_dawn ending/eye'],
-  shock: [`${BASE} bone_plain enamel enamel_b guts membrane painted plate_b shell`, 'sky/sky_dawn sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/city tex/decals'],
-  five: [`${BASE} bone_plain guts painted scales wire`, 'sky/sky_tower sky/brittle sky/cloud_1 sky/cloud_2 sky/cloud_4 sky/sky_dawn'],
-  ending: ['', 'ending/stand ending/plain ending/storm ending/gaze ending/morning ending/claw ending/far ending/fall ending/skull'],
+  shock: [`${BASE} bone_plain enamel enamel_b guts membrane painted plate_b shell`, 'sky/sky_dawn sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/last_city sky/plain_far sky/plain_near tex/decals'],
+  five: [`${BASE} bone_plain guts painted scales wire`, 'sky/sky_tower sky/brittle sky/brittle_near sky/cloud_1 sky/cloud_2 sky/cloud_4 sky/sky_dawn'],
+  ending: ['', 'ending/stand ending/plain ending/storm ending/gaze ending/morning ending/claw ending/far ending/fall ending/skull ending/hound'],
   dawn: ['', 'ending/morning ending/claw ending/far ending/hound'],   // the title, once he has fallen (view/ending.js)
 };
 const HOME = { hand: 'itch', tenant: 'nausea', hands: 'chills' };   // the test arenas
+PLAN.shock[1] += ' ' + PLAN.ending[1];   // it ends in the ending: what's there already stays there
 const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.split(' ').filter(Boolean));
 
 // ---- loading ------------------------------------------------------------------
@@ -195,6 +196,8 @@ export class Materials {
     for (const u of mine) if (jobs.has(u)) want(jobs.get(u));
     next();
   }
+  // What the next level needs, fetched and unpacked while this one still runs, and nothing let go for it.
+  ahead(level) { const [ks, more] = plan(level); for (const u of [...urls(ks), ...more.map(k => `art/${k}.webp`)]) if (jobs.has(u)) want(jobs.get(u)); else file(best(u)); }
   // True from the moment a level opens until everything it has drawn is really there, and
   // for up to a second and a half more if that gets the full paintings in before you see it.
   get opening() {

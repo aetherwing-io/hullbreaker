@@ -21,7 +21,8 @@ const SOON = { end_felt: 'That one I felt.', end_small: 'You are still very smal
 const ASIDE = /^(adapt|mutate|rise|gun|fall|idle)_/;
 
 // Somebody is shooting, or about to. Nobody can read a line that's still being written and stay whole.
-const hot = run => { const p = run?.p; return !!p && !run.ending && !run.over && (run.bolts.some(b => Math.abs(b.x - p.x) < 14 && Math.abs(b.y - p.y) < 9) || run.foes.some(f => !f.dead && f.token && Math.abs(f.x - p.x) < 18 && Math.abs(f.y - p.y) < 11)); };
+const hot = run => { const p = run?.p, D = run?.duel; if (D && !run.over) return D.f?.st !== 'dying' && !D.end;      // Killer T never lets up. What's asked when he's lying there may take its time
+  return !!p && !run.ending && !run.over && (run.bolts.some(b => Math.abs(b.x - p.x) < 14 && Math.abs(b.y - p.y) < 9) || run.foes.some(f => !f.dead && f.token && Math.abs(f.x - p.x) < 18 && Math.abs(f.y - p.y) < 11)); };
 
 const extent = p => { const r = document.createRange(); r.selectNodeContents(p); return r.getBoundingClientRect(); };
 
@@ -42,6 +43,8 @@ export class Voice {
   }
   // A line that's on its way out already goes on going: cut now, it would come back at full strength and fade a second time.
   hush() { const L = this.line; if (L && L.t < L.end) L.cut ??= L.t; }
+  // In the middle of a word: what hasn't been said yet doesn't come any more.
+  breakOff(id) { const L = this.line; if (L?.id === id && L.t < L.end) { L.quick = true; L.cut = L.stop = L.t; L.clip = null; } }
   frame(run, dt) {
     let d = run ? run.time - this.at : 0;
     if (run !== this.run || d < 0) d = dt;                      // back at a checkpoint, or a new level
@@ -55,8 +58,8 @@ export class Voice {
     // In the ending a line stays a while, and takes its time going.
     const slow = !!run?.ending && L.cut === undefined, out = L.t - (L.cut ?? (slow ? Math.max(L.end, L.stay) : L.end)), len = slow ? 3.6 : L.quick ? .5 : 1.8;
     if (out >= len) return this.clear();
-    if (!L.whole && hot(run)) L.all = -1;      // all of it, now
-    if (!L.whole) L.el.style.setProperty('--t', L.t.toFixed(3)); if (!L.whole && L.t > L.all) { L.whole = true; L.el.classList.add('whole'); }
+    if (!L.whole && L.stop === undefined && hot(run)) L.all = -1;      // all of it, now
+    if (!L.whole) L.el.style.setProperty('--t', (L.stop ?? L.t).toFixed(3)); if (!L.whole && L.stop === undefined && L.t > L.all) { L.whole = true; L.el.classList.add('whole'); }
     if (out > 0) { L.el.style.setProperty('--len', len + 's'); L.el.style.setProperty('--o', out.toFixed(3)); L.el.classList.add('out'); }
   }
   show(id, dur, clip) {

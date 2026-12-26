@@ -93,7 +93,7 @@ export function fever() {
     .wave([48, 42, 66, 66], [['mast', 71.5, 58, { post: 1 }], ['hound', 67, 57, { wait: .3 }], ['ywing', 74, 66, { wait: 1.2 }]]);
   view(f, -6, 38, 66, 76, 21);
 
-  // 3. The broad rib. Somebody holds it. Somebody else watches.
+  // 3. The broad rib. Somebody holds it. Somebody else runs under it.
   f = L.face(46, 60);
   rib(f, [[5.4, 58], [7.6, 58.5], [15, 59], [25, 59.4], [34, 60.6], [40, 62.4]], { t: 2.5, base: [-5, -3, -14], tip: [5, 4, 5] });
   rib(f, [[10, 66.6], [18, 65.2], [27, 64.4]], { t: 1.6, base: [-3, 2, -13], tip: [6, -2, 5] });
@@ -104,7 +104,7 @@ export function fever() {
   f.item(20, 62.8, 'B').item(20.6, 88, 'S').prop('ribLine', 40.6, 63.2, { to: [f.X(47.4), 84.2], n: 7 })   // up into the lung: its deck is round the corner and out of the picture
     .wave([4, 56, 20, 66], [['bulwark', 34.5, 61.2]])
     .wave([10, 62, 30, 74], [['mast', 14, 67], ['hound', 23, 66, { wait: 1.2 }]])
-    .wave([4, 57, 45, 92], [['killer', 26.2, 86, { mode: 'watch' }]]);
+    .wave([5, 57, 20, 64], [['killer', 10, 58.6, { mode: 'under' }]]);   // sole to sole with you, under the rib, until you jump
   view(f, 37, 60.5, 47, 86, 26); view(f, 2, 56, 46, 92, 19.5);
 
   // 4. Inside the lung.
@@ -156,7 +156,7 @@ export function fever() {
   shaft(f, 35, 40, 153, 178, 23);
   rib(f, [[40.6, 174], [48, 177.2], [54, 178.8]], { t: 2.2, base: [-3, 5, -13], tip: [3, -5, 5] });
   f.point(12, 156.6).item(28, 161.4, 'R').item(12, 168, null, { heal: 1 })
-    .wave([14, 155, 36, 165], [['killer', 32, 165.6, { mode: 'skirmish' }]])
+    .wave([14, 155, 36, 165], [['killer', 24, 163.4, { mode: 'under', fights: true }]])
     .wave([34, 170, 46, 184], [['iris', 50, 184.5], ['phage', 46, 184], ['platelet', 50, 179, { wait: .3 }]])
     .say([8, 170, 46, 183], 'fever_6');
 
@@ -179,6 +179,8 @@ export function fever() {
   rib(f, [[9.6, M + 5.6], [17, M + 5]], { t: 1.4, base: [-6, 3, -13], tip: [6, -2, 5] });
   rib(f, [[25, M + 5], [33, M + 5.6]], { t: 1.4, base: [-6, 3, -13], tip: [6, 2, 5] });
   rib(f, [[20, M + 22.6], [30, M + 22.8], [42, M + 23.8], [53, M + 25]], { t: 2.4, base: [-7, 4, -14], tip: [4, 3, 4] });
+  // Past the end of it one more breath, and the same lamps as at the lung: he isn't jumping off, he's taking it.
+  shaft(f, 52.9, 58.4, M + 12, M + 56, 22); f.prop('ribLine', 50.6, M + 26, { to: [f.X(59), M + 45], n: 7 });
   f.point(12, M + .3).item(13.4, M + 8.6, '?').item(29, M + 8.6, '?')
     .wave([4, M - 2, 50, M + 14], [], { do: r => { if (!r.boss && r.flags.wyrm !== 'dead') r.startBoss('wyrm', { phase: 4 }); } })
     .wave([41, M + 22, 54, M + 34], [], { do: r => { if (r.flags.wyrm === 'dead') r.won = true; } });

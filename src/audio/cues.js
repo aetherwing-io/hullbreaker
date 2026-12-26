@@ -59,7 +59,7 @@ export const CUES = {
   },
   charged: ['cycle', .9, 1.3, self], cell: ['pickup', 1, 1, self], cycle: ['cycle', .9], dry: S => { S.play('dry', null, 1, 1, { ...self, gap: .1 }); S.jolt(.45); }, purge: ['purge_throw', 1, 1, self],
   gun: (S, e) => { if (e.key.length > 1) S.play('fuse', null, .75, 1, { ...self, at: .05 }); }, mutate: S => { S.play('mutate', null, 1, 1, self); S.jolt(.4); S.quip('mutate'); }, mutateEnd: ['revive', .25, .6, self],
-  stick: ['nail_stick', .9], web: ['tesla', .8, 1.1, { gap: .06 }], mark: (S, e) => S.play('cycle', e, .4 + e.n * .03, semi([0, 2, 3, 5, 7, 8, 10, 12][e.n - 1] ?? 12), self), sawSpring: ['saw_bounce', .55, 1.25, { gap: .05 }], dive: ['firefly', .6, 1.3], swarmTurn: ['dart', .3, 1.4, { gap: .08 }],
+  stick: ['nail_stick', .9], web: ['tesla', .8, 1.1, { gap: .06 }], mark: (S, e) => S.play('cycle', e, .4 + e.n * .03, semi([0, 2, 3, 5, 7, 8, 10, 12][e.n - 1] ?? 12), self), sawSpring: ['saw_bounce', .55, 1.25, { gap: .05 }], sawClank: ['dent', 1, .5, { gap: .08 }], dive: ['firefly', .6, 1.3], swarmTurn: ['dart', .3, 1.4, { gap: .08 }],
   pop: (S, e) => S.play(e.k === 'nail' ? 'tesla' : 'boom_s', e, e.k === 'missile' ? .75 : e.k === 'flak' ? .4 : e.half ? .3 : .5, e.half ? 1.7 : e.k === 'firefly' ? 1.35 : 1.1, { gap: e.k === 'flak' ? .035 : .04 }),
   // A rivet stopping on a wall sends a spark and a dent. The dent does the talking.
   spark: (S, e) => { if (e.saw) S.play('saw_bounce', e, .9); else if (e.skip) S.play('saw_bounce', e, .3, 1.5, { gap: .06 }); else if (e.els !== 'R') S.play('hit', e, e.big ? .6 : .32, 1.15, { gap: .045 }); },
@@ -144,6 +144,7 @@ kill, crash: (S, e) => {
   // ---- the Wyrm
   wyrmFar: ['screech', .5, .75, vast], wyrmRoar: (S, e) => { S.play('screech', e, 1, .9, vast); S.jolt(.4); }, wyrmBreach: (S, e) => { S.play('screech', e, .8, 1.1, vast); S.play('hand_whoosh', e, .9, .9, vast); }, wyrmLane: ['wyrm_breath', .9, .8, vast], wyrmCharge: ['screech', 1, 1.2, vast],
   wyrmGape: ['wyrm_breath', 1, 1, vast], wyrmSpit: ['mast_lob', 1, .75, wide], wyrmFlinch: ['screech', .9, 1.35, vast], wyrmHeave: ['groan', 1, .9, self], wyrmGrind: (S, e) => { S.grind = { t: .5, x: e.x, y: e.y, k: Math.min(1, (S.grind?.k || 0) + .07) }; }, ribSnap: (S, e) => { S.play('rib_snap', null, 1, 1, self); S.jolt(.9); },
+  wyrmOpen: ['iris_open', 1, 1.15, vast], wyrmLie: [['wyrm_breath', 1.2, .7, vast], ['groan', .6, .8, vast]], wyrmBoard: [['land_hard', .8, .9, self], ['wyrm_breath', .7, 1.2, wide]],
   wyrmGate: (S, e) => { S.play('turn_clank', e, 1, 1.05, { ...vast, pick: 1 }); S.play('rip', e, .7, 1, vast); S.jolt(.5); }, ktRam: [['dash', .8, .75], ['bulwark_step', .6, 1.2]],
   wyrmRipple: ['tap', 1, .6, { ...wide, gap: .05 }], wyrmGill: ['iris_open', .8, .8, wide], wyrmSpine: ['stick', .7, .8, { gap: .05 }], wyrmShed: ['plate_in', .5, .8, { gap: .06 }], wyrmTail: ['shear', .8, .9, wide], wyrmPop: (S, e) => { S.play('boom_m', e, .9, 1.05, wide); S.play('screech', e, .7, e.left ? 1.2 : 1, vast); S.jolt(.4); },
   wyrmRoll: [['groan', .7, 1.2, self], ['hand_whoosh', 1, .8, self]], wyrmBuck: ['bulwark_step', .8, .8, self], wyrmStrike: ['screech', .9, 1.25, vast], wyrmBite: (S, e) => { S.play('jaw_snap', e, 1, 1.05, vast); S.jolt(.5); }, wyrmAnchor: ['claw', 1, .8, vast], wyrmInhale: ['breath_in', 1, .8, self], wyrmSlip: ['skitter', .8, 1.1, vast],
@@ -158,7 +159,10 @@ kill, crash: (S, e) => {
   // ---- the Face
   faceWake: (S, e) => { S.still = false; S.play('face_wake', null, 1, 1 - (e.stage || 1) * .04, self); S.jolt(.7); }, gazeWarn: ['gaze_warn', 1, 1, vast], gaze: (S, e) => { S.gaze = e; }, gazeEnd: S => { S.gaze = null; },
   jawWarn: ['jaw_warn', 1, 1, vast], jawSnap: (S, e) => { S.play('jaw_snap', e, 1, 1, vast); S.jolt(.5); }, breathIn: ['breath_in', 1, 2.6, self], breathOut: ['breath_out', 1, 1.3, self], breathEnd: () => {}, tearWarn: ['steam', .5, .6, vast], tear: ['tear', .9, 1, wide],
-  clawWarn: ['hand_whoosh', 1, .8, vast], claw: (S, e) => { S.play('claw', e, 1, 1, vast); S.jolt(.4); }, clawDug: ['knuckle', 1, .8, wide], platePop: ['plate_pop', 1, 1, wide], eyeHurt: ['eye_hurt', 1, 1, vast], eyeBare: (S, e) => { S.gasp = .5; S.play('eye_shut', e, .4, 1.6, vast); }, eyeShut: ['eye_shut', 1, 1, vast],
+  clawWarn: ['hand_whoosh', 1, .8, vast], claw: (S, e) => { S.play('claw', e, 1, 1, vast); S.jolt(.4); }, clawDug: ['knuckle', 1, .8, wide], platePop: ['plate_pop', 1, 1, wide], eyeHurt: ['eye_hurt', 1, 1, vast],
+  // Its own beam goes through its own lamp, and it stops in the middle of what it was saying. A shot into the eye while the lamps still hold it only stings. Behind the fingers the gap moves on.
+  lampOwn: (S, e) => { if (e.n === 1 && S.saying?.id === 'face_1') S.silence(.05); S.sizzle = .7; S.seared = e; S.play('crust', e, .9, 1.3, { ...vast, at: .06 }); }, eyeSting: ['eye_hurt', .35, 1.35, vast], faceShift: ['servo', .4, .6, vast],
+  eyeBare: (S, e) => { S.gasp = .5; S.play('eye_shut', e, .4, 1.6, vast); }, eyeShut: ['eye_shut', 1, 1, vast],
   // The hurt sound comes after the word, never over it.
   nailed: ['nailed', 1, 1, { far: 1.6 }],
   mawLand: ['nailed', .4, .72, { ...wide, gap: .05 }], mawLook: [['splat', 1, 1.45, vast], ['iris_open', .45, 1.25, { ...vast, at: .04 }]],
@@ -190,11 +194,11 @@ kill, crash: (S, e) => {
   faceHalf: S => S.play('eye_hurt', null, .55, .8, { ...self, at: 2.4 }), faceStill: S => { S.still = true; S.gaze = null; S.stop(); S.gasp = 1.1; },
   // ---- the ending
   // The shot, then nothing: whatever comes after it has to come out of silence.
-  endGather: S => { S.play('rail_charge', null, 1, .8, { ...self, cut: .55 }); }, endShot: S => { S.play('rail_fire', null, 1.3, .7, self); S.play('purge_blast', null, 1, .7, self); S.play('boom_l', null, 1.1, .7, self); S.jolt(1.6); }, endWhite: S => { S.stop(.25); },
+  endGather: S => { S.play('rail_charge', null, 1, .8, { ...self, cut: .55 }); }, endShot: S => { S.play('rail_fire', null, 1.3, .7, self); S.jolt(.8); }, endHit: S => { S.play('purge_blast', null, 1, .7, self); S.play('boom_l', null, 1.1, .7, self); S.jolt(1.6); }, endWhite: S => { S.stop(.25); },
   endOut: S => { S.play('groan', null, .7, .5, { ...self, pick: 0, at: .3 }); }, endDark: (S, e) => { S.play('eye_shut', null, .7 - .15 * e.n, .7 - .1 * e.n, self); S.play('eye_hurt', null, .25, .5, self); }, endRide: () => {},
   // His heart. Once more; and then once.
-  endBeat: (S, e) => { S.play('heartbeat', null, 1.5 - e.n * .6, .72 - e.n * .14, { ...self, gap: 0 }); if (e.last) S.play('groan', null, .6, .42, { ...self, pick: 1, at: .9 }); },
-  endKnee: S => { S.play('ping', null, .5, .7, { ...self, at: .4 }); S.play('ping', null, .6, .6, { ...self, at: 1.2 }); S.play('creak', null, .8, .6, { ...self, at: 1.4 }); }, endWide: S => { S.play('gust', null, .35, .6, self); },
+  endBeat: (S, e) => { S.play('heartbeat', null, 1.5 - e.n * .35, .72 - e.n * .1, { ...self, gap: 0 }); if (e.last) S.play('groan', null, .6, .42, { ...self, pick: 1, at: .9 }); },
+  endKnee: S => { S.play('ping', null, .28, .7, { ...self, at: .4 }); S.play('ping', null, .34, .6, { ...self, at: 1.2 }); S.play('creak', null, .8, .6, { ...self, at: 1.4 }); }, endWide: S => { S.play('gust', null, .35, .6, self); },
   // Far away: no top end, and it comes a second after the picture.
   endLeg: (S, e) => { const g = e.n ? .5 : 1.25; S.play('crash', null, g, e.n ? .62 + .04 * (e.n % 3) : .5, { ...self, gap: 0 }); S.play('boom_l', null, g * .9, e.n ? .7 : .55, { ...self, gap: 0, at: .04 }); if (!e.n) { S.play('sit_groan', null, .9, .7, { ...self, at: .7 }); S.jolt(1.1); } else S.jolt(.5); },
   endPillar: (S, e) => { S.play('hand_slam', null, e.near ? .55 : .35, .6, { ...self, gap: .08 }); S.jolt(.3); },
@@ -334,7 +338,7 @@ Object.assign(CUES, {
   clicks: (S, e, run) => S.play('five_click', fall(e, run) ? null : e, 1, (e.down ? [.84, .75, .67] : [1, 1.12, 1.26])[e.n] || 1, { ...(fall(e, run) ? self : vast), gap: 0, clear: true }),
   swing: (S, e) => { S.play('hand_whoosh', e, .8, .7, vast); S.play('strain', e, .6, .85, { ...vast, cut: .85 }); },
   bite: (S, e) => { S.play('five_bite', e.fall ? null : e, e.fall ? 1.25 : .6, e.fall ? .86 : 1.15, e.fall ? self : vast); if (e.fall) { S.play('boom_l', null, .7, .8, self); S.play('strain', null, .7, 1.1, { ...self, cut: e.n > 2 ? 3 : 1.6, at: .1 }); S.jolt(1); } },
-  hookOff: (S, e) => { if (e.let === 'go') return S.play('creak', e, .35, 1.3, wide); S.play('five_click', e, .8, .8, vast); S.play('chain', e, .8, .8, { ...vast, at: .05 }); if (e.f?.big) { S.play('creak', e, 1.2, .5, { ...vast, at: .15 }); S.jolt(.3); } },
+  hookOff: (S, e) => { if (e.f?.big) { S.note(e.f.i, 1.4, 1, true); S.note(e.f.i, 1.2, .5, true); } if (e.let === 'go') return S.play('creak', e, .35, 1.3, wide); S.play('five_click', e, .8, .8, vast); S.play('chain', e, .8, .8, { ...vast, at: .05 }); if (e.f?.big) { S.play('creak', e, 1.2, .5, { ...vast, at: .15 }); S.jolt(.3); } },
   gripOn: (S, e) => S.play('sit_groan', e, .8, 1.2, vast), gripStill: S => S.stop(.25),
   rippleTell: (S, e) => S.play('strain', e, .5, 1.25, { ...vast, cut: .6 }), ripple: (S, e) => { S.play('chain', e, 1.2, .8, vast); S.play('skitter', e, 1, .7, { ...vast, cut: 2.2 }); },
   tipDown: (S, e) => { S.play('hand_slam', e, 1, 1.15, vast); S.play('crust', e, 1, .7, { ...vast, at: .04 }); S.jolt(.4); }, tipUp: (S, e) => S.play('shear', e, .4, .7, vast),
@@ -346,7 +350,7 @@ Object.assign(CUES, {
   ding: S => S.play('five_ding', null, 1, 1, self),
   // The last hook. It makes a sign that he can go, twice, and nobody has to notice. Then it's shot, or it lets go of its own accord (hookOff), and
   // while he watches the arm fall there's nothing to hear but what's left of the wind (sound.js, shaft).
-  handSign: ['creak', .3, 1.7, wide], liftOff: () => {},
+  handSign: ['creak', .3, 1.7, wide], liftOff: S => { S.stop(.12, 'five_breath'); S.stop(.12, 'five_wood'); },
   // The one on the rail. What he does has to be heard before it's felt: a hum that climbs for as long as the steel is blue.
   rodSpike: (S, e) => S.play('alert', e, .45, 1.5, wide), rodHum: (S, e) => { S.play('vent_warn', e, .7, 1.4, vast); S.play('gaze_warn', e, .5, 1.3, vast); }, rodBolt: (S, e) => { S.play('tesla', e, 1.2, .7, vast); S.play('crash', e, .45, 1.3, vast); S.jolt(.3); }, rodPolite: ['servo', .25, 1.6, wide],
   // Somebody in the bends who wants his door shut.
@@ -355,6 +359,17 @@ Object.assign(CUES, {
 });
 // RIG's moves, under either set of names.
 Object.assign(CUES, { rigSlide: CUES.slide, rigWall: CUES.wallrun, rigDive: ['dive', 1, 1, self], rigBounce: CUES.stomp, rigLeap: ['leap_air', 1, 1, self], rigMantle: CUES.mantle });
+// Killer T. What he does sounds like you, too low and too rough (ktMove, above). These are what isn't you:
+// the wall he comes out of, the cords in the voice box, and everything that goes wrong with the ones before him.
+Object.assign(CUES, {
+  ktBorn: (S, e) => { S.play('splat', e, e.quick ? .5 : 1, .8, wide); if (!e.quick) S.play('rip_s', e, .6, .7, wide); },
+  gagTouch: (S, e) => { S.play('ring_warn', e, 1, 1.2, wide); S.play('strain', e, .6, 1.5, { ...wide, cut: .8 }); }, gagSnap: (S, e) => { S.play('ring_slam', e, 1, 1.15, wide); S.jolt(.5); }, gagBite: (S, e) => { S.play('maw_crunch', e, 1, 1.1, wide); S.play('rib_snap', e, .8, 1.2, wide); }, gagReady: ['creak', .4, 1.4],
+  ktWith: [['sting_up', .7, .7, self], ['latch', .9, .7, self]], ktLine: ['sting_up', .9, .6, self], ktKnow: (S, e) => S.play('gaze_warn', e, .7, 1.4, wide), ktBump: (S, e) => { S.play(e.glass ? 'ping' : 'land_hard', e, 1, e.glass ? .6 : .8, wide); },
+  ktMark: ['ping', .6, .8, { gap: .02 }], ktClap: (S, e) => { S.play('rail_fire', e, .7, 1, wide); S.play('tesla', e, .8, .75, wide); S.jolt(.4); }, ktWind: ['strain', .5, 1.3], ktShove: [['land_hard', .9, 1.1], ['latch', .7, .8]],
+  ktFlail: ['spin_jump', .4, .5, { gap: .12 }], ktCut: ['spin_jump', 1.7, .8, { ...wide, at: .1, cut: .14, clear: true }],   // the late copy: one more jump, and it breaks off. A moment after the blow, or nobody hears it
+  ktDropped: ['doppler', .8, .9], ktSplat: [['splat', 1, .9], ['land_hard', .9, .7]], ktKick: ['flak', 1, .7, { far: 1.6 }], ktArm: [['rip', .8, 1.2], ['die_part', 1, .9]], ktPlant: ['latch', .8, 1], ktSit: ['plate_in', .4, .7],
+});
+
 // A level still being built can play anything by name: run.emit('sfx', { n: 'roar', x, y, g, r }).
 CUES.sfx = (S, e) => S.play(e.n, e.x === undefined ? null : e, e.g ?? 1, e.r ?? 1, e.x === undefined ? self : { far: e.far || 1 });
 

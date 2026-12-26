@@ -1,6 +1,6 @@
 # HULLBREAKER
 
-One marine. One living machine, walking. Six levels, straight up.
+One marine. One living machine, walking. Six levels straight up, and one down.
 It thinks you're an infection.
 
 ![HULLBREAKER](art/ui/share.jpg)

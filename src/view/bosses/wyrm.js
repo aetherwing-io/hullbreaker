@@ -12,7 +12,7 @@ import { clamp, lerp, damp, smooth, TAU } from '../../core/math.js';
 // THE WYRM, drawn. Local space of every piece: x toward the head, y up its back,
 // z toward the camera when it swims past to the right. The sim owns the joints;
 // this only bends them round the body, banks them, and dresses them.
-const V3 = THREE.Vector3, UP = new V3(0, 1, 0), GREEN = [.62, 2.2, .2], HOT = [1.7, 2.8, .5];
+const V3 = THREE.Vector3, UP = new V3(0, 1, 0), GREEN = [.62, 2.2, .2], HOT = [1.7, 2.8, .5], AMBER = [2.6, 1.05, .16], FIRE = [3.4, 1.9, .5];   // green: shoot it. Amber: it's about to strike
 
 // Lobster plate: a saddle over the back, flat enough to run on, flared at the
 // trailing edge so it rides over the plate behind. Built as two halves that
@@ -124,9 +124,9 @@ BOSS_VIEWS.wyrm = {
           for (let h = 0; h < 2; h++) { o.half[h].visible = !s.broken; o.half[h].rotation.x = (h ? -1 : 1) * (s.open * 1.15 + (s.shut > 0 ? .1 + Math.sin(T * 60) * .04 : 0)); }
           o.wreck.visible = s.broken; o.blades.visible = s.spine > .03; o.blades.position.y = (BACK - .16) * o.k - 1.1 * (1 - s.spine); o.blades.scale.y = Math.max(.02, s.spine);
           const m = { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2, d: (a.d + z.d) / 2 }, near = Math.abs(m.d) < 2;
-          if (near && s.warn > 0) for (const e of [-1, 0, 1]) { D.glow(m.x + e, m.y + 1.5, .5 + .5 * s.warn, GREEN, .3 + .7 * s.warn, .5); D.streak(m.x + e, m.y + 1.4, m.x + e, m.y + 1.4 + 1.5 * s.warn, .1, .02, HOT, s.warn * .8, .5); }
+          if (near && s.warn > 0) for (const e of [-1, 0, 1]) { D.glow(m.x + e, m.y + 1.5, .5 + .5 * s.warn, AMBER, .3 + .7 * s.warn, .5); D.streak(m.x + e, m.y + 1.4, m.x + e, m.y + 1.4 + 1.5 * s.warn, .1, .02, FIRE, s.warn * .8, .5); }
           if (near && s.shut > 0) { D.glow(m.x, m.y + 1.3, 1.7, WARM, .55, .4); if (Math.random() < .5) v.fx.smoke(m.x, m.y + 1.4, 1, [.5, .55, .5], 1, { vy: 4, w: .4, op: .4, life: .5 }); }
-          if (near && s.shedT > 0) D.glow(m.x, m.y - 1.3, .4 + 1.1 * (1 - s.shedT * 2), GREEN, .9, .6);
+          if (near && s.shedT > 0) D.glow(m.x, m.y - 1.3, .4 + 1.1 * (1 - s.shedT * 2), AMBER, .9, .6);
           if (s.broken && Math.random() < .3 && near) v.fx.spark(v.fx.at(m.x, m.y + .4, .6), v.fx.dir(m.x, (Math.random() - .5) * 3, 3 + Math.random() * 3, 2), [1.2, 2, .3], .5, .04, 18);
           c.copy(o.g.position); D.world(GLOW, c.addScaledVector(up.set(0, -1, 0), .3), 1.3, ACID, .02 + .05 * Math.max(0, Math.sin(T * 3 - i * .7)));
         }
@@ -148,15 +148,20 @@ BOSS_VIEWS.wyrm = {
         for (const [f, o] of N) {
           const nape = f.k2 === 'nape', i = Math.max(0, f.seg), s = b.segs[i], base = nape ? S[1] : S[i]; o.g.visible = !f.dead && !s.gone && (f.k2 !== 'ride' || b.phase !== 'arrive') && (f.k2 !== 'hook' || b.phase === 'mouth'); if (!o.g.visible) continue;
           o.g.quaternion.copy(base.g.quaternion); if (f.k2 === 'flank' || f.k2 === 'hook') { c.set(0, .05, 1.25); const s2 = Math.sign(c.clone().applyQuaternion(o.g.quaternion).dot(t.subVectors(v.cam.c.position, base.g.position))) || 1; c.z *= s2; if (s2 < 0) o.g.quaternion.multiply(q.setFromAxisAngle(up.set(0, 1, 0), Math.PI)); } else c.set(nape ? 1.5 : 0, f.out * (nape ? .95 : 1), 0);
-          o.g.position.copy(c.applyQuaternion(base.g.quaternion)).add(base.g.position); const u = f.hp / f.max, beat = .5 + .5 * Math.sin(T * (9 - 5 * u) + i), live = !f.ghost, k = 1 + .1 * beat + .35 * (f.charge || 0); o.lamp.scale.setScalar(live ? k : .72); flash(o.lamp, f);
-          D.world(GLOW, o.g.position, f.r * (live ? 2.3 : 1.2) * k, u < .35 ? [2.4, .9, .15] : GREEN, live ? .38 + .25 * beat + .4 * (f.charge || 0) : .14);
+          o.g.position.copy(c.applyQuaternion(base.g.quaternion)).add(base.g.position); const u = f.hp / f.max, beat = .5 + .5 * Math.sin(T * (9 - 5 * u) + i), live = !f.ghost, wide = o.wide = dt ? damp(o.wide ?? 0, live ? 1 : 0, live ? 13 : 7, dt) : +live, k = 1 + .1 * beat + .35 * (f.charge || 0) + (b.lies ? .25 * beat : 0); o.lamp.scale.setScalar(lerp(.34, k, wide)); flash(o.lamp, f);   // out of reach it shuts them: a small dark bead
+          D.world(GLOW, o.g.position, f.r * lerp(.8, 2.3, wide) * k, u < .35 && wide > .5 ? [2.4, .9, .15] : GREEN, lerp(.05, .38 + .25 * beat + .4 * (f.charge || 0), wide));
           if (f.k2 === 'hook' && b.hold) for (const s2 of [-1, 1]) if (Math.random() < .35) v.fx.spark(v.fx.at(f.x + 1.6, f.y + f.r + s2 * 3.4, .3), v.fx.dir(f.x, 6 + Math.random() * 7, (Math.random() - .5) * 5, 1), [2.2, 1.5, .5], .4, .04, 8);
         }
         if (!kit.shown) { kit.shown = true; for (const o of [...S, H, ...N.values(), ...gates]) o.g.traverse(x => { x.visible = true; }); veil.visible = true; bits.show(); }
         // Tells on the ground.
-        if (b.lane) { const L = b.lane, k = L.k, y = L.y + .12, a = Math.min(L.from, L.to), z = Math.max(L.from, L.to); for (const [e, w] of [[.1, .05], [2.6, .03]]) D.beam(a, y + e, z, y + e, w + .05 * k, GREEN, (.2 + .6 * k) * (.7 + .3 * Math.sin(T * 40)), .8); for (let n = 0; n < 5; n++) { const u = (T * 2.2 + n / 5) % 1, x = lerp(L.from, L.to, u); D.streak(x - L.s * 3, y + .5 + (n % 3) * .8, x, y + .5 + (n % 3) * .8, .02, .12, HOT, .8 * k * (1 - u), .4); } dust -= dt; if (dust < 0) { dust = .035; const x = lerp(a, z, Math.random()); v.fx.smoke(x, y, 1, [.55, .52, .48], 1, { vx: L.s * 5, vy: 1.5, w: .4, op: .5 * k, life: .6 }); } D.sprite(STAR, L.from + L.s, y + 1.2, 1 + 3.5 * k, HOT, k, .5, T * 3); }
-        if (b.doomed && !b.doomed.done) { const q = b.doomed, y = q.y + .16; for (const [e, w] of [[0, .07], [.5, .03]]) D.beam(q.x0 + .3, y + e, q.x1 - .3, y + e, w + .08 * q.k, GREEN, (.25 + .7 * q.k) * (.65 + .35 * Math.sin(T * (14 + 30 * q.k))), .8); }
-        if (b.mark) { const m = b.mark, r = lerp(3.4, 1.3, m.k); D.sprite(RING, m.x, m.y + .5, r, HOT, .4 + .6 * m.k, .4, 0, .6); D.streak(m.x - r, m.y + .08, m.x + r, m.y + .08, .1, .1, GREEN, .5 + .5 * m.k, .7); D.glow(m.x, m.y + .4, 1.6, GREEN, .5 * m.k, .3); }
+        if (b.lane) { const L = b.lane, k = L.k, y = L.y + .12, a = Math.min(L.from, L.to), z = Math.max(L.from, L.to); for (const [e, w] of [[.1, .05], [2.6, .03]]) D.beam(a, y + e, z, y + e, w + .05 * k, AMBER, (.2 + .6 * k) * (.7 + .3 * Math.sin(T * 40)), .8); for (let n = 0; n < 5; n++) { const u = (T * 2.2 + n / 5) % 1, x = lerp(L.from, L.to, u); D.streak(x - L.s * 3, y + .5 + (n % 3) * .8, x, y + .5 + (n % 3) * .8, .02, .12, FIRE, .8 * k * (1 - u), .4); } dust -= dt; if (dust < 0) { dust = .035; const x = lerp(a, z, Math.random()); v.fx.smoke(x, y, 1, [.55, .52, .48], 1, { vx: L.s * 5, vy: 1.5, w: .4, op: .5 * k, life: .6 }); } D.sprite(STAR, L.from + L.s, y + 1.2, 1 + 3.5 * k, FIRE, k, .5, T * 3); }
+        if (b.doomed && !b.doomed.done) { const q = b.doomed, y = q.y + .16; for (const [e, w] of [[0, .07], [.5, .03]]) D.beam(q.x0 + .3, y + e, q.x1 - .3, y + e, w + .08 * q.k, AMBER, (.25 + .7 * q.k) * (.65 + .35 * Math.sin(T * (14 + 30 * q.k))), .8); }
+        if (b.mark) { const m = b.mark, r = lerp(3.4, 1.3, m.k); D.sprite(RING, m.x, m.y + .5, r, FIRE, .4 + .6 * m.k, .4, 0, .6); D.streak(m.x - r, m.y + .08, m.x + r, m.y + .08, .1, .1, AMBER, .5 + .5 * m.k, .7); D.glow(m.x, m.y + .4, 1.6, AMBER, .5 * m.k, .3); }
+        // Its back, waiting: the edge you can stand on, and light falling into the gap.
+        if (b.lies) {
+          const L = b.lies, on = Math.min(1, L.k * 9), pulse = .6 + .4 * Math.sin(T * 7); for (const f of b.floors) if (f.live && f.x1 > L.x0 - 2 && f.x0 < L.x1 + 2) D.beam(f.x0, f.y0 + .06, f.x1, f.y1 + .06, .05, [2.2, 2.3, 2.1], .85 * on * pulse, .9);
+          for (let n = 0; n < 4; n++) { const u = (T * 1.5 + n * .25) % 1, x = lerp(L.x0 + 1, L.x1 - 1, (n + .5) / 4), y = b.L.nest.y + 2.4 - u * 5.2; D.streak(x, y + .8, x, y, .02, .1, [2, 2.1, 1.9], Math.sin(Math.PI * u) * .8 * on, .9); }
+        }
         if (b.hold) { const M2 = b.L.mouth, x = M2.x0 + M2.hx, y = M2.y + M2.hy, k = -b.blow; for (let n = 0; n < 5; n++) { const a = Math.random() * TAU, r = 5 + Math.random() * 7; D.streak(x - 15 - Math.random() * 12, y + Math.sin(a) * r, x - 2, y + Math.sin(a) * r * .5, .01, .06, [1.1, .62, .4], .6 * k, Math.cos(a) * 4); } }
         if (b.way) { const M2 = b.L.mouth, x = M2.x0 + (M2.lift[0] + M2.lift[1]) / 2; D.glow(x, M2.y + .3, 3, [.5, 1.2, 1.6], .35 + .15 * Math.sin(T * 4), 0); }
       },
@@ -203,8 +208,11 @@ when('ribSnap', (v, e, run, fx, cam) => {
 when('wyrmGrind', (v, e, run, fx) => { const q = run.boss?.doomed; for (let i = 0; i < (q ? 9 : 6); i++) { const x = q ? R(q.x0 + .5, q.x1 - .5) : run.p.x + R(-12, 12); fx.smoke(x, e.y - 1.6, 1, BONE, .8, { vy: -4, w: .5, op: .5, life: .9 }); fx.spark(fx.at(x, e.y + .1, R(-2, 1)), fx.dir(x, 0, R(2, 6)), [1.6, 1.4, 1], .4, .04, 26); } });
 when('wyrmBreach', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y, 14, [.42, .5, .6], 5, { w: 1.6, op: .4, life: 1.2, r: 2, d: -3 }); cam.shake(.3); });
 when('wyrmCharge', (v, e, run, fx, cam) => { cam.shake(.35); cam.kick = Math.max(cam.kick, .4); });
-when('wyrmBite', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y + .2, 14, DUST, 5, { w: .9, op: .6, life: .9 }); fx.chunks(e.x, e.y + .4, 12, 9, .3); fx.ring(fx.at(e.x, e.y + .3, .5), .5, 6, GREEN, .35); fx.light(fx.at(e.x, e.y + 1.6, 3), GREEN, 45, 12, .2); });
-when('wyrmSpine', (v, e, run, fx) => fx.burst(e.x, e.y + 1.4, 7, GREEN, 9, { a: Math.PI / 2, arc: .5, life: .25 }));
+when('wyrmBite', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y + .2, 14, DUST, 5, { w: .9, op: .6, life: .9 }); fx.chunks(e.x, e.y + .4, 12, 9, .3); fx.ring(fx.at(e.x, e.y + .3, .5), .5, 6, AMBER, .35); fx.light(fx.at(e.x, e.y + 1.6, 3), AMBER, 45, 12, .2); });
+when('wyrmOpen', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, (e.d || 0) + 1), .3, 3.4, GREEN, .4); fx.burst(e.x, e.y, 14, GREEN, 8, { life: .4 }); });
+when('wyrmLie', (v, e, run, fx) => { for (let i = 0; i < 18; i++) fx.smoke(e.x + R(-9, 9), e.y + R(-.5, 1.5), 1, DUST, 2, { vy: R(1, 4), w: .8, grow: 1.8, op: .45, life: 1.1 }); });
+when('wyrmBoard', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y + .3, .5), .5, 5, [2, 2.1, 1.9], .4); fx.smoke(e.x, e.y + .2, 10, DUST, 4, { w: .7, op: .5, life: .7 }); cam.kick = Math.max(cam.kick, .4); });
+when('wyrmSpine', (v, e, run, fx) => fx.burst(e.x, e.y + 1.4, 7, AMBER, 9, { a: Math.PI / 2, arc: .5, life: .25 }));
 when('wyrmSpit', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y, .6), 2.2, GREEN, .1); fx.burst(e.x, e.y, 10, GREEN, 10, { a: e.a, arc: .5, life: .3 }); });
 when('wyrmFlinch', (v, e, run, fx, cam) => { fx.boom(e.x, e.y, 2.2, GREEN); cam.shake(.4); });
 when('wyrmBuck', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, 0), .4, 3, [1.4, 1.5, 1.2], .3); fx.smoke(e.x, e.y, 6, DUST, 3, { w: .5, op: .5 }); });

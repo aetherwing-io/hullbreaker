@@ -10,6 +10,8 @@ import { tex } from './materials.js';
 import { Draw, GLOW, BEAM } from './draw.js';
 import { Falling } from './fall.js';
 import { AT, ALL, REST, LATE } from '../levels/last.js';
+import { FINALE } from '../core/finale.js';
+import { muzzle } from '../sim/guns/index.js';
 import { lerp, clamp, damp, smooth, Rng } from '../core/math.js';
 
 const H = 84, W = H * 4013 / 2675, BIG = W / 1536;   // the standing painting in the world, and one of its pixels
@@ -17,7 +19,7 @@ const GOLD = [1, .78, .5], HOT = [1.5, 1.15, .7], rnd = (a, b) => a + (b - a) * 
 const art = k => tex(`art/ending/${k}.webp`, { repeat: false });
 const DAWN = new Set(['morning', 'claw', 'far', 'hound']);
 let A = null; // paintings, loaded with everything else so nothing pops in at the end
-export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), storm: art('storm'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall'), skull: art('skull') });
+export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), storm: art('storm'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall'), skull: art('skull'), hound: art('hound') });
 load();
 
 // body: the standing painting, whose eyes, lungs and seams are lit from here.
@@ -71,8 +73,8 @@ export class Ending {
     this.banks = Array.from({ length: 18 }, (_, i) => { const a = (i + .5) / 18 * 2 - 1, m = cloud(i, 16 + i * .01); m.material.uniforms.gain.value = 1.45; m.userData = { a: a + r.range(-.05, .05), z: 2 + (i * 7 % 18) / 18 * 16, s: r.range(17, 28), d: r.range(0, .6), up: r.range(.6, 1.2), f: r.chance(.5) ? -1 : 1 }; return m; });
 
     // In the dust, and the morning after. Flat pictures in layers.
-    this.gaze = back(A.gaze, 1.5, -10); this.morning = back(A.morning, 1.5, -10); this.other = back(A.far, 683 / 907, -9); this.claw = back(A.claw, 1.5, 4);
-    this.layers = [this.plain, this.up, ...this.clouds, this.stand, this.fall.g, this.gaze, this.morning, this.other, this.claw];
+    this.gaze = back(A.gaze, 1.5, -10); this.morning = back(A.morning, 1.5, -10); this.other = back(A.far, 683 / 907, -9); this.claw = back(A.claw, 1.5, 4); this.hound = back(A.hound, 950 / 432, 5);
+    this.layers = [this.plain, this.up, ...this.clouds, this.stand, this.fall.g, this.gaze, this.morning, this.other, this.claw, this.hound];
 
     this.veil = document.createElement('div'); this.veil.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none'; view.r.domElement.after(this.veil);
     view.r.compile(S, this.c); for (const k in A) if (run.ending || !run.dawn || DAWN.has(k)) view.r.initTexture(A[k]);
@@ -96,7 +98,7 @@ export class Ending {
     if (c.aspect !== v.aspect) { c.aspect = v.aspect; c.updateProjectionMatrix(); } D.path = run.path;
     U.fogDepth.value.set(400, 900, 0, 0); this.trauma = Math.max(0, this.trauma - dt * .55);
     for (const o of this.layers) o.visible = false; for (const o of this.banks) o.visible = false; for (const o of this.skirt) o.visible = false;
-    if (t < AT.wide) this.body(t, dt); else if (t < AT.eye) this.wide(t, dt); else if (t < AT.morning) this.last(t, dt); else this.after(t, dt);
+    if (t < AT.wide) this.body(t, dt); else if (t < AT.eye) this.wide(t, dt); else if (t < AT.morning) this.last(t, dt); else this.after(t, dt, run.flags.hound === 'alive');
     this.smoke(dt); this.shards(dt);
     const s = this.trauma ** 2, k = U.time.value * 34; c.position.x += Math.sin(k) * s * this.jolt; c.position.y += Math.sin(k * 1.31 + 2) * s * this.jolt; c.updateMatrixWorld();
     // White after the shot, dust before the eye, light before the morning. From the knee to the plain it's a cut.
@@ -111,27 +113,33 @@ export class Ending {
 
   // The ear, the level itself. All the light there is runs into the muzzle, and then all of it goes in.
   ear(run, t, dt) {
-    const v = this.v, cam = v.cam, p = run.p, [ex, ey] = run.level.earAt, D = v.draw, mx = p.x + run.p.aim.x * 1.9, my = p.y + 1.15 + run.p.aim.y * 1.9, on = smooth(AT.shot, AT.shot + .04, t), k = smooth(0, AT.shot, t);
-    cam.hold = { view: lerp(17.5, 12.5, smooth(0, AT.shot, t)) + 3 * on, x: lerp(p.x, ex, .45), y: lerp(p.y + 2, ey, .5), k: 1 };
+    const v = this.v, cam = v.cam, p = run.p, [ex, ey] = run.level.earAt, D = v.draw, { x: mx, y: my } = muzzle(run), on = smooth(AT.shot, AT.shot + .04, t), k = smooth(0, AT.shot, t);
+    cam.hold = { view: lerp(17.5, 12.5, smooth(0, AT.shot, t)) + 3 * smooth(AT.hit, AT.white, t), x: lerp(p.x, ex, .45), y: lerp(p.y + 2, ey, .5), k: 1 };
     if (!on) for (let i = 0; i < 9; i++) { const a = i * 2.4 + t * 3, r = (1 - ((t * 2.6 + i * .37) % 1)) * 5; D.streak(mx + Math.cos(a) * r, my + Math.sin(a) * r, mx + Math.cos(a) * r * .6, my + Math.sin(a) * r * .6, .02, .07, HOT, k, .3); }
-    D.glow(mx, my, .4 + 1.5 * k + on * 3, HOT, .5 * k + on, .4);
+    const flash = on * Math.exp(-(t - AT.shot) * 7); D.glow(mx, my, .4 + 1.5 * k * (1 - on) + flash * 3.4, HOT, .5 * k * (1 - on) + flash, .4);
     if (on) {
-      const q = run.path.at(mx, my, .4, pa), e = run.path.at(ex, ey, -9, pb), fat = 1 + .3 * Math.sin(t * 90), g = smooth(AT.shot, AT.white, t); D.worldStreak(q, e, .5 * fat, 1.6 * fat, HOT, 1.6); D.worldStreak(q, e, .16, .5, [3, 3, 2.8], 1.5); D.world(GLOW, e, 6 + 26 * g, HOT, .5 + 1.1 * g);
-      for (let i = 0; i < 12; i++) { const a = i * .5236 + t * .7, r = 4 + 22 * g; D.worldStreak(e, pc.set(e.x, e.y, e.z).addScaledVector(run.path.at(ex + Math.cos(a), ey + Math.sin(a), -9, pd).sub(e), r), .4, 2.5, HOT, .4 * g); }
-      if (this.fired === undefined) { this.fired = 1; cam.trauma = 1; cam.kick = 1; } cam.trauma = Math.max(cam.trauma, .55);
+      const q = run.path.at(mx, my, .4, pa), e = run.path.at(ex, ey, -9, pb), fat = 1 + .16 * Math.sin(t * 90), g = smooth(AT.hit, AT.white, t), u = (t - AT.shot) / (AT.hit - AT.shot);
+      // The only shot in the game that counts, so one sees it all the way: it leaves the muzzle, whatever gun that is, and gets smaller as it goes in.
+      if (u < 1) {
+        const s = lerp(1.2, .55, u), fly = lerp(u, u * u, .3), way = (f, out) => run.path.at(lerp(mx, ex, f), lerp(my, ey, f), lerp(.8, -9, f * f * f), out), a = way(fly, pc), b = way(Math.max(0, fly - .5), pd);   // in front of the coil first, and only then into it
+        D.worldStreak(b, a, .06 * s, .95 * s * fat, HOT, 1.5); D.worldStreak(b, a, .03, .4 * s, [3, 2.9, 2.6], 1.6); D.world(GLOW, a, 6.5 * s, HOT, .5); D.world(GLOW, a, 2.6 * s * fat, HOT, 1.4); D.world(GLOW, a, 1.15 * s, [3, 2.9, 2.6], 1.8);
+        for (let i = 0; i < 7; i++) { const w = fly - .1 - i * .07, r = .15 + i * .07; if (w > 0) { way(w, pd); pd.x += Math.sin(i * 2.4 + t * 9) * r; pd.y += Math.cos(i * 2.4 + t * 9) * r; D.world(GLOW, pd, .34 * s, HOT, .9 - i * .11); } }
+      } else D.world(GLOW, e, 6 + 26 * g, HOT, .6 + 1.1 * g);
+      if (u >= 1) for (let i = 0; i < 12; i++) { const a = i * .5236 + t * .7, r = 4 + 22 * g; D.worldStreak(e, pc.set(e.x, e.y, e.z).addScaledVector(run.path.at(ex + Math.cos(a), ey + Math.sin(a), -9, pd).sub(e), r), .4, 2.5, HOT, .4 * g); }
+      if (this.fired === undefined) { this.fired = 1; cam.trauma = .5; cam.kick = 1; } if (u >= 1) { if (this.fired === 1) { this.fired = 2; cam.trauma = 1; cam.kick = 1; } cam.trauma = Math.max(cam.trauma, .55); }
     }
-    this.cover('#fff8ea', smooth(AT.shot + .25, AT.white, t)); this.front ||= v.post.front; if (t > AT.white) v.post.front = null;
+    this.cover('#fff8ea', smooth(AT.hit + .12, AT.white, t)); this.front ||= v.post.front; if (t > AT.white) v.post.front = null;
   }
 
   // From outside, close by. [t, x, y, z, look x, look y]: the skull, over the bend, along the ribs, and one knee.
   body(t, dt) {
-    const K = [[AT.out, -35, 58, 40, -33, 57], [AT.dark[0], -36, 56, 46, -33, 55.5], [AT.ride, -32, 58, 47, -29, 57], [lerp(AT.ride, AT.knee, .32), -14, 63, 40, -11, 62], [lerp(AT.ride, AT.knee, .66), 5, 54, 35, 8, 52], [AT.knee, 12.5, 43.5, 28, 12.8, 43], [AT.wide, 12.6, 42.6, 24.5, 12.8, 42.2]];
+    const K = [[AT.out, -35, 58, 40, -33, 57], [AT.dark[0], -36, 56, 46, -33, 55.5], [AT.ride, -32, 58, 47, -29, 57], [lerp(AT.ride, AT.knee, .32), -14, 63, 40, -11, 62], [lerp(AT.ride, AT.knee, .66), 5, 54, 35, 8, 52], [AT.knee, 12.5, 43.5, 28, 12.8, 43], [AT.wide, 12.6, 42.6, 24.5, 12.8, 42.2]]; if (FINALE) K.length = 3;   // there the camera comes to rest before the cut: the picture stands still while SHOCK is being built
     const q = spline(K, t), m = this.stand.material.uniforms, D = this.draw, a = t - AT.out; this.jolt = 1.2; this.c.position.set(q[0], q[1], q[2]); this.c.lookAt(q[3], q[4], 0); this.air.set('#cbbd9f');
     this.sky(t, 1 - .35 * smooth(lerp(AT.ride, AT.knee, .36), AT.knee, t), .35); this.stand.visible = true; m.sun.value = .35; m.haze.value = .05; m.mist.value = .5; m.mistY.value = 15;
     const flare = Math.exp(-Math.max(0, a - .6) * 1.8), end = AT.beats.at(-1), beat = AT.beats.reduce((s, b, i) => s + (t > b ? Math.exp(-(t - b) * 1.7) * Math.min(1, (t - b) * 14) * (1 - i * .4) : 0), 0), spent = smooth(AT.dark[0], end, t);
     m.flash.value = flare * 1.5 * (.86 + .14 * Math.sin(t * 47)); m.wave.value = .5 + 2.2 * smooth(0, 1.6, a); m.fire.value = clamp(.5 * (1 - spent) + beat * .8 + flare, 0, 1.6) * (t > end ? smooth(0, 1, 1 - (t - end) / 2) : 1); m.lamps.value = 1 - .9 * smooth(AT.ride, AT.knee, t);
     // They flare up once, all three. Then the lowest goes, and the one above it. The last one stays, small.
-    const out = i => { const d = AT.dark[i], s = t - d; return s < 0 ? 1 : Math.max(0, 1 - s * 2.4) * (Math.sin(s * 60) > -.2 ? 1 : .2); }; m.eyes.value.set(lerp(.42 + .05 * Math.sin(t * 2.3), 2.4, flare), out(1) * lerp(.8, 2.4, flare), out(0) * lerp(.8, 2.4, flare));
+    const out = i => { const d = AT.dark[i], s = t - d; return s < 0 ? 1 : Math.max(0, 1 - s * 2.4) * (Math.sin(s * 60) > -.2 ? 1 : .2); }; m.eyes.value.set(lerp(.42 + .05 * Math.sin(t * 2.3), 2.4, flare), out(1) * lerp(.8, 2.4, flare), (FINALE ? 1 : out(0)) * lerp(.8, 2.4, flare));
     if (flare > .02) { const o = this.spot(.118, .215, tv); for (let i = 0; i < 16; i++) { const h = i * 2.399 + a * .06, l = (34 + 22 * Math.sin(i * 7.1)) * (.5 + .5 * smooth(0, 1, a)), x = Math.cos(h), y = Math.sin(h); D.worldStreak(pa.set(o.x + x * 2, o.y + y * 2 - 4, 9), pb.set(o.x + x * l, o.y + y * l - 4, 6), .3, 5 + 3 * Math.sin(i * 3.3), HOT, flare * .16); } for (let i = 0; i < 3; i++) D.world(GLOW, this.spot([.0725, .0652, .0652][i], [.33, .416, .495][i], tv), 9, HOT, flare * .5); }
     // The knee. A rivet, and another one.
     for (const [w, x, y] of [[AT.knee + .4, .515, .43], [AT.knee + 1.2, .54, .455]]) { const s = t - w; if (s > 0 && s < 1.2) { this.spot(x, y, tv); tv.x += s * 5 * (x > .53 ? 1 : -1); tv.y += s * 4 - s * s * 14; tv.z += 2 + s * 2; D.world(GLOW, tv, .35, HOT, 1 - s / 1.2); } }
@@ -197,7 +205,7 @@ export class Ending {
   }
 
   // The next morning.
-  after(t, dt) {
+  after(t, dt, hound) {
     this.flat(); const s = t - AT.morning, p = 1 - Math.exp(-s * .09), fit = Math.max(1.09, this.w / this.h / 1.5 * 1.05), tall = smooth(1.15, .8, this.w / this.h); if (this.shot !== 'after') { this.shot = 'after'; this.puffs.length = 0; }
     const m = this.morning.material.uniforms, x = .5 + .01 * p; this.put(this.morning, 1.5, .5, .46, x, .5, fit); m.gain.value = .74; m.sun.value = .7; m.sat.value = .92;
     // Where the sky ends: a third down the painting. Whatever is out there stands on that line.
@@ -205,7 +213,11 @@ export class Ending {
      o.low.value.set(-.04, .34);   // its foot is behind the ridge
     // Every ten seconds it pulls itself a little tighter round its line, from the bottom up. That's all it does.
     const c = (s - 5) % 10 / 4; o.coil.value.set(.47, -.1 + 1.1 * c, s > 5 && c < 1 ? .1 * Math.sin(Math.PI * c) : 0);
-    const q = this.claw.material.uniforms; this.put(this.claw, 1.5, 1, 1, 1.015 + .05 * p + .34 * tall, 1.03, .86); q.gain.value = .74; q.sun.value = .75; q.sat.value = .95;
+    const q = this.claw.material.uniforms; const edge = 1.015 + .05 * p + .25 * tall; this.put(this.claw, 1.5, 1, 1, edge, 1.03, .86); q.gain.value = .74; q.sun.value = .75; q.sat.value = .95;
+    if (hound) { // the one that ran with him in SHOCK: asleep behind his back, the end of his scarf across its shoulders (studio/beast/hound.py). A breath every four seconds, and the light on its tail goes with it
+      const b = .5 - .5 * Math.cos(t * 1.5), z = this.hound, u = z.material.uniforms; this.put(z, 950 / 432, .5, 1, edge - .3435 * this.h / this.w, .6974, .1209); const k = z.scale.x, x = z.position.x, y = z.position.y;
+      z.position.y += .009 * k * b; z.scale.y = k * (1 + .018 * b); u.gain.value = .74; u.sun.value = .75; u.sat.value = .95; this.draw.world(GLOW, tv.set((x - .5353 * k) * .97, (y - .2337 * k) * .97, -97), 1.1, [.5, 1.3, .3], .14 + .3 * b);
+    }
     for (let i = 0; i < 9; i++) { const a = t * .22 + i * .8, bx = lerp(-.02, .3, (Math.sin(i * 3.7) + 1) / 2) * this.w + 6 * Math.cos(a), by = (.17 + .1 * Math.sin(i * 5.1)) * this.h + 2 * Math.sin(a * 1.7), f = .5 + .5 * Math.sin(t * (5 + i % 3) + i * 2); for (const z of [-1, 1]) this.draw.mix.push(bx, by, -98, bx + z * .62, by + .1 + .34 * f, -98, .1, .12, .14, .9, .1, .04, BEAM, 1); }
     this.dots(t, .35);
   }

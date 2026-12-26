@@ -3,7 +3,7 @@ import { surface } from '../materials.js';
 import { VIEWS } from '../foes.js';
 import { when } from '../events.js';
 import { thrift } from './bones.js';
-import { mesher, once, loft, Limb, gait, stamp, swing, spring } from './parts.js';
+import { mesher, once, loft, Limb, gait, stamp, stampAt, swing, spring } from './parts.js';
 import { edged } from './edge.js';
 import { damp, clamp } from '../../core/math.js';
 
@@ -43,6 +43,10 @@ const arm = () => { const m = mesher(6); m.box('plate_dark', 0, -.05, -.05, .3, 
 const thigh = () => { const m = mesher(7); m.box('plate_dark', 0, -.035, -.035, .3, .035, .035, .02, { hue: INK, tint: 3 }); return m; };
 const shin = () => { const m = mesher(7); m.poly('plate_dark', [[0, -.035, .03], [.42, 0, .01], [.42, .01, .01], [0, .035, .03]], { hue: INK, tint: 3.4 }); m.poly('plate_dark', [[0, .035, -.03], [.42, .01, -.01], [.42, 0, -.01], [0, -.035, -.03]], { hue: INK, tint: 1.4 }); m.poly('plate_dark', [[0, .035, .03], [.42, .01, .01], [.42, .01, -.01], [0, .035, -.03]], { hue: INK, tint: 2.4 }); return m; };
 const leg = v => { const l = Object.create(Limb.prototype); l.l1 = .3; l.l2 = .42; l.g = new THREE.Group(); l.a = once('ld.thigh', v, thigh); l.b = once('ld.shin', v, shin); l.g.add(l.a, l.b); return l; };
+// A roof beaten up from below: a blister of torn plate, with a point where the claw will come out.
+const blister = () => { const m = mesher(3), N = 13, J = [[0, .74], [.13, .62], [.36, .4], [.62, .19], [.88, .05], [1.04, -.03]], at = (a, R, h) => [Math.cos(a) * R, h * (1 + .12 * Math.sin(a * 3 + 1)), Math.sin(a) * R * .9];
+  m.grid('plate', J.map(([R, h], j) => Array.from({ length: N + 1 }, (_, i) => at(i / N * 6.283, R * (1 + (j && j < 5 ? .09 * Math.sin(i * 2.4 + j) : 0)), h))), { tint: 4.6, hue: [1.08, .84, .58], shade: j => [2.2, 1.7, 1.2, 1, .8, .5][j] });
+  for (let i = 0; i < 7; i++) { const a = i * .9 + .25, w = i % 2 ? .1 : -.1; m.tube('glow', [[a, 0, .78], [a + w, .2, .58], [a - w, .42, .36], [a + w * .5, i % 3 ? .6 : .8, i % 3 ? .23 : .12]].map(q => at(...q)), .022, 4, { hue: HOT }); } return m; };
 const W = new THREE.Vector3(), A = new THREE.Vector3(), SOCKET = [.03, .02, .012];
 const front = o => A.set(0, 0, 1).transformDirection(o.g.matrixWorld);   // out of the wall, toward whoever's looking
 
@@ -53,7 +57,7 @@ VIEWS.lodger = {
     const claw = (G, k) => { const u = once('ld.jawU', v, jaw(true)), d = once('ld.jawD', v, jaw(false)), a = once('ld.arm', v, arm); u.position.x = d.position.x = .26; G.add(a, u, d); G.scale.setScalar(k); body.add(G); return { u, d }; };
     const A = claw(big, 1.5), B = claw(small, .75); big.position.set(.2, .02, .2); small.position.set(.22, 0, -.18);
     const legs = [0, 1, 2, 3, 4, 5].map(() => leg(v)); flip.add(home, body, ...legs.map(l => l.g)); g.add(flip); g.scale.setScalar(1.6); thrift(v, g); for (const q of [home, big, small, body.children[0]]) edged(q);
-    return { g, flip, home, body, big, small, A, B, eyes, legs, parts: [home, body, ...legs.map(l => l.g)], out: 1, travel: 0, lx: f.x, sq: { x: 0, v: 0 }, up: { x: 0, v: 0 }, open: 0, tip: 0 };
+    return { g, flip, home, body, big, small, A, B, eyes, legs, dent: null, dv: { x: 0, v: 0 }, parts: [home, body, ...legs.map(l => l.g)], out: 1, travel: 0, lx: f.x, sq: { x: 0, v: 0 }, up: { x: 0, v: 0 }, open: 0, tip: 0 };
   },
   update(v, f, o, dt) {
     const st = f.st, shut = st === 'shut' || st === 'cower', rear = st === 'rear', stuck = st === 'stuck', lunge = st === 'lunge', flee = st === 'flee', air = !f.on, t = v.t + f.id;
@@ -77,6 +81,9 @@ VIEWS.lodger = {
       if (air) l.pose(hx, lift - .12, zz, hx + (n - 1) * .22 - .1, lift - .62 + Math.sin(t * 22 + i) * .04, zz + near * .18, n ? 1 : -1); else l.pose(hx, lift - .12, zz, (n - 1) * .42 + gx * out, Math.max(0, gy), zz + near * .24, n ? 1 : -1);
     });
     stamp(v, o, f);
+    // The roof over its head, beaten up from below. It jumps at each knock, and it's flat again once the claw has been.
+    { const R = f.beneath, k = spring(o.dv, R && (rear || lunge) ? [0, .45, 1][R.n] * (lunge ? Math.max(0, 1 - f.stT * 5) : 1) : 0, 620, 15, dt);
+      if (R && k > .02) { const D = o.dent ||= new THREE.Group().add(once('ld.blister', v, blister)); v.place(D, R.x, R.y, .3); D.scale.set(1.35, 1.25 * k, 1); stampAt(v, D); v.draw.glow(R.x, R.y + .2, .9 + k * .5, HOT, .3 * k, 1.2); } }
     // Two eyes, lit: that's what you look for. They go orange just before it jumps. Shut, they
     // look out of the dark of the shell.
     const h = rear ? 1 : 0; if (out > .3) for (const e of o.eyes) { e.localToWorld(W.set(.1, .36, 0)); W.addScaledVector(front(o), .55); v.draw.worldSmoke(W, h ? .3 : .2, SOCKET, .95, 0, 0); W.addScaledVector(A, .03); v.draw.world(6, W, .11 + h * .07, h ? HOT : LIT, 1); if (h) v.draw.world(1, W, .45 + f.stT * .7, HOT, .7 + f.stT); else v.draw.world(1, W, .34, LIT, .35); }

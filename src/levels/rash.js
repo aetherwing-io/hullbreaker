@@ -32,7 +32,7 @@ export function rash() {
     .ledge(21, 34, -1, -1, { look: 'plate' }).ledge(25.5, 42, 9, 9, { look: 'plate' })
     .prop('wayIn', 3.2, 0).prop('suit', 30.6, -1)
     .item(28, 1.2, 'A')
-    .wave([15, -2, 26, 12], [['killer', 31, 9.2, { mode: 'skirmish' }]]);                        // it saw which door you'd use
+    .wave([15, -2, 26, 12], [['killer', 18, 7.6, { mode: 'arms' }]]);                        // both arms on the same side, out of the wall where you just were
 
   // 2. THE CRAWLWAY. Duck, climb, drop, climb. A platelet is closing it up.
   f = face(48, -90, { set: 'crawl', y0: 9, y1: 24 });

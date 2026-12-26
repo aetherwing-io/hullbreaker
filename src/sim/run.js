@@ -88,6 +88,8 @@ export class Run {
     const p = this.p;
     if (p.y > this.top) { this.heat = Math.min(3.99, this.heat + (p.y - this.top) * .012); this.score += Math.round((p.y - this.top) * 10); this.top = p.y; }
     this.kill = this.arenaKill ?? p.safe.y - 15;
+    // The line reels in whoever would fall for ever. A floor close below that he's about to land on catches him just as well, for nothing.
+    if (this.arenaKill === undefined && p.y < p.safe.y - 9) { const g = this.T.ground(p.x, p.y, .5); if (g && g.y > p.safe.y - 20 && !(this.tide && g.y < this.tide.y)) this.kill = Math.min(this.kill, g.y - 1.5); }
     if (p.y < this.kill) reel(this);
     if (this.tide && !this.won) {
       const t = this.tide;

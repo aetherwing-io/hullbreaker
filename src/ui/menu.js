@@ -6,9 +6,12 @@ const WAY = {
   Enter: 'ok', Space: 'ok', KeyJ: 'ok', KeyX: 'ok', KeyZ: 'ok', Pad0: 'ok', Escape: 'back', Backspace: 'back', KeyP: 'back', Pad1: 'back', Pad9: 'start',
 };
 export const way = k => WAY[k];
+// Whoever has been hitting that key for an hour goes on hitting it. So what comes up by itself (the results, the menu after
+// the film) takes no press in its first moment, and a while longer none that's one of many.
+export const meant = () => { const from = performance.now(); let was = from; return () => { const t = performance.now(), quiet = t - was; was = t; return t - from >= 900 && (quiet >= 450 || t - from >= 2600); }; };
 
 // A short list you can work with keys, pad, mouse or thumb. Rows are
-// { label, note?, go?, turn?(by), bar?: { get, set }, flag?: { get, set }, gap?,
+// { label, note?, go?, turn?(by), bar?: { get, set }, flag?: { get, set, words?: [off, on] }, gap?,
 // ask?: { label, note } }. A row with ask wants a second press; moving off calls it off.
 export class Menu {
   constructor(root, sound) { this.root = root; this.sound = sound; this.rows = []; this.i = 0; }
@@ -33,7 +36,7 @@ export class Menu {
   // Point at a row and press it, for a shortcut key.
   press(r) { const n = this.rows.indexOf(r); if (n < 0) return; if (n !== this.i) this.move(n); this.ok(); }
   ok() { const r = this.rows[this.i]; if (!r) return; if (r.flag) { r.flag.set(!r.flag.get()); this.sound?.ui?.('move'); this.draw(); } else if (r.ask && this.asking !== r) { this.asking = r; this.at = performance.now(); this.sound?.ui?.('move'); this.draw(); } else if (r.go && !(r.ask && performance.now() - this.at < 250)) { this.sound?.ui?.('go'); kick(r.el, 'hit'); r.go(); } }
-  draw() { this.rows.forEach((r, n) => { r.el.classList.toggle('sel', n === this.i); if (r.ask) { const a = this.asking === r; r.el.classList.toggle('asking', a); r.el.querySelector('.lab').textContent = a ? r.ask.label : r.label; r.el.querySelector('.note').innerHTML = a ? r.ask.note : r.note || ''; } if (r.bar) { const v = Math.round(r.bar.get() * 10); r.el.querySelectorAll('.bar i').forEach((q, k) => q.classList.toggle('on', k < v)); } if (r.flag) r.el.querySelector('.flag').textContent = r.flag.get() ? 'ON' : 'OFF'; }); }
+  draw() { this.rows.forEach((r, n) => { r.el.classList.toggle('sel', n === this.i); if (r.ask) { const a = this.asking === r; r.el.classList.toggle('asking', a); r.el.querySelector('.lab').textContent = a ? r.ask.label : r.label; r.el.querySelector('.note').innerHTML = a ? r.ask.note : r.note || ''; } if (r.bar) { const v = Math.round(r.bar.get() * 10); r.el.querySelectorAll('.bar i').forEach((q, k) => q.classList.toggle('on', k < v)); } if (r.flag) r.el.querySelector('.flag').textContent = r.flag.get() ? r.flag.words?.[1] || 'ON' : r.flag.words?.[0] || 'OFF'; }); }
   key(k) {
     const w = way(k), r = this.rows[this.i], n = this.rows.length;
     if (w === 'up') this.move((this.i + n - 1) % n); else if (w === 'down') this.move((this.i + 1) % n);

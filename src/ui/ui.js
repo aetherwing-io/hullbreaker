@@ -1,5 +1,5 @@
 import { damp } from '../core/math.js';
-import { $, el, kick, calm, clock, commas } from './dom.js';
+import { $, el, kick, calm, choose, clock, commas } from './dom.js';
 import { save } from './save.js';
 import { FINALE } from '../core/finale.js';
 import { Hud, capsule, dose } from './hud.js';
@@ -7,8 +7,8 @@ import { Voice } from './voice.js';
 import { Teach, hushed } from './teach.js';
 import { Offer } from './offer.js';
 import { busy } from './room.js';
-import { Cards, GRADES, PLACE, grade } from './cards.js';
-import { Menu, way } from './menu.js';
+import { Cards, GRADES, PLACE, grade, journey } from './cards.js';
+import { Menu, way, meant } from './menu.js';
 import { Touch, TABLET, auto, hops } from './touch.js';
 import { Arrange } from './arrange.js';
 import { Attract } from './attract.js';
@@ -34,7 +34,7 @@ export class Ui {
   constructor(game) {
     this.game = game; const { view, sound, input } = game, body = this.body = document.body;
     this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near);
-    this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view);
+    this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view); $('#title').addEventListener('click', () => this.fold()); this.settle(); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.settle());
     this.menu = new Menu($('#title .menu'), sound); this.sheetMenu = new Menu($('#pause .menu'), sound);
     this.scheme = null; this.state = 'boot'; this.dead = 0;
     const size = () => { this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize); }; size(); addEventListener('resize', size);
@@ -50,6 +50,7 @@ export class Ui {
     addEventListener('touchstart', e => { input.scheme = 'touch'; }, { capture: true, passive: true });
     for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
     document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    $('#title').addEventListener('click', e => { if (this.state === 'title' && !this.wanted()) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     $('#title').addEventListener('click', e => { if (this.state === 'title' && this.first() && !e.target.closest('.row')) this.menu.rows[0].go(); });
     $('#done').addEventListener('click', () => this.next?.());
     $('#turn').innerHTML = '<svg viewBox="0 0 80 80"><path d="M26 8h28l4 4v56l-4 4H26l-4-4V12z"/></svg><b>TURN IT SIDEWAYS</b>';
@@ -66,14 +67,20 @@ export class Ui {
   // He's down, and nobody has begun again. stay: we come straight from the ending, and its picture and the name stay.
   get fallen() { return save.done && !save.climb; }
   title(run, stay) {
-    this.set('title'); this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
+    this.set('title'); this.sure = stay ? meant() : null; if (run.dawn && save.hound) run.flags.hound = 'alive'; this.hud.root.classList.remove('live'); this.voice.clear(); this.cards.clear(); this.cards.black(false); this.next = null;
     Object.assign(run.director, { waves: [], lines: [], items: [] }); run.level.ambient = null;   // RIG, rain and the leg, nothing else
     if (run.dawn) this.attract.stop(); else this.attract.start(run); this.pick = Math.min(save.here, this.game.order.length - 1); const fresh = this.game.order.findIndex(id => save.fresh(id)); if (fresh >= 0) this.pick = fresh; if (save.climb && !this.game.order.includes(save.climb.level)) save.hold(null);
     this.body.classList.remove('credits'); this.body.classList.toggle('dawn', !!run.dawn); this.past(this.fallen);
-    this.titleRows(0); $('#title').classList.remove('go'); if (!stay) kick($('#title'), 'in');
+    this.titleRows(0); $('#title').classList.remove('go'); if (!stay) { this.unroll(null); kick($('#title'), 'in'); } this.since = performance.now();
   }
+  // What the whole climb came to, under the name in the morning picture. It stays until he presses something; then the menu.
+  unroll(run) { $('#title .trip')?.remove(); const t = FINALE && run?.flags.trip, on = !!t && Object.keys(t).length > 0; if (on) $('#title .tag').after(journey(t, run.score)); this.body.classList.toggle('toll', on); this.scheme = null; }
+  // A key, a button, a click or a thumb, anywhere. Not in the first moment: he may still be hammering at the ending.
+  fold() { if (this.state !== 'title' || !$('#title .trip') || performance.now() - this.since < 700) return; this.game.sound.ui?.('go'); this.unroll(null); this.sure = meant(); }   // and the menu under it takes a moment again
   past(was = true) { const t = $('#title .tag'); t.textContent = `YOU ${was ? 'WERE' : 'ARE'} THE INFECTION.`; t.classList.toggle('past', was); }
   // Never been here: one big word, and anywhere on the screen will do.
+  // Straight from the ending into this: did he mean it?
+  wanted() { if (this.sure && !this.sure()) return false; this.sure = null; return true; }
   first() { return !save.far && !save.climb && !save.done; }
   titleRows(i) {
     const { order, sound } = this.game, id = order[this.pick], b = save.best[id], C = save.climb, far = save.far > 0, name = k => `${k.toUpperCase()}, ${PLACE[k]}`;
@@ -129,6 +136,7 @@ export class Ui {
     if (e.type === 'bossDead') this.buried = run.boss;
     if (e.type === 'checkpoint') this.stamp(run, e);
     if (e.type === 'endShot') this.voice.hush();   // answered
+    if (e.type === 'lampOwn' && e.n === 1) this.voice.breakOff('face_1');
     if (e.type === 'endTitle') this.credits(run);
     if (e.type === 'down') { const t = this.tally; t.deaths++; if (run.boss) t.tries = (t.tries || 1) + 1; this.add(run); this.dead = .0001; }
     if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
@@ -150,8 +158,8 @@ export class Ui {
   // It stopped. The name again, and one word of the tagline changed.
   credits(run) {
     this.voice.hush();
-    this.add(run); if (run.ending?.since) this.tally.time -= run.time - run.ending.since; this.toll(run); const t = this.tally; save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.done = true; save.hold(null);
-    this.past(); this.body.classList.add('credits'); $('#title').classList.remove('go'); kick($('#title'), 'in');
+    this.add(run); if (run.ending?.since) this.tally.time -= run.time - run.ending.since; this.toll(run); const t = this.tally; save.score(t.id, { time: t.time, score: t.score, grade: grade(t, run.level) }); save.done = true; save.hound = run.flags.hound === 'alive'; save.hold(null);   // the hound: who sleeps behind RIG in the morning
+    this.unroll(run); this.past(); this.body.classList.add('credits'); $('#title').classList.remove('go'); kick($('#title'), 'in');
   }
   // The dead half slams on beside RIG, then flies home to its corner, so the eye
   // learns where to look.
@@ -201,7 +209,7 @@ export class Ui {
     this.hud.frame(run, dt); this.touch.frame(run, dt); if (input.scheme === 'touch') this.touch.thin(run, dt, (x, y) => this.screen(run, x, y)); if (this.loose && !this.hud.bad) { this.loose.remove(); this.loose = null; }
     // One hint and one message at a time. An order in the corner, or a picture beside RIG, and the hints wait.
     const at = (x, y) => this.screen(run, x, y), H = this.hud, thumbs = input.scheme === 'touch' && !!this.touch.ghosts?.on, pic = !!this.loose?.isConnected || this.rattle > 0; this.teach.busy = H.told() || !!H.later || pic || !!this.flag;
-    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.offer.frame(run, last || hushed(run) || this.teach.busy || thumbs || !!this.teach.k && this.teach.k !== 'cell', at, dt, this.rem); this.game.sound.prompt = !!this.teach.k || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
+    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.offer.frame(run, last || hushed(run) || this.teach.busy || thumbs || !!this.teach.k && this.teach.k !== 'cell' || this.teach.gone > 0, at, dt, this.rem); this.game.sound.prompt = !!this.teach.k || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
     this.offer.box.classList.toggle('under', !!said && !!this.offer.c && meet(said, this.offer.area(u)));
@@ -231,8 +239,7 @@ export class Ui {
     const { s, fit } = this.cards.results(this.tally, run.level); $('#done').replaceChildren(s);
     $('.on', s).innerHTML = `<span class="okkey"></span><b>CLIMB ON</b>${last ? '' : `<i>${PLACE[next]}</i>`}`; this.scheme = null; fit();
     // One press. But not one that was still meant for the game: whoever is hammering a button hears nothing until he pauses, or until it has all been there to read.
-    const from = performance.now(); let was = from;
-    this.next = () => { const t = performance.now(), quiet = t - was; was = t; if (t - from < 900 || quiet < 450 && t - from < 2600) return; this.next = null; this.game.sound.ui?.('go'); if (last) this.game.title(); else { this.advance = true; this.cutTo(next, 'next'); } };
+    const yes = meant(); this.next = () => { if (!yes()) return; this.next = null; this.game.sound.ui?.('go'); if (last) this.game.title(); else { this.advance = true; this.cutTo(next, 'next'); } };
   }
 
   // ---- Pause, and options, which are the same sheet
@@ -241,8 +248,10 @@ export class Ui {
     const { sound, input } = this.game, S = save.set, bar = k => ({ get: () => S[k], set: v => { S[k] = v; save.put(); sound.mix?.({ [k]: v }); } });
     const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.taught = {}; save.put(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
     return [{ label: 'SOUND', gap: true, bar: bar('sfx') }, { label: 'MUSIC', bar: bar('music') }, { label: 'VOICE', bar: bar('voice') },
-      { label: 'CONTROLS', go: () => this.controls() }, hints];
+      { label: 'CAMERA', flag: { words: ['NORMAL', 'CALM'], get: calm, set: v => { S.calm = v; save.put(); this.settle(); } } }, { label: 'CONTROLS', go: () => this.controls() }, hints];
   }
+  // CAMERA. Views read view.calm, the camera cam.still: it works at once, also from the pause sheet.
+  settle() { choose(save.set.calm); const v = this.game.view; v.calm = v.cam.still = calm(); }
   // Once, for whoever climbed before RIG learnt these. Opening it is enough.
   newMoves() {
     save.told(3); this.set('options'); this.fresh = true; this.up = () => { this.up = null; this.options(false); this.titleRows(0); };
@@ -285,6 +294,8 @@ export class Ui {
   // Returns true if the key was for a menu.
   key(k) {
     const w = way(k), s = this.state;
+    if (s === 'title' && !this.wanted()) return true;
+    if (s === 'title' && $('#title .trip')) { this.fold(); return true; }
     if (s === 'title') { if (k === 'Click') { if (this.first()) this.menu.rows[0].go(); return true; } if (w === 'start') { this.menu.ok(); return true; } return this.menu.key(k); }
     if (s === 'arrange') { if (w === 'back' || w === 'start') this.arrange.act('done'); return true; }
     if (this.up && w === 'back') { this.game.sound.ui?.('back'); this.up(); return true; }

@@ -231,10 +231,13 @@ export class Wanderer extends Human {
 // water comes or it has just been hit), and gets every other jump wrong,
 // because the thumb lets go too early or stays on too long. The three above never miss a ledge they
 // have worked out; this one shows where missing one costs a lot (--falls lists the places).
+// It does learn: what gave way under it once, plates or ice, it never lingers on again.
 export class Clumsy extends Human {
-  constructor(run, o = {}) { super(run, { ...o, human: 'novice' }); this.dice = new Rng((o.seed || 1) * 977 + 13); this.wait = 0; this.was = null; this.slip = null; this.air = 0; }
+  constructor(run, o = {}) { super(run, { ...o, human: 'novice' }); this.dice = new Rng((o.seed || 1) * 977 + 13); this.wait = 0; this.was = null; this.slip = null; this.air = 0; this.knows = o.knows ||= {}; }
   think(run) {
-    const p = run.p, d = this.dice; if (p.on && p.on !== this.was) { this.was = p.on; this.wait = d.range(1, 4); this.slip = null; }
+    const p = run.p, d = this.dice, kind = f => f?.frost ? 'ice' : f?.loose ? 'plates' : 'floor';
+    if (!p.on && this.was?.live === false && kind(this.was) !== 'floor') this.knows[kind(this.was)] = true;
+    if (p.on && p.on !== this.was) { this.was = p.on; this.wait = this.knows[kind(p.on)] ? 0 : d.range(1, 4); this.slip = null; }
     if (this.wait > 0 && (p.hurtT > 0 || run.tide?.y > p.y - 5 || run.peril(p.x, p.y + 1, .5) > 0)) this.wait = DT;
     if (p.on && this.wait > 0) { this.wait -= DT; this.air = 0; if (this.wait <= 0) this.plan = null; const i = { x: 0, y: 0 }; this.shoot(run, i); return i; }
     const i = { ...super.think(run) }; if (p.on || p.st !== 'air') { this.air = 0; } else { if (!this.air) this.slip = d.chance(.55) ? { early: d.chance(.5), t: d.range(.12, .4), dir: Math.sign(p.vx) } : null; this.air += DT; }
@@ -245,6 +248,8 @@ export class Clumsy extends Human {
 export function play(id, o = {}) {
   let run = new Run(LEVELS[id](), { seed: o.seed, from: o.at, cells: o.cells, heat: o.heat, flags: o.flags, score: o.score, hp: o.hp }), total = 0; run.god = o.god; warm(run);   // as the page does, or the two drift apart
   const Player = o.wander ? Wanderer : o.human === 'clumsy' ? Clumsy : o.human ? Human : Bot; let bot = new Player(run, o); const R = { deaths: [], hits: {}, fights: {}, path: [], fires: 0, marks: [], falls: [], tape: o.tape ? [] : null };
+  // How this life began. With the tape since then it can be lived again, step by step (tools/won.mjs).
+  const life = q => { if (R.tape) { R.tape.length = 0; R.life = { ...q, god: o.god, flags: structuredClone(q.flags || {}) }; } return q; }; life({ seed: o.seed, from: o.at, cells: o.cells && [...o.cells], heat: o.heat, flags: o.flags, score: o.score, hp: o.hp });
   let nx = -1, stood = null;   // the ledge it last stood on: where a fall began
   while (total < (o.time || 400)) {
     if (run.stop > 0) { run.step({}); run.events.length = 0; total += DT; continue; }   // frozen for show: nobody's turn
@@ -257,7 +262,7 @@ export function play(id, o = {}) {
     if (Math.floor(total / 5) !== nx) { nx = Math.floor(total / 5); R.path.push(`${total.toFixed(0)}s ${run.p.x.toFixed(0)},${run.p.y.toFixed(0)}`); }
     if (run.won || run.ending) break;
     const f = run.path.face(run.p.x); R.far = Math.max(R.far || 0, f.i); R.top = Math.max(R.top || -99, run.p.y);
-    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0), from: stood }); stood = null; if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), { seed: total * 7 | 0, from: c, cells, flags: old.flags, score: old.score }); run.god = o.god; warm(run); bot = new Player(run, o); }
+    if (run.over && run.time - run.over.t > 1) { R.deaths.push({ x: +run.p.x.toFixed(0), y: +run.p.y.toFixed(0), why: run.over.why, t: +total.toFixed(0), from: stood }); stood = null; if (R.deaths.length > (o.lives ?? 30)) break; const c = run.checkpoint, cells = run.cells; const old = run; run = new Run(LEVELS[id](), life({ seed: total * 7 | 0, from: c, cells: [...cells], flags: old.flags, score: old.score })); run.god = o.god; warm(run); bot = new Player(run, o); }
   }
   return { run, won: run.won || !!run.ending, time: +total.toFixed(1), ...R, kills: run.kills, end: { x: +run.p.x.toFixed(1), y: +run.p.y.toFixed(1) }, faces: run.path.faces.length };
 }

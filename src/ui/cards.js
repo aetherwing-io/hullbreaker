@@ -19,6 +19,12 @@ export function grade(t, level) {
   return n >= 7.5 ? 3 : n >= 5 ? 2 : n >= 2.5 ? 1 : 0;
 }
 
+// The whole climb, level by level, for the morning after. trip: run.flags.trip (ui.js, toll()), in the order he finished them.
+export function journey(trip, score) {
+  const all = Object.entries(trip), sum = k => all.reduce((a, [, q]) => a + (q[k] || 0), 0), row = (cls, ...c) => c.map((t, i) => `<span class="${cls}${i && i < 4 ? ' n' : ''}">${t}</span>`).join('');
+  return el('trip', row('h', '', 'TIME', 'HITS', 'DEATHS', '') + all.map(([id, q]) => row('', id.toUpperCase(), clock(q.time), q.hits, q.deaths, GRADES[q.grade] || '')).join('') + row('all', 'TOTAL', clock(sum('time')), sum('hits'), sum('deaths'), commas(score)) + '<i><u class="okkey"></u></i>');
+}
+
 export class Cards {
   constructor(root, cut, sound) { this.root = root; this.cutEl = cut; this.sound = sound; cut.innerHTML = '<div class="refit">' + '<i></i>'.repeat(5) + '</div>'; }
 

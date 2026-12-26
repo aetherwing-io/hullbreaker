@@ -183,39 +183,38 @@ function lung(H, x, y, d, a, b, c, seed) {
 // ---- sky -----------------------------------------------------------------------
 function heavens(H) {
   const sky = H.view.sky, g = new THREE.Group(); H.group.add(g);
-  const u = { a: { value: sky.map('sky_dawn') }, b: { value: sky.map('sky_storm') }, f: FALL, F: { value: new V3(0, 0, -1) }, alt: { value: 900 }, near: U.fogNear, far: U.fogFar, time: U.time, city: { value: -H.path.faceHeading(H.path.faces.length - 1) + .2 } };
+  const u = { a: { value: sky.map('sky_dawn') }, b: { value: sky.map('sky_storm') }, t: { value: sky.map('last_city') }, g1: { value: sky.map('plain_far') }, g2: { value: sky.map('plain_near') }, f: FALL, F: { value: new V3(0, 0, -1) }, alt: { value: 900 }, near: U.fogNear, far: U.fogFar, time: U.time, city: { value: -H.path.faceHeading(H.path.faces.length - 1) + .2 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(560, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: u,
     vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }',
-    fragmentShader: `varying vec3 w; uniform sampler2D a, b; uniform vec4 f; uniform vec3 F, near, far; uniform float alt, time, city;
+    fragmentShader: `varying vec3 w; uniform sampler2D a, b, t, g1, g2; uniform vec4 f; uniform vec3 F, near, far; uniform float alt, time, city;
       float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float ns(vec2 p){ vec2 i = floor(p), q = fract(p); q = q * q * (3. - 2. * q); return mix(mix(h1(i), h1(i + vec2(1., 0.)), q.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1., 1.)), q.x), q.y); }
-      // A plain in the last light: fields, woods, a river, a road with a few lamps on it. And his own footprints, the way he came.
-      vec3 land(vec2 p, float d){
-        float n1 = ns(p * .0036), n2 = ns(p * .013 + 7.), n3 = ns(p * .05), by = exp(-d / 420.); vec2 c = vec2(cos(city), sin(city)), q = vec2(dot(p, vec2(c.y, -c.x)), dot(p, c));
-        vec2 u = q + (vec2(ns(p * .011 + 2.), ns(p * .011 + 9.)) - .5) * 70., v = vec2(u.x * .0125, u.y * .019 + .5 * step(.5, fract(u.x * .00625))), f = floor(v); float k = h1(f), fine = ns(p * .35) * .6 + ns(p * 1.3) * .4;
-        vec3 G = mix(vec3(.070, .092, .036), vec3(.255, .262, .098), k * .55 + n3 * .45); G *= mix(1., .72 + .56 * fine, by); G *= 1. - .14 * by * step(.5, fract(u.y * .16 + k)) * step(.55, k);
-        vec2 e = abs(fract(v) - .5); G *= 1. - .3 * smoothstep(.482, .496, max(e.x, e.y)) * (.4 + .6 * n3);   // hedges
-        float wood = smoothstep(.54, .6, n1 * .55 + n2 * .45); G = mix(G, vec3(.026, .040, .022) * (.7 + .8 * ns(p * .16)), wood);
-        float rv = abs(q.y * .0034 + sin(q.x * .0026) * .9 + sin(q.x * .0091) * .22 - .5); G = mix(G, vec3(1.5, .86, .38) * (.75 + .25 * ns(p * vec2(.4, .08) + time * .2)), smoothstep(.062, .05, rv)); G *= 1. - .5 * smoothstep(.1, .064, rv) * smoothstep(.05, .06, rv);
-        float rd = abs(q.y - 60. - 90. * sin(q.x * .004)); G = mix(G, vec3(.62, .43, .22), smoothstep(5., 2.5, rd) * by); vec2 lp = vec2(q.x * .03, 0.); float wide = max(.9, d * .0045), lamp = step(.45, h1(floor(lp))) * smoothstep(wide, wide * .3, length(vec2((fract(lp.x) - .5) * 33., rd - 8.)));
-        vec2 t = q * .021, tg = floor(t); lamp += step(.955, h1(tg + 5.)) * (1. - wood) * smoothstep(wide, wide * .3, length(fract(t) - .5) * 47.6); G += vec3(2.4, 1.25, .42) * lamp * (.35 + .65 * by);
-        float low = smoothstep(420., 110., alt) * exp(-d / 330.); G *= mix(1., .62 + .5 * ns(p * 1.9) + .3 * ns(p * .62), low);
-        for (int i = 0; i < 2; i++) { float z = i > 0 ? 17. : 10.; vec2 c0 = floor(p / z), o0 = (vec2(h1(c0), h1(c0 + 3.7)) - .5) * z * .5, t0 = p - (c0 + .5) * z - o0; float has = step(mix(.80, .25, wood), h1(c0 + 11.)), R = z * (.13 + .1 * h1(c0 + 7.)), d1 = length(t0); G *= 1. - .55 * has * low * smoothstep(R * 1.25, R * .8, length(t0 + vec2(c.x, c.y) * R * 1.1)); vec3 K = mix(vec3(.030, .050, .020), vec3(.30, .29, .085), smoothstep(-R, R, dot(t0, c)) * (.6 + .4 * ns(p * 2.6))); G = mix(G, K, has * low * smoothstep(R, R * .86, d1)); }
-        vec2 s = vec2(q.x / 170., q.y); float side = step(.5, fract(s.x * .5)) * 2. - 1.; vec2 o = vec2((fract(s.x) - .5) * 170., q.y + 150. - side * 62.); float h = length(o * vec2(1., 1.25)); G *= 1. - .78 * smoothstep(31., 25., h); G += vec3(.42, .24, .09) * smoothstep(6., 0., abs(h - 31.)) * smoothstep(-20., 24., o.x);
-        return G; }
+      // The plain of the ending (studio/ending/gen: plain, morning), from above and in this light: grass in waves before the wind, the river, and his own footprints, the way he came, full of water.
+      // Two paintings: one for far away and one for close by. p: where on the ground, d: how far, gx gy: how much of it one pixel covers, W: the sky that lies in the water.
+      vec3 land(vec2 p, float d, vec2 gx, vec2 gy, vec3 W){
+        vec2 c = vec2(cos(city), sin(city)), x = vec2(c.y, -c.x), q = vec2(dot(p, c), dot(p, x)), a1 = vec2(dot(gx, c), dot(gx, x)), a2 = vec2(dot(gy, c), dot(gy, x));   // q.y runs towards the sun
+        float n = ns(q * .0085), big = ns(q * .0019 + 4.), by = exp(-d / 330.);
+        vec3 G = mix(textureGrad(g1, q / 310., a1 / 310., a2 / 310.).rgb, textureGrad(g1, q / 870. + .37, a1 / 870., a2 / 870.).rgb, smoothstep(.3, .7, n));   // two sizes, so nobody sees it repeat
+        G = mix(G, mix(textureGrad(g2, q / 58., a1 / 58., a2 / 58.).rgb, textureGrad(g2, q / 143. + .61, a1 / 143., a2 / 143.).rgb, smoothstep(.35, .65, ns(q * .031))), by * .85);
+        G *= vec3(1.75, 1.36, 1.0) * mix(.58, 1.28, big) * (1. + .5 * by * (ns(vec2(q.x * .012, q.y * .034 - time * .5)) - .5));
+        float rv = abs(q.x * .0034 + sin(q.y * .0026) * .9 + sin(q.y * .0091) * .22 - .5 + .012 * ns(q * .06)); G *= 1. - .6 * smoothstep(.085, .056, rv); G = mix(G, W * (.86 + .2 * ns(q * vec2(.05, .3) + time * .3)), smoothstep(.053, .047, rv));
+        vec2 s = vec2(q.x, q.y / 210.); float side = step(.5, fract(s.y * .5)) * 2. - 1.; vec2 o = vec2(q.x - 730. - side * 66., (fract(s.y) - .5) * 210.), h = abs(o); float hex = max(h.y, h.y * .5 + h.x * .866), in_ = smoothstep(42.6, 41.4, hex), wall = smoothstep(35.4, 36.4, max(o.y, o.y * .5 + h.x * .866));   // the far bank is the one you see
+        hex += 5. * (ns(q * .11) - .5); G = mix(G, vec3(.060, .046, .022) * (.6 + .9 * ns(q * .5)), .85 * smoothstep(51., 45., hex)); G *= 1. - .3 * smoothstep(66., 48., hex); G = mix(G, mix(W * .92, vec3(.040, .030, .016) * (.6 + .9 * ns(q * vec2(.7, .1))), wall), in_);
+        return mix(G, vec3(1.0, .66, .34), .26 * smoothstep(.55, .95, ns(vec2(q.x * .0011, q.y * .0052) + 11.)) * (1. - by)); }   // mist, in long low banks
       void main(){ vec3 r = normalize(w - cameraPosition); float c = cos(f.x), s = sin(f.x); r = r * c + cross(F, r) * s + F * dot(F, r) * (1. - c);   // the world leans, not you
         float e = r.y / length(r.xz), az = atan(r.x, -r.z), an = az / 6.2832; vec2 q = vec2(an * 2. + .3, clamp(.402 + (e > 0. ? e * 1.15 : e * .8), .004, .996));
         vec3 A = texture2D(a, q, -1.).rgb, B = texture2D(b, q, -1.).rgb; B = mix(B, vec3(dot(B, vec3(.4, .5, .1))) * mix(vec3(1.62, 1.08, .62), vec3(.50, .92, 1.0), smoothstep(.05, .27, e)), .78) * 1.12;   // gold where it meets the land, and still blue above
         vec3 C = mix(A, B, f.z); float haze = exp(-abs(e) * 9.); C = mix(C, far * 1.02, haze * mix(.25, .8, f.z));
+        float d = alt / max(.003, -r.y); vec2 P = cameraPosition.xz + r.xz * d, gx = dFdx(P), gy = dFdy(P);   // out here: inside an if nobody knows how big a pixel is
         if (f.z > 0.) { float to = mod(az - city + 3.14159, 6.28318) - 3.14159, sun = length(vec2(to - .07, (e - .035) * 1.1)), under = smoothstep(.35, .9, f.z);
           C += (vec3(1.5, .78, .26) * exp(-sun * 5.5) * .75 + vec3(3., 1.9, .8) * smoothstep(.062, .054, sun)) * under * step(0., e);
-          // The last city. Round, a wall, one tower, and smoke from its chimneys. It gets bigger the lower you are.
-          float big = mix(1.2, .55, smoothstep(60., 700., alt)), X = to / big, Y = (e + .012 * big) / big, wall = step(abs(X), .150) * step(Y, (.017 + .0035 * step(.5, fract(X * 90.))) * smoothstep(.158, .085, abs(X)) * (.72 + .28 * step(.4, h1(vec2(floor(X * 62.), 4.))))), roof = 0.; for (int i = 0; i < 9; i++) { float j = float(i), c0 = (j - 4.) * .031, h0 = .024 + .016 * h1(vec2(j, 3.)) * (1. - abs(j - 4.) * .12); h0 *= 1. - .62 * abs(j - 4.) / 4.; roof = max(roof, step(abs(X - c0) * 1.15 + max(0., Y - h0 * .6) * .9, .0165) * step(Y, h0)); }
-          float tower = step(abs(X - .006), .0085) * step(Y, .058) + step(abs(X - .006), .0125) * step(abs(Y - .056), .004) + step(abs(X - .006) + (Y - .058) * .62, .0115) * step(.058, Y); float town = clamp(wall + roof + tower, 0., 1.) * step(-.004, Y);
-          for (int i = 0; i < 3; i++) { float j = float(i), q0 = -.085 + j * .078, up = Y - .034; if (up > 0.) { float wv = q0 + up * .42 + .006 * sin(up * 70. - time * .7 + j * 2.), sm = smoothstep(.003 + up * .13, 0., abs(X - wv)) * exp(-up * 17.); C = mix(C, vec3(1.05, .72, .46), sm * .55 * under); } }
-          vec2 wn = vec2(X * 620., Y * 760.); vec3 T = mix(vec3(.105, .062, .036), vec3(.20, .112, .055), smoothstep(-.15, .15, X) * .7 + .3 * step(.017, Y)); T += vec3(1.25, .62, .18) * step(.90, h1(floor(wn))) * step(.3, fract(wn.x)) * step(.4, fract(wn.y)) * step(Y, .05);
+          // The last city, the one the ending stands in front of (studio/ending/gen/city_dawn). Its tower stands in the sun there, so it does here. It gets bigger the lower you are.
+          float big = mix(1.2, .55, smoothstep(60., 700., alt)), X = (to - .058) / big, Y = (e + .012 * big) / big; vec2 at = vec2(X / .4 + .548, (Y + .013) / .112); vec4 K = texture2D(t, clamp(at, .002, .998)); float town = K.a * step(abs(at.x - .5), .498) * step(abs(at.y - .5), .498);
+          for (int i = 0; i < 4; i++) { float j = float(i), q0 = i < 2 ? (i < 1 ? -.090 : -.052) : (i < 3 ? .041 : .082), up = Y - (i == 1 || i == 2 ? .055 : .043); if (up > 0.) { float wv = q0 + up * .42 + .006 * sin(up * 70. - time * .7 + j * 2.), sm = smoothstep(.002 + up * .13, 0., abs(X - wv)) * exp(-up * 17.); C = mix(C, vec3(1.05, .72, .46), sm * .5 * under); } }
+          // The sun stands behind it: dark against the light, and only the windows lit: its sunny walls would look like a fire.
+          vec3 T = mix(vec3(.050, .028, .016), K.rgb * vec3(.95, .58, .34), .30) + vec3(1.1, .52, .15) * smoothstep(.62, .92, K.r) * smoothstep(.3, .6, K.r - K.b);
           float mask = town * under * .96;
-          if (e < 0.) { float d = alt / max(.003, -r.y); vec3 G = land(cameraPosition.xz + r.xz * d, d); G = mix(G, far * .92, 1. - exp(-d / 2300.)); C = mix(C, G, under); } C = mix(C, T, mask); }
+          if (e < 0.) { vec3 W = texture2D(b, vec2(q.x, clamp(.402 - e * .9, .004, .996)), -1.).rgb; W = mix(W, vec3(dot(W, vec3(.4, .5, .1))) * vec3(1.3, 1.1, .85), .3); W = mix(W, far * 1.3, exp(e * 5.5) * .85) * 2.; vec3 G = land(P, d, gx, gy, W); G = mix(G, far * .92, 1. - exp(-d / 2300.)); C = mix(C, G, under); } C = mix(C, T, mask); }
         C = mix(C, mix(vec3(.86, .80, .70), vec3(.72, .54, .36), f.z), f.w); gl_FragColor = vec4(C, 1.); }` }));
   dome.renderOrder = -10; dome.frustumCulled = false; g.add(dome);
   const r = new Rng(41), cards = [], TALL = 230, take = (k, w, h, o) => { const c = sky.card(k, w, h, 0, 0, 0, o); sky.group.remove(c.g); sky.cards.pop(); g.add(c.g); return c; };
@@ -262,9 +261,10 @@ THEMES.back = H => {
 
   let roll = 0, down = 0, view = 21, fly = 0, dust = 0, white = 0, riding = 0, seen = null, awake = false;
   H.live.unshift((run, t, dt, cam) => {
+    const tilt = H.view.calm ? .22 : 1;   // Options, CAMERA: CALM
     const S = run.level, p = run.p, s = S.due != null ? run.time - S.due : -9, falling = s >= 0 && s < LEG.fall, legs = (S.falls || 0) - (falling ? 1 : 0) + (falling ? smooth(0, 1, s / LEG.fall) : 0), k = clamp(legs / LEG.legs, 0, 1);
-    if (seen !== run) { seen = run; for (const q of ridge) q.gone = false; leg.t = 9; loose.n = 0; roller.on = false; for (const q of slopes) q.t = 0; down = legs * DEEP + run.time * 1.2; roll = .03 + .36 * k ** 1.25; for (const q of lungs) { q.on = p.x > q.x + 4 ? 0 : 1; q.t = 0; } }   // a fresh try, and they stand again
-    down = damp(down, legs * DEEP + run.time * 1.2, 14, dt || 1); roll = damp(roll, .03 + .36 * k ** 1.25, 2.4, dt || 1);
+    if (seen !== run) { seen = run; for (const q of ridge) q.gone = false; leg.t = 9; loose.n = 0; roller.on = false; for (const q of slopes) q.t = 0; down = legs * DEEP + run.time * 1.2; roll = (.03 + .36 * k ** 1.25) * tilt; for (const q of lungs) { q.on = p.x > q.x + 4 ? 0 : 1; q.t = 0; } }   // a fresh try, and they stand again
+    down = damp(down, legs * DEEP + run.time * 1.2, 14, dt || 1); roll = damp(roll, (.03 + .36 * k ** 1.25) * tilt, 2.4, dt || 1);
     { // The fifth leg drops us through the cloud: a second and a half of white, and beyond it another sky.
       const u = S.falls === 5 ? run.time - (S.fell ?? -9) : S.falls > 5 ? 9 : -1; white = smooth(0, .55, u) * (1 - smooth(1.3, 2.7, u)); dust = smooth(.7, 1.6, u); }
     FALL.value.set(roll, down, dust, white * .92);

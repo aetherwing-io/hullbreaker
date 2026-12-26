@@ -77,7 +77,7 @@ player makes the game explode. A new player gets room to learn.
 | **Phage** | Sniper | Perches on walls and ceilings. Aims a line at where you'll land. Relocates when you aim back. |
 | **Hound** | Charger | Paths to your ledge by jumping. Fakes once, then pounces on your landing. |
 | **Y-wing** | Flyer | Antibody. Holds formation out of your line of fire, sidesteps shots, latches on. |
-| **Bulwark** | Shield | Walks a wall of armor toward you. Turns slowly, and charges: jump him near an edge and he's gone. His back is soft (three times the damage, harmless to touch). Some of them sleep. |
+| **Bulwark** | Shield | Walks a wall of armor toward you. Shots and fire stop at it, and whoever walks behind it is safe from both; blasts and arcs go through. Turns slowly, and charges: jump him near an edge and he's gone. His back is soft (three times the damage, harmless to touch). Some of them sleep. |
 | **Mast** | Denial | Lobs gas where you're about to be. Shoot its throat while it's lit and it takes its neighbours with it. |
 | **Platelet** | Welder | Never attacks. Seals the route ahead, mends a bulwark's shield as fast as you chip it. Kill it first. |
 | **Iris** | Turret | Set into the hull. Opens to fire; only hurt while open. |
@@ -107,6 +107,11 @@ director, everyone knows the platform graph and your predicted landing.
 | **CHILLS** | Shoulder and arms in the frost, northern lights over the clouds. | The shiver: it takes the ice you stand on and drops the ice you need. | **Both hands**. Each hits whatever you stand on, including the other. |
 | **NAUSEA** | The gut: the hands have dropped you in the mouth, and you fall all the way. A drowned seaside town in sulphur light, and a lighthouse. | Things that float; the hiccup, a rhythm to leap on; the squeeze. | **The Tenant**. A hermit crab in what the titan swallowed. The titan wants it gone too. |
 | **SEPSIS** | Throat to skull. Heat, everything at once. | All of it | **Killer T**, then **the Face**. |
+| **SHOCK** | The way down: from the ear to the tip of the tail, while he falls. Out of the storm into the last evening light. | His legs break one after the other, and each time nothing weighs anything for a second: leap then, and you fly. | Nobody. Everyone is running away, and so are you. |
+
+SHOCK starts seven seconds after the shot, without a card. Behind RIG the back comes apart at a pace of its own: whoever is quick gains
+ground on it, and that opens things (a tower jams halfway and is a ramp, the last breath carries further). Whoever dawdles is thrown on, for
+nothing the first time and for armor after that. Nobody dies there twice. The last button of the game is jump.
 
 ## What things mean
 
@@ -150,8 +155,9 @@ days scratched in a duct, handprints above the flood, a bed, the beast in chalk 
 dots and a cross on its skull. Few, and never a sign with writing on it. The way in is the **ear**.
 
 RIG never says anything. At the ear it asks "What do you want?", and your answer is the shot.
-"Oh." Then the legs go. "That one I felt." A mountain range comes down, you run along its back, and
-the city still stands. The last thing it says, in the dust: "You are still very small."
+"Oh." Then the legs go, and you run down its back while it falls: "I am told this is falling." You
+leap off the tip of its tail. Then, from far away, the last leg: "That one I felt." A mountain range
+comes down, and the city still stands. The last thing it says, in the dust: "You are still very small."
 
 ## More than one
 

@@ -73,6 +73,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .cap.dry .b{animation:dry .8s steps(1) both}.cap.dry .none>path{stroke:#fff;stroke-width:4;stroke-dasharray:none;fill:rgba(255,74,38,.55)}
 /* The halves meet at 0, .21 and .35 s: the three clacks of the 'dry' sound. Between them it hangs open. */
 @keyframes dry{0%{transform:translate(-6px,3px)}9%{transform:translate(19px,-4px)}26.25%{transform:translate(-6px,-3px)}33%{transform:translate(14px,4px)}43.75%{transform:translate(-5px,2px)}53%{transform:translate(5px,0)}64%,to{transform:none}}
+#hud:has(.boss.on) .word.ab{top:4.3rem}   /* a step lower beside a boss's bar, or it lies on its left end */
 #hud .word.ab{color:var(--acid)}#hud .word.mu{color:var(--pink)}
 #hud .word.go{animation:shout 2.5s both}
 @keyframes shout{0%{opacity:0;transform:scale(1.9)}5%{opacity:1;transform:none}10%{opacity:0}14%,20%{opacity:1}24%{opacity:0}28%,88%{opacity:1}to{opacity:0}}
@@ -99,6 +100,8 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
 .boss.locked .lock,.boss.locked .pad{opacity:1}.boss.held .pad{animation:held .9s infinite}@keyframes held{0%,to{transform:none}12%{transform:scale(1.25)}24%{transform:none}}
 .bbar:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - .14rem),var(--ink) calc(10% - .14rem) 10%)}
 .boss.hit .hp{animation:bhit .12s steps(1)}@keyframes bhit{0%{background:var(--acid)}}
+.boss:after{content:"";position:absolute;bottom:0;left:calc(.3rem + (100% - .6rem)*var(--hp,1));width:.4rem;height:1rem;margin-left:-.2rem;background:#fff;opacity:0}
+.boss.nick:after{animation:nick .2s steps(4)}@keyframes nick{0%{opacity:1;transform:scaleY(1.9)}to{opacity:0;transform:scaleY(.8)}}
 
 /* ---- Beside RIG */
 #near{visibility:hidden}[data-ui=play] #near{visibility:visible}.ending #near{visibility:hidden}
@@ -138,7 +141,7 @@ button{all:unset;box-sizing:border-box;cursor:pointer}
   position:relative;--ink:#f2f3df;color:var(--ink);-webkit-text-stroke:.012em currentColor;will-change:transform}
 /* The copies of a line (see voice.js). Soft and mist are the letters' own glow: a blur that is drawn once. */
 .line i{display:block;font-style:normal;will-change:opacity}.line :is(.shade,.soft,.mist){position:absolute;inset:0;padding:inherit;color:transparent}
-.line .shade{text-shadow:0 0 .07em rgba(7,18,24,.95),0 0 .26em rgba(7,18,24,.8),0 0 .75em rgba(7,18,24,.75),0 0 1.5em rgba(7,18,24,.7)}.line .soft{text-shadow:0 0 .1em var(--ink);opacity:.004}.line .mist{text-shadow:0 0 .28em var(--ink);opacity:.004}   /* not 0: a browser draws what it can't see only when it's needed, and that would be all at once */
+.line .shade{-webkit-text-stroke:.065em rgba(7,18,24,.45);text-shadow:0 0 .09em #071218,0 0 .09em #071218,0 0 .16em #071218,0 0 .16em rgba(7,18,24,.9),0 0 .4em rgba(7,18,24,.9),0 0 .8em rgba(7,18,24,.8)}.line .soft{text-shadow:0 0 .1em var(--ink);opacity:.004}.line .mist{text-shadow:0 0 .28em var(--ink);opacity:.004}   /* not 0: a browser draws what it can't see only when it's needed, and that would be all at once */
 [data-scheme=touch] .line{max-width:70vw;margin-right:26vw;padding-left:3vw;padding-right:0;font-size:min(calc(var(--size)*.76vw),12vh)}
 /* Up top: under the armor and the boss's name, over the fight. */
 .line.high{align-self:start;padding-top:calc(17.5vh + env(safe-area-inset-top));padding-bottom:0}[data-scheme=touch] .line.high{margin-right:0;max-width:78vw;padding-left:4vw;padding-right:4vw}
@@ -219,6 +222,11 @@ h1 .r{transform:translate(70px,66px) rotate(1.3deg);transform-origin:4400px 1000
 .go h1 .s,.go .tag,.go .menu,.go .keys{opacity:0!important;animation:none!important;transition:opacity .08s}.go:before{opacity:0;transition:opacity .3s}
 [data-ui=boot] h1{animation:boot 1.1s steps(2) infinite}@keyframes boot{50%{opacity:.55}}
 .credits #title .menu,.credits #title .keys{visibility:hidden}
+.toll #title :is(.menu,.keys){visibility:hidden;animation:none!important}
+.trip{position:relative;display:grid;grid-template-columns:auto repeat(3,auto) 1fr;gap:0 1.9rem;width:max-content;max-width:min(48vw,88vh);margin-top:3.2vh;font-size:min(1.5rem,2.3vh);line-height:1.5;letter-spacing:.06em;text-shadow:0 0 .4em var(--ink);animation:dawn 1.6s 3.4s both}
+.trip .h{font-size:.72em;line-height:2;letter-spacing:.14em;opacity:.6}.trip .n{text-align:right;font-variant-numeric:tabular-nums}.trip .all{margin-top:.45em;padding-top:.3em;border-top:.1rem solid rgba(239,230,210,.35);margin-right:-1.9rem;padding-right:1.9rem;color:#fff}.trip span:nth-child(5n):not(.h):not(.all){opacity:.7;font-size:.86em;align-self:center;letter-spacing:.12em}.trip .all:nth-of-type(5n){margin-right:0;padding-right:0;color:var(--acid)}
+.trip i{position:absolute;left:100%;bottom:.1em;margin-left:1.6em;font-size:1.15em;line-height:1;white-space:nowrap;font-style:normal;visibility:hidden}.trip u{text-decoration:none}.dawn .trip i{visibility:visible;animation:tap 1.2s infinite}
+@media (max-height:520px){.trip{font-size:max(11.5px,3.05vh);line-height:1.27;margin-top:1.2vh;gap:0 1.5rem}.trip .h{line-height:1.5}.trip .all{margin-top:.25em;padding-top:.2em}}   /* a phone: big enough to read */
 .dawn #title.in .menu,.dawn #title .keys{animation:dawn 1.6s .3s both}@keyframes dawn{0%{opacity:0}}   /* after the ending the picture stays, and the menu comes to it */
 /* A narrow window: the name across the top, and what it's about underneath. */
 @media (max-aspect-ratio:11/10){

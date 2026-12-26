@@ -37,7 +37,7 @@ or clocks: use `run.rng` and `run.time`. `Run` in `run.js` holds everything:
 - `run.emit(type, data)` tells the view and the sound something happened.
 - `run.emit('say', { id })`, or `.say(box, id)` in a level, is the titan talking. Always ask for the known line;
   `src/audio/script.js` swaps in what he says the second time, or keeps him quiet. What he remarks on by himself
-  (falls, guns, standing about) is in `src/audio/sound.js`, `QUIPS`. Words and word times: `sound/voice/lines.json`. A theme in `sound/manifest.json` is one recording, two (`_lo`, `_hi`), or a band (`shock_1` to `shock_8`): one player for every leg in SHOCK, and `band()` reads off the level who is still playing.
+  (falls, guns, standing about) is in `src/audio/sound.js`, `QUIPS`. Words and word times: `sound/voice/lines.json`. A theme in `sound/manifest.json` is one recording, two (`_lo`, `_hi`), or a band (`shock_1` to `shock_8`): one player for every leg in SHOCK, and `band()` reads off the level who is still playing. FIVE has no recording at all: `five()` plays its five notes one by one, and a hook that lets go takes its note along.
 - `x` runs along the path around the body. Nothing sees or shoots round a corner
   (`run.path.bendBetween`). Walking things use `move()` from `body.js`.
 
@@ -107,8 +107,7 @@ change them there too. Then `levels/last.js` takes over (`begin(run, true)`). Af
 all, or only runs: they have to get to the end too. `view/themes/back.js` builds every plate as a piece of its own (`piece`, `pose`, `away`),
 found again in each frame by its number in `run.T.floors`. Who flees there: `levels/shock.foes.js`.
 
-The way there is behind a switch until it's everybody's: `?finale` in the address, `FINALE=1` for the tools (`src/core/finale.js`; it keeps a
-save of its own). `run.ending.into = 'shock'` ends the ear: `pass()` in main.js leaves the last picture on the glass until SHOCK has drawn its
+`run.ending.into = 'shock'` ends the ear: `pass()` in main.js leaves the last picture on the glass until SHOCK has drawn its
 first, `ui.through()` counts and keeps the level that's over. `run.flags.trip` holds what each level of this climb came to, for the last card.
 
 The fleeing creatures don't think, they play a part. `f.flees(run, f, dt)` takes the place of a creature's own `step` (`stepFoes`), moves it
@@ -138,11 +137,18 @@ shows. `--quick` takes about a minute, for in between; `--only touch,saves` trie
 - It tests the pack, not the source: `check.mjs`; three players through the whole game in Node (`full.mjs`, under a minute each: the
   minutes it prints are the player's); every level played to its end in Chrome and in WebKit, each page coming from a save, through the
   results and CLIMB ON, the last one through the ending; title and levels by hand in real time; an iPad and two thumbs; every kind of
-  save there ever was; and three rounds through all levels in one page, where the third may not weigh more than the second.
+  save there ever was; and three rounds through all levels in one page, where the third may not weigh more than the second (if it does,
+  it looks for the lines that made what stays).
+- Once a level is won, nobody steers RIG: the end of each climb is lived again with nobody at the controls, with everything held and with
+  keys hammered, and he has to be in the same place at every step, and get out (`tools/won.mjs`, or `full.mjs --won`). And whoever goes on
+  hitting jump when the results or the menu after the film come up must not start anything.
 - `tools/fast.mjs` plays the page about ten times as fast: its own loop, every step and every frame of view, words and sound, only most
   pictures aren't drawn. A twin without picture or sound plays along with the same inputs; if they part ways, something that draws
   writes to the sim. An error, a warning, a missing file, black or a standing picture for seconds, or anything without a place (NaN) is a NO.
-- What couldn't be tested is a NO as well: "no answer", "cut off", "too busy" mean run it again.
+- What couldn't be tested says `??` and "could not run", and it isn't READY either (exit code 3 if nothing else was found, 1 for a fault):
+  run it again. No part and no run goes on for ever: 9 and 15 minutes at most, then browsers and helpers are killed. `check.mjs` does the same.
+- A clock that runs ahead can't show how long the results wait for the titan to finish its line, sounds that crowd each other or come late,
+  frames that take too long, or loading on a slow line. For those somebody has to play.
 - If the player has to do something new to get on, teach it to `tools/bot.mjs`, or every whole game stops there.
 - It can't see how things look, how smoothly they run, a real iPad, or the real server.
 
@@ -195,7 +201,7 @@ picked yourself: two tools on one port quietly show each other's copy of the gam
 game still starts with them in both ways into the sim, on the title and in every level, all at once, and not over somebody else's change.
 
 ## Before you say it's done
-Run `node tools/check.mjs` (10 to 30 s; `--times` says what took how long): syntax of every module, the sim on every level, that RIG walks up every step and every gun opens every wall, and the real page starting the title and playing every level with its sound on. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
+Run `node tools/check.mjs` (10 to 30 s; `--times` says what took how long): syntax of every module, that every event says what its listeners read (`tools/names.mjs`: two callers of one name have to send the same things, or the listener has to ask), the sim on every level, that RIG walks up every step and every gun opens every wall, and the real page starting the title and playing every level with its sound on. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
 
 ## Yardsticks (24 December, evening)
 Same seed, same game, so a change that moves these numbers really moved them. Compare

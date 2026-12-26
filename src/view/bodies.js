@@ -81,14 +81,16 @@ function slice(geo, n, c, batches) {
   }
   const made = out.map(side => { const g = new THREE.BufferGeometry(); at.forEach(({ k, z }, m) => g.setAttribute(k, new THREE.Float32BufferAttribute(side[m], z))); return g; });
   // The face of the cut: a fan from the middle of the rim, both ways round.
-  let cap = null;
+  // On something big that would be one flat glowing plate, so there only the rim glows, and its middle has gone dark.
+  let cap = null, core = null;
   if (rim.length >= 18) {
     const m = rim.length / 3, o = [0, 0, 0], pos = [], nor = []; for (let i = 0; i < rim.length; i++) o[i % 3] += rim[i] / m;
-    for (let i = 0; i + 1 < m; i += 2) { const a = rim.slice(i * 3, i * 3 + 3), b = rim.slice(i * 3 + 3, i * 3 + 6); pos.push(...o, ...a, ...b, ...o, ...b, ...a); for (let k = 0; k < 6; k++) nor.push(n.x, n.y, n.z); }
-    cap = new THREE.BufferGeometry(); cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cap.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    let wide = 0; for (let i = 0; i < m; i++) wide = max(wide, hypot(rim[i * 3] - o[0], rim[i * 3 + 1] - o[1], rim[i * 3 + 2] - o[2])); const big = wide > .5, dark = [], to = p => { const k = .8 + .07 * sin(p[0] * 19 + p[1] * 23 + p[2] * 17); return p.map((v, j) => o[j] + (v - o[j]) * k); };
+    for (let i = 0; i + 1 < m; i += 2) { const a = rim.slice(i * 3, i * 3 + 3), b = rim.slice(i * 3 + 3, i * 3 + 6); if (!big) { pos.push(...o, ...a, ...b, ...o, ...b, ...a); continue; } const c = to(a), e = to(b); pos.push(...c, ...a, ...b, ...c, ...b, ...a, ...c, ...b, ...e, ...c, ...e, ...b); dark.push(...o, ...c, ...e, ...o, ...e, ...c); }
+    const flat = p => { const g = new THREE.BufferGeometry(); nor.length = 0; for (let i = 0; i < p.length; i += 3) nor.push(n.x, n.y, n.z); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g; }; cap = flat(pos); if (big) core = flat(dark);
   }
-  CUTS.set(key, hit = { a: made[0], b: made[1], cap });
-  if (CUTS.size > 90) { const [k0, old] = CUTS.entries().next().value; CUTS.delete(k0); for (const g of [old.a, old.b, old.cap]) if (g) { batches.drop(g); g.dispose(); } }
+  CUTS.set(key, hit = { a: made[0], b: made[1], cap, core });
+  if (CUTS.size > 90) { const [k0, old] = CUTS.entries().next().value; CUTS.delete(k0); for (const g of [old.a, old.b, old.cap, old.core]) if (g) { batches.drop(g); g.dispose(); } }
   return hit;
 }
 
@@ -131,7 +133,7 @@ export function take(v, e, run) {
     let lo = 1e9, hi = -1e9; const bb = geo.boundingBox; for (let i = 0; i < 8; i++) { const d = N.dot(E.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(W)) - k0; lo = min(lo, d); hi = max(hi, d); }
     if (limb || lo > -.02 || hi < .02 || hi - lo < .16) { add(b, geo, mat, W, m.castShadow, lo + hi > 0 ? top : 1 - top); return; }
     const q = W.elements; O.set(q[0] * N.x + q[1] * N.y + q[2] * N.z, q[4] * N.x + q[5] * N.y + q[6] * N.z, q[8] * N.x + q[9] * N.y + q[10] * N.z); const len = O.length(), k = slice(geo, O.divideScalar(len), (k0 - q[12] * N.x - q[13] * N.y - q[14] * N.z) / len, batches);
-    add(b, k.a, mat, W, m.castShadow, top); add(b, k.b, mat, W, m.castShadow, 1 - top); if (k.cap) for (const s of [0, 1]) add(b, k.cap, null, W, false, s).cap = true;
+    add(b, k.a, mat, W, m.castShadow, top); add(b, k.b, mat, W, m.castShadow, 1 - top); if (k.cap) for (const s of [0, 1]) { add(b, k.cap, null, W, false, s).cap = true; if (k.core) add(b, k.core, CHAR, W, false, s).cap = CHAR; }
   });
   // One bone for each limb: the longest thing in each little group.
   if (way === 'bones') for (let i = 0; i < b.n; i++) { const q = b.parts[i], l = q.p.distanceTo(q.q); let best = true; for (let j = 0; j < b.n; j++) if (j !== i && b.parts[j].L.elements[12] === q.L.elements[12] && b.parts[j].L.elements[13] === q.L.elements[13] && (b.parts[j].bone > l || b.parts[j].bone === l && j < i)) best = false; q.bone = best ? l : -l; if (best && l > big) { big = l; trunk = q; } }
@@ -234,7 +236,7 @@ export function draw(run, D, fx, dt, t, crash, nail) {
     const ink = b.way === 'bones' && (T < .055 || T > .1 && T < .15), char = b.way === 'husk', fall = char ? (b.big ? b.broke : beat) : -1, warm = CUT[T < .3 ? 0 : T < .65 ? 1 : 2];
     for (let i = 0; i < b.n; i++) {
       const q = b.parts[i], h = b.half[q.h]; let s = q.own;
-      if (q.cap) s = batches.get(q.geo, warm, q.flip, false, 6); else if (ink || q.eye && !char && (T > .3 || T > .12 && T < .2)) s = q.ink ||=   // its lights flicker and go out
+      if (q.cap) s = batches.get(q.geo, q.cap === CHAR ? CHAR : warm, q.flip, false, 6); else if (ink || q.eye && !char && (T > .3 || T > .12 && T < .2)) s = q.ink ||=   // its lights flicker and go out
         batches.get(q.geo, INK, q.flip, q.shadow); else if (char) s = q.dark ||= batches.get(q.geo, CHAR, q.flip, q.shadow); else if (pale >= 0) s = q.pale[pale] ||= batches.get(q.geo, dead(q.mat, pale), q.flip, q.shadow);
       const u = fall >= 0 ? T - fall - q.wait : -1;
       if (u <= 0) { W.multiplyMatrices(h.m, q.L); batches.push(s, W); continue; }

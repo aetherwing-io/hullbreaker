@@ -9,6 +9,7 @@ import { Rng, lerp, clamp, smooth, damp } from '../../core/math.js';
 import { FALL } from '../../sim/bosses/grip.js';
 import { line } from '../../sim/arm.js';
 import { drawStrikes } from '../foes/rod.js';
+import { whirl, fresh, ROUND } from '../whirl.js';
 
 // FIVE. A cable from a storm into space, and round it the arms of something that is climbing it.
 // The path runs round it at 26 metres. The cable itself is thinner than that: strands, steel
@@ -99,7 +100,7 @@ function storm(H) {
     sky.dome.visible = false; const p = cam.c.position, v = H.speed; g.position.copy(H.off).negate(); dome.position.set(p.x, cam.y, p.z);
     const up = clamp((-H.off.y - 110) / 230, 0, 1); if (up !== H.high) { H.high = HIGH.value = up; const m = MOODS.cable, D = MOODS.dawn; sky.key.color.set(m.key).lerp(ONE.set(D.key), up); sky.hemi.color.set(m.hemi[0]).lerp(ONE.set('#cfd8c8'), up); sky.hemi.groundColor.set(m.hemi[1]).lerp(ONE.set('#8a6a48'), up); sky.fill.color.set('#8cc8d0').lerp(ONE.set('#ffe0b0'), up); U.rim.value.set(m.rim).lerp(ONE.set(D.rim), up); } SH.value = clamp((cam.y - 70) * -.0011 + H.off.y * .00008, -.2, .3);
     for (const c of cards) { c.a += c.drift * dt / c.R; c.y += v * dt / c.span; if (c.y > 1) { c.y -= 2; if (v > 5) c.a = Math.random() * 6.283; } else if (c.y < -1) c.y += 2;
-      const e = c.m; e.visible = !c.near || Math.abs(v) > 8; if (!e.visible) continue; e.position.set(cam.look.x + Math.cos(c.a) * c.R, cam.y + c.y * c.span, cam.look.z + Math.sin(c.a) * c.R); e.rotation.y = Math.atan2(p.x - e.position.x, p.z - e.position.z); const far = Math.hypot(p.x - e.position.x, p.z - e.position.z); /* thinner and gone before it's right at the lens: a few of those fill the whole screen, one behind the other */ e.material.uniforms.op.value = c.op * smooth(c.near ? 6 : 14, c.near ? 20 : 42, far) * smooth(1, .72, Math.abs(c.y)) * (c.near ? clamp((Math.abs(v) - 8) / 20, 0, 1) : 1) * (1 - .8 * HIGH.value); e.visible = e.material.uniforms.op.value > .01; }
+      const e = c.m; e.visible = !c.near || Math.abs(v) > 8; if (!e.visible) continue; e.position.set(cam.look.x + Math.cos(c.a) * c.R, cam.y + c.y * c.span, cam.look.z + Math.sin(c.a) * c.R); e.rotation.y = Math.atan2(p.x - e.position.x, p.z - e.position.z); const far = Math.hypot(p.x - e.position.x, p.z - e.position.z); /* thinner and gone before it's right at the lens: a few of those fill the whole screen, one behind the other */ e.material.uniforms.op.value = c.op * smooth(c.near ? 6 : 14, c.near ? 20 : 42, far) * smooth(1, .72, Math.abs(c.y)) * (c.near ? clamp((Math.abs(v) - 8) / 20, 0, 1) * clamp((34 - cam.view) / 9, 0, 1) : 1) * (1 - .8 * HIGH.value); e.visible = e.material.uniforms.op.value > .01; }
   });
   // Lightning: every few seconds, somewhere behind it all.
   const bolt = { n: 0, t: 9, P: Array.from({ length: 40 }, () => [new V3(), new V3(), 0]), wait: 3 };
@@ -126,7 +127,7 @@ function rain(H) {
       float l = rel * .048, s = max(abs(l), .16) * (l < 0. ? -1. : 1.), slant = .17 * clamp(-rel / 26., -.3, 1.); p.x += -p.y * slant; if (k.y > .5) { p.y -= s; p.x += s * slant; } a = k.y * mix(2.6, 1., smoothstep(.0, .8, abs(l))); gl_Position = projectionMatrix * viewMatrix * vec4(at + turn * p, 1.); }`,
     fragmentShader: 'varying float a; uniform float lit; void main(){ gl_FragColor = vec4(vec3(.5, .74, .8) * (1. + lit * 3.), a * .16); }' }));
   m.frustumCulled = false; H.group.add(m);
-  H.live.push((run, t, dt, cam) => { const to = H.speed - 26 * (1 - (run.level.fall?.loop || 0)) ; u.rel.value = damp(u.rel.value, to, 6, dt); u.off.value = (u.off.value + u.rel.value * dt) % 6000; u.at.value.copy(cam.look); m.visible = !(H.high > .3); });
+  H.live.push((run, t, dt, cam) => { const to = (H.speed - 26) * (1 - (H.quiet || 0)); u.rel.value = damp(u.rel.value, to, 6, dt); u.off.value = (u.off.value + u.rel.value * dt) % 6000; u.at.value.copy(cam.look); m.visible = !(H.high > .3); });
 }
 
 // ---- what people built on it -------------------------------------------------------
@@ -182,11 +183,14 @@ const HOME = { x: 1.5, y: 0 };
 // once from below, before you take a step, and once from close by. By then it has one arm fewer.
 const DISC = 335;
 function disc(H, C) {
-  const u = { t: { value: H.view.sky.map('brittle') }, haze: { value: .3 }, four: { value: 0 }, ...airUniforms() }, W = 230, m = new THREE.Mesh(new THREE.PlaneGeometry(W, W / 1.5), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u,
+  // t: all of it, as you see it from far below. near: its middle again, painted for the one time you come past, with the arm that's gone torn off.
+  const u = { t: { value: H.view.sky.map('brittle') }, near: { value: H.view.sky.map('brittle_near') }, haze: { value: .3 }, four: { value: 0 }, ...airUniforms() }, W = 230, m = new THREE.Mesh(new THREE.PlaneGeometry(W, W / 1.5), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u,
     vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: AIR_GLSL + `varying vec2 v; uniform sampler2D t; uniform float haze, four; void main(){ vec4 c = texture2D(t, v); if (c.a < .02) discard; vec2 q = (v - vec2(.497, .53)) * vec2(1.5, 1.); if (four > .5 && v.x > .55 && v.y < .432) discard;
-      float r = length(q), hot = smoothstep(.55, .9, c.r - c.b) * smoothstep(.16, .02, r); c.rgb = c.rgb * c.rgb * 1.1; c.rgb = mix(c.rgb, uFogFar * .5, haze * smoothstep(.0, .3, r)) + vec3(2.6, 1., .2) * hot * (1. + .3 * sin(uTime * 1.7)) + vec3(.1, .2, .22) * uFlash; gl_FragColor = vec4(c.rgb, c.a); }` }));
-  m.position.set(C.x, DISC, C.z + 24); m.rotation.x = .95; m.renderOrder = 2; H.group.add(m); m.frustumCulled = false; return (run, up) => { u.four.value = run.level.fall ? 1 : 0; u.haze.value = up > 0 ? .42 : .15; m.visible = up > 0 || H.off.y < 0; };
+    fragmentShader: AIR_GLSL + `varying vec2 v; uniform sampler2D t, near; uniform float haze, four; void main(){ vec4 c = texture2D(t, v), d = c; vec2 q = (v - vec2(.497, .53)) * vec2(1.5, 1.);
+      if (four > .5) { if (v.x > .55 && v.y < .24 || v.x > .67 && v.y < .432) c.a = 0.; vec2 n = (v - vec2(.28906, .21875)) / vec2(.41667, .625), e = min(n, 1. - n); d = texture2D(near, n); c = mix(c, d, smoothstep(.004, .03, min(e.x, e.y))); } if (c.a < .02) discard;
+      float r = length(q), hot = smoothstep(.5, .85, c.r - c.b) * smoothstep(.62, .95, c.r) * smoothstep(.3, .08, r), beat = .8 + .35 * sin(uTime * 1.7); c.rgb = c.rgb * c.rgb * 1.1; if (four > .5) { c.g += .2 * max(0., c.r - c.g); c.rgb *= mix(vec3(.4, .48, .55), vec3(1.), hot) * (1.12 - 1.1 * r); } c.rgb = mix(c.rgb, uFogFar * .5, haze * smoothstep(.0, .3, r)) + vec3(2.4, .95, .2) * hot * beat + vec3(.1, .2, .22) * uFlash; gl_FragColor = vec4(c.rgb, c.a); }` }));
+  m.renderOrder = 2; H.group.add(m); m.frustumCulled = false; return (run, up) => { const by = run.level.fall ? 1 : 0; u.four.value = by; u.haze.value = up > 0 ? .42 : .1; m.visible = up > 0 || H.off.y < 0;
+    m.position.set(C.x - 2 * by, DISC, C.z + (by ? 25.5 : 24)); m.rotation.x = by ? .1 : .95; };      // from below it leans over you; from the lift you see it as it sits on the cable
 }
 // The first two seconds: up along the cable to what's holding on to it. Whoever sets off at once gets his picture back at once.
 function lookUp(H, C) {
@@ -224,14 +228,19 @@ function tea(H) {
 // ---- what happens --------------------------------------------------------------------
 const mine = run => run.level.theme === 'cable', SPARK = [2.8, 1.5, .5], HOT = [3, 1.9, .9];
 const fan = (fx, x, y, n, a, sp = 13) => { fx.burst(x, y, n, SPARK, sp, { a, arc: .5, life: .6, w: .05, d: .1 }); fx.flash(fx.at(x, y, .2), 1.4, HOT, .07); };
-when('clicks', (v, e, run, fx, cam) => { if (!mine(run)) return; const F = run.level.fall; if (!F) { fan(fx, e.x, e.y - 1.7, 22, -1.2); fan(fx, e.x, e.y - 1.7, 12, -2); cam.shake(.16); return; } cam.shake(.22); for (const q of F.P) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - run.p.x) < 24) fan(fx, (q.f.x0 + q.f.x1) / 2, q.f.y0 - 3.4, 8, -1.57); });
-when('bite', (v, e, run, fx, cam) => { if (!mine(run)) return; if (e.s) for (const h of e.s.hooks) { if (h.over) continue; fan(fx, h.x, h.y - 1.8, 26, 0); fan(fx, h.x, h.y - 1.8, 26, Math.PI); fx.light(fx.at(h.x, h.y - 1, .8), HOT, 50, 12, .2); } else if (e.fall) for (const q of run.level.fall.P) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - run.p.x) < 30) { const x = (q.f.x0 + q.f.x1) / 2, y = q.f.y0 - 3; fan(fx, x, y, 34, 1.9, 22); fan(fx, x, y, 34, 1.2, 22); fx.light(fx.at(x, y, 1), HOT, 90, 18, .3); } });
-when('hookOff', (v, e, run, fx, cam) => { if (!mine(run)) return; const y = e.y + (e.f?.h || 1.6) / 2; fx.burst(e.x, y, 26, [.9, 2.4, .3], 10, { life: .5 }); fan(fx, e.x, y - .4, 24, -1.57); fx.ring(fx.at(e.x, y, .4), .3, 2.6, [.9, 2.2, .3], .3); });
-when('swing', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const h of e.s?.hooks || []) fx.smoke(h.x, h.y - .8, 4, [.3, .34, .34], 2, { w: .4, op: .35, life: .6 }); });
+when('clicks', (v, e, run, fx, cam) => { if (!mine(run)) return; const F = run.level.fall; if (!F) { fan(fx, e.x, e.y - .1, 22, -1.2); fan(fx, e.x, e.y - .1, 12, -2); cam.shake(.16); return; } cam.shake(.22); for (const q of F.P) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - run.p.x) < 24) fan(fx, (q.f.x0 + q.f.x1) / 2, q.f.y0 - 3.4, 8, -1.57); });
+when('bite', (v, e, run, fx, cam) => { if (!mine(run)) return; if (e.s) for (const h of e.s.hooks) { if (h.over) continue; fan(fx, h.x, h.y - .2, 26, 0); fan(fx, h.x, h.y - .2, 26, Math.PI); fx.light(fx.at(h.x, h.y + .6, .8), HOT, 50, 12, .2); } else if (e.fall) for (const q of run.level.fall.P) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - run.p.x) < 30) { const x = (q.f.x0 + q.f.x1) / 2, y = q.f.y0 - 3; fan(fx, x, y, 34, 1.9, 22); fan(fx, x, y, 34, 1.2, 22); fx.light(fx.at(x, y, 1), HOT, 90, 18, .3); } });
+when('hookOff', (v, e, run, fx, cam) => { if (!mine(run)) return; if (e.let === 'go') { fx.smoke(e.x, e.y - .3, 5, [.42, .39, .34], 2, { w: .3, op: .4, life: .7 }); return; }      // nobody shot it
+  const y = e.y + (e.f?.h || 1.6) / 2; fx.burst(e.x, y, 26, [.9, 2.4, .3], 10, { life: .5 }); fan(fx, e.x, y - .4, 24, -1.57); fx.ring(fx.at(e.x, y, .4), .3, 2.6, [.9, 2.2, .3], .3); });
+when('swing', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const h of e.s?.hooks || []) fx.smoke(h.x, h.y + (h.over ? -.8 : .8), 4, [.3, .34, .34], 2, { w: .4, op: .35, life: .6 }); });
 when('thrown', (v, e, run, fx, cam) => { if (!mine(run)) return; const q = run.level.ramp.P[0].f; fx.boom(q.x0, q.y0 - 1, 5, [3, 1.1, .3]); fx.burst(q.x0, q.y0 - 1, 90, SPARK, 26, { a: 2.6, arc: 1.2, life: 1.1 }); fx.light(fx.at(e.x, e.y + 3, 2), [1, .5, .2], 160, 40, .5); v.hull.strike?.(cam, 1.6); });
 when('torn', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const q of run.level.fall?.P || []) if (q.i % 5 === 2 && !q.cord && Math.abs(q.f.x0 - run.p.x) < 26) fan(fx, (q.f.x0 + q.f.x1) / 2, q.f.y0 - 3, 20, 1.57, 18); });
 when('armSlam', (v, e, run, fx) => { if (!mine(run)) return; for (const s of [-1, 1]) fx.smoke(e.x + s * .4, e.y, 5, [.34, .36, .36], 2, { vx: s * 5, w: .4, op: .45, life: .5 }); });
 when('tipDown', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const s of [-1, 1]) { fx.smoke(e.x + s * 1.4, e.y + .1, 9, [.36, .33, .3], 3, { vx: s * 7, w: .6, op: .5, life: .8 }); fan(fx, e.x + s * 1.2, e.y + .2, 22, s > 0 ? .5 : 2.6, 16); } fx.ring(fx.at(e.x, e.y + .2, 1), .5, 5, [2.4, 1.2, .4], .3, .7); fx.chunks(e.x, e.y + .6, 8, 9, .22); });
+// The five: rust trickles while a finger works itself loose, and when the fist shuts again the ring rings with it.
+when('hookTell', (v, e, run, fx) => { if (!mine(run)) return; fx.burst(e.x, e.y + 2, 9, [.9, .34, .1], 3, { a: -Math.PI / 2, arc: .5, life: .7, g: 16 }); fx.smoke(e.x, e.y + 1.8, 2, [.4, .34, .28], 1, { w: .25, op: .3, life: .6 }); });
+when('hookShut', (v, e, run, fx, cam) => { if (!mine(run)) return; const y = e.y + 2.6; for (const a of [0, Math.PI]) fan(fx, e.x, y, 16, a); cam.shake(.2); if (e.flinch) for (const s of [-1, 1]) fx.smoke(e.x + s * .4, y - .4, 5, [.5, .5, .48], 3, { vx: s * 3, w: .3, op: .5, life: .6 }); });
+when('reachDown', (v, e, run, fx, cam) => { if (!mine(run)) return; for (const s of [-1, 1]) { fx.smoke(e.x + s * 1.1, e.y + .1, 6, [.36, .33, .3], 3, { vx: s * 6, w: .5, op: .5, life: .7 }); fan(fx, e.x + s, e.y + .2, 14, s > 0 ? .5 : 2.6, 12); } fx.chunks(e.x, e.y + .4, 5, 7, .16); cam.shake(.3); });
 when('ripple', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y, 8, [.36, .33, .3], 3, { w: .5, op: .5, life: .7 }); cam.shake(.25); });
 when('flung', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.y, 9, [.36, .36, .36], 4, { w: .4, op: .5, life: .6 }); fx.burst(e.x, e.y, 26, SPARK, 15, { a: Math.PI / 2, arc: 1, life: .5 }); });
 when('hookBoot', (v, e, run, fx) => { if (!mine(run) || e.done) return; fan(fx, e.x, e.y + 1.8, 16, -1.57); });
@@ -244,17 +253,11 @@ function stand(H, k) { const R = H.view.rig; if (!R || (R.lineK || 1) === k) ret
 
 // Free. Before the lift goes there's time to look down after it: the picture opens, and he stands at the top of it.
 const DOWN = { view: 31, y: 0, k: .75 };
-function see(H, F) { const c = H.view.cam, on = F && F.stage === 'up' && !F.cab.gone; if (on) { DOWN.y = F.cab.y - 9; c.hold = DOWN; } else if (c.hold === DOWN) c.hold = null; }
+// And once more on the way up, where the star sits. s: how far the lift still has to go.
+function see(H, F) { const c = H.view.cam, up = F && F.stage === 'up', on = up && !F.cab.gone, star = up && F.cab.gone && F.s < 130 && F.s > -215; if (on || star) { DOWN.view = star ? 36 : 31; DOWN.y = F.cab.y + (star ? 4 : -9); c.hold = DOWN; } else if (c.hold === DOWN) c.hold = null; }
 
 // ---- the world goes round ------------------------------------------------------------
-// Nothing in the arm turns, he has to run on it. Everything else does, slowly at first, and once right round if it has
-// the time. Then the three clicks: a third of the way back each, clack, clack, clack, and it's upright when the hooks bite.
-const ROUND = Math.PI * 2, WHIRL = { throw: [.32, .75], ding: [.32, .75], one: [.95, ROUND], two: [.3, .62], loop: [0, .62], spring: [1.25, ROUND], three: [1.25, ROUND] };
-function whirl(W, F, dt, steady) {
-  if (F.stage === 'up' || F.st === 'bite') { W.a = damp(Math.abs(W.a - Math.round(W.a / ROUND) * ROUND) < .002 ? 0 : W.a - Math.round(W.a / ROUND) * ROUND, 0, 14, dt); W.w = 0; return; }
-  if (F.st === 'tell') { const to = Math.round(W.from / ROUND) * ROUND, u = clamp(W.t / FALL.tell, 0, .999) * 3, n = Math.floor(u); W.a = lerp(W.from, to, (n + smooth(0, .7, u - n)) / 3); W.w = 0; return; }
-  const [v, most] = WHIRL[F.stage] || WHIRL.one, end = steady ? .1 : most, left = clamp((end - Math.abs(W.a)) / .7, 0, 1); W.w = damp(W.w, F.t < .9 ? 0 : W.way * v * left, F.stage === 'loop' ? 2.5 : 1.3, dt); W.a += W.w * dt;
-}
+// Nothing in the arm turns, he has to run on it. Everything else does. How far, and when not: view/whirl.js.
 const axis = new V3(), back = new THREE.Matrix4(), M4 = new THREE.Matrix4();
 function turnWorld(H, cam, a) {
   if (H.turned = Math.abs(a) > 1e-4) { axis.copy(cam.c.position).sub(cam.look).normalize(); H.q.setFromAxisAngle(axis, a); H.spin.makeTranslation(cam.look.x, cam.look.y, cam.look.z).multiply(M4.makeRotationFromQuaternion(H.q)).multiply(back.makeTranslation(-cam.look.x, -cam.look.y, -cam.look.z)); } else { H.q.identity(); H.spin.identity(); }
@@ -263,7 +266,7 @@ function turnWorld(H, cam, a) {
 // Fast enough, and a lamp is a line. What an open shutter would see of the windows and of the lamps on the rings.
 const p0 = new V3(), p1 = new V3(), GOLD = [1.5, .8, .28];
 function rush(H, C, cam) {
-  const v = Math.abs(H.speed), k = clamp((v - 14) / 60, 0, 1); if (!k) return; const D = H.view.draw, off = H.off, y0 = cam.y - off.y, len = Math.min(14, v * .05), span = H.turned ? 75 : 40;
+  const v = Math.abs(H.speed), k = clamp((v - 14) / 60, 0, 1) * (1 - (H.quiet || 0)); if (k < .02) return; const D = H.view.draw, off = H.off, y0 = cam.y - off.y, len = Math.min(14, v * .05), span = H.turned ? 75 : 40;
   const line = (a, r, y, w, l, c) => { const x = C.x + Math.sin(a) * r + off.x, z = C.z + Math.cos(a) * r + off.z; D.worldStreak(H.turnAt(p0.set(x, y + off.y - l / 2, z)), H.turnAt(p1.set(x, y + off.y + l / 2, z)), w, w, GOLD, c); };
   for (const a of SHAFT) { if (Math.cos(a) < -.3) continue; for (let y = Math.floor((y0 - span) / 4) * 4 + 3; y < y0 + span; y += 4) line(a, 17.9, y, .34, 2.4 + len, .2 * k); }
   for (let y = Math.floor((y0 - span) / TURN) * TURN + 9; y < y0 + span; y += TURN) for (let i = 0; i < 8; i++) { const a = i / 8 * ROUND; if (Math.cos(a) > -.1) line(a, 22.7, y, .3, 1.4 + len * 1.3, .6 * k); }
@@ -275,25 +278,25 @@ THEMES.cable = H => {
   H.speed = 0; H.loose = []; strands(H, col, 15); shafts(H, col, 13); rings(H, col, 15); rails(H); const real = H.group.children.filter(g => g !== col), lift = cabin(H), star = disc(H, C), table = tea(H);
   if (!H.run.time && H.run.checkpoint?.i === -1 && !new URLSearchParams(location.search).has('at')) lookUp(H, C); const fill = H.view.sky.fill; fill.intensity = .55; fill.color.set('#8cc8d0');
   const arms = new Arms(H, off); H.leave = () => { stand(H, 1); see(H, null); for (const g of [arms.f.g, ...H.loose]) g.traverse(o => o.geometry?.dispose()); H.number.dispose(); };   // these stand in the scene itself, so nobody else clears them away
-  const W = { x: 0, y: 0, z: 0, by: 0, st: '', F: null, a: 0, w: 0, from: 0, way: 1, t: 0 };
+  const W = { x: 0, y: 0, z: 0, by: 0, st: '', F: null }, SPIN = fresh();
   // The turn: about the line you look along, through the middle of the picture. spin does it to a matrix, turnAt to a point.
-  H.spin = new THREE.Matrix4(); H.q = new THREE.Quaternion(); H.turned = false; H.turnAt = v => (H.turned ? v.applyMatrix4(H.spin) : v); const steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  H.spin = new THREE.Matrix4(); H.q = new THREE.Quaternion(); H.turned = false; H.turnAt = v => (H.turned ? v.applyMatrix4(H.spin) : v); const still = matchMedia('(prefers-reduced-motion: reduce)');      // view.calm: the game's own option; not set, the system decides
   // The world and the arm. While it falls the arm stands still, and everything else goes up: the
   // cable, what's built on it, the clouds. It also comes along sideways, or he'd have run past it in no time.
   H.live.push((run, t, dt, cam) => {
     const F = run.level.fall, was = off.y;
-    if (F) { const at = path.at(cam.x, 0, 0, tmp), tight = F.st === 'bite', ax = at.x + 9 - C.x, az = F.stage === 'up' ? -12 : tight ? 2.2 : -30; if (W.F !== F) { W.F = F; W.x = W.y = W.by = W.z = W.a = W.w = W.t = 0; W.way = 1; W.st = ''; }
-      if (F.st !== W.st) { W.st = F.st; W.t = 0; W.from = W.a; if (F.st === 'loose') W.way = -W.way; if (F.st === 'tell') { const left = F.s + F.v * FALL.tell + F.v / 16 + W.y + 9 - (cam.y - 4); W.by = W.y - (left - Math.round(left / TURN) * TURN); } } W.y = damp(W.y, W.by, 3.4, dt); /* a ring comes by just when the hooks want one */
-      W.x = damp(W.x, ax, lerp(.3, 1, smooth(0, 3, F.t)), dt); W.z = damp(W.z, az, tight ? 3 : .8, dt); off.set(W.x, F.s + W.y, W.z); W.t += dt; whirl(W, F, dt, steady); }
-    else { off.set(0, 0, 0); W.F = null; W.a = 0; }
-    turnWorld(H, cam, W.a);
+    if (F) { const at = path.at(cam.x, 0, 0, tmp), tight = F.st === 'bite', ax = at.x + 9 - C.x, az = F.stage === 'up' ? -12 : tight ? 2.2 : -30; if (W.F !== F) { W.F = F; W.x = W.y = W.by = W.z = 0; H.stop = undefined; W.st = ''; Object.assign(SPIN, fresh()); }
+      if (F.st !== W.st) { W.st = F.st; if (F.st === 'tell') { const left = F.s + F.v * FALL.tell + F.v / 16 + W.y + 9 - (cam.y - 4); W.by = W.y - (left - Math.round(left / TURN) * TURN); H.stop = F.s + F.v * FALL.tell + F.v / 16 + W.by; } } W.y = damp(W.y, W.by, 3.4, dt); /* a ring comes by just when the hooks want one */
+      W.x = damp(W.x, ax, lerp(.3, 1, smooth(0, 3, F.t)), dt); W.z = damp(W.z, az, tight ? 3 : .8, dt); off.set(W.x, F.s + W.y, W.z); if (tight && H.stop !== undefined) H.stop = damp(H.stop, off.y, F.v < 2 ? 14 : 5, dt); whirl(SPIN, F, run.p, dt, H.view.calm ?? still.matches); }
+    else { off.set(0, 0, 0); W.F = null; SPIN.a = 0; }
+    turnWorld(H, cam, SPIN.a); H.quiet = damp(H.quiet || 0, F && F.stage === 'loop' ? 1 : 0, 3, dt);
     H.speed = dt > 0 && F ? clamp((off.y - was) / dt, -450, 120) : 0;
     H.group.position.copy(off); if (H.turned) H.turnAt(H.group.position); H.group.quaternion.copy(H.q); H.front.position.copy(H.group.position); H.front.quaternion.copy(H.q); col.position.set(C.x, Math.floor((cam.y - off.y + 130 * (H.up || 0)) / TURN) * TURN, C.z);
     // Number k from the top hangs 140 + 250 k metres down (sim/bosses/grip.js), and is a 9, an 8, a 7 ...
     const k = clamp(Math.round((F ? F.s - FALL.from : -1e3) / FALL.every), 0, 8); MARK.value.set(.2, F ? TOPMARK - FALL.from - k * FALL.every - col.position.y : 1e6, 9 - k);
     const show = off.y < 240; if (show !== H.shown) { H.shown = show; for (const g of real) g.visible = show; }     // what he climbed is out of sight by now
     U.fogDepth.value.y = 205 + 330 * (H.up || 0); U.fogFar.value.copy(FAR).lerp(DEEP, H.up || 0).lerp(SUN, H.high || 0); U.fogNear.value.copy(NEAR).lerp(HAZE, H.high || 0);
-    arms.update(run, t, dt, cam); lift(run, t, dt); star(run, H.up || 0); drawStrikes(H.view, dt); table(run, t, dt); if (F) rush(H, C, cam); stand(H, 1.7); see(H, F); H.view.rig.clearT = Math.max(H.view.rig.clearT || 0, .2);
+    arms.update(run, t, dt, cam); lift(run, t, dt); star(run, H.up || 0); drawStrikes(H.view, dt); table(run, t, dt); if (F) rush(H, C, cam); { const far = F && F.stage !== 'up' ? clamp((cam.view - 26) / 16, 0, 1) : 0, p = run.p; stand(H, 1.7 + 1.3 * far); if (far) H.view.draw.glow(p.x, p.y + 1, 2.8, [.45, .85, .95], .26 * far, -.4); } see(H, F); H.view.rig.clearT = Math.max(H.view.rig.clearT || 0, .2);
   });
   storm(H); rain(H);   // after the world has moved, or they'd lag a frame behind it
 };

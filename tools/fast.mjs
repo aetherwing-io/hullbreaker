@@ -37,8 +37,7 @@ export async function visit(browser, url, { save, w = 960, h = 540, query = '', 
   p.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/^Failed to load resource/.test(m.text())) bad.add(m.text().slice(0, 220)); });   // which file failed, the answer below says better
   p.on('response', r => { if (r.status() >= 400) bad.add(r.status() + ' ' + r.url().split('/').slice(-3).join('/')); });
   await p.addInitScript(([key, save]) => { if (top === self && save && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save)); }, [KEY, save]);
-  await p.addInitScript(DRIVER); p.t0 = Date.now(); if (FINALE) query += (query ? '&' : '?') + 'finale';
-  await p.goto(url + query, { waitUntil: 'commit' });
+  await p.addInitScript(DRIVER); p.t0 = Date.now(); await p.goto(url + query, { waitUntil: 'commit' });
   const up = await p.waitForFunction(() => document.documentElement?.dataset.ready === '1', null, { timeout: 60000 }).then(() => true, () => false);
   if (!up) { bad.add('never became ready'); throw new Error([...bad].join(' | ')); }
   p.load = (Date.now() - p.t0) / 1000; return p;
@@ -63,9 +62,12 @@ function DRIVER() {
   const raf = requestAnimationFrame.bind(window), rest = ms => new Promise(ok => setTimeout(ok, ms)), pipe = new MessageChannel(), breathe = () => new Promise(ok => { pipe.port1.onmessage = ok; pipe.port2.postMessage(0); });
   let line = [], fast = false, now = 0, n = 0, bot = null, of = null, twin = null, deaths = 0, job = null, born = null; const pic = { black: 0, still: 0, worst: 0, stuck: 0, last: 0, px: null };
   window.requestAnimationFrame = f => (fast ? line.push(f) : raf(f));
-  const place = () => { const r = window.HB?.run; return r ? ` [${r.level.id} ${r.p.x.toFixed(0)},${r.p.y.toFixed(0)} after ${r.time.toFixed(1)} s]` : ''; };
+  let ev = ''; addEventListener('blur', () => { window.BLURS = (window.BLURS || 0) + 1; });   // it pauses the game then, as it should
+  const place = () => { const r = window.HB?.run; return r ? ` [${r.level.id} ${r.p.x.toFixed(0)},${r.p.y.toFixed(0)} after ${r.time.toFixed(1)} s${ev && `, at '${ev}'`}]` : ''; };
+  // In the pack every module is a blob. Their names, for whoever reads a stack.
+  let names = null; const named = s => { names ||= Object.entries(JSON.parse(document.querySelector('script[type=importmap]')?.textContent || '{}').imports || {}).map(([n, u]) => [u, n.replace(/^hb\//, '')]); for (const [u, n] of names) s = s.replaceAll(u, n); return s; };
   for (const k of ['error', 'warn']) { const say = console[k].bind(console); console[k] = (...a) => say(...a, place()); }   // whoever complains says where
-  const turn = () => { const l = line; line = []; now += 1000 / 60; for (const f of l) try { f(now); } catch (e) { throw new Error((e.stack || e.message).split('\n').slice(0, 2).join(' ').replace(/\s+/g, ' ').slice(0, 260) + place()); } };
+  const turn = () => { const l = line; line = []; now += 1000 / 60; for (const f of l) try { f(now); } catch (e) { throw new Error(named(e.stack || e.message).split('\n').slice(0, 2).join(' ').replace(/\s+/g, ' ').slice(0, 260) + place()); } };
   const game = () => HB.ui.game, where = () => { const r = HB.run; return { level: r.level.id, at: `${r.p.x.toFixed(0)},${r.p.y.toFixed(0)}`, deaths, mode: game().mode }; };
   // Black for seconds on end, or the same picture again and again while the game runs: nobody would call that a release.
   const look = (r, sec) => {
@@ -74,10 +76,13 @@ function DRIVER() {
     pic.black = top < 40 ? pic.black + sec : 0; pic.still = sum === pic.last && top >= 40 ? pic.still + sec : 0; pic.last = sum; pic.worst = Math.max(pic.worst, pic.black); pic.stuck = Math.max(pic.stuck, pic.still);
   };
   window.FAST = {
-    turn, where, pic,
+    turn, where, pic, named,
     async on(src, o) {
       globalThis.process ||= { argv: [] }; const M = await import(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); delete globalThis.process;
       const [{ LEVELS }, { warm }] = await Promise.all([import('hb/src/levels/index.js'), import('hb/src/sim/brain.js')]), Player = o.human ? M.Human : M.Bot, Run = HB.run.constructor, step = Run.prototype.step, view = HB.view, frame = view.frame;
+      // Which event was it? A slam without a `v`, and the camera has no place any more: the name says who sent it. And a number that is none is caught where it's sent.
+      const hear = view.on, emit = Run.prototype.emit; view.on = function (e, r) { ev = e.type; try { return hear.call(this, e, r); } finally { ev = ''; } };
+      Run.prototype.emit = function (type, d) { if (this === HB.run && d) for (const k in d) if (d[k] !== d[k]) window.FAST.lost ||= `'${type}' is sent with a ${k} that is no number${place()} ${named(new Error().stack).split('\n').filter(l => /src\/sim|src\/levels/.test(l)).slice(-2).join(' ').replace(/\s+/g, ' ').slice(0, 160)}`; return emit.call(this, type, d); };
       // Beside every run goes a twin nobody sees or hears, with the same dice and the same inputs. If the two part ways,
       // something that draws, writes or sounds has its fingers in the sim.
       born = (id, flags) => new Run(LEVELS[id](), { flags: structuredClone(flags) }).flags;
@@ -110,6 +115,11 @@ function DRIVER() {
     },
     // From a menu into a level. From the results no turn more than it takes: the sim behind them goes on, and the next level would get another seed.
     async leave() { const was = HB.run, title = game().mode === 'title'; turn(); turn(); for (let k = 0; k < 400 && HB.run === was; k++) { await rest(20); if (title) turn(); } return HB.run !== was; },
+    // Whoever has been hitting a key for an hour goes on hitting it, ten times a second. Did that start something he never asked for?
+    async hammer(ms = 1500, code = 'Space') {
+      const run = HB.run, was = HB.ui.state, a = performance.now(); let last = a, slow = 0;
+      while (performance.now() - a < ms) { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true })); turn(); slow = Math.max(slow, performance.now() - last); last = performance.now(); if (HB.run !== run || HB.ui.state !== was) return { after: (performance.now() - a) / 1000, slow, was, is: HB.ui.state }; await rest(90); }
+      return { slow }; },
     // Something nobody else has: a lone R could just as well be what's left when everything got lost.
     mark() { const r = HB.run; twin = null; r.cells = ['S', 'A']; r.regun(); r.score += 1234; r.flags.marked = r.level.id; },
     // next: what a level that starts now makes of the titan's memory. Some of it is only for the place where it happened.

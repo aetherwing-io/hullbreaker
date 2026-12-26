@@ -120,7 +120,7 @@ export function sepsis() {
   f = L.face(29, -60);
   const room = (g, m) => { // m mirrors the second half
     const w = g.w, X = (a, b) => (m ? [w - b, w - a] : [a, b]), l = (a, b, y, o) => g.ledge(...X(a, b), y, y, o);
-    g.ledge(0, w, FLOOR, FLOOR, plate); l(4.5, 10.5, FLOOR + 3.4); l(14, 21, FLOOR + 6.4); l(6.5, 12, FLOOR + 9.8); l(24.5, 29, FLOOR + 4, plate); l(18, 24, FLOOR + 12.8); l(26, 29, FLOOR + 9.4);
+    g.ledge(0, w, FLOOR, FLOOR, plate); for (const q of [4.4, w - 10.4]) l(q, q + 6, FLOOR + 3.4); l(10.8, w - 10.8, FLOOR + 6.6); for (const q of [4.4, w - 10.2]) l(q, q + 5.8, FLOOR + 9.8); l(11, w - 11, FLOOR + 12.8);   // each half the same both ways round its middle: Killer T mirrors you there
     const [a, b] = X(0, 2.2); g.block(a, FLOOR + 3.6, b, FLOOR + 14);
   };
   room(f, false);
@@ -140,7 +140,7 @@ export function sepsis() {
   f.ledge(-1, 9, FLOOR + 22, FLOOR + 22, plate)
     .block(10, FLOOR + 14, 14.4, FLOOR + 23.6, { look: 'tooth' }).block(15.4, FLOOR + 14, 19.8, FLOOR + 24.4, { look: 'tooth' }).block(20.8, FLOOR + 14, 25.2, FLOOR + 25, { look: 'tooth' })
     .block(9, FLOOR + 21, 10, FLOOR + 22, jam).block(14.4, FLOOR + 22.2, 15.4, FLOOR + 23.2, jam).block(19.8, FLOOR + 23, 20.8, FLOOR + 24, jam).block(25.2, FLOOR + 23.6, 26, FLOOR + 24.6, jam)
-    .ledge(26, 38, FLOOR + 26, FLOOR + 26, plate).point(3, FLOOR + 22).item(6, FLOOR + 23.4, null, { heal: 5 }).item(31, FLOOR + 28.2, '?')
+    .ledge(26, 38, FLOOR + 26, FLOOR + 26, plate).point(3, FLOOR + 22).item(6, FLOOR + 23.4, null, { heal: 5 }).item(40.6, FLOOR + 28.2, '?')
     .wave([5, FLOOR + 21, 33, FLOOR + 36], [['hound', 30, FLOOR + 26.2], ['hound', 34, FLOOR + 26.2, { wait: .3 }], ['phage', 22, FLOOR + 33, { wait: .3 }], ['ywing', 26, FLOOR + 35, { wait: .3 }], ['ywing', 23, FLOOR + 36, { wait: .5 }], ['ywing', 29, FLOOR + 36, { wait: .5 }]], { before: L.points.length })   // what's left of them, in the light. Not again once you've reached the Face
     .wave([34, FLOOR + 24, 40, FLOOR + 60], [], { do: r => { r.director.pending.length = 0; for (const q of r.foes) if (!q.dead && !q.part) { q.points = 1; q.heat = .001; r.slay(q); } } })   // and nobody follows you out to it, or counts for much
     .say([12, FLOOR + 21, 38, FLOOR + 36], 'sepsis_3');

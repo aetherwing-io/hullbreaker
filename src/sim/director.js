@@ -46,25 +46,35 @@ export function stepDirector(run, dt) {
     }
   }
 }
-// Walk up to a checkpoint and it mends you, once. But it's yours as soon as you've gone by
-// it, on foot or through the air, and stand on something no lower: losing one because you
-// jumped isn't difficulty, it's bad luck. Going by is what counts, not being further along
-// x: where the way doubles back you stand beyond a checkpoint long before you've been there.
+// Stand anywhere on a checkpoint's floor and you've reached it. It mends you, once. And it's yours just
+// the same as soon as you've gone by it, on foot or through the air, and stand on something no lower:
+// losing one because you jumped isn't difficulty, it's bad luck. Going by is what counts, not being further
+// along x: where the way doubles back you stand beyond a checkpoint long before you've been there.
 function checkpoints(run, d, p) {
-  const keep = (q, x, y) => { run.checkpoint = { x, y, i: q.i }; };
+  const have = (q, x, y) => {
+    const hurt = p.hp, first = !q.done; q.done = true; if (first) run.heal(2);
+    if (q.i > run.checkpoint.i) { run.checkpoint = { x, y, i: q.i }; d.kept = run.time; run.emit('checkpoint', { x, y, i: q.i }); }
+    else { if (q.i === run.checkpoint.i) run.checkpoint = { x, y, i: q.i }; if (p.hp > hurt && !(run.time - d.kept < 1)) run.emit('heal', { x: p.x, y: p.y + 1 }); }
+  };
   for (const q of d.points) {
     const side = p.x > q.x0; if (q.side !== undefined && side !== q.side && p.y > q.y0 - 2.5) q.by = !q.by; q.side = side;
-    if (q.done || !p.on || Math.abs(q.x - p.x) >= 2.2 || Math.abs(q.y - p.y) >= 2.5) continue;
-    const hurt = p.hp; q.done = true; run.heal(2);
-    if (q.i > run.checkpoint.i) { keep(q, q.x, q.y); d.kept = run.time; run.emit('checkpoint', { x: q.x, y: q.y, i: q.i }); }
-    else { if (q.i === run.checkpoint.i) keep(q, q.x, q.y); if (p.hp > hurt && !(run.time - d.kept < 1)) run.emit('heal', { x: p.x, y: p.y + 1 }); }
+    if (q.floor === undefined) underfoot(run, d, q);
+    if (!q.done && p.on && (Math.abs(q.x - p.x) < 2.2 && Math.abs(q.y - p.y) < 2.5 || stands(q, p.x, p.y, .35) && calm(run, d, q))) have(q, q.x, q.y);
   }
   if (!p.on || run.over) return;
   const here = run.path.face(p.x).i;
-  for (let i = d.points.length - 1; i > run.checkpoint.i; i--) { const q = d.points[i];
-    if (p.y > q.y0 - 2.5 && (q.by || here > q.face)) { keep(q, q.x0, q.y0); d.kept = run.time; run.emit('checkpoint', { x: q.x0, y: q.y0, i }); break; }
-  }
+  for (let i = d.points.length - 1; i > run.checkpoint.i; i--) { const q = d.points[i]; if (p.y > q.y0 - 2.5 && (q.by || here > q.face)) { have(q, q.x0, q.y0); break; } }
 }
+// The floor a checkpoint stands on, and the fights that were put there. One that moves or breaks doesn't count.
+function underfoot(run, d, q) {
+  const T = run.T, g = T.ground(q.x0, q.y0 + .6, .1), o = g && Math.abs(g.y - q.y0) < 1 ? g.o : null; q.floor = o && !o.mv && !o.hp && !o.loose ? o : null;
+  q.top = o && T.blocks.includes(o) ? () => o.y1 : x => T.height(o, x);
+  q.waits = q.floor ? d.waves.filter(w => (w.foes || []).some(([, x, y]) => stands(q, x, y))) : [];
+}
+// By where, not by what: floors lie on blocks and over each other, and nobody sees which one of them he's on.
+const stands = (q, x, y, near) => { if (!q.floor || x < q.floor.x0 || x > q.floor.x1) return false; const h = y - q.top(x); return near ? Math.abs(h) < near : h > -1.5 && h < 4.5; };
+// Where somebody's waiting for you on that floor, it has to be over first: a checkpoint isn't there to skip its own fight.
+const calm = (run, d, q) => !q.waits.length || q.waits.every(w => w.done) && !d.pending.some(e => stands(q, e.x, e.y)) && !run.foes.some(f => !f.dead && f.on && stands(q, f.x, f.y, .35));
 // At most N enemies may be mid-attack. The rest reposition and wait their turn.
 export function askToken(run, f, cost = 1) {
   const d = run.director, max = 2 + run.diagnosis;

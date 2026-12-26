@@ -16,8 +16,8 @@ const FLANK = [5, 9, 13], RIDE = [12, 8, 4], HOOK = [3, 7, 11];
 // a fall costs nothing. WEAK: a hook this far gone tears, so the bar never hangs
 // on by a thread.
 // WARN: how long a rib shakes before it goes. CAMP: how long you can mostly
-// keep to one place in the nest before it comes for that place.
-const WARN = 2.3, CAMP = 5, WEAK = .22, CALM = 3, FREE = 8, TELL = .62, HP = { flank: 78, ride: 58, nape: 70, hook: 74 };
+// keep to one place in the nest before it comes for that place. LIE: how long its back waits for you.
+const WARN = 2.3, CAMP = 5, WEAK = .22, CALM = 3, FREE = 8, TELL = .62, LIE = 3.2, HP = { flank: 78, ride: 58, nape: 70, hook: 52 };
 // NECK, HEAD: the most one joint of the neck bends, and the head on the last of them. BOW: the
 // tightest turn it swims. GOB: how fast what it spits over its shoulder falls.
 const RAD = Math.PI / 180, NECK = 18 * RAD, HEAD = 58 * RAD, BOW = 4.4, GOB = 20;
@@ -86,9 +86,14 @@ function* arrive(run, b) {
 
 // Phase 1: in and out between the ribs. Shoot what glows as it goes over.
 function* thread(run, b) {
-  const { x0, x1, y } = b.L.nest, p = run.p; let n = 0, side = 1, bit = false; b.view = 6;
-  const over = () => !alive(b, 'flank').length || b.t > 40;
-  while (!over()) {
+  b.view = 6; const go = passes(run, b);
+  while (alive(b, 'flank').length && b.t < 40 || b.doomed) { go.next(); yield; }   // the last lamp goes out, and it drops whatever it was doing. Only a bite it finishes
+  calm(b);
+}
+const calm = b => { b.lane = b.mark = null; b.stare = b.stuck = b.biting = b.off = false; b.jaw = b.glow = 0; };
+function* passes(run, b) {
+  const { x0, x1, y } = b.L.nest, p = run.p; let n = 0, side = 1, bit = false;
+  for (;;) {
     b.focus = { x: (x0 + x1) / 2, y: y + 7.5, k: .5 };
     const q = !bit && settled(b) && mouthful(run, b); bit = !!q; if (q) { yield* bite(run, b, q); continue; }
     const k = n % 4; side = p.x > x0 + 23 ? -1 : 1;
@@ -142,12 +147,26 @@ function* spit(run, b) {
 function* heave(run, b) {
   const { x0, x1, y } = b.L.nest, p = run.p; b.view = 5; drop(b, 'flank'); b.focus = { x: (x0 + x1) / 2, y: y + 2, k: .4 };
   for (let i = SEGS - 4; i < SEGS; i++) b.segs[i].doom = true;
-  yield* swim(b, [[x0 - 12, y - 3, -14], [x0 - 16, y - 7, -5], [x0 - 8, y - 6.4, 0]], 26);
-  run.emit('wyrmHeave', { x: x0 + 20, y }); let n = 0;
-  yield* swim(b, [[x0 + 6, y - 5.6, 0], [x0 + 22, y - 5.4, 0], [x0 + 40, y - 5.4, 0], [x1 + 14, y - 4.6, 0]], 15, () => { b.crack = b.u / b.len; n -= DT; if (n < 0) { n = .3; run.shake(p.x, p.y, .22 + .2 * b.crack); run.emit('wyrmGrind', { x: b.J[0].x, y }); } });
+  run.emit('wyrmFlinch', { x: b.J[0].x, y: b.J[0].y });
+  yield* swim(b, [[x0 - 12, y - 3, -14], [x0 - 16, y - 7, -5], [x0 - 8, y - 6.4, 0]], 33, null, true);
+  run.emit('wyrmHeave', { x: x0 + 20, y }); let n = 0; const grind = k => { b.crack = k; n -= DT; if (n < 0) { n = .3; run.shake(p.x, p.y, .22 + .2 * k); run.emit('wyrmGrind', { x: b.J[0].x, y }); } };
+  yield* swim(b, [[x0 + 6, y - 5.6, 0], [x0 + 22, y - 5.4, 0], [x0 + 40, y - 5.4, 0], [x1 + 11, y - 4.7, 0]], 18, () => grind(.55 * b.u / b.len));
+  // A piece falls out of the rib beside you, and in the gap lies its back, quite still. Get
+  // on it yourself, or stay where you are until nothing's left to stand on.
+  const q = gap(run, b); if (q) { cut(run, b, q); run.emit('ribSnap', { nest: true, x0: q.x0, x1: q.x1, y }); run.shake((q.x0 + q.x1) / 2, y, .7); }
+  b.lies = { x0: q ? q.x0 : x0 + 8, x1: q ? q.x1 : x1 - 4, k: 0 }; run.emit('wyrmLie', { x: (b.lies.x0 + b.lies.x1) / 2, y: y - 4 }); let own = false;
+  yield* wait(LIE, k => { b.v = 0; b.lies.k = k; grind(.55 + .45 * k); own ||= p.on?.wyrm !== undefined; return own; });
+  if (own) { run.emit('wyrmBoard', { x: p.x, y: p.y }); run.heat = Math.min(3.99, run.heat + .1); yield* wait(.3, () => { b.v = 0; }); }
+  for (const f of run.T.floors) if (f.live && f.brittle) { f.live = false; run.emit('ribSnap', { rib: f.rib, x: (f.x0 + f.x1) / 2, y: f.y0 }); }
   for (const f of run.T.floors) if (f.nest) f.live = false;
   b.crack = 0; run.emit('ribSnap', { nest: true, x0, x1, y }); run.shake(p.x, p.y, 1); run.stop = Math.max(run.stop, .09);
-  if (p.on?.nest) { p.on = null; p.st = 'air'; p.vy = 4; }
+  if (p.on && !p.on.live) { p.on = null; p.st = 'air'; p.vy = 4; }
+}
+// Where the rib opens for you: a few steps off, toward the middle, over its back.
+function gap(run, b) {
+  const { x0 } = b.L.nest, p = run.p, S = spans(run).sort((a, c) => Math.max(a[0] - p.x, p.x - a[1], 0) - Math.max(c[0] - p.x, p.x - c[1], 0))[0]; if (!S || S[1] - S[0] < 9) return null;
+  const s = p.x < x0 + 25 ? 1 : -1, c = [p.x + s * 6.4, p.x - s * 6.4].map(x => clamp(x, Math.max(S[0], x0 + 7) + 3.5, Math.min(S[1], x0 + 45) - 3.5)).find(x => Math.abs(x - p.x) > 4.4); if (c === undefined) return null;
+  return { rib: run.T.floors.find(f => f.nest).rib, x0: c - 3.5, x1: c + 3.5, y: b.L.nest.y, go: p.x };
 }
 
 // Where it goes with you on its back: up and round, in long swells.
@@ -160,7 +179,7 @@ function track(L) {
 function* ride(run, b) {
   const { x1, y } = b.L.nest, M = b.L.mouth, p = run.p, C = track(b.L), X1 = M.x0 + 2, Y1 = M.y + .3;
   C.push([X1, Y1 + .2, 0], [M.x0 + 14, M.y + .7, 0], [M.x0 + 30, M.y + .7, 0], [M.x0 + 44, M.y + 1.6, 0], [M.x0 + 54, M.y + 5, -5], [M.x0 + 50, M.y + 12, -16], [M.x0 + 30, M.y + 14, -21], [M.x0 + 6, M.y + 12, -21], [M.x0 - 16, M.y + 9, -20]);
-  route(b, C); b.view = 4; b.focus = null; b.riding = true; b.aboard = false; b.stare = false; run.flags.wyrm = 'ride';
+  route(b, C); b.view = 4; b.focus = null; b.riding = true; b.lies = null; b.aboard = false; b.stare = false; run.flags.wyrm = 'ride';
   b.rode = 0; let wave = CALM, gap = CALM + 1.6, spat = CALM + .4, n = 0, called = false, off = 0;
   const seat = () => { let k = 12, bd = 99; for (let i = 1; i < b.left; i++) { const e = Math.abs((b.J[i].tx + b.J[i + 1].tx) / 2 - p.x); if (e < bd) { bd = e; k = i; } } return k; };
   while (b.u < b.len) {
@@ -204,8 +223,9 @@ function* ride(run, b) {
 
 // Phase 3: the mouth of a lung. It lunges; the titan breathes in, and everything
 // that isn't holding on goes down the hole; then it comes up through the half of
-// the rib you're on. It has hooks, and you can shoot them whenever you can reach
-// them. The shot that takes the last one ends it there and then.
+// the rib you're on. It has three hooks, and it keeps them shut: one opens for each thing
+// it does, and tearing one out is what makes it do the next. So the best gun in the world
+// still sees all of it. The shot that takes the last one ends it there and then.
 function* finale(run, b) {
   const M = b.L.mouth, p = run.p; b.focus = { x: M.x0 + 26, y: M.y + 7, k: .32 }; b.view = 5; drop(b, 'flank'); drop(b, 'ride'); drop(b, 'nape');
   for (let i = SEGS - 4; i < SEGS; i++) b.segs[i].gone = true; b.left = SEGS - 4;
@@ -213,7 +233,12 @@ function* finale(run, b) {
   run.arenaKill = M.y - 10; let n = 0;
   b.off = true; yield* swim(b, [[M.x0 + 8, M.y + 12, -20], [M.x0 + 24, M.y + 11, -17]], 27, () => { if (p.on && p.x > M.x0 + 3 && !b.marked) { b.marked = true; mark(run, M); } }, true); b.off = false;
   if (!b.marked) mark(run, M);
-  const fight = (function* () { yield* lunge(run, b); yield* half(run, b); for (;;) { yield* inhale(run, b, n++); yield* lunge(run, b); } })();
+  const H = b.nodes.filter(f => f.k2 === 'hook'), O = [H[1], H[2], H[0]]; for (const f of H) f.shut = true;
+  const open = i => { const f = O[i]; f.shut = false; run.emit('wyrmOpen', { x: f.x, y: f.y + f.r, d: f.d }); };
+  const fight = (function* () {
+    open(0); { const g = lunge(run, b); let r = null; while (!O[0].dead) { r = g.next(); if (r.done) break; yield; } if (!r?.done) { calm(b); run.emit('wyrmFlinch', { x: b.J[0].x, y: b.J[0].y }); yield* swim(b, [[b.H.x - 7, M.y + 9, -8], [b.H.x - 13, M.y + 10, -15]], 26, null, true); } }
+    open(1); yield* half(run, b); open(2); for (;;) { yield* inhale(run, b, n++); yield* lunge(run, b); }
+  })();
   while (alive(b, 'hook').length) { fight.next(); for (const f of alive(b, 'hook')) if (f.hp < f.max * WEAK) run.slay(f); if (alive(b, 'hook').length) yield; }
   yield* swallowed(run, b);
 }
@@ -249,15 +274,14 @@ function mouthful(run, b) {
   const go = left.map(q => clamp(p.x, q[0] + 2, q[1] - 2)).sort((a, c) => Math.abs(a - p.x) - Math.abs(c - p.x))[0];
   return { rib: run.T.floors.find(f => f.nest).rib, x0, x1, y: b.L.nest.y, go };
 }
-function* bite(run, b, q) {
-  yield* under(run, b, q, 19, () => {
-    b.holes.push({ x0: q.x0, x1: q.x1, go: q.go, t: b.t }); const T = run.T;
-    for (const f of [...T.floors]) if (f.nest && f.live && f.x1 > q.x0 && f.x0 < q.x1) {
-      const ya = T.height(f, q.x0), yz = T.height(f, q.x1), keepL = f.x0 < q.x0, keepR = f.x1 > q.x1;
-      if (keepL && keepR) T.addDriven('floor', { x0: q.x1, y0: yz, x1: f.x1, y1: f.y1, rib: f.rib, nest: true });
-      if (keepL) { f.x1 = q.x0; f.y1 = ya; } else if (keepR) { f.x0 = q.x1; f.y0 = yz; } else f.live = false;
-    }
-  });
+function* bite(run, b, q) { yield* under(run, b, q, 19, () => cut(run, b, q)); }
+function cut(run, b, q) {
+  b.holes.push({ x0: q.x0, x1: q.x1, go: q.go, t: b.t }); const T = run.T;
+  for (const f of [...T.floors]) if (f.nest && f.live && f.x1 > q.x0 && f.x0 < q.x1) {
+    const ya = T.height(f, q.x0), yz = T.height(f, q.x1), keepL = f.x0 < q.x0, keepR = f.x1 > q.x1;
+    if (keepL && keepR) T.addDriven('floor', { x0: q.x1, y0: yz, x1: f.x1, y1: f.y1, rib: f.rib, nest: true });
+    if (keepL) { f.x1 = q.x0; f.y1 = ya; } else if (keepR) { f.x0 = q.x1; f.y0 = yz; } else f.live = false;
+  }
 }
 function mark(run, M) { const i = run.level.points.length - 1; run.checkpoint = { x: M.x0 + 12, y: M.y + .4, i }; for (const q of run.director.points) q.done = true; run.heal(2); run.emit('checkpoint', { x: run.p.x, y: run.p.y, i }); }
 
@@ -281,15 +305,22 @@ function* lunge(run, b) {
 function* inhale(run, b, n) {
   const M = b.L.mouth, p = run.p, H = { x: M.x0 + M.hx, y: M.y + M.hy };
   if (!n) run.emit('say', { id: 'fever_4' }); run.emit('wyrmAnchor', { x: H.x, y: H.y }); b.view = 4.5; b.focus = { x: M.x0 + 27, y: M.y + 6, k: .4 };
-  yield* swim(b, [[H.x + 8, H.y + 2, -19], [H.x + 3, H.y, -11], [H.x - 3, H.y + .6, -2]], 27);
-  yield* swim(b, [[H.x - 9, H.y + 1.6, 0], [M.x0 + 28, M.y + 8.2, 0], [M.x0 + 18, M.y + 8.8, 0], [M.x0 + 8, M.y + 7.4, 0], [M.x0 + 1.5, M.y + 8.4, 0]], 24);
+  // Out of the pipe it comes along the small ribs, at the height of your face: the same two
+  // lines as along the nest, a full second of them, and not before that second is up.
+  let told = 0; const tell = () => { told += DT; if (b.lane) b.lane.k = Math.min(1, told / 1.05); };
+  b.lane = { y: M.y + 6.75, s: -1, k: 0, from: H.x, to: M.x0 }; run.emit('wyrmLane', { x: H.x, y: M.y + 6.75, s: -1 });
+  yield* swim(b, [[H.x + 8, H.y + 2, -19], [H.x + 3, H.y, -11], [H.x + 1, H.y + .4, -6]], 27, tell);
+  while (told < 1.05 * pace(run)) { b.v = 0; b.jaw = .5; tell(); yield; }
+  run.emit('wyrmCharge', { x: H.x, y: M.y + 6.75, s: -1 });
+  yield* swim(b, [[H.x - 3, H.y + .8, -2], [H.x - 9, H.y + 1.6, 0], [M.x0 + 28, M.y + 8.2, 0], [M.x0 + 18, M.y + 8.8, 0], [M.x0 + 8, M.y + 7.4, 0], [M.x0 + 1.5, M.y + 8.4, 0]], 24, () => { tell(); b.jaw = .5; });
+  b.lane = null;
   const z = { x0: M.x0 - 24, x1: H.x + 4, y0: M.y - 14, y1: M.y + 32, v: [11.5, 0], k: 0, soft: .1, kind: 'gust' }; run.gusts = [z]; b.hold = 1; run.emit('wyrmInhale', { x: H.x, y: H.y });
   if (n > 0) for (const f of alive(b, 'hook')) f.hp = Math.min(f.hp, f.max * (.9 - n * .2));
   let grit = .5;
   yield* wait(5.4, (k, s) => {
     b.v = 0; z.k = smooth(0, .12, k) * smooth(1, .94, k); run.titan.breath = .02 + .4 * k; b.blow = -z.k; b.shudder = .25 + .5 * z.k; b.jaw = .7;
     for (const f of alive(b, 'hook')) if (n > 1 || f.hp > f.max * (WEAK + .06)) f.hp -= (3 + n * 3) * z.k * DT; // the wind is on your side
-    grit -= DT; if (grit < 0) { grit = 1.15 * pace(run); const low = run.rng.chance(.6); bolt(run, 'shard', M.x0 - 5, M.y + (low ? 1 : run.rng.range(3, 6)), 14.5, 0, { r: .42, life: 4.2, through: true, spin: run.rng.range(-8, 8) }); }
+    grit -= DT; if (grit < 0) { grit = (n ? 1.3 : 2.3) * pace(run); const low = run.rng.chance(.6); bolt(run, 'shard', M.x0 - 5, M.y + (low ? 1 : run.rng.range(3, 6)), 14.5, 0, { r: .42, life: 4.2, through: true, spin: run.rng.range(-8, 8) }); }
     if (p.st !== 'recover' && p.st !== 'down' && p.x > H.x - 2.4 && p.y > M.y - 3) { run.hurt(1, p.x + 1, p.y, 'lung'); p.vx = -17; p.vy = 15; p.wx = 0; p.on = null; if (p.st !== 'down') p.st = 'air'; run.emit('wyrmCough', { x: H.x, y: H.y, small: true }); }
   });
   run.gusts = []; b.hold = 0; b.blow = 0; b.jaw = 0; run.titan.breath = .5; run.emit('wyrmSlip', { x: H.x, y: H.y });
@@ -300,7 +331,7 @@ function* inhale(run, b, n) {
 // doing: the way down is drawn from the hole to its tail and on along its body.
 function* swallowed(run, b) {
   const M = b.L.mouth, H = { x: M.x0 + M.hx, y: M.y + M.hy }, z = b.hold ? run.gusts?.[0] : null, J = b.J, e = J[b.left], T = [], put = (x, y, d, s) => T.push({ x, y, d, s }); let v = 6, s = 8;
-  b.done = true; b.phase = 'swallowed'; b.hold = 0; b.stuck = b.biting = b.stare = false; b.mark = b.doomed = null; b.glow = 0; run.bolts = []; run.stop = .12; run.emit('wyrmTorn', { x: J[4].x, y: J[4].y });
+  b.done = true; b.phase = 'swallowed'; b.hold = 0; b.stuck = b.biting = b.stare = false; b.mark = b.doomed = b.lane = null; b.glow = 0; run.bolts = []; run.stop = .12; run.emit('wyrmTorn', { x: J[4].x, y: J[4].y });
   b.focus = { x: H.x - 9, y: H.y, k: .55 }; b.view = 3; for (const f of run.foes) if (!f.part && !f.dead) run.slay(f);
   for (const f of [b.maw, ...b.hide]) f.dead = true;
   put(H.x + 8, H.y, 0, 0); put(H.x, H.y, 0, 8); { const mx = H.x - Math.min(16, Math.abs(H.x - e.x) * .6), n = 24; for (let i = 1; i <= n; i++) { const k = i / n, a = (1 - k) ** 2, c = 2 * k * (1 - k), g = k * k, o = T.at(-1), x = a * H.x + c * mx + g * e.x, y = a * H.y + c * H.y + g * e.y, d = c * 0 + g * e.d; s += hypot(x - o.x, y - o.y, d - o.d); put(x, y, d, s); } }
@@ -401,7 +432,7 @@ function pose(run, b, dt) {
   for (const f of b.nodes) {
     if (f.dead) continue; const nape = f.k2 === 'nape', i = nape ? 1 : f.seg, a = b.J[i], c = b.J[i + 1], m = nape ? a : mid(b, i), l = hypot(a.x - c.x, a.y - c.y) || 1, s = b.riding || a.x > c.x ? 1 : -1;   // the bulb on its neck sits behind the first joint, where the head can't cover it
     f.x = m.x - (a.y - c.y) / l * s * f.out; f.y = m.y + (a.x - c.x) * s / l * f.out - f.r; f.d = m.d;
-    if (f.k2 === 'flank') f.ghost = Math.abs(m.d) > 2.2 || b.phase !== 'thread' && b.phase !== 'arrive'; else if (f.k2 === 'ride') f.ghost = !b.riding; else if (f.k2 === 'hook') f.ghost = b.phase !== 'mouth' || b.segs[i].gone || Math.abs(m.d) > 2.2;
+    if (f.k2 === 'flank') f.ghost = Math.abs(m.d) > 2.2 || b.phase !== 'thread' && b.phase !== 'arrive'; else if (f.k2 === 'ride') f.ghost = !b.riding && (b.phase !== 'heave' || Math.abs(m.d) > 2.2); else if (f.k2 === 'hook') f.ghost = !!f.shut || b.phase !== 'mouth' || b.segs[i].gone || Math.abs(m.d) > 2.2;
   }
   const h = mouth(b); b.maw.x = h.x; b.maw.y = h.y - 1.5; b.maw.ghost = !(b.jaw > .4 && Math.abs(b.J[0].d) < 2) || b.riding || b.hold > 0;
   for (const q of b.segs) { const f = b.hide[q.i], m = mid(b, q.i); f.x = m.x; f.y = m.y - 1; const n = q.i === 1 && !q.node ? b.segs[0].node : q.node; f.ghost = b.done || q.gone || Math.abs(m.d) > 1.7 || !!(n && !n.ghost); }
@@ -458,6 +489,7 @@ function contact(run, b, dt) {
   // While riding, the line reels you back to the nearest plate, not to a rib that's gone.
   // Its own bulbs only bristle once you've had a moment to see them.
   if (b.riding && (p.st === 'recover' || on === undefined && p.grace > .4)) for (const q of b.segs) if (q.node?.k2 === 'ride' && Math.abs(mid(b, q.i).x - p.x) < 5) q.calm = Math.max(q.calm || 0, .8);
+  if (b.phase === 'heave') { run.arenaKill = b.L.nest.y - 9; spare(run); }   // it asked you to jump: missing costs you nothing
   if (b.riding || b.phase === 'heave') {
     let best = null, bd = 1e9; for (const f of b.floors) if (f.live && !(b.segs[f.wyrm].spine > .3) && f.wyrm > 1 && !(b.riding && f.wyrm > b.left - 4)) { const x = (f.x0 + f.x1) / 2, e = Math.abs(x - p.x); if (e < bd) { bd = e; best = f; } }
     if (best && b.riding) { p.safe.x = (best.x0 + best.x1) / 2; p.safe.y = Math.max(best.y0, best.y1); run.arenaKill = p.safe.y - 11; }
@@ -518,7 +550,7 @@ function pop(run, b, f) {
   run.emit('wyrmPop', { x: f.x, y: f.y + f.r, d: f.d, kind: f.k2, left: alive(b, f.k2).length }); run.shake(f.x, f.y, .6);
 }
 // Shots down its throat count against whatever's still glowing.
-function gulp(run, b, n) { b.gape = (b.gape || 0) + n; b.shudder = Math.max(b.shudder || 0, .3); const kind = b.phase === 'mouth' ? 'hook' : 'flank', q = alive(b, kind).sort((a, c) => a.hp - c.hp).at(-1); if (q && q.hp > 16) q.hp = Math.max(16, q.hp - n * .55); }
+function gulp(run, b, n) { b.gape = (b.gape || 0) + n; b.shudder = Math.max(b.shudder || 0, .3); const kind = b.phase === 'mouth' ? 'hook' : 'flank', q = alive(b, kind).filter(f => !f.shut).sort((a, c) => a.hp - c.hp).at(-1); if (q && q.hp > 16) q.hp = Math.max(16, q.hp - n * .55); }
 
 function disc(cx, cy, R, x0, y0, x1, y1, r) {
   const dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy, k = l > 1e-9 ? clamp(((cx - x0) * dx + (cy - y0) * dy) / l, 0, 1) : 0, x = x0 + dx * k, y = y0 + dy * k;
