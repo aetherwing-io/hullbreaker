@@ -13,10 +13,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 // Serves a packed site with the headers GitHub Pages sends, and keeps the books: what was asked for, and what wasn't there.
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.m4a': 'audio/mp4', '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2' };
+// dir: a folder, or what pack() made, straight from memory.
 export async function serve(dir) {
   const asked = new Set(), missing = new Set(), srv = createServer((q, r) => {
-    const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); let f = join(dir, p);
-    try { if (statSync(f).isDirectory()) f = join(f, 'index.html'); const n = statSync(f).size; asked.add(p); r.writeHead(200, { 'content-type': T[extname(f)] || 'application/octet-stream', 'content-length': n, 'cache-control': 'max-age=600', 'access-control-allow-origin': '*' }); createReadStream(f).pipe(r); }
+    const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); let f = dir instanceof Map ? p : join(dir, p);
+    try {
+      if (dir instanceof Map) { f = f.slice(1) || 'index.html'; const b = dir.get(f); if (!b) throw 0; asked.add(p); r.writeHead(200, { 'content-type': T[extname(f)] || 'application/octet-stream', 'content-length': b.length, 'cache-control': 'max-age=600', 'access-control-allow-origin': '*' }); r.end(b); return; }
+      if (statSync(f).isDirectory()) f = join(f, 'index.html'); const n = statSync(f).size; asked.add(p); r.writeHead(200, { 'content-type': T[extname(f)] || 'application/octet-stream', 'content-length': n, 'cache-control': 'max-age=600', 'access-control-allow-origin': '*' }); createReadStream(f).pipe(r); }
     catch { missing.add(p); r.writeHead(404); r.end('not found'); }
   });
   await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); return { url: `http://127.0.0.1:${srv.address().port}/`, asked, missing, close: () => { srv.close(); srv.closeAllConnections?.(); } };
@@ -86,7 +89,7 @@ function DRIVER() {
       // Beside every run goes a twin nobody sees or hears, with the same dice and the same inputs. If the two part ways,
       // something that draws, writes or sounds has its fingers in the sim.
       born = (id, flags) => new Run(LEVELS[id](), { flags: structuredClone(flags) }).flags;
-      let k = 0; const pair = r => { /* arrival: he makes an entrance, but only without a `from` */ twin = new Run(LEVELS[r.level.id](), { from: r.arrival ? undefined : { ...r.checkpoint }, cells: r.cells, heat: r.heat, score: r.score, flags: structuredClone(r.flags) }); twin.rng.s = r.rng.s; twin.god = r.god; warm(twin); };
+      let k = 0; const pair = r => { /* arrival: he makes an entrance, but only without a `from` */ twin = new Run(LEVELS[r.level.id](), { from: r.arrival ? undefined : { ...r.checkpoint }, cells: r.cells, heat: r.heat, score: r.score, lessons: r.lessons, knowsLock: r.knowsLock, flags: structuredClone(r.flags) }); twin.rng.s = r.rng.s; twin.god = r.god; warm(twin); };
       const differ = (a, b) => a.p.x !== b.p.x || a.p.y !== b.p.y || a.rng.s !== b.rng.s || a.foes.length !== b.foes.length || a.p.hp !== b.p.hp || a.score !== b.score;
       Run.prototype.step = function (i) {
         if (this !== HB.run || game().mode !== 'play' || this.stop > 0 || this.ending) return step.call(this, i);

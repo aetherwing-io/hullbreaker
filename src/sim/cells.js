@@ -1,13 +1,16 @@
 import { hypot, clamp } from '../core/math.js';
 import { TUNE } from './player.js';
-const NEXT = { R: 'A', A: 'S', S: 'B', B: 'R' };
+export const NEXT = { R: 'A', A: 'S', S: 'B', B: 'R' };
 
-const RING = .95, SURE = 3, SOON = .5, AGAIN = .8, STAY = .3;
+const RING = .95, SURE = 3, SOON = .5, AGAIN = .8, HELD = 1.6, WAIT = .2, EARLY = .15, SLOW = .25;
 // "This one, now." From three metres off, or half a second before he'd touch it, a cell stays
 // what it is and his shots go straight through it, also those already on their way. It goes
 // on when he has left.
-export const settled = (run, c) => c.hold > 0;
+export const settled = (run, c) => c.hold > 0 || !!c.keep;
 const touches = (p, c, x, y, r) => hypot(c.x - x, c.y - clamp(c.y, y + .3, y + p.h - .1)) < r + p.hw;
+// Close enough for the key. As tall as he stands: the key itself makes him duck, and that mustn't
+// take him out from under it.
+export const inReach = (p, c) => !c.lock && hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + 1.6)) < RING + .3 + p.hw;
 function nearly(p, c) {
   const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < SURE || c.hold > 0 && d < SURE + 1) return true;
   // From his first step he counts as running: he will be, before he's there.
@@ -27,8 +30,10 @@ export function dropCell(run, x, y, el, o = {}) {
 }
 export function stepCells(run, dt) {
   const p = run.p, able = p.st !== 'down' && !run.out; let at = null, bd = Infinity;
+  if (run.fusing > 0 && (run.fusing -= dt) <= 0) run.slow = 1;
   for (const c of run.pickups) {
-    c.t += dt; c.swap = Math.max(0, c.swap - dt); c.wait = Math.max(0, (c.wait || 0) - dt);
+    c.t += dt; c.swap = Math.max(0, c.swap - dt); c.wait = Math.max(0, (c.wait || 0) - dt); if (c.wait < HELD - AGAIN && run.time - c.lit > .25) c.wait = 0;
+    if (c.lock) { c.y = c.y0; continue; }   // it holds a gate shut (sim/lock.js)
     if (c.cap && !c.heal) c.hold = able && nearly(p, c) ? .25 : Math.max(0, (c.hold || 0) - dt);
     if (c.heal) { c.y = c.y0 + Math.sin(c.t * 2.4) * .16; }
     else if (c.cap) { c.y = c.y0 + Math.sin(c.t * 2.2) * .22; }
@@ -43,50 +48,56 @@ export function stepCells(run, dt) {
       if (g && c.y < g.y + .75) { c.y = g.y + .75; c.vy = Math.abs(c.vy) > 5 ? -c.vy * .35 : 0; c.vx *= .9; }
       if (c.t > c.life) c.gone = true;
     }
-    // His body, from boots to helmet, against the ring you see (view/shots.js).
-    const on = !c.gone && able && !(c.loose && c.t < .35) && touches(p, c, p.x, p.y, RING);
-    if (!on) { c.fill = Math.max(0, (c.fill || 0) - dt * 3); c.want = c.left = false; continue; }
-    // Armor he has no room for waits for him. With a free slot, what he touches he takes.
-    if (c.heal ? p.hp < TUNE.armor : !full(run)) { take(run, c); continue; }
-    if (c.heal) continue;
+    if (c.gone || !able || c.loose && c.t < .35) continue;
+    // His body, from boots to helmet, against the ring you see (view/shots.js). Armor he has no
+    // room for waits for him. With a free slot, what he touches he takes.
+    if (c.heal ? p.hp < TUNE.armor : !full(run)) { if (touches(p, c, p.x, p.y, RING)) take(run, c); continue; }
+    if (c.heal || !inReach(p, c)) continue;
     const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < bd) { bd = d; at = c; }
   }
-  // A full gun gives nothing away in passing. He has to stay in the ring, or press down in it.
-  // Running through is not staying; hanging at the top of a jump is.
-  for (const c of run.pickups) if (c !== at && c.fill > 0) c.fill = Math.max(0, c.fill - dt * 3);
-  if (at) {
-    if (p.held.down && !p.held.down0) { at.want = true; at.left = false; }
-    const v = p.st === 'air' ? Math.abs(p.vx) : hypot(p.vx, p.vy); if (!at.left) at.fill = (at.fill || 0) + dt * (at.want ? 4 : clamp(1.3 - v / 4, 0, 1));
-    if (at.fill >= STAY) take(run, at);
-  }
+  // A full gun gives nothing away by itself. Not in passing, and not while he stands there and
+  // rests either: he presses down in the ring, or it stays. One press, one cell; it may come a
+  // little before he's there. They change places when he lets go of the key, or after WAIT: if
+  // he jumps before that, he only wanted down through the floor.
+  if (p.held.down && !p.held.down0) run.asked = run.time;
+  if (p.press?.jump || !able) { run.asked = -9; run.pick = null; }
+  if (at && run.time - (run.asked ?? -9) < EARLY) { run.pick = at; run.asked = -9; }
+  const c = run.pick; for (const q of run.pickups) if (q !== c && q.fill > 0) q.fill = Math.max(0, q.fill - dt * 5);
+  if (c) { if (c.gone || !full(run)) run.pick = null; else if ((c.fill = (c.fill || 0) + dt / WAIT) >= 1 || !p.held.down) take(run, c); }
   run.pickups = run.pickups.filter(c => !c.gone);
 }
 const full = run => run.cells.length > 1;
 // How far the ring he stands in has filled, 0 to 1.
-export const filled = c => clamp((c.fill || 0) / STAY, 0, 1);
+export const filled = c => clamp(c.fill || 0, 0, 1);
 // Which cell to give up: the one the titan has antibodies for, else the older.
 export function spare(run, n = run.cells.length) {
   const i = run.adapted ? run.cells.slice(0, n).indexOf(run.adapted) : 0;
   return run.cells.splice(Math.max(0, i), 1)[0];
 }
 function take(run, c) {
-  c.gone = true;
+  c.gone = true; run.asked = -9; run.pick = null;
   if (c.heal) { run.heal(c.heal); run.emit('heal', { x: c.x, y: c.y }); return; }
   run.cells.push(c.el);
-  // Whatever else he's standing in stays there until he has stepped out of it: a table full of cells is not a mill.
-  for (const q of run.pickups) if (q !== c) { q.left = true; q.fill = 0; }
   let out = null;
   if (run.cells.length > 2) out = spare(run, run.cells.length - 1);
   run.emit('cell', { x: c.x, y: c.y, el: c.el, out });
   run.regun();
+  // Two halves, one gun. The first few times in his life the world waits for it: half a second.
+  if (out) run.emit('half', { x: run.p.x, y: run.p.y + 1.15, el: out, dir: run.p.dir });
+  if (run.cells.length > 1) {
+    const [a, b] = run.cells, big = run.lessons > 0 && !run.boss; if (big) { run.lessons--; run.slow = SLOW; run.fusing = .5 * SLOW; run.p.grace = Math.max(run.p.grace, .3); }
+    run.emit('fuse', { x: c.x, y: c.y, a, b, key: run.gun.key, out, big });
+  }
   run.heat = Math.min(3.99, run.heat + .04);
 }
 // Called by shots. True if the capsule soaked it up.
 export function pokeCell(run, s) {
   for (const c of run.pickups) {
-    if (!c.cap || c.wait > 0 || c.heal || settled(run, c)) continue;
+    if (!c.cap || c.heal || settled(run, c)) continue;
     if (hypot(c.x - s.x, c.y - s.y) < .75 + (s.r || 0)) {
-      c.el = NEXT[c.el]; c.swap = .42; c.wait = AGAIN;   // a beam lying on it would run through all four before he could read one
+      if (c.lock) { c.lock.hit(); return true; }
+      c.lit = run.time; if (c.wait > 0) continue;
+      c.el = NEXT[c.el]; c.swap = .42; c.wait = HELD;   // a beam lying on it would run through all four before he could read one. Shot by shot it's half as long (AGAIN)
       run.emit('cycle', { x: c.x, y: c.y, el: c.el });
       return true;
     }

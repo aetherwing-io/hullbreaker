@@ -2,28 +2,33 @@ import { THREE } from './shared.js';
 import { damp, lerp, smooth } from '../core/math.js';
 
 // Once, before the last shot: what he was walking toward. On the quiet walk, coming round the corner to
-// the ear, the camera draws back, the sea of cloud opens far below, and there lies the last city at first
-// light, with its smoke. Nobody says anything about it. The same picture as in SHOCK (sky/last_city).
-const AWAY = 500, WIDE = 156, TALL = 70, AZ = .575, DOWN = -.232;   // how far off, how big the opening is, and in which direction: round, and below the level. On a slimmer picture the camera goes further back; an upright one has no room for it
+// the ear, the camera draws back, and one looks down through the clouds on the plain, the river, and one
+// small walled town at first light. Nobody says anything about it (painting: studio/beast, `below`).
+const AWAY = 500, TOWN = [.387, .485], ASPECT = 1.5, HALF = Math.tan(17 * Math.PI / 180);   // how far off it hangs; where the town is in the painting, from the top left; half of what the camera sees, up and down
+// How the camera stands at that wall. The painting hangs square to it, and stays where it is while the camera comes round the corner.
+const LONG = 4.5, FACE = .96, DIP = -.083, F = new THREE.Vector3(Math.sin(FACE) * Math.cos(DIP), Math.sin(DIP), -Math.cos(FACE) * Math.cos(DIP)), R = new THREE.Vector3(Math.cos(FACE), 0, Math.sin(FACE)), U = new THREE.Vector3().crossVectors(R, F), TURN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(R, U, F.clone().negate()));
 export class LastCity {
   constructor(map) {
-    this.k = this.open = 0; this.done = false;
-    this.g = new THREE.Mesh(new THREE.PlaneGeometry(WIDE, TALL), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { t: { value: map }, open: { value: 0 }, time: { value: 0 } },
+    this.k = this.open = this.seen = this.met = 0;
+    this.g = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { t: { value: map }, open: { value: 0 } },
       vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float open, time;
-        void main(){ vec2 p = (v - .5) * 2.; float n = sin(p.x * 7. + time * .05) * sin(p.y * 5. + 1.) * .5 + sin(p.x * 15. - p.y * 9. + 2.) * .28 + sin(p.x * 31. + p.y * 23.) * .12;
-          float d = length(p * vec2(1., 1.1)) + .24 * n, a = smoothstep(open, open - .55, d); vec2 at = (v - vec2(.25, .34)) / vec2(.50, ${(.50 * WIDE / TALL * 222 / 1024).toFixed(4)}); vec4 K = texture2D(t, clamp(at, .003, .997)) * step(abs(at.x - .5), .497) * step(abs(at.y - .5), .497);
-          if (a < .004) discard; vec3 land = mix(vec3(.050, .105, .078), vec3(.21, .215, .135), smoothstep(.2, .8, v.y)) * (1. + .12 * n);   // the plain in the first light, brighter toward the sun
-          vec3 q = mix(land, K.rgb * vec3(1., .9, .78), K.a); q = mix(q, vec3(.46, .42, .31), .07 + .22 * smoothstep(.5, 1., v.y)); q += vec3(.50, .32, .14) * a * (1. - a) * .7;   // much air before it, and gold along the edge of the cloud
-          gl_FragColor = vec4(q, a); }`,
+      fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float open;
+        void main(){ vec3 q = texture2D(t, v).rgb; float a = open * smoothstep(1., .935, v.y) * smoothstep(1., .84, v.x);   // up there it goes over into the sky that's there anyway
+          q = mix(q, vec3(.50, .47, .38), .10 + .16 * smoothstep(.6, 1., v.y)); gl_FragColor = vec4(q * 1.02, a); }`,
     })); this.g.renderOrder = -4.6; this.g.frustumCulled = false; this.g.visible = false;
   }
   // from: where the corner is.
   step(run, view, dt, from) {
-    const p = run.p, cam = view.cam, c = cam.c.position, slim = Math.min(1, view.aspect / 1.78), az = lerp(.93, AZ, slim), room = slim > .7, g = this.g, walk = run.flags.still && !run.ending && !run.boss, here = walk && !this.done && p.x > from - 2 && p.x < from + 12;
-    if (walk && p.x >= from + 12) this.done = true; this.k = damp(this.k, here ? 1 : 0, here ? 1.6 : 2.2, dt); this.open = damp(this.open, walk && p.x > from - 6 ? 1 : 0, 1.1, dt);
-    g.visible = room && this.open > .01; if (g.visible) { const u = g.material.uniforms; u.open.value = this.open * .98; u.time.value = view.t; g.position.set(c.x + Math.sin(az) * AWAY, c.y + DOWN * AWAY, c.z - Math.cos(az) * AWAY); g.scale.setScalar(slim); g.quaternion.copy(cam.c.quaternion); }
-    if (this.k > .004) { const e = smooth(0, 1, this.k); cam.hold = this.mine = { view: lerp(run.level.view ?? 17, room ? 29 / slim : 29, e), x: p.x - 13 * (room ? 1 : slim), y: p.y - 2, k: e * .85 }; } else if (this.mine && cam.hold === this.mine) cam.hold = this.mine = null;
+    const p = run.p, cam = view.cam, c = cam.c.position, g = this.g, u = g.material.uniforms, wide = view.aspect, walk = run.flags.still && !run.ending && !run.boss, up = p.x > from + 13 && p.y > run.level.ear.y - 3, here = walk && this.seen < LONG && p.x > from - 5 && p.x < from + 20 && !up;
+    // Who runs sees it as well as who strolls, and who falls off gets it back. Up at the ear it's over in any case.
+    if (up && walk) this.seen = LONG; else if (here && p.y > run.level.ear.y - 14) this.seen += dt; this.k = damp(this.k, here ? 1 : 0, here ? 2.6 : 1.8, dt); this.open = damp(this.open, walk && p.x > from - 9 ? 1 : 0, 3, dt);
+    // x, y: where in the picture the town stands. At the lower left the view is free; on an upright picture it is at the lower right, below his skull.
+    g.visible = this.open > .01 || this.met++ < 3; if (g.visible) {   // the first three times behind the loading screen, so that it doesn't stop the walk
+     
+      const up = wide < 1.1, x = up ? .80 : .17, y = up ? .86 : .73, line = .33, h = Math.max((y - line) / TOWN[1], (x + .03) * wide / ASPECT / TOWN[0]), w = h * ASPECT, S = 2 * HALF * AWAY;   // in heights of the picture; line: where the painting's horizon lies
+      u.open.value = this.open; g.scale.set(w * S, h * S, 1); g.quaternion.copy(TURN); g.position.copy(c).addScaledVector(F, AWAY).addScaledVector(R, ((x - .5) * wide + (.5 - TOWN[0]) * w) * S).addScaledVector(U, (.5 - line - h * .5) * S);
+    }
+    if (this.k > .004) { const e = smooth(0, 1, this.k), far = Math.min(62, 36 / Math.min(1, wide / 1.78)), side = Math.min(22, far * wide * .30); cam.hold = this.mine = { view: lerp(run.level.view ?? 17, far, e), x: p.x - side, y: p.y - 3, k: e * .85 }; } else if (this.mine && cam.hold === this.mine) cam.hold = this.mine = null;
   }
 }

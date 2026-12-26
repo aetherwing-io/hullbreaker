@@ -8,10 +8,12 @@ import { warm } from '../src/sim/brain.js';
 import { Rng } from '../src/core/math.js';
 import { LEVELS, ORDER } from '../src/levels/index.js';
 
+// From here on he's on his own. SEPSIS and SHOCK are never "won": there it's the shot at the ear, and the last leap.
+const free = run => run.won || !!run.level.off || !!run.ending;
 // The last life of a climb once more: how it began, and every input since.
 function again(id, { god, ...life }, tape) {
   const run = new Run(LEVELS[id](), { ...life, flags: structuredClone(life.flags) }); run.god = god; warm(run);
-  for (const i of tape) { while (run.stop > 0) run.step({}); run.step({ x: 0, y: 0, ...structuredClone(i) }); run.events.length = 0; } return run;
+  for (const i of tape) { if (free(run)) break; while (run.stop > 0) run.step({}); run.step({ x: 0, y: 0, ...structuredClone(i) }); run.events.length = 0; } return run;
 }
 const hammer = seed => { const r = new Rng(seed), i = {}; let t = 0; return () => { if (--t < 0) { t = r.int(2, 14); for (const k of ['jump', 'fire', 'dash', 'purge']) i[k] = r.chance(.5); i.x = r.int(-1, 1); i.y = r.int(-1, 1); const a = r.range(0, 6.28); i.aim = r.chance(.5) ? { x: Math.cos(a), y: Math.sin(a) } : null; } return { ...i }; }; };
 const HANDS = { 'everything held': () => () => ({ x: 1, y: 1, jump: true, fire: true, dash: true, purge: true, aim: { x: -1, y: 0 } }), 'left and down held': () => () => ({ x: -1, y: -1, fire: true }), 'keys hammered': () => hammer(5), 'keys hammered otherwise': () => hammer(77) };
@@ -19,15 +21,16 @@ const LONG = 8;   // seconds: the page shows the results after nine, wherever he
 
 // What's wrong with how he leaves, or nothing. r: what play() gave back, with { tape: true }.
 export function won(id, r) {
-  const still = again(id, r.life, r.tape), E = still.level.exit || {}, bad = [], way = []; if (!still.won && !still.ending) return [`${id}: replayed, it isn't won at all`];
-  const film = !!still.ending; let gone = null, pose = null, slid = 0, end = null;
+  const still = again(id, r.life, r.tape), E = still.level.exit || {}, bad = [], way = []; if (!free(still)) return [`${id}: replayed, it isn't won at all`];
+  let film = !still.won, played = !!still.ending; let gone = null, pose = null, slid = 0, end = null;
   for (let k = 0; k < (LONG + 1) / DT && end === null; k++) {
-    still.step({}); still.events.length = 0; const p = still.p, o = still.out, t = k * DT; way.push([p.x, p.y, p.z || 0]); if (film) { if (t > LONG) end = t; continue; }
+    still.step({}); still.events.length = 0; const p = still.p, o = still.out, t = k * DT; way.push([p.x, p.y, p.z || 0]); if (film) { played ||= !!still.ending; if (t > LONG) end = t; continue; }
     if (o?.gone && gone === null) { gone = t; const at = `${p.x.toFixed(1)},${p.y.toFixed(1)}`, near = (a, b) => Math.abs(a - b) < .6;
       if (o.how === 'past' && !near(p.x, E.to)) bad.push(`should walk on to ${E.to} and stops at ${at}`); if ((o.how === 'door' && !(o.st === 'in' && o.k >= 1)) || (o.how === 'lift' && o.st !== 'ride')) bad.push(`never gets into the ${o.how}, he's at ${at}`); if (o.how === 'leap' && o.st !== 'air') bad.push(`never leaps, he's at ${at}`); }
     if (o?.pose && !o.gone && o.how !== 'lift') { pose ??= p.x; slid = p.x - pose; }
     if (o?.done) end = t;
   }
+  if (film && !played) bad.push(`nobody steers him any more, and after ${LONG} s there's still no film`);
   if (Math.abs(slid) > .01) bad.push(`slides ${slid.toFixed(2)} m in his pose`);
   if (!still.out && !film) bad.push('won, and nothing takes him out of the level'); else if (end === null) bad.push(`still there after ${LONG} s, at ${way.at(-1).slice(0, 2).map(v => v.toFixed(1))}`);
   for (const [who, make] of Object.entries(HANDS)) { const run = again(id, r.life, r.tape), hand = make(); for (let k = 0; k < way.length; k++) { run.step({ x: 0, y: 0, ...hand() }); run.events.length = 0; const p = run.p, w = way[k]; if (p.x !== w[0] || p.y !== w[1] || (p.z || 0) !== w[2]) { bad.push(`${who}: ${((k + 1) * DT).toFixed(2)} s after winning he's at ${p.x.toFixed(2)},${p.y.toFixed(2)}, without input at ${w[0].toFixed(2)},${w[1].toFixed(2)}`); break; } } }

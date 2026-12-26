@@ -33,7 +33,7 @@ const meet = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom 
 export class Ui {
   constructor(game) {
     this.game = game; const { view, sound, input } = game, body = this.body = document.body;
-    this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near);
+    this.near = $('#near'); this.hud = new Hud($('#hud'), input); this.voice = new Voice($('#say'), sound); this.voice.look = (run, x, y) => this.screen(run, x, y); this.script = this.voice.load(); this.teach = new Teach(this.near, input); this.offer = new Offer(this.near, input);
     this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view); $('#title').addEventListener('click', () => this.fold()); this.settle(); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.settle());
     this.menu = new Menu($('#title .menu'), sound); this.sheetMenu = new Menu($('#pause .menu'), sound);
     this.scheme = null; this.state = 'boot'; this.dead = 0;
@@ -117,6 +117,8 @@ export class Ui {
   }
 
   // ---- Play
+  // What he has learnt so far, for a new run to start with (sim/run.js).
+  knows() { return { lessons: Math.max(0, 3 - (save.taught.fuse || 0)), knowsLock: !!save.taught.lock }; }
   enter(run, fresh = true, card = true) {
     this.set('play'); this.dead = 0; this.next = null; const L = run.level;
     this.stage(run);
@@ -140,6 +142,9 @@ export class Ui {
     if (e.type === 'endTitle') this.credits(run);
     if (e.type === 'down') { const t = this.tally; t.deaths++; if (run.boss) t.tries = (t.tries || 1) + 1; this.add(run); this.dead = .0001; }
     if (e.type === 'gun' && run.cells.length > 1 && !(save.taught.mix >= 3)) { save.taught.mix = (save.taught.mix || 0) + 1; save.put(); }
+    if (e.type === 'fuse' && e.big) { save.taught.fuse = (save.taught.fuse || 0) + 1; save.put(); }   // the first three in his life are an event (sim/cells.js)
+    if (e.type === 'lockOpen' && e.shot) save.taughtOne('lock');
+    if (e.type === 'cell' && e.out) save.taughtOne('take');   // changed one on purpose: nobody has to tell him again
     this.hud.event(e, run); this.teach.event(e, run);
   }
   // Write the climb down: here, with these guns, and this much behind you.

@@ -14,10 +14,14 @@ const STAGE = { throw: [.5, 1.1], ding: [FAST, 1.6], one: [FAST, ROUND], two: [F
 const RIM = 46;   // where the ring begins (LOOP in sim/bosses/grip.js). From there to the other rim everything hangs still
 export const fresh = () => ({ a: 0, w: 0, from: 0, t: 0, st: '', back: false, to: 0, d: 0 });
 // Metres to the next torn edge: 0 while he's over a gap or hanging on a hand, a lot when there's none left.
-export function edge(F, x) {
+// Ahead of him, and behind him as well as soon as he's on his way back (vx).
+export function edge(F, x, vx = 0) {
   const P = F.P; if (F.held || P[F.r].cord) return 0; if (F.stage === 'loop') return F.r < RIM ? Math.max(0, P[RIM].f.x0 - x) : 0;
-  for (let i = F.r + 1; i < P.length; i++) if (P[i].cord) return Math.max(0, P[i].f.x0 - x); return 999;
+  let d = 999; for (let i = F.r + 1; i < P.length; i++) if (P[i].cord) { d = Math.max(0, P[i].f.x0 - x); break; }
+  return vx < -1 ? Math.min(d, behind(F, x)) : d;
 }
+// And to the last one, behind him.
+export function behind(F, x) { const P = F.P; for (let i = Math.min(F.r, P.length) - 1; i >= 0; i--) if (P[i].cord) return Math.max(0, x - P[i].f.x1); return 999; }
 // Which upright is nearest. If it's nearly as near the way it's going anyway, that one.
 function upright(a, w) { const n = Math.round(a / ROUND) * ROUND, on = w > 0 ? Math.ceil(a / ROUND) * ROUND : w < 0 ? Math.floor(a / ROUND) * ROUND : n; return Math.abs(on - a) < Math.abs(n - a) * 1.25 ? on : n; }
 
@@ -25,7 +29,8 @@ export function whirl(W, F, p, dt, calm) {
   if (F.st !== W.st) { W.st = F.st; W.t = 0; W.from = W.a; W.to = upright(W.a, W.w); W.back = false; } W.t += dt;
   if (F.stage === 'up' || F.st === 'bite') { const n = Math.round(W.a / ROUND) * ROUND; W.a = Math.abs(W.a - n) < .002 ? 0 : damp(W.a - n, 0, 14, dt); W.w = 0; return; }
   if (F.st === 'tell') { const u = clamp(W.t / FALL.tell, 0, .999) * 3, n = Math.floor(u); W.a = lerp(W.from, W.to, (n + smooth(0, .7, u - n)) / 3); W.w = 0; return; }
-  const [v, most] = STAGE[F.stage] || STAGE.one, d = edge(F, p.x), secs = Math.max(0, d - NEAR) / Math.max(7, Math.abs(p.vx || 0)), room = TILT + HOME * .8 * Math.max(0, secs - .25);
+  const [v, most] = STAGE[F.stage] || STAGE.one, d = edge(F, p.x, p.vx), secs = Math.max(0, d - NEAR) / Math.max(7, Math.abs(p.vx || 0)), home = Math.max(0, behind(F, p.x) - 2) / 12,   // a dash back over the hole he has just crossed
+    room = TILT + HOME * .8 * Math.min(Math.max(0, secs - .25), home);
   const off = Math.abs(W.a - upright(W.a, W.w));
   if (W.back && (d > W.d + 10 || d > NEAR + 14 && off <= TILT)) W.back = false;                            // over, or he has turned round
   if (!W.back && off > TILT && off >= room - .02) { W.back = true; W.to = upright(W.a, W.w); } W.d = W.back ? Math.min(W.d, d) : d;

@@ -25,6 +25,7 @@ function start(id, from, carry) {
   const keep = from ? { cells: run?.cells, score: run?.score, flags: run?.flags, heat: 0, seed: (run?.rng.s % 997) + 1, ...(from === 'next' ? { heat: run?.heat * .6, ...carry } : { from: run?.checkpoint }) } : { seed: +(q.get('seed') || 7), ...carry };
   if (q.has('at') && from !== 'next' && !(from === true && run?.checkpoint.i >= 0)) { const [x, y] = q.get('at').split(',').map(Number); keep.from = { x, y, i: -1 }; }
   if (q.has('cells') && !from) keep.cells = q.get('cells').split('');
+  Object.assign(keep, ui.knows());
   run = new Run(LEVELS[id](), keep);
   if (carry?.from && !footing(run, carry.from)) run = new Run(LEVELS[id](), { ...keep, from: undefined });
   warm(run);   // every enemy's map of the level, worked out before anyone moves

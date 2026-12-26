@@ -9,8 +9,6 @@
 // or come late, frames that take too long, a slow line. `by hand` and `touch` are in real time, but only for seconds.
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mkdtempSync, readFileSync, existsSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORDER, LEVELS } from '../src/levels/index.js';
@@ -40,11 +38,11 @@ const guest = (e, o, f) => room(1, async () => {
 });
 
 // ---- The parts
-let site; const dir = mkdtempSync(join(tmpdir(), 'hbready-'));
+let site;
 const pack = async () => {
-  const r = await node(['tools/site.mjs', dir]); must(r.ok, r.out.trim().split('\n').slice(-3).join(' ')); site = await serve(dir);
-  const base = join(dir, 'g', readdirSync(join(dir, 'g'))[0]), man = JSON.parse(readFileSync(join(base, 'sound/manifest.json'))), all = [...Object.values(man.sfx).flatMap(m => m.files), ...Object.values(man.music).map(m => m.file), ...Object.values(man.voice).map(m => m.file)].map(f => 'sound/' + f), gone = all.filter(f => !existsSync(join(base, f)));
-  must(!gone.length, `not in the pack: ${gone.slice(0, 5).join(', ')}`); return r.out.trim().replace(/, in .*/, '');
+  const p = (await import('./pack.mjs')).pack(); site = await serve(p.site);   // from memory: nothing stays on the disk
+  const man = JSON.parse(p.site.get(p.base + 'sound/manifest.json')), all = [...Object.values(man.sfx).flatMap(m => m.files), ...Object.values(man.music).map(m => m.file), ...Object.values(man.voice).map(m => m.file)].map(f => 'sound/' + f), gone = all.filter(f => !p.site.has(p.base + f));
+  must(!gone.length, `not in the pack: ${gone.slice(0, 5).join(', ')}`); return p.said;
 };
 const check = () => room(5, async () => { const r = await node(['tools/check.mjs']); if (/^COULD NOT RUN/m.test(r.out)) throw Object.assign(new Error(r.out.trim().split('\n').slice(-4).join('\n')), { cut: true }); must(r.ok && /^OK/m.test(r.out) && !/not tried/.test(r.out), r.out.trim().split('\n').slice(-6).join('\n')); return r.out.match(/\d+ modules/)[0]; });
 
@@ -163,13 +161,15 @@ const saves = async () => {
 // not weigh more than the second, and a level must look the same whatever was played before it.
 const mood = () => { const V = HB.view, s = V.sky; return JSON.stringify({ hold: !!V.cam.hold, free: !!V.cam.free, dome: s.dome.visible, fill: +s.fill.intensity.toFixed(2), tint: s.fill.color.getHexString(), hemi: +s.hemi.intensity.toFixed(2), back: V.scene.background?.getHexString?.() || null, things: V.scene.children.filter(c => c.visible && !c.isInstancedMesh && !c.geometry?.isInstancedBufferGeometry && !c.userData.keep).length, near: Math.round(V.cam.c.near) }); };
 const begin = async (p, l, o) => { await p.evaluate(([l, o]) => { HB.start(l, undefined, { seed: 5, ...o }); HB.run.god = true; }, [l, o]); await until(p, 'time', { game: 1 }); };
-// Something stays: who made it? Only asked when it's red, because every shape then carries its birthplace along. (By player2.)
+// Something stays: who made it? Only asked when it's red, because every shape and picture then carries its birthplace along. (After player2 and the lead.)
 const whokeeps = () => guest('chrome', { query: '?god&level=' + ORDER[0], w: 480, h: 270 }, async p => {
-  await speed(p, { every: 30 }); await p.evaluate(() => { let q; HB.view.scene.traverse(o => { q ||= o.geometry; }); while (!Object.hasOwn(q, 'setAttribute')) q = Object.getPrototypeOf(q); window.LIVE = new Set(); const top = Object.getPrototypeOf(q), add = top.addEventListener, off = top.removeEventListener;
-    Object.defineProperty(q, 'uuid', { configurable: true, set(v) { Object.defineProperty(this, 'uuid', { value: v, writable: true, configurable: true, enumerable: true }); this.born = new Error().stack; } });
-    top.addEventListener = function (t, f) { if (t === 'dispose' && this.isBufferGeometry) { LIVE.add(this); this.where = HB.run?.level?.id; } return add.call(this, t, f); }; top.removeEventListener = function (t, f) { if (t === 'dispose' && this.isBufferGeometry) LIVE.delete(this); return off.call(this, t, f); }; });
+  await speed(p, { every: 30 }); await p.evaluate(() => {
+    Error.stackTraceLimit = 40; window.LIVE = new Set(); let shape, pic; HB.view.scene.traverse(o => { shape ||= o.geometry; for (const m of [].concat(o.material || [])) pic ||= m.map; });   // three makes some pictures deep inside itself: with a short stack nobody of ours would be on it
+    for (const [q, own, is] of [[shape, 'setAttribute', 'isBufferGeometry'], [pic, 'updateMatrix', 'isTexture']]) { let P = q; while (!Object.hasOwn(P, own)) P = Object.getPrototypeOf(P); const top = Object.getPrototypeOf(P), add = top.addEventListener, off = top.removeEventListener;
+      Object.defineProperty(P, 'uuid', { configurable: true, set(v) { Object.defineProperty(this, 'uuid', { value: v, writable: true, configurable: true, enumerable: true }); this.born = new Error().stack; } });
+      top.addEventListener = function (t, f) { if (t === 'dispose' && this[is]) { LIVE.add(this); this.where = HB.run?.level?.id; } return add.call(this, t, f); }; top.removeEventListener = function (t, f) { if (t === 'dispose' && this[is]) LIVE.delete(this); return off.call(this, t, f); }; } });
   for (const r of [1, 2, 3]) { for (const l of ORDER) { await begin(p, l); await begin(p, l, spot(l)); await until(p, 'time', { game: 3 }); await p.evaluate(l => { HB.start(l, true); HB.run.god = true; }, l); await until(p, 'time', { game: 1 }); } await begin(p, ORDER[0]); if (r === 2) await p.evaluate(() => { window.OLD = new Set(LIVE); }); }
-  return p.evaluate(() => { const used = new Set(), n = {}; HB.view.scene.traverse(o => used.add(o.geometry)); for (const g of LIVE) if (!OLD.has(g) && !used.has(g)) { const k = `${FAST.named(g.born || '').split('\n').slice(2).map(l => l.trim().replace(/^at /, '').replace('hb/', '')).filter(l => !/three|^new /.test(l)).slice(0, 3).join(' < ')} [${g.where}]`; n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${v} x ${k}`).join(' | ') || 'and nobody can be found who made them'; });
+  return p.evaluate(() => { const used = new Set(), n = {}; HB.view.scene.traverse(o => { used.add(o.geometry); used.add(o.skeleton?.boneTexture); for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) used.add(v); }); for (const g of LIVE) if (!OLD.has(g) && !used.has(g) && !(g.isTexture && g.where === HB.run.level.id)) { const what = g.isTexture ? `${g.constructor.name} ${g.image?.width || 0}x${g.image?.height || 0}${g.name ? ' ' + g.name : ''}` : 'shape', k = `${what}, ${FAST.named(g.born || '').split('\n').slice(2).map(l => l.trim().replace(/^at /, '').replace('hb/', '')).filter(l => !/three|^new /.test(l)).slice(0, 3).join(' < ')} [${g.where}]`; n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${v} x ${k}`).join(' | ') || 'and nobody can be found who made them'; });
 });
 const leak = async () => {
   const alone = Object.fromEntries(await each(ORDER, l => guest('chrome', { query: '?god&level=' + l, w: 480, h: 270 }, async p => { await speed(p, { every: 30 }); await begin(p, l); return [l, await p.evaluate(mood)]; })));
@@ -181,7 +181,7 @@ const leak = async () => {
       W.push({ ...await p.evaluate(() => { const i = HB.view.r.info; return { shapes: i.memory.geometries, pictures: i.memory.textures, shaders: i.programs.length }; }), nodes: m.Nodes, listeners: m.JSEventListeners, MB: +(m.JSHeapUsedSize / 1048576).toFixed(1) });
     }
     if (av.includes('--v')) console.log(W); const [, b, c] = W, SOME = { shapes: 4, pictures: 2, shaders: 2, nodes: 20, listeners: 4, MB: 5 }, more = Object.keys(SOME).filter(k => c[k] - b[k] > SOME[k]);
-    const by = more.includes('shapes') ? await within(150, 'looking for them', whokeeps()).catch(e => e.message) : ''; must(!more.length, `something stays behind: ${more.map(k => `${k} ${b[k]}, a round later ${c[k]}`).join('; ')}${by && `. Made by: ${by}`}`); return `${3 * (ORDER.length * 3 + 1)} starts in one page, ${c.shapes} shapes and ${c.MB} MB before and after the last ${ORDER.length * 3 + 1}`;
+    const by = more.includes('shapes') || more.includes('pictures') ? await within(150, 'looking for them', whokeeps()).catch(e => e.message) : ''; must(!more.length, `something stays behind: ${more.map(k => `${k} ${b[k]}, a round later ${c[k]}`).join('; ')}${by && `. Made by: ${by}`}`); return `${3 * (ORDER.length * 3 + 1)} starts in one page, ${c.shapes} shapes and ${c.MB} MB before and after the last ${ORDER.length * 3 + 1}`;
   });
 };
 

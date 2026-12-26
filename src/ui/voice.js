@@ -34,8 +34,8 @@ export class Voice {
   cue(id) { const q = this.sound; if (!(q?.awake && q.man?.voice[id])) this.show(id); }
   // Low, unless that would sit on the fight and high would not. Decided once: the words never move.
   high(id, p, ink) {
-    if (HIGH.has(id)) return true;
-    const run = this.run; if (!run || !this.look || run.ending || run.over) return false;
+    const run = this.run; if (HIGH.has(id) || run?.boss?.k === 'face') return true;      // the Face: RIG stands at the bottom, and it looks at you from the middle
+    if (!run || !this.look || run.ending || run.over) return false;
     const cover = () => covers(run, (x, y) => this.look(run, x, y), extent(ink));
     const low = cover(); if (low <= TOO_MUCH) return false;
     p.classList.add('high'); const top = cover(); p.classList.remove('high');
@@ -67,16 +67,18 @@ export class Voice {
     if (!text) return;
     dur ||= L.dur || .8 + text.length * .085;
     const words = text.toUpperCase().split(/\s+/), size = words.map(w => w.length + 1.5), all = size.reduce((a, b) => a + b, 0);
-    const p = el(id.startsWith('rig') ? 'line rig' : 'line'), n = text.length, rows = n > 24 ? 2 : 1;
+    const p = el(id.startsWith('rig') ? 'line rig' : 'line'), n = text.length, last = id === 'end_small', rows = n > 24 && !(last && innerWidth > innerHeight * 1.3) ? 2 : 1; if (last) p.classList.add('top');
     p.style.setProperty('--size', Math.min(rows > 1 ? 4.2 : 6.4, 80 / (n / rows * 1.12)).toFixed(2)); p.style.setProperty('--t', 0);
+    // Several sentences: a line breaks between them, never inside one.
+    const parts = text.match(/[^.!?]+[.!?]+/g) || [], whole = parts.length > 1 && parts.every(s => s.trim().length <= 24);
     let at = 0;
     const when = words.map((w, i) => { const t = (L.words?.[i] ?? at / all * dur * .92).toFixed(2); at += size[i]; return t; });
     // Four copies on top of each other: the shadow, the letters, and the same letters breathed
     // on, twice. Each is drawn once. Fading a line with its shadow and a blur on it meant drawing
     // those huge letters anew in every picture; now only how much you see of each copy changes.
-    const copy = k => { const c = el(k, '', 'i'); if (k !== 'ink') c.setAttribute('aria-hidden', 'true'); words.forEach((w, i) => { const q = el('', w, 'span'); q.style.setProperty('--at', when[i]); c.append(q, ' '); }); return c; };
+    const copy = k => { const c = el(k, '', 'i'); if (k !== 'ink') c.setAttribute('aria-hidden', 'true'); let room = c; words.forEach((w, i) => { if (whole && room === c) c.append(room = el('keep', '', 'b')); const q = el('', w, 'span'); q.style.setProperty('--at', when[i]); room.append(q, ' '); if (whole && /[.!?]$/.test(w)) (room = c).append(' '); }); return c; };
     const ink = copy('ink'); p.append(copy('shade'), ink, copy('soft'), copy('mist'));
-    this.root.replaceChildren(p); if (this.high(id, p, ink)) p.classList.add('high'); const box = extent(ink);
+    this.root.replaceChildren(p); if (this.high(id, p, ink)) p.classList.add('high'); if (this.run?.boss?.k === 'face' && !this.run.ending) p.classList.add('lidline'); const box = extent(ink);
     p.style.setProperty('--wide', (1 + (id.startsWith('rig') ? .12 : .04) * parseFloat(getComputedStyle(p).fontSize) * (n / rows) / Math.max(1, box.width)).toFixed(4));   // letters drift apart as they go
     // The last question stays up until it's answered.
     this.line = { id, el: p, clip, box, t: 0, all: Math.max(...when) + 1.1, end: id === 'ear_1' ? 60 : dur + .9, stay: Math.max(3.5, dur + 1.6) };

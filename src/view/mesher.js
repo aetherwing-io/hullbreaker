@@ -113,7 +113,7 @@ export class Mesher {
       inner.push([q[0] + mx * b / c, q[1] + my * b / c]);
     }
     const P = (q, d) => [q[0], q[1], d + L(q[0], q[1])];
-    if (o.lift) this.fanCurved(k, inner, d1, L, o);
+    if (o.lift) this.fanCurved(k, inner, d1, L, o.fan ? { ...o, shade: o.fan } : o);   // fan(row): how bright, from the foot (0) to the top (4)
     else this.poly(k, inner.map(q => P(q, d1)), o);
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, ex = pts[j][0] - pts[i][0], ey = pts[j][1] - pts[i][1], l = Math.hypot(ex, ey);

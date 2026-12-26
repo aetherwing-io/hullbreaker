@@ -21,11 +21,13 @@ export const iris = {
     const p = run.p, D = run.diagnosis, cx = f.x, cy = f.y + .75;
     f.near = Math.abs(p.x - cx) < 16 && Math.abs(p.y - cy) < 12 && p.st !== 'down' && run.sees(cx, cy, p.x, p.y + 1);
     // In the picture isn't enough: you'll have stood there a moment with it in front of you.
-    const shown = framed(run, cx, cy); f.shown = !run.level.framed ? 9 : !shown ? 0 : (f.shown || 0) + (p.on ? dt : 0);
+    // Whoever never stands is never shot at that way (it took three volleys in four), so a level
+    // can say seen: that many seconds in the picture, standing or not.
+    const shown = framed(run, cx, cy); f.shown = !run.level.framed ? 9 : !shown ? 0 : (f.shown || 0) + (p.on || run.level.seen ? dt : 0);
     const want = f.st === 'open' || f.st === 'fire';
     f.open += ((want ? 1 : 0) - f.open) * Math.min(1, dt * 12);
     if (f.st === 'shut') {
-      if (f.near && f.stT > .9 + f.wait && f.shown > SHOWN && turn(run, f) && askToken(run, f)) {
+      if (f.near && f.stT > .9 + f.wait && f.shown > (run.level.seen ?? SHOWN) && turn(run, f) && askToken(run, f)) {
         to(f, 'open'); f.last = run.time; f.aim = lead(run, f, .4); f.n = 0;
         if (f.mode === 'beam') { // cut off the way it's going, then drag back through it
           const way = Math.sign(angDiff(f.aim, lead(run, f, .9))) || run.rng.sign(), half = .62 + D * .05;

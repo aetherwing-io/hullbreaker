@@ -121,6 +121,8 @@ export class Bot {
     this.swap(run, i);
     const e = run.eye(); let tgt = null, bs = 1e9;
     for (const f of run.foes) { if (f.dead || f.ghost || f.hidden || f.flees) continue; const fx = f.x, fy = f.y + f.h / 2, d = hypot(fx - e.x, fy - e.y); if (d > 17 || !run.sees(e.x, e.y, fx, fy)) continue; const s = d - (f.k === 'platelet' ? 6 : f.weak ? 9 : f.k === 'iris' && f.open < .5 ? -8 : 0) + (f.part && !f.weak ? 6 : 0); if (s < bs) { bs = s; tgt = f; } }
+    // Nobody to shoot at, and a gate across the way: its lock is what everybody's gun ends up on (sim/lock.js).
+    if (!tgt) { const q = run.locks?.find(q => !q.open && Math.abs(q.x - e.x) < 12 && Math.abs(q.y - e.y) < 3); if (q) { const a = Math.atan2(q.y - e.y, q.x - e.x); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = run.frame % 150 < 140; } }
     if (tgt) { const d = hypot(tgt.x - e.x, tgt.y - e.y), t = d / 46; const j = (1 - this.skill) * .16; const a = Math.atan2(tgt.y + tgt.h / 2 + (tgt.vy || 0) * t - e.y, tgt.x + (tgt.vx || 0) * t - e.x) + this.rng.range(-j, j); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = true; }
     else if (run.flags.atEar) { const [x, y] = run.level.earAt || [e.x + 1, e.y + 1], a = Math.atan2(y - e.y, x - e.x); i.aim = { x: Math.cos(a), y: Math.sin(a) }; i.fire = !!((run.frame >> 5) & 1); }   // he asks, and waits: the last shot is the player's
     else if (this.door(run, e, i)) { /* shooting a way through */ }

@@ -20,6 +20,7 @@ import { gullet, flesh, saying } from '../mouth.js';
 BOSS_VIEWS.face = { make: () => ({ update() {}, dispose() {} }) };
 const R = HEAD.R, D0 = -12, DEEP = 3.6, rnd = (a, b) => a + (b - a) * Math.random();
 const PALE = [1.12, 1.08, .98], AMBER = [3, 1.5, .4], FIRE = [3, .95, .2], TEAR = [1.1, 2.1, 2.3];
+let V3 = null;   // the one that's on
 const ASLEEP = { lid: 1, gx: 0, gy: -.45, pupil: .2, clamps: [true, true, true], shake: 0, flinch: 0 };
 
 export class FaceView {
@@ -28,12 +29,12 @@ export class FaceView {
     const L = H.level;
     this.eyes = [HEAD.eye1, HEAD.eye2, HEAD.eye3].map(([dx, y], i) => this.eye(AT.head + i, L.head[i] + dx, y, i === 2));
     this.gates = L.blocks.filter(b => b.gate).map(b => { const m = H.batch(); brow(H, m, b.x0, b.x1, b.y0, b.y1); const g = H.add(m); group.add(g); return { g, id: b.gate, k: 0, t: 9 }; });
-    this.ways = [0, 1].map(i => this.signs(i));
+    this.ways = [0, 1].map(i => this.signs(i)); this.ways.push(this.lastSigns());
     this.teeth = this.jaw(); this.hand = this.makeHand(); this.breath = 0;
     // A railing at the corner you came round. It comes up when the eye wakes, and goes down when it's shut.
     this.rails = [HEAD.lip, HEAD.brow1].map((y, i) => { const g = this.stand(AT.head + i, L.head[i] + EDGE - .45, y, 0), m = mesher(1.5); for (const z of [-1.5, -.2, 1.1]) m.box('bronze', -.13, -.3, z - .13, .13, 1.9, z + .13, .05, { tint: 1.6 }); for (const h of [.7, 1.5]) m.box('plate', -.09, h - .16, -1.7, .09, h + .16, 1.3, .05, { tint: 1.3 }); this.add(m, g); return { g, y: g.position.y, k: 0 }; });
     this.ducts(); this.water = Array.from({ length: 10 }, () => { const w = water(); group.add(w); return w; }); this.dry = 0;
-    H.live.push((run, t, dt, cam) => { if (group.visible) this.update(run, t, dt, cam); });
+    V3 = this; H.live.push((run, t, dt, cam) => { if (group.visible) this.update(run, t, dt, cam); });
   }
   add(m, parent, o) { const g = m.build(this.H.mats, o); (parent || this.group).add(g); return g; }
   // A group standing in a face's frame, x along it, z out toward us.
@@ -171,6 +172,21 @@ export class FaceView {
     }
     m.at(); this.add(m); return { gap, brow, pairs, arrows, k: 0 };
   }
+  // After the last one it's up the right side, onto the ledge that comes out over the eye, and round the corner. The same lamps, the same boards.
+  lastSigns() {
+    const L = this.H.level, h = L.head[2], gap = h + 39.5, brow = HEAD.crown, m = this.H.batch();
+    const pairs = L.floors.filter(f => !f.gate && f.x0 > h + 31 && f.x1 < h + 46.5 && f.y0 > HEAD.brow2 + 3 && f.y0 < brow - 2).sort((a, b) => a.y0 - b.y0).map(f => [[f.x0 + .45, f.y0 - .42, .95], [f.x1 - .45, f.y0 - .42, .95]]);
+    for (const p of pairs) for (const [x, y, d] of p) { m.at(x, y, d); m.box('bronze', -.3, -.24, -.3, .3, .24, .1, .06, { tint: 1.5 }); m.lamp(0, 0, .12, .34, .24, [.5, .3, .12], 1); }
+    const arrows = [[gap, HEAD.brow2 + 3.1, -1.5, 1], [gap, HEAD.brow2 + 11.6, -1.5, 1], [gap, HEAD.brow2 + 20.1, -1.5, 1]];
+    for (const [x, y, d] of arrows) { m.at(x, y, d); m.plate('plate_dark', [[-1.15, -.85], [1.15, -.85], [1.3, -.7], [1.3, .7], [1.15, .85], [-1.15, .85], [-1.3, .7], [-1.3, -.7]], -.22, 0, .08, { tint: 1.5 }); for (const [a, b] of [[-1.1, -.65], [1.1, -.65], [1.1, .65], [-1.1, .65]]) m.bolt(a, b, .02, .08); }
+    m.at(); this.add(m); return { gap, brow, pairs, arrows, k: 0, last: true };
+  }
+  // The picture goes up once, wide enough for RIG and the first ledge, and again when he's still down there.
+  guide(run, F, dt, cam) {
+    const on = run.flags.still && F?.way && run.p.y < HEAD.crown - 2; if (on && this.shown === undefined) { this.shown = 0; this.glance = 4.6; } if (!on) { if (!run.flags.still) this.shown = undefined; this.glance = 0; }
+    if (this.glance > 0) { this.glance -= dt; this.shown = Math.min(1, this.shown + dt / .9); } else if (this.shown > 0) this.shown = Math.max(0, this.shown - dt / 1.2);
+    if (this.shown > 0) { const k = smooth(0, 1, this.shown); cam.hold = this.held = { x: run.level.head[2] + 37, y: HEAD.crown - 9, k: .65 * k, view: lerp(17, 34, k) }; } else if (this.held) { if (cam.hold === this.held) cam.hold = null; this.held = null; }
+  }
   lead(run, w, on, t, dt, D, fx) {
     w.k = damp(w.k, on ? 1 : 0, on ? 5 : 2, dt); if (w.k < .02 || Math.abs(run.p.x - w.gap) > 70) return;
     const { gap, brow, k } = w, run3 = n => Math.max(0, Math.sin(t * 4.4 - n * .8)) ** 3;   // the light runs upward
@@ -180,6 +196,7 @@ export class FaceView {
       for (let j = 0; j < 2; j++) { const a = k * (.45 + .9 * run3(w.pairs.length + n + j * .5)), c = (j - .5) * .62; for (const g of [-1, 1]) D.worldStreak(at(c - .22, g * .55, P0), at(c + .3, 0, P1), .13, .13, LAMP, a, BEAM); }
       D.world(GLOW, at(0, 0, P0), 2.4, LAMP, k * .16);
     });
+    if (w.last) return;
     // Daylight through the gap, down onto the landing under it.
     const f = k * (.9 + .1 * Math.sin(t * 1.7));
     for (let j = 0; j < 5; j++) { const o = (j - 2) * 1.05; D.beam(gap + o + .6, brow + 5, gap + o * 1.25 - 1.6, brow - 7.2, 1.5, SUN, f * (.085 - .015 * Math.abs(j - 2)), -.9, 1); D.beam(gap + o + .6, brow + 5, gap + o * 1.8 - 4, brow - 19, 1.9, SUN, f * .03, -1.2, 1); }
@@ -205,7 +222,7 @@ export class FaceView {
     this.eyes.forEach((e, i) => this.act(run, e, i === 2 && run.flags.still ? this.calm(run, e, t) : F?.eyes[i] || ASLEEP, b, F, t, dt));
     for (const q of this.gates) this.lift(run, q, dt, fx, cam);
     this.rails.forEach((q, i) => { q.k = damp(q.k, b && b.stage === i + 1 && b.st !== 'shut' ? 1 : 0, 9, dt); q.g.visible = q.k > .02; q.g.position.y = q.y - 2.3 * (1 - q.k); });
-    this.ways.forEach((w, i) => this.lead(run, w, F && F.stage === i + 1 && F.opened, t, dt, D, fx));
+    this.ways.forEach((w, i) => this.lead(run, w, i === 2 ? run.flags.still && run.p.y < HEAD.crown + 2 && run.p.x < run.level.head[3] + 6 : F && F.stage === i + 1 && F.opened, t, dt, D, fx)); this.guide(run, F, dt, cam);
     const j = F && run.boss ? F.jaw.k : 0; this.teeth.g.position.y = this.teeth.y - j * 3.35 + .06 * Math.sin(t * 1.1) + (F?.jaw.st === 'warn' ? Math.sin(t * 60) * .07 : 0);
     { const k = saying(V.t) || 0; this.word = damp(this.word || 0, k, 10, dt); this.ember.value = 1.25 + .2 * Math.sin(t * 1.5) + .7 * this.word; }
     this.way(run, F, D, fx);
@@ -290,8 +307,9 @@ export class FaceView {
   }
   // It has stopped being afraid of you. It watches you go by.
   calm(run, e, t) {
-    const p = run.p, C = this.still ||= { lid: .14, gx: 0, gy: -.4, pupil: .95, clamps: [], shake: 0, flinch: 0 }, dx = p.x - e.x, dy = p.y + 1 - e.y, l = Math.min(1, Math.hypot(dx, dy) / 13) / (Math.hypot(dx, dy) || 1);
-    C.gx += (dx * l - C.gx) * .05; C.gy += (dy * l - C.gy) * .05; C.lid = .14 + .8 * Math.max(0, Math.sin(t * .9) - .985) / .015; return C;
+    const p = run.p, C = this.still ||= { lid: .14, gx: 0, gy: -.4, pupil: .95, clamps: [], shake: 0, flinch: 0, t }, u = t - C.t, down = p.y < HEAD.brow2 + 4, away = down && u > 1.4 && (u % 5.2 < 4.1 || u < 6);
+    const X = away ? run.level.head[2] + 38 : p.x, Y = away ? HEAD.crown + 1 : p.y + 1, dx = X - e.x, dy = Y - e.y, l = Math.min(1, Math.hypot(dx, dy) / 13) / (Math.hypot(dx, dy) || 1);
+    C.gx += (dx * l - C.gx) * .06; C.gy += (dy * l - C.gy) * .06; C.pupil += (.42 - C.pupil) * .02; C.lid = .14 + .8 * Math.max(0, Math.sin(t * .9) - .985) / .015; return C;
   }
   // Eyes: what makes it a someone.
   act(run, e, s, b, F, t, dt) {
@@ -379,6 +397,7 @@ when('lampOwn', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, 1), 5, FIRE, 
 when('eyeHurt', (v, e, run, fx, cam) => { for (let i = 0; i < 10; i++) fx.puff(fx.at(e.x + rnd(-3, 3), e.y + rnd(-3, 2), .4), fx.dir(e.x, rnd(-3, 3), rnd(-4, 1), rnd(1, 4)), [.55, .75, .8], 1, 1, 1.6, .3); fx.burst(e.x, e.y, 26, TEAR, 11, { life: .7, g: 20 }); cam.shake(.5); });
 when('eyeShut', (v, e, run, fx, cam) => { cam.shake(.7); cam.kick = 1; run.stop = Math.max(run.stop, .12); for (let i = 0; i < 26; i++) fx.burst(e.x + rnd(-8, 8), e.y - rnd(2, 9), 2, TEAR, 6, { life: 1, g: 24 }); });
 when('browLift', (v, e, run, fx, cam) => { cam.shake(.7, near(run, e.x, e.y) * .6); cam.kick = 1; fx.flash(fx.at(e.x, e.y - 1, 1.2), 3, [2.4, 1.8, 1], .12); fx.chunks(e.x, e.y - 3, 18, 8, .34); for (let i = 0; i < 26; i++) fx.smoke(e.x + rnd(-3.6, 3.6), e.y - rnd(0, 3.4), 1, [.6, .54, .46], 2.4, { w: .9, op: .5, life: 1.6, vy: -2.4 }); });
+when('wayCall', (v, e, run, fx) => { if (V3) V3.glance = 2.6; fx.flash(fx.at(e.x, e.y, 1.2), 3, [2.4, 1.8, 1], .14); });
 when('browCall', (v, e, run, fx) => { fx.flash(fx.at(e.x, e.y - 1, 1.2), 3, [2.4, 1.8, 1], .16); fx.chunks(e.x, e.y - 3, 7, 5, .24); });
 when('facePathHome', (v, e, run, fx, cam) => { for (let i = 0; i < 6; i++) fx.smoke(e.x + rnd(-e.w / 2, e.w / 2), e.y - .8, 1, [.55, .5, .44], 1, { w: .4, op: .3, life: 1, vy: -.8 }); cam.shake(.08, near(run, e.x, e.y)); });
 when('jawSnap', (v, e, run, fx, cam) => { for (let i = 0; i < 14; i++) { const x = e.x + rnd(-7, 7); fx.burst(x, e.y + 1.6, 3, [2.4, 2, 1.4], 11, { life: .35, d: 1 }); fx.smoke(x, e.y + 1.6, 1, [.5, .46, .42], 4, { w: .6, op: .45, life: .7 }); } cam.shake(.8, near(run, e.x, e.y)); cam.kick = 1; });

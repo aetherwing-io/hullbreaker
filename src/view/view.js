@@ -4,7 +4,7 @@ import { Materials, pending } from './materials.js';
 import { Camera } from './camera.js';
 import { Hull } from './hull.js';
 import { Sky } from './sky.js';
-import { Draw, SMOKE, GLOW, STAR, RING } from './draw.js';
+import { Draw, SMOKE, GLOW, STAR, RING, LIFT } from './draw.js';
 import { Fx, HUE } from './fx.js';
 import { RigView, sheet } from './rig.js';
 import { FoesView, VIEWS } from './foes.js';
@@ -114,8 +114,9 @@ export class View {
     const u = this.post.final.uniforms;
     this.cam.update(run, dt, this.aspect); this.sky.update(run, this.cam, dt); this.hull.update(run.time, run, dt, this.cam);
     U.fever.value = damp(U.fever.value, Math.max(0, (run.heat - 1.6) / 2.4) * .55, 1, dt);
-    drawShots(run, this.draw, this.fx, this.t); drawCells(run, this.draw, this.t);
-    this.foes.update(run, this.cam, dt, this.t); this.rig.update(run, this.cam, dt); if (run.boss) guard('boss ' + run.boss.k, () => this.boss?.update?.(run, run.boss, dt)); this.fx.update(dt);
+    const front = run.boss && this.boss?.front || 0; if (front) { run.path.at(run.p.x, run.p.y + .9, 0, LIFT.him); LIFT.eye.copy(this.cam.c.position); LIFT.by = Math.min(front, this.cam.dist - 9); LIFT.light = false; }
+    drawShots(run, this.draw, this.fx, this.t); drawCells(run, this.draw, this.t); LIFT.by = 0;
+    this.foes.update(run, this.cam, dt, this.t); this.rig.update(run, this.cam, dt); if (run.boss) guard('boss ' + run.boss.k, () => this.boss?.update?.(run, run.boss, dt)); if (front) { LIFT.by = Math.min(front, this.cam.dist - 9); LIFT.light = true; } this.fx.update(dt); LIFT.by = 0;   // sparks too, but not the smoke
     if (run.tide) this.tide(run);
     this.hurt = damp(this.hurt, run.p.hp === 1 && !run.over ? .28 + .12 * Math.sin(this.t * 6) : 0, 5, dt); this.fade = damp(this.fade, run.over && run.p.stT > .9 ? 0 : 1, 7, dt);
     u.time.value = this.t; u.kick.value = this.cam.kick; u.hurt.value = this.hurt; u.fever.value = U.fever.value; u.fade.value = this.fade;

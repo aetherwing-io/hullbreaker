@@ -42,7 +42,7 @@ const WEARY = { resist: .24, hit: .1, dent: .12, hit_shell: .16, tesla: .1, boom
 // Lines the whole scene stops for.
 const PLAIN = new Set(['face_2', 'face_3', 'ear_1', 'sepsis_3', 'tenant_2', 'tenant_3', 'tenant_4', 'chills_3', 'both_1', 'both_3', 'both_4', 'kt_12', 'five_7', 'five_10', 'shock_falling', 'shock_falling2']);
 // Sounds that only one level makes. They're fetched when it begins, and on a tablet let go of after it.
-const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_|tub|boil_up|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|frost|snow_|hands_|cry$|white_|kite_|scoot)/, five: /^five_/ };
+const ONLY = { nausea: /^(amb_gut|acid_|bob|hull_groan|flare|hiccup|squeeze|bell|ten_|shell_|lamp_loop|foghorn|tram_|gong|fog|can_(?!knock)|tub|boil_up|ship_bell|claw_rear|rattle_all)/, chills: /^(amb_ice|ice_|frost|snow_|hands_|cry$|white_|kite_|scoot)/, five: /^five_(?!click)/ };
 // The fights can be played on their own; they sound like the place they belong to.
 const HOME = { tenant: 'nausea', hands: 'chills' }, home = id => HOME[id] || id;
 const whose = n => Object.keys(ONLY).find(k => ONLY[k].test(n));
@@ -210,10 +210,10 @@ export class Sound {
   }
 
   // The hand that holds the lift is worn out, and doesn't say so. It breathes, every breath slower than the last, for as long as its
-  // fingers slip (cab.wait), and the old wood creaks where it's holding on. In the ring it has got hold of itself, and rests.
+  // fingers slip (cab.wait), and the old wood creaks where it's holding on. In the ring it has got hold of itself: one breath, and at the first click it holds it (cues.js).
   weary(run, dt) {
-    const F = run.level.fall, c = F?.cab, held = c && !c.hook.dead && Math.hypot(c.x - run.p.x, c.y - run.p.y) < 9, ring = F?.stage === 'loop' && F.loop > .5, q = this.tired ||= {};
-    if (!held && !ring) { q.t = .5; q.w = 1.1; q.n = 0; return; }
+    const F = run.level.fall, c = F?.cab, held = c && !c.hook.dead && Math.hypot(c.x - run.p.x, c.y - run.p.y) < 9, ring = F?.stage === 'loop', q = this.tired ||= {};
+    if (!held && !ring) { q.t = .05; q.w = 1.1; q.n = 0; return; }
     const at = held ? { x: c.hook.x, y: c.hook.y } : null, o = held ? { far: 3 } : { self: true };
     if ((q.t -= dt) <= 0) { const n = Math.min(2, held ? q.n : 1); q.n++; q.t = held ? 3.4 + .7 * n : 4.6; this.play('five_breath', at, held ? 1 : .6, 1 - .03 * Math.max(0, q.n - 3), { ...o, pick: n }); }
     if (held && (q.w -= dt) <= 0) { q.w = 1.5 + 1.8 * Math.random(); this.play('five_wood', at, .55 + .05 * c.wait, .92 + .16 * Math.random(), o); }

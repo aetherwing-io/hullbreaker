@@ -24,6 +24,7 @@ const steps = async () => { const r = await run(['tools/steps.mjs']); if (!r.ok)
 const kind = async () => { for (const r of await Promise.all(['duel', 'rest'].map(w => run(['tools/promises.mjs', '--' + w])))) if (!r.ok) bad.push('promise ' + r.out.trim().split('\n').filter(l => /BROKEN|Error/.test(l)).join(' ').slice(0, 300)); return 'promises kept'; };
 const duel = async () => { const r = await run(['tools/overduel.mjs', root, '120']); if (!r.ok) bad.push('Killer T can be skipped: ' + r.out.trim().slice(0, 300)); return 'nobody skips the duel'; };
 const walls = async () => { const r = await run(['tools/walls.mjs']); if (!r.ok) bad.push('a gun gets stuck: ' + r.out.trim().split('\n').filter(l => /NEVER|Error/.test(l)).join(', ').slice(0, 300)); return 'every wall opens to every gun'; };
+const hits = async () => { const r = await run(['tools/hits.mjs']); if (!r.ok) bad.push('a gun and an enemy: ' + (r.out.trim().split('\n').filter(l => /THROWS|Error/.test(l)).slice(0, 4).join('; ') || 'no answer').slice(0, 500)); return 'every gun hits every enemy'; };
 const names = async () => { const r = await run(['tools/names.mjs']); if (!r.ok) bad.push('events: ' + r.out.trim().split('\n').filter(l => /^  |Error/.test(l)).map(l => l.trim()).join('; ').slice(0, 500)); return 'every event says what its listeners read'; };
 const halves = async () => { if (!chromium) return 'pictures not compared'; const r = await run(['tools/halves.mjs']); if (!r.ok) bad.push('pictures: ' + r.out.trim().split('\n').filter(l => /HALF|Error/.test(l)).join(', ').slice(0, 300)); return 'every picture has its half'; };
 // A browser that doesn't answer, or won't close, must not hold everybody up. It isn't a pass either.
@@ -48,7 +49,7 @@ const page = async () => {
   } finally { await within(10, b.close()).catch(() => {}); srv.kill(); }
   return `title and all ${ALL.length} levels start and play with their sound on`;
 };
-const t = Date.now(), took = {}, parts = { syntax, sim, same, kind, steps, duel, walls, names, halves, page };
+const t = Date.now(), took = {}, parts = { syntax, sim, same, kind, steps, duel, walls, hits, names, halves, page };
 const done = await Promise.all(Object.entries(parts).map(async ([n, f]) => { const r = await f(); took[n] = +((Date.now() - t) / 1000).toFixed(1); return r; })); if (process.argv.includes('--times')) console.log(took);
 // Cut off, or no answer: that says nothing about the game. Neither OK nor a fault: run it again.
 const cut = [...new Set(bad)].filter(b => /cut off/.test(b)), real = [...new Set(bad)].filter(b => !cut.includes(b)), time = `(${((Date.now() - t) / 1000).toFixed(1)} s)`;

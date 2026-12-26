@@ -6,6 +6,7 @@ import { stepGun, stepShots, gunKey } from './guns/index.js';
 import { stepFoes, addFoe, stepBolts } from './foes/index.js';
 import { stepDirector, makeDirector } from './director.js';
 import { stepCells, dropCell } from './cells.js';
+import { makeLocks, stepLocks } from './lock.js';
 import { stepTitan, makeTitan, blow, loosen } from './titan.js';
 import { BOSSES } from './bosses/index.js';
 import { leave, stroll, arriving, arrive, stepLift } from './leave.js';
@@ -48,6 +49,7 @@ export class Run {
     this.director = makeDirector(this);
     this.flags = o.flags || {};                      // what the titan remembers between levels
     if (!o.from) delete this.flags.fell;             // hatches shot off the wall: they stay off if you come back to a checkpoint (sim/director.js)
+    this.locks = makeLocks(this); this.knowsLock = !!o.knowsLock; this.lessons = o.lessons || 0; this.fusing = 0;   // what he knows already: from his save (ui.knows), and settled before the first step, or the same presses wouldn't make the same game
     this.used = this.flags.used ||= { R: 0, A: 0, S: 0, B: 0 };
     this.taken = false;                              // somebody has RIG: the controls do nothing
     this.out = this.stay = this.lift = null; this.arrival = o.from ? null : arriving(this);   // see leave.js
@@ -78,6 +80,7 @@ export class Run {
     stepFoes(this, dt);
     stepBolts(this, dt);
     if (this.boss) BOSSES[this.boss.k].step(this, this.boss, dt);
+    if (this.locks.length) stepLocks(this, dt);
     stepCells(this, dt);
     if (!this.won && !this.arrival) stepDirector(this, dt);
     this.level.tick?.(this, dt);
@@ -241,6 +244,7 @@ export class Run {
     this.worn = b?.live && b.hp > 0 && b.hp < 1e6 ? { b, t: 0, hp: b.hp, full: b.full ||= b.max || b.hp } : null;
   }
   crack(b, dmg) {
+    if (b.lock !== undefined) return this.locks[b.lock].hit();
     b.hp -= dmg; b.flash = .08;
     if (b.hp <= 0) { b.live = false; this.emit('break', { b, x: (b.x0 + b.x1) / 2 + b.px, y: (b.y0 + b.y1) / 2 + b.py }); }
     else this.emit('chip', { b });

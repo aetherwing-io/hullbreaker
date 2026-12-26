@@ -5,7 +5,7 @@ import { handArena } from './arenas/hand.js';
 // Teaches by placement: run, jump, shoot a cell to change it, double jump,
 // climb a wall, climb rungs, swing on a pipe, ride a piston. Then mixes them.
 export function itch() {
-  const L = new Level('itch', { title: 'ITCH', theme: 'leg', rim: RIM, gait: 8.5, start: { x: 7, y: 0 }, enter: { dx: -2, dy: 17, t: 1.15 },
+  const L = new Level('itch', { title: 'ITCH', theme: 'leg', framed: true, seen: .35, rim: RIM, gait: 8.5, start: { x: 7, y: 0 }, enter: { dx: -2, dy: 17, t: 1.15 },
     // Where no shell may hang: [x0, y0, x1, y1]. The sky behind the camp, the engine before the Hand.
     open: [[2, 5, 20, 18], [271, 125, 287, 146]] });
   let f;

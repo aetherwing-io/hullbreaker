@@ -59,7 +59,7 @@ export const CUES = {
   },
   charged: ['cycle', .9, 1.3, self], cell: ['pickup', 1, 1, self], cycle: ['cycle', .9], dry: S => { S.play('dry', null, 1, 1, { ...self, gap: .1 }); S.jolt(.45); }, purge: ['purge_throw', 1, 1, self],
   gun: (S, e) => { if (e.key.length > 1) S.play('fuse', null, .75, 1, { ...self, at: .05 }); }, mutate: S => { S.play('mutate', null, 1, 1, self); S.jolt(.4); S.quip('mutate'); }, mutateEnd: ['revive', .25, .6, self],
-  stick: ['nail_stick', .9], web: ['tesla', .8, 1.1, { gap: .06 }], mark: (S, e) => S.play('cycle', e, .4 + e.n * .03, semi([0, 2, 3, 5, 7, 8, 10, 12][e.n - 1] ?? 12), self), sawSpring: ['saw_bounce', .55, 1.25, { gap: .05 }], sawClank: ['dent', 1, .5, { gap: .08 }], dive: ['firefly', .6, 1.3], swarmTurn: ['dart', .3, 1.4, { gap: .08 }],
+  stick: ['nail_stick', .9], web: ['tesla', .8, 1.1, { gap: .06 }], mark: (S, e) => S.play('cycle', e, .4 + e.n * .03, semi([0, 2, 3, 5, 7, 8, 10, 12][e.n - 1] ?? 12), self), sawSpring: ['saw_bounce', .55, 1.25, { gap: .05 }], sawClank: ['dent', 1, .5, { gap: .08 }], half: [['can_knock', .8, 1.7, self], ['can_knock', .5, 2, { ...self, at: .42 }]], lockOpen: (S, e) => { S.play('five_click', e, 1, .8, wide); S.play('chain', e, .9, 1.1, { ...wide, at: .28 }); }, lockUp: ['stomp', .7, .8, wide], dive: ['firefly', .6, 1.3], swarmTurn: ['dart', .3, 1.4, { gap: .08 }],
   pop: (S, e) => S.play(e.k === 'nail' ? 'tesla' : 'boom_s', e, e.k === 'missile' ? .75 : e.k === 'flak' ? .4 : e.half ? .3 : .5, e.half ? 1.7 : e.k === 'firefly' ? 1.35 : 1.1, { gap: e.k === 'flak' ? .035 : .04 }),
   // A rivet stopping on a wall sends a spark and a dent. The dent does the talking.
   spark: (S, e) => { if (e.saw) S.play('saw_bounce', e, .9); else if (e.skip) S.play('saw_bounce', e, .3, 1.5, { gap: .06 }); else if (e.els !== 'R') S.play('hit', e, e.big ? .6 : .32, 1.15, { gap: .045 }); },
@@ -335,7 +335,7 @@ Object.assign(CUES, {
 // FIVE. Three clicks are the drum of it: they climb, and then what you stand on changes. Nothing else in there may click.
 const fall = (e, run) => !!run?.level?.fall;
 Object.assign(CUES, {
-  clicks: (S, e, run) => S.play('five_click', fall(e, run) ? null : e, 1, (e.down ? [.84, .75, .67] : [1, 1.12, 1.26])[e.n] || 1, { ...(fall(e, run) ? self : vast), gap: 0, clear: true }),
+  clicks: (S, e, run) => { if (!e.n) S.stop(.06, 'five_breath'); S.play('five_click', fall(e, run) ? null : e, 1, (e.down ? [.84, .75, .67] : [1, 1.12, 1.26])[e.n] || 1, { ...(fall(e, run) ? self : vast), gap: 0, clear: true }); },
   swing: (S, e) => { S.play('hand_whoosh', e, .8, .7, vast); S.play('strain', e, .6, .85, { ...vast, cut: .85 }); },
   bite: (S, e) => { S.play('five_bite', e.fall ? null : e, e.fall ? 1.25 : .6, e.fall ? .86 : 1.15, e.fall ? self : vast); if (e.fall) { S.play('boom_l', null, .7, .8, self); S.play('strain', null, .7, 1.1, { ...self, cut: e.n > 2 ? 3 : 1.6, at: .1 }); S.jolt(1); } },
   hookOff: (S, e) => { if (e.f?.big) { S.note(e.f.i, 1.4, 1, true); S.note(e.f.i, 1.2, .5, true); } if (e.let === 'go') return S.play('creak', e, .35, 1.3, wide); S.play('five_click', e, .8, .8, vast); S.play('chain', e, .8, .8, { ...vast, at: .05 }); if (e.f?.big) { S.play('creak', e, 1.2, .5, { ...vast, at: .15 }); S.jolt(.3); } },
@@ -366,7 +366,7 @@ Object.assign(CUES, {
   gagTouch: (S, e) => { S.play('ring_warn', e, 1, 1.2, wide); S.play('strain', e, .6, 1.5, { ...wide, cut: .8 }); }, gagSnap: (S, e) => { S.play('ring_slam', e, 1, 1.15, wide); S.jolt(.5); }, gagBite: (S, e) => { S.play('maw_crunch', e, 1, 1.1, wide); S.play('rib_snap', e, .8, 1.2, wide); }, gagReady: ['creak', .4, 1.4],
   ktWith: [['sting_up', .7, .7, self], ['latch', .9, .7, self]], ktLine: ['sting_up', .9, .6, self], ktKnow: (S, e) => S.play('gaze_warn', e, .7, 1.4, wide), ktBump: (S, e) => { S.play(e.glass ? 'ping' : 'land_hard', e, 1, e.glass ? .6 : .8, wide); },
   ktMark: ['ping', .6, .8, { gap: .02 }], ktClap: (S, e) => { S.play('rail_fire', e, .7, 1, wide); S.play('tesla', e, .8, .75, wide); S.jolt(.4); }, ktWind: ['strain', .5, 1.3], ktShove: [['land_hard', .9, 1.1], ['latch', .7, .8]],
-  ktFlail: ['spin_jump', .4, .5, { gap: .12 }], ktCut: ['spin_jump', 1.7, .8, { ...wide, at: .1, cut: .14, clear: true }],   // the late copy: one more jump, and it breaks off. A moment after the blow, or nobody hears it
+  ktFlail: ['spin_jump', .4, .5, { gap: .12 }], ktCut: (S, e) => { S.shut(.2, .1); S.play('spin_jump', e, 2.4, .8, { ...vast, at: .14, cut: .13, clear: true }); },   // the late copy hangs in the air, and so does everything else. One more jump, and it breaks off
   ktDropped: ['doppler', .8, .9], ktSplat: [['splat', 1, .9], ['land_hard', .9, .7]], ktKick: ['flak', 1, .7, { far: 1.6 }], ktArm: [['rip', .8, 1.2], ['die_part', 1, .9]], ktPlant: ['latch', .8, 1], ktSit: ['plate_in', .4, .7],
 });
 

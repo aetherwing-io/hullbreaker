@@ -39,8 +39,8 @@ climb quicker and prettier.
 ## The gun: two cells, fourteen guns, zero menus
 
 RIG's gun holds **two cells**. The gun *is* whatever they fuse into. With a free slot,
-a new cell is taken at a touch. With both full he has to stay in its ring a moment, or press down in
-it, and the older one drops out: no gun is ever swapped away in passing. Armor he has no room for
+a new cell is taken at a touch. With both full he has to press down in its
+ring, and the older one drops out: no gun is ever swapped away in passing, or while he rests. Armor he has no room for
 waits for him. Shoot a floating capsule to change its element before you take it. **Purge** throws the older cell (or the one the titan has antibodies for) as a room-clearing bomb and
 leaves you with a single until you find another.
 
@@ -82,7 +82,7 @@ player makes the game explode. A new player gets room to learn.
 | **Platelet** | Welder | Never attacks. Seals the route ahead, mends a bulwark's shield as fast as you chip it. Kill it first. |
 | **Iris** | Turret | Set into the hull. Opens to fire; only hurt while open. |
 | **Carrier** | Prize | Runs away from you, uphill, with a cell. |
-| **Killer T** | Nemesis | Your size, your moves, your gun. Turns up in every zone, better each time. In CHILLS he offers a truce. |
+| **Killer T** | Nemesis | The titan's try at making one of you. It has only ever felt you walk, so all he can do is what you do. Each one is closer and still wrong: one jump (ITCH), both arms on one side (RASH), the wrong way up (FEVER). In CHILLS he sits as you sit. In SEPSIS he does it after you, then with you, then before you. |
 | **Lodger** | Squatter (NAUSEA) | Came with the food. Lives in a can, a lamp, a bathtub; shots shut it in, and then you can shove it off the edge. |
 | **Shoal** | Gap (NAUSEA) | Black fish in the acid. Goes for whatever falls in, and jumps over the float you're on. |
 | **Kite** | Wind (CHILLS) | Can't fly against the gust, so it strikes with it, along a line it draws first. Duck, or ride it. |
@@ -126,7 +126,9 @@ The same sign always means the same thing, on every level.
 | A dark disc with a sign | Take it: nut, bolt, arrow, flame, or a plus for armor |
 | Three sparks circling it | A shot changes it |
 | The sparks stand still, joined by a broken ring | This one, now: from 3 m off, or half a second before RIG touches it, no shot changes it |
-| The ring fills, an arrow over it | RIG's gun is full. Stay in the ring (.3 s) or press down in it and they change places. Running, jumping, dashing or climbing through takes nothing |
+| A striped gate with a cell in it, a sign over it | The cell is the lock. Shoot it until it shows the sign, and the gate goes up. Any hit on the gate counts, from every gun; after 25 s it opens by itself |
+| Half a capsule tumbling out of the gun | The older half, making room for the new one |
+| An arrow over the ring | RIG's gun is full. Down, and they change places, when he lets go or after .2 s; a jump before that is only the way down through the floor. The arrow is there exactly as long as the key would work. Running through, stopping or resting in it takes nothing. Until he's done it once, the key stands under the gun's name |
 | A mark that fills on the floor | Something lands there when it's full |
 | Orange glow | About to strike |
 | A door with light in it, a lit cage on a cable | The way out |

@@ -37,9 +37,11 @@ function away(q, t, ox = 0, oy = 0, oz = 0) { const k = q.r; q.g.visible = t < 2
 
 // ---- the road ------------------------------------------------------------------
 // One scale of a hide. rx leans it back.
-function scale(m, r, x, y, d, w, h, rz, rx, k, tint = 1) {
+function scale(m, r, x, y, d, w, h, rz, rx, k, tint = 1, o = {}) {
   m.at(x, y, d, rz, 1, 0, rx); const a = w / 2, b = h / 2, n = Math.min(w, h) * .16;
-  m.plate(k, [[-a + n, -b], [a - n, -b], [a, -b + n], [a, b - n * .4], [a - n * .5, b], [-a + n * .5, b], [-a, b - n * .4], [-a, -b + n]], -.7, 0, .17, { lift: (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7, strips: 6, side: 'plate_dark', tint: tint * r.range(.86, 1.12), du: r.next(), dv: r.next() });
+  m.plate(k, [[-a + n, -b], [a - n, -b], [a, -b + n], [a, b - n * .4], [a - n * .5, b], [-a + n * .5, b], [-a, b - n * .4], [-a, -b + n]], -.7, 0, .17, { lift: (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7, strips: 6, side: 'plate_dark', tint: tint * r.range(.86, 1.12), du: r.next(), dv: r.next(), ...o });
+  // Its top edge, worn to the metal, with the low sun on it.
+  if (o.worn) for (let i = 0; i < 6; i++) { const z = (u, v) => -((u / a) ** 2) * w * .05 + (.5 - (v + b) / h) * .7 + .02, X = a - n * .6, u0 = lerp(-X, X, i / 6), u1 = lerp(-X, X, (i + 1) / 6), v0 = b - .2 - o.worn * (.75 + .5 * Math.sin(i * 2.3 + x)), v1 = b - .2 - o.worn * (.75 + .5 * Math.sin(i * 2.3 + 2.3 + x)); m.poly('bone_plain', [[u0, v0, z(u0, v0)], [u1, v1, z(u1, v1)], [u1, b - .12, z(u1, b)], [u0, b - .12, z(u0, b)]], { hue: [2.4, 1.6, .72], tint: o.sun, shade: [.12, .12, 1, 1] }); }
   if (r.chance(.5)) for (const s of [-1, 1]) m.bolt(s * (a - n - .25), -b + .5, .26, .11); m.at();
 }
 // What you stand on: the same white edge on every part of him.
@@ -72,6 +74,12 @@ function knuckle(m, mid, y, sl, wide, h, r, k, dim = 1) {
 // A place where the hide is gone: pipes, and light from further in.
 function open(m, r, x, y, w, h, rz) { m.at(x, y, 0, rz); m.box('dark', -w / 2, -h / 2, -2.4, w / 2, h / 2, -1.2, .05); for (let i = 0; i < 5; i++) { const v = lerp(-h * .4, h * .4, i / 4) + r.range(-.2, .2); m.tube(r.chance(.5) ? 'bronze' : 'guts', [[-w * .55, v, -.6], [-w * .2, v + r.range(-.5, .5), -.2 + r.range(-.3, .3)], [w * .2, v + r.range(-.5, .5), -.3], [w * .55, v, -.6]], r.range(.1, .26), 7); } m.lamp(r.range(-1, 1), r.range(-.5, .5), -1.15, w * .5, .3, [1, .4, .1], 2.6); m.at(); }
 
+// One tile gone: what lies under it. No light in there: orange is for what's in the way.
+function gap(m, r, x, y, d, w, h, rz, rx) {
+  m.at(x, y, d - .5, rz, 1, 0, rx); m.box('dark', -w / 2, -h / 2, -2.2, w / 2, h / 2, -1.3, .05);
+  for (let i = 0; i < 6; i++) { const v = lerp(-h * .42, h * .42, i / 5) + r.range(-.2, .2); m.tube(r.chance(.6) ? 'bronze' : 'guts', [[-w * .56, v, -.9], [-w * .2, v + r.range(-.5, .5), -.6 + r.range(-.3, .3)], [w * .2, v + r.range(-.5, .5), -.7], [w * .56, v, -.9]], r.range(.12, .3), 7, { hue: [.55, .62, .74] }); }
+  for (const s of [-1, 1]) if (r.chance(.7)) { const l = r.range(.8, 1.7), p = [[s * w * .5, -h * .4, -.2], [s * (w * .5 - l), -h * .1, 0], [s * w * .5, h * .3, -.2]]; m.poly('plate_dark', s > 0 ? p.reverse() : p, { tint: 1.1 }); } m.at();
+}
 const DRESS = {
   // The top of the skull: ivory, the biggest scales he has.
   crown(H, m, f, r, y, mid, sl, wide) { for (let k = 0; k < 3; k++) scale(m, r, mid + (k % 2 ? 1.2 : -.8), y(mid) - 3.9 - k * 5.2, .5 + k * 1.5, wide * 1.12, 6.6, sl, -.1, r.chance(.7) ? 'enamel' : 'enamel_b', .92 - k * .12); knuckle(m, mid, y(mid), sl, wide, r.range(1.2, 2.2), r, r.chance(.6) ? 'enamel_b' : 'plate'); },
@@ -87,10 +95,17 @@ const DRESS = {
     knuckle(m, mid, v, sl * .5, wide, r.range(1.4, 3), r, 'plate', .9);
   },
   // Tiles, each as big as a house, laid like a roof: it goes up behind you and down before you.
+  // The sun stands low behind him: each tile is dark at its foot and lighter where it curves up, the rows below the
+  // road lie in his own cool shadow, and only the topmost catches the light, one long edge all along his back.
   shell(H, m, f, r, y, mid, sl, wide) {
-    const v = y(mid), w = wide * 1.1; let d = .5, h = -.5; [1, 1.22, 1.4, 1.5].forEach((a, k) => { const c = Math.cos(a) * 5, s = Math.sin(a) * 5; scale(m, r, mid + (k % 2 ? 1.6 : -.6), v + h - s / 2, d + c / 2, w, 5.9, sl, a - 1.571, r.chance(.7) ? 'shell' : 'plate', 1.25 - k * .16); d += c * .86; h -= s * .86; });
+    const v = y(mid), w = wide * 1.1, bare = r.chance(.17) ? r.int(1, 2) : 0, tall = !bare && r.chance(.24); let d = .5, h = -.5;
+    [1, 1.22, 1.4, 1.5].forEach((a, k) => { const c = Math.cos(a) * 5, s = Math.sin(a) * 5, x = mid + (k % 2 ? 1.6 : -.6) + r.range(-.35, .35), cool = k / 3, o = { hue: [lerp(1.04, .62, cool), lerp(1, .82, cool), lerp(.94, 1.12, cool)], fan: q => .36 + .2 * q };
+      if (bare !== k) { m.at(x, v + h - s / 2 - .5, d + c / 2 - .85, sl, 1, 0, a - 1.571); m.poly('dark', [[-w * .535, -1.9, 0], [w * .535, -1.9, 0], [w * .535, 2.6, 0], [-w * .535, 2.6, 0]]); m.at(); }   // dark behind the seams: no daylight through his hide
+      if (bare === k && k) gap(m, r, x, v + h - s / 2, d + c / 2, w * .94, 5, sl, a - 1.571); else { const two = tall && k === 1; scale(m, r, x, v + h - s / 2 - (two ? 2.4 : 0) + r.range(-.3, .3), d + c / 2 + (two ? .8 : r.range(0, .45)), w * r.range(1.06, 1.18), two ? 10.6 : 5.9, sl + r.range(-.045, .045), a - 1.571, two ? 'shell' : r.pick(['shell', 'shell', 'painted', 'plate']), [.70, .43, .26, .17][k], o); }
+      d += c * .86; h -= s * .86; });
     m.at(mid, v, 0, sl); m.box('plate_dark', -w / 2, -1.6, -4.8, w / 2, -.5, .35, .08, { tint: 1.1 }); if (r.chance(.45)) for (let i = 0; i < 5; i++) m.lamp(-1 + i * .5, -1.1, .38, .26, .16, WARM, 4); m.at();
-    [[-6.6, .7, .95], [-10.6, 3.1, .62], [-16.4, 5, .34]].forEach(([q, up, a], k) => scale(m, r, mid + (k % 2 ? -1.6 : 1), v + up, q, w * 1.12, 6.4 + k * 1.2, sl, a - 1.571, r.chance(.75) ? 'shell' : 'plate', .95 - k * .12));
+    [[-6.6, .7, .95], [-10.6, 3.1, .62], [-16.4, 5, .34]].forEach(([q, up, a], k) => scale(m, r, mid + (k % 2 ? -1.6 : 1), v + up + r.range(-.25, .25), q, w * 1.12, 6.4 + k * 1.2, sl + r.range(-.03, .03), a - 1.571, r.pick(['shell', 'shell', 'painted', 'plate']), [.66, .5, .5][k], { hue: k === 2 ? [1.02, .92, .84] : [.84, .92, 1.04], fan: u => .4 + .2 * u + (k === 2 ? .12 * u * u : 0), worn: [0, .3, 1.25][k], sun: [0, .7, 2.9][k] }));
+    if (r.chance(.4)) { const q = r.range(2.6, 5.4); m.at(mid + r.range(-1.5, 1.5), v + 5.6, -18.4, sl); m.tube('bone_plain', [[0, -1, 0], [-q * .12, q * .4, 0], [-q * .4, q * .8, 0], [-q * .85, q, 0]], u => lerp(q * .17, .03, u ** .8), 8, { hue: [.42, .40, .44] }); m.at(); }   // spines, dark against the sky: the tail's comb begins here
   },
   // Ring after ring, thinner and thinner, and a comb of spikes along the top.
   tail(H, m, f, r, y, mid, sl, wide) {
@@ -116,7 +131,7 @@ function sickle(H, m, f) {
 // The slope the plate goes down: the same tiles, without an edge anywhere, because nobody stands here.
 function slope(H, r) {
   const L = H.level, S = L.slab, out = [], n = Math.ceil((S.rim - S.x0) / 6), w = (S.rim - S.x0) / n;
-  for (let i = 0; i < n; i++) { const mid = S.x0 + w * (i + .5), v = track(S, mid) - .8, sl = Math.atan2(track(S, mid + 3) - track(S, mid - 3), 6), m = H.batch(); DRESS.shell(H, m, null, r, () => v, mid, sl, w); scale(m, r, mid, v + .1, -2.2, w * 1.1, 8.2, sl, -1.571, i % 3 ? 'shell' : 'plate', .62); if (i === n - 1) torn(H, m, S.rim, track(S, S.rim) - .6, 1, r, 11); out.push(piece(H, m, mid, v, -2)); }
+  for (let i = 0; i < n; i++) { const mid = S.x0 + w * (i + .5), v = track(S, mid) - .8, sl = Math.atan2(track(S, mid + 3) - track(S, mid - 3), 6), m = H.batch(); DRESS.shell(H, m, null, r, () => v, mid, sl, w); scale(m, r, mid, v + .1, -2.2, w * 1.1, 8.2, sl, -1.571, i % 3 ? 'shell' : 'painted', .55, { fan: q => .6 + .14 * q }); if (i === n - 1) torn(H, m, S.rim, track(S, S.rim) - .6, 1, r, 11); out.push(piece(H, m, mid, v, -2)); }
   return out;
 }
 // Two pieces of one plate: the back one goes on the way.

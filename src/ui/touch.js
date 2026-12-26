@@ -34,6 +34,9 @@ const LETGO = { AS: 1, AA: 1 };                                                 
 // Where a finger has been in the last moment, as t, x, y, t, x, y: the older of it is dropped.
 const lately = (W, t) => { while (W.length > 6 && W[3] < t - 50) W.splice(0, 3); return W; };
 
+// With a full gun it takes down to change a cell (sim/cells.js). On the run that's a long way round
+// for a thumb that holds the stick to one side: in reach of a ring a dip is enough.
+const DIP = .4, DIP_IN = 180, ring = run => run?.cells.length > 1 && run.pickups.some(c => !c.heal && !c.gone && cells.inReach(run.p, c));
 export class Touch {
   constructor(root, input) {
     this.root = root; this.input = input; this.held = {}; this.taps = {}; this.fingers = new Map(); this.game = null; this.flick = null; this.last = null; this.lane = [0, 0];
@@ -106,6 +109,9 @@ export class Touch {
   }
   // Quick, and mostly up: that's a jump, held for as long as the thumb stays up there. It has to come down before the next.
   up(f, y, t, rest) {
+    // And quickly down is down, wherever he's steering: see ring().
+    const S = f.sink ||= []; if (!S.length || t - S[S.length - 2] > 40) S.push(t - 16, rest); S.push(t, y); while (S.length > 2 && t - S[0] > DIP_IN) S.splice(0, 2);
+    let high = y; for (let i = 1; i < S.length; i += 2) high = Math.min(high, S[i]); if (y - high > DIP * CM) f.dipT = t;
     const T = f.trail ||= []; if (!T.length || t - T[T.length - 2] > 40) T.push(t - 16, rest);   // a thumb at rest sends nothing: it was there until now
     T.push(t, y); while (T.length > 2 && t - T[0] > HOP_IN) T.splice(0, 2);
     if (f.hop) { f.top = Math.min(f.top, y); if (y > f.top + .16 * CM) { f.hop = false; T.length = 0; } return; }
@@ -162,6 +168,7 @@ export class Touch {
     const run = this.game?.run, now = performance.now(), s = this.stick, q = this.taps, h = this.held; this.taps = {};
     if (s) this.lanes(o, s.x - s.x0, s.y0 - s.y, run?.p); else this.lane[0] = this.lane[1] = 0;
     o.jump ||= !!(h.jump || q.jump || s?.hop && now - s.hopT < 450); o.dash ||= !!(h.dash || q.dash); o.purge ||= !!(h.purge || q.purge);
+    if (s && now - (s.dipT ?? -999) < 110 && ring(run)) o.y = -1;
     // A dash pressed a moment too early still happens. Until it does, the flick's direction counts, not the stick's.
     const F = this.flick; if (F && F.sent && (!run || run.p.st === 'dash' || run.p.dashWait <= 0 || now - F.t > 110)) this.flick = null;
     if (this.flick) { o.x = F.x; o.y = F.y; o.dash = !F.sent; F.sent = true; if (!(run?.p.dashWait <= .11)) this.flick = null; return o; }

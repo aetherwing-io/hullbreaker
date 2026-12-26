@@ -361,7 +361,7 @@ BOSS_VIEWS.hand = {
     const loc = (g, x, y, z, out) => out.set(x, y, z).applyMatrix4(g.matrix);
 
     const V = {
-      b, M, junk,
+      b, M, junk, front: 15,   // shots and sparks pass before the hand, never behind it (view.js)
       // Send a real piece of the level tumbling at the lens.
       fling(g, o = {}) {
         const box = new THREE.Box3().setFromObject(g), mid = box.getCenter(new THREE.Vector3()), piv = new THREE.Group(), k = g.clone();

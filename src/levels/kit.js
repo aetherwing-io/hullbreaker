@@ -5,7 +5,7 @@
 export const RIM = [.5, .74, .2];
 export class Level {
   constructor(id, o = {}) {
-    Object.assign(this, { id, faces: [], floors: [], blocks: [], rungs: [], bars: [], waves: [], points: [], items: [], lines: [], props: [], winds: [], gait: 8.5, theme: 'leg' }, o);
+    Object.assign(this, { id, faces: [], floors: [], blocks: [], rungs: [], bars: [], waves: [], points: [], items: [], lines: [], props: [], winds: [], locks: [], gait: 8.5, theme: 'leg' }, o);
     this.x = 0;
   }
   face(w, turn = 0, o = {}) {
@@ -22,6 +22,9 @@ class Face {
   ledge(x0, x1, y0, y1 = y0, o = {}) { const f = { x0: this.X(x0), x1: this.X(x1), y0, y1, look: 'girder', ...o }; this.L.floors.push(f); return this; }
   // A solid box from (x0, y0) to (x1, y1). look: armor, duct, piston, door, crate
   block(x0, y0, x1, y1, o = {}) { const b = { x0: this.X(x0), y0, x1: this.X(x1), y1, look: 'armor', ...o }; this.L.blocks.push(b); return this; }
+  // A gate from y0 (the deck) to y1, opened by shooting the cell in it until it is what's wanted (sim/lock.js).
+  // Nobody climbs it, so y1 has to be out of reach.
+  lock(x, y0, y1, o = {}) { const lock = this.L.locks.length; this.L.locks.push({ el: 'A', want: 'B', ...o, x: this.X(x), y: y0 + 1.45, y0, y1 }); return this.block(x - .45, y0, x + .45, y1, { look: 'gate', slick: true, hp: 1000, lock }); }
   rungs(x0, y0, x1, y1, o = {}) { this.L.rungs.push({ x0: this.X(x0), y0, x1: this.X(x1), y1, look: 'ladder', ...o }); return this; }
   bar(x0, x1, y, o = {}) { this.L.bars.push({ x0: this.X(x0), x1: this.X(x1), y, ...o }); return this; }
   point(x, y) { this.L.points.push({ x: this.X(x), y }); return this; }

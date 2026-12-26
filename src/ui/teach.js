@@ -36,6 +36,7 @@ const NOW = new Set(['finger', 'shake', 'rail', 'drop']);   // true this second 
 const ORDER = Object.keys(LESSONS), DONE = Object.fromEntries(ORDER.filter(k => LESSONS[k].done).map(k => [LESSONS[k].done, k]));
 const UP = 5.4, HOLD = 3.5, REST = 2, SNOOZE = 25, BEATEN = 1.6, GRIP = .6, LEAN = 1, LINGER = 3;
 // Hints that send him forward, and how far ahead a railing silences them, in metres.
+const PUZZLED = 8;   // seconds before a gate he hasn't understood is explained, even to somebody who has shot a cell before (sim/lock.js)
 const FORWARD = { move: 14, jump: 5, spin: 5 };
 
 export class Teach {
@@ -73,7 +74,8 @@ export class Teach {
   // ago proves nothing, so this comes even when it counts as learnt. It only takes a little longer then.
   nowhere(run, k) {
     const p = run.p, S = this.spot, was = save.taught[k]; if (this.k === k) return S.need === k && (!p.on || p.on === S.o);
-    // Ducking on a floor he could drop through: he's asking.
+    // Ducking on a floor he could drop through: he's asking. In a ring he's asking for the cell.
+    if (k === 'drop' && run.cells.length > 1 && run.pickups.some(c => !c.heal && cells.inReach(p, c))) return false;
     if (k === 'drop' && this.duck > (was ? 1.2 : .6)) { S.need = S.last = k; return true; }
     S.need = null; if (!p.on || p.on !== S.o || S.asked === p.on || run.boss || run.duel) return false;
     if (!(was ? S.all > 9 && S.back > 2 || S.t > 9 : S.all > 3 && S.back > 0 || S.t > 4)) return false;
@@ -99,9 +101,9 @@ export class Teach {
     if (k === 'jump') { if (!p.on) return this.k === k; const gap = !below(T, { x: p.x + d * 1.6, y: p.y + .6 }, 1.6), wall = T.solid(p.x + d * .9, p.y + .5), up = T.ground(p.x, p.y + 4.6, 0); return (this.still > 2.2 && up && up.y > p.y + 1) || (p.wall && wall) || (gap && run.time > 1); }
     if ((k === 'spin' || k === 'drop') && this.nowhere(run, k)) return true;
     if (k === 'spin') return save.taught.jump && (p.on ? this.fell || high(T, p) : this.k === k);
-    if (k === 'drop') return save.taught.jump && this.nest.t > LINGER && !!p.on && under(run, this.k === k ? 9 : 5);
+    if (k === 'drop') return !(run.cells.length > 1 && run.pickups.some(c => !c.heal && cells.inReach(p, c))) && save.taught.jump && this.nest.t > LINGER && !!p.on && under(run, this.k === k ? 9 : 5);
     if (k === 'fire') return foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < 13 && run.sees(p.x, p.y + 1.2, f.x, f.y + f.h * .5));
-    if (k === 'cell') { const c = this.k === k && run.pickups.includes(this.cap) ? this.cap : run.pickups.find(c => c.cap && !c.heal && Math.hypot(c.x - p.x, c.y - p.y) < 12); this.cap = c; return !!c && !cells.settled?.(run, c) && !close(this.k === k ? 9 : 17) && Math.hypot(c.x - p.x, c.y - p.y) < 14 && run.sees(p.x, p.y + 1.2, c.x, c.y); }
+    if (k === 'cell') { const c = this.k === k && run.pickups.includes(this.cap) ? this.cap : run.pickups.find(c => c.cap && !c.heal && !(c.lock && c.lock.t < PUZZLED) && Math.hypot(c.x - p.x, c.y - p.y) < 12); this.cap = c; return !!c && !cells.settled?.(run, c) && !close(this.k === k ? 9 : 17) && Math.hypot(c.x - p.x, c.y - p.y) < 14 && run.sees(p.x, p.y + 1.2, c.x, c.y); }
     if (EXTRA.has(k)) {
       if (!save.taught.jump || !save.taught.spin || run.duel || run.boss || run.level.hurry) return false;
       // Up already? Only as long as there's something to do it to, here.
@@ -143,7 +145,7 @@ export class Teach {
     // The Hand's last phase is won by running up its finger. Six seconds to see it alone.
     if (b?.k === 'hand' && b.phase === 'pinch') { this.pinch ??= b.t; if (b.aboard) this.learnt('finger'); } else this.pinch = null;
 
-    if (run.flags.still && !run.ending && !this.mute) return this.farewell(run, at);
+    if (run.flags.still && !run.ending && !this.mute) return this.farewell(run, at, dt);
     if (this.off || this.mute || hushed(run) || run.hush > 0 || (shy(run) || this.busy) && !this.clung) { if (this.k || this.gone) this.drop(1); this.gone = 0; this.box.className = 'teach'; return; }
     // Out of sight while he's being hit, but it's the same hint that comes back.
     // The one lesson that can't wait for calm: there's a second and a half to act on it.
@@ -165,7 +167,7 @@ export class Teach {
       }
     } else if (this.k) this.drop(0);
     if (!this.k && calm && this.rest <= 0 && !this.gone) for (const k of ORDER) {
-      if (save.taught[k] && !((k === 'spin' || k === 'drop') && this.nowhere(run, k)) || this.snooze[k] > 0 || EXTRA.has(k) && (this.wait > 0 || this.tries[k] >= TRIES)) continue;
+      if (save.taught[k] && !((k === 'spin' || k === 'drop') && this.nowhere(run, k)) && !(k === 'cell' && run.locks.some(q => !q.open && q.t > PUZZLED)) || this.snooze[k] > 0 || EXTRA.has(k) && (this.wait > 0 || this.tries[k] >= TRIES)) continue;
       this.need[k] = this.wants(run, k) ? (this.need[k] || 0) + dt : 0;
       if (this.need[k] > (k === 'cell' ? 1 : EXTRA.has(k) ? .1 : .35)) { if (EXTRA.has(k)) { this.wait = APART; this.tries[k] = (this.tries[k] || 0) + 1; this.side = Math.sign(p.vx) || d; this.mark = { x: p.x, y: p.y, f: this.under }; } if (this.spot.need === k) { this.spot.asked = p.on; this.snooze[k] = 30; } this.k = k; this.age = this.lost = 0; this.step = null; break; }
     }
@@ -193,8 +195,17 @@ export class Teach {
   // Where the words are, in pixels, or would be in another of its places (room.js). u: one rem.
   area(u, i = this.berth.i) { const it = this.k === 'cell' || this.k === 'dive', w = this.w || 18 * u, d = (it ? 4.6 : 2.6) * u, l = this.k === 'last' ? this.flip : this.side !== !!(i & 1), y = this.y + (it ? 1.7 : -4.8) * u - (i & 2 ? UP * u : 0); return { left: l ? this.x - d - w : this.x + d, right: l ? this.x - d : this.x + d + w, top: y - .3 * u, bottom: y + 3 * u }; }
   // After the Face there's nothing left to teach. Only if he stands there for long: the one key that goes on, and no word.
-  farewell(run, at) {
-    const p = run.p, lost = run.flags.atEar ? 7 : LOST, step = this.still > lost && p.on && !this.covered ? needed(run) : null;   // at the ear he has been asked something: only one button answers
+  farewell(run, at, dt) {
+    // Under the last eye the way on is up, and out of sight. Four seconds down there, standing or running the wrong way, and it's pointed out until he's on it.
+    const w = run.face?.way?.[0]?.f, under = w && !run.flags.atEar && run.p.y < w.y0 - 22; this.astray = under ? (this.astray || 0) + dt : 0;
+    if (this.astray > 4 && !this.covered) {
+      if (this.k && this.k !== 'last') this.drop(0); this.k = 'last'; this.x = at.x; this.y = Math.max(innerHeight * .1, at.y); this.flip = at.x > innerWidth * .72; this.box.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
+      const dx = (w.x0 + w.x1) / 2 - run.p.x, step = 'up ' + (Math.abs(dx) < 4 ? 0 : Math.sign(dx) * 45); if (step === this.step) return; this.step = step; this.input.touch?.point?.('jump');
+      this.box.innerHTML = `<div>${glyph(this.input, 'jump')}${way(+step.slice(3))}</div>`; this.box.className = 'teach on' + (this.flip ? ' left' : ''); return;
+    }
+    if (this.step?.startsWith?.('up ')) { this.step = null; this.k = null; this.box.className = 'teach'; }
+    if (under) { if (this.k) this.drop(0); this.step = null; return; }   // no single key down there: it would be the wrong one
+    const p = run.p, lost = run.flags.atEar ? 19 : LOST, step = this.still > lost && p.on && !this.covered ? needed(run) : null;   // at the ear he has been asked something: only one button answers
     if (this.k && this.k !== 'last') this.drop(0);
     if (this.still > lost && p.on) { this.k = 'last'; this.x = at.x; this.y = Math.max(innerHeight * .1, at.y); this.flip = at.x > innerWidth * .72; this.box.classList.toggle('left', this.flip); this.box.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`; }
     else if (this.k) return this.drop(0);

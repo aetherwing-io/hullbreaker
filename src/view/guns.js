@@ -3,11 +3,13 @@
 // line that re-rolls, and anything made of metal is a real lit mesh.
 import { THREE, hook } from './shared.js';
 import { SHOT_VIEWS, GUN_FRAMES } from './shots.js';
+import { SIGN } from './draw.js';
+import './lock.js';
 import { muzzle, REACH } from '../sim/guns/index.js';
 import { when } from './events.js';
 import { take, draw as drawBodies } from './bodies.js';
 import { HUE } from './fx.js';
-import { GLOW, RING, STAR, ORB, SMOKE, BEAM } from './draw.js';
+import { GLOW, RING, STAR, ORB, SMOKE, BEAM, LIFT, lift } from './draw.js';
 
 const { sin, cos, atan2, hypot, floor, min, max, abs, PI, random } = Math;
 const R = (a, b) => a + (b - a) * random();
@@ -73,7 +75,7 @@ function crackle(D, x, y, a, w, c, hot, alpha, len, seed) {
 }
 
 // ---- Metal: saws, nails and missiles are instanced meshes lit like everything else.
-const METAL = ['saw', 'nail', 'missile', 'brass'], M = {}, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), qz = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), sc = new THREE.Vector3();
+const METAL = ['saw', 'nail', 'missile', 'brass', 'halfR', 'halfA', 'halfS', 'halfB'], M = {}, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), qz = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), sc = new THREE.Vector3();
 function metal(scene) {
   if (M.scene === scene) return; M.scene = scene;
   const make = (geo, o, n) => { const i = new THREE.InstancedMesh(geo, hook(new THREE.MeshStandardMaterial({ metalness: .75, roughness: .34, ...o })), n); i.frustumCulled = false; i.castShadow = true; i.count = i.n = 0; scene.add(i); return i; };
@@ -88,6 +90,9 @@ function metal(scene) {
   M.nail.geometry.rotateZ(-PI / 2);
   M.missile = make(new THREE.LatheGeometry([[0, .34], [.05, .26], [.085, .12], [.085, -.14], [.05, -.18], [.07, -.24], [0, -.24]].map(p => new THREE.Vector2(...p)), 8), { color: '#d9d2ea', emissive: '#6a2cff', emissiveIntensity: .25 }, 40);
   M.missile.geometry.rotateZ(-PI / 2);
+  // Half a gun, as in the corner of the screen: the older one has its slant on the left.
+  const hs = new THREE.Shape([[-.3, .24], [.14, .24], [.14, -.24], [-.3, -.24], [-.44, -.1], [-.44, .1]].map(p => new THREE.Vector2(...p))), hg = new THREE.ExtrudeGeometry(hs, { depth: .16, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 1 }); hg.translate(.15, 0, -.08);
+  for (const [k, c] of [['R', '#ffbe45'], ['A', '#5fe0ff'], ['S', '#b98bff'], ['B', '#ff4a26']]) M['half' + k] = make(hg, { color: c, emissive: c, emissiveIntensity: .12, metalness: .1, roughness: .6 }, 4);
   M.brass = make(new THREE.LatheGeometry([[0, .1], [.03, .1], [.036, -.06], [.042, -.1], [0, -.1]].map(p => new THREE.Vector2(...p)), 6), { color: '#d99a3c', emissive: '#ff7a1a', emissiveIntensity: .3 }, 48);
 }
 // Spent casings: red hot out of the breech, they tumble, bounce on the deck and cool.
@@ -108,7 +113,8 @@ function brass(run, D, dt) {
 function put(D, mesh, x, y, d, a, s = 1, sx = s, yaw = 0) {
   if (!mesh || mesh.n >= mesh.instanceMatrix.count) return;
   D.path.at(x, y, d, v0); q4.setFromAxisAngle(Y, D.path.heading(x) + yaw); qz.setFromAxisAngle(Z, a); q4.multiply(qz);
-  mesh.setMatrixAt(mesh.n++, m4.compose(v0, q4, sc.set(sx, s, s)));
+  const n = lift(v0.x, v0.y, v0.z); if (n < 1) v0.sub(LIFT.eye).multiplyScalar(n).add(LIFT.eye);
+  mesh.setMatrixAt(mesh.n++, m4.compose(v0, q4, sc.set(sx * n, s * n, s * n)));
 }
 
 // ---- Fire
@@ -435,6 +441,19 @@ GUN_FRAMES.push((run, D0, fx, t) => {
   if (K[0] === 'A' && !g.firing && hash(floor(t * 12)) < .22) jag(D, m.x - m.c * .5, m.y - m.s * .5, m.x, m.y, sd, { w: .02, amp: .5, step: .12, a: .8, d: .3 });
 });
 
+// ---- The half that leaves
+// It tumbles out of the gun over his shoulder, knocks on the deck twice and lies there a moment.
+// s: how big, a: its turn. The sign rides on the front of it, or it's only a yellow stone.
+function drawHalf(D, el, x, y, d, a, s, k = 1) { put(D, M['half' + el], x, y, d, a, s * k); D.sprite(SIGN[el], x, y, .3 * s * k, [.4, .4, .38], .8, d + .14, 0); D.glow(x, y, 1.1 * s, HUE[el], .07 * k, d - .3); }
+const thrown = SHOT_VIEWS.purge; SHOT_VIEWS.purge = (D, fx, s, t) => { drawHalf(D, s.els[0], s.x, s.y, .3, t * 14, 1.3); thrown(D, fx, s, t); };   // the bomb is half his gun, and you see that
+when('half', (v, e, run, fx) => {
+  const h = { x: e.x - e.dir * .3, y: e.y + .2, vx: -e.dir * R(3, 4.2), vy: 8.5, a: 0, w: e.dir * R(9, 13), t: 0 }; fx.burst(h.x, h.y, 5, HUE[e.el], 6, { life: .22, a: PI / 2, arc: 1.3, w: .05 });
+  linger(1.9, (D, u, t) => {
+    const dt = min(.05, max(0, t - (h.last ?? t))); h.last = t; h.vy -= 30 * dt; const y = h.y + h.vy * dt; h.x += h.vx * dt; h.a += h.w * dt; const g = h.vy < 0 && run.T.ground(h.x, h.y + .2, .1);
+    if (g && y < g.y + .28) { h.y = g.y + .28; if (h.vy < -4) fx.burst(h.x, h.y - .2, 4, GOLD, 5, { life: .2, w: .04 }); h.vy *= -.36; h.vx *= .5; h.w *= .4; if (Math.abs(h.vy) < 1) { h.vy = 0; h.vx = 0; h.w = 0; h.a = Math.round(h.a / PI) * PI; } } else h.y = y;
+    drawHalf(D, e.el, h.x, h.y, .55, h.a, 1.15, min(1, (1 - u) * 6));
+  });
+});
 // ---- Muzzles
 const BRASS = { rivet: 1, hammerstorm: 1, nailbomb: 3 };   // casings a shot
 // A lick of burning gas at the barrel. It stays on the gun as RIG moves and turns.

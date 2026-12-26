@@ -93,7 +93,7 @@ BOSS_VIEWS.hands = {
 
     const over = [D0.add.mesh.material, D0.mix.mesh.material]; over[0].depthTest = false;   // shots, sparks and warnings are never lost behind a hand
     const V = {
-      b, M, pair: true,
+      b, M, pair: true, front: 15,
       update(run, b, dt) {
         t += dt; const fx = view.fx, D = view.draw, p = run.p; let lit = 0; view.cam.cut = Math.max(7, view.cam.dist - 7);
         M.g.visible = b.phase !== 'arrive' || b.h[0].O[2] < 40;

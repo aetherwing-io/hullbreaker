@@ -7,9 +7,17 @@ import { THREE, AIR_GLSL, airUniforms } from './shared.js';
 export const STREAK = 0, GLOW = 1, RING = 2, STAR = 3, ORB = 4, SMOKE = 5, DOT = 6, BEAM = 7, DISC = 8, SIGN = { R: 10, A: 11, S: 12, B: 13, heal: 14 };
 const MAX = 6000;
 
+// Something big stands between you and RIG's plane (a hand, mostly). What must be seen all the same comes nearer along
+// your line of sight: same place in the picture, same size, only in front. Not right beside him: there the hand opens anyway.
+export const LIFT = { by: 0, eye: new THREE.Vector3(), him: new THREE.Vector3() };
+export function lift(x, y, z, all = false) {
+  if (!LIFT.by) return 1; const e = LIFT.eye, h = LIFT.him, k = all ? 1 : Math.min(1, Math.max(0, (Math.hypot(x - h.x, y - h.y, z - h.z) - 1) / 1.2));
+  return k ? 1 - LIFT.by * k / Math.hypot(x - e.x, y - e.y, z - e.z) : 1;
+}
+
 class Batch {
   constructor(add) {
-    const g = this.geo = new THREE.InstancedBufferGeometry();
+    this.light = add; const g = this.geo = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.a = at('A', 3); this.b = at('B', 3); this.c = at('C', 4); this.s = at('S', 4);
@@ -47,6 +55,10 @@ class Batch {
   }
   push(ax, ay, az, bx, by, bz, r, g, b, a, w0, w1, shape, k) {
     if (this.n >= MAX) return; const i = this.n++, i3 = i * 3, i4 = i * 4;
+    if (LIFT.by && (this.light || !LIFT.light)) {
+      const e = LIFT.eye, long = shape === STREAK || shape === BEAM, far = long && Math.hypot(bx - ax, by - ay, bz - az) > 2.5, m = lift(ax, ay, az, far), q = long ? lift(bx, by, bz, far) : m;
+      ax = e.x + (ax - e.x) * m; ay = e.y + (ay - e.y) * m; az = e.z + (az - e.z) * m; bx = e.x + (bx - e.x) * q; by = e.y + (by - e.y) * q; bz = e.z + (bz - e.z) * q; w0 *= m; if (long) w1 *= q;
+    }
     const A = this.a.array, B = this.b.array, C = this.c.array, S = this.s.array;
     A[i3] = ax; A[i3 + 1] = ay; A[i3 + 2] = az; B[i3] = bx; B[i3 + 1] = by; B[i3 + 2] = bz; C[i4] = r; C[i4 + 1] = g; C[i4 + 2] = b; C[i4 + 3] = a; S[i4] = w0; S[i4 + 1] = w1; S[i4 + 2] = shape; S[i4 + 3] = k;
   }

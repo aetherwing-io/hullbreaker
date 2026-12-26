@@ -337,6 +337,11 @@ function way(run) {
 }
 function lay(run, dt) {
   const W = run.face?.way; if (!W) return;
+  // The floor under the eye is no way on: neither end of it opens again. And whoever still stands on it after four seconds is shown the way once more.
+  const p = run.p, L = run.level, low = p.y < HEAD.crown - 2;
+  if (low && p.y > HEAD.brow2 - 3 && !['down', 'recover'].includes(p.st)) { const a = L.head[2] + .8, b = L.head[3] - .6; if (p.x < a && p.x > a - 4) { p.x = a; p.vx = Math.max(p.vx, 0); } if (p.x > b && p.x < b + 4) { p.x = b; p.vx = Math.min(p.vx, 0); } }
+  W.astray = low && p.y < HEAD.brow2 + 4 ? (W.astray || 0) + dt : 0; W.called = Math.max(0, (W.called ?? 5) - dt);   // the first look comes by itself
+  if (W.astray > 4 && !W.called) { W.called = 7; run.emit('wayCall', { x: L.head[2] + 38, y: HEAD.crown }); }
   for (const q of W) {
     const f = q.f, was = q.t; f.dy = 0; if (q.home) continue;
     if ((q.t += dt) < 0) continue;

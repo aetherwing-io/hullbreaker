@@ -1,6 +1,6 @@
 import { begin, ending } from './last.js';
 import { Level } from './kit.js';
-import { clamp } from '../core/math.js';
+import { clamp, angDiff } from '../core/math.js';
 
 // SEPSIS. Up the inside of the throat, out between the teeth, and over the face
 // to the ear. The throat is a shaft seen from inside (every corner is an inside
@@ -22,7 +22,7 @@ export const HEAD = { lip: LIP, brow1: LIP + TALL, brow2: LIP + TALL * 2, crown:
 const HELD = 1e6;
 
 export function sepsis() {
-  const L = new Level('sepsis', { title: 'SEPSIS', theme: 'throat', gait: 8.5, start: { x: 5, y: 0 }, enter: { dx: 0, dy: -13, t: .9 }, rings: [], vents: [], view: 17.5, ambient: { every: 6.5, spawn: trickle } });
+  const L = new Level('sepsis', { title: 'SEPSIS', theme: 'throat', framed: true, seen: .35, gait: 8.5, start: { x: 5, y: 0 }, enter: { dx: 0, dy: -13, t: .9 }, rings: [], vents: [], view: 17.5, ambient: { every: 6.5, spawn: trickle } });
   const plate = { look: 'plate' }, rib = { look: 'rib' };
   let f;
   const ring = (...ys) => ys.forEach(y => L.rings.push({ x0: f.x0, x1: f.x0 + f.w, y, at: -9, k: 0 }));
@@ -305,7 +305,7 @@ function machinery(L) {
     }
     if (run.duel) after(run, L, dt);
     if (!run.flags.out && p.x > L.head[0] - 5 && p.y > FLOOR + 21) { run.flags.out = true; run.emit('jawOut', { x: p.x, y: p.y }); }
-    if (run.flags.still) hush(run, L, input);
+    if (run.flags.still) return hush(run, L, input, dt);
   };
 }
 // Between the set pieces something is always on its way down to you.
@@ -344,8 +344,15 @@ const open = run => { for (const o of run.T.floors) if (o.gate === 'duel') o.liv
 
 // After "All right." Nothing hunts you. He asks what you want, and he waits. There's one
 // answer, and nobody gives it for you: the shot, once you're at the ear and he has asked.
-function hush(run, L, input) {
-  const p = run.p, e = L.ear;
-  if (p.x > e.x && p.y > e.y - .2 && p.on && !run.flags.atEar) { run.flags.atEar = run.time; run.emit('atEar', { x: p.x, y: p.y }); }
-  if (run.flags.atEar && run.time - run.flags.atEar > 1.6 && p.press?.fire && p.x > e.x - 2.5 && p.on) begin(run);
+function hush(run, L, input, dt) {
+  const p = run.p, e = L.ear, here = p.x > e.x - 7.5 && p.y > e.y - .2 && p.on;   // where he asks, not where the ledge ends
+  if (here && !run.flags.atEar) { run.flags.atEar = run.time; run.emit('atEar', { x: p.x, y: p.y }); }
+  if (!run.flags.atEar) return;
+  if (here && run.time - run.flags.atEar > 2.6 && p.press?.fire) { begin(run); return; }
+  // Nobody tells him what the answer is. After seven seconds of standing there RIG lifts the gun a little toward the spiral, by himself. The shot stays the player's.
+  const raw = input.aim ? Math.atan2(input.aim.y, input.aim.x) : p.dir > 0 ? 0 : Math.PI, calm = here && !input.x && !input.y && !input.jump && !input.fire && !input.dash && Math.abs(angDiff(L.aimed ?? raw, raw)) < .02;
+  L.aimed = raw; L.waits = calm ? (L.waits || 0) + dt : 0; L.lift = clamp((L.lift || 0) + (L.waits > 7 ? dt / 1.6 : -dt / .3), 0, 1);
+  if (!L.lift) return;
+  const a = raw + angDiff(raw, Math.atan2(L.earAt[1] - p.y - 1.3, L.earAt[0] - p.x)) * .55 * L.lift * L.lift * (3 - 2 * L.lift);
+  return { ...input, aim: { x: Math.cos(a), y: Math.sin(a) } };
 }

@@ -9,7 +9,7 @@ const G = 7.6;
 export const MAW = { x0: 3.2, x1: 28.8, y0: 172, valves: [207.6, 238.1], lid: 268, top: 271.5, perch: 274.5 }; // the boss shaft
 
 export function rash() {
-  const L = new Level('rash', { title: 'RASH', theme: 'knee', framed: true, rim: RIM, gait: G, start: { x: 5, y: 0 }, enter: { door: true, dx: -1.7, deep: 2.3, t: .85 }, tick, crushers: [], wheels: [] });
+  const L = new Level('rash', { title: 'RASH', theme: 'knee', framed: true, seen: .35, rim: RIM, gait: G, start: { x: 5, y: 0 }, enter: { door: true, dx: -1.7, deep: 2.3, t: .85 }, tick, crushers: [], wheels: [] });
   let f;
   const face = (w, turn, o) => Object.assign(L.face(w, turn, o), {
     // A gear with n pedals to stand on. It turns with run.time, so the picture and the pedals agree.

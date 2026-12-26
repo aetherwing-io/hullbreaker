@@ -11,6 +11,7 @@ import { FaceView } from '../bosses/face.js';
 import { when } from '../events.js';
 import { GLOW, SMOKE, STAR } from '../draw.js';
 import { prepare } from '../ending.js';
+import { LastCity } from '../lastcity.js';
 import { mesher } from '../foes/parts.js';
 import { tusk, stub, molar, flesh, saying } from '../mouth.js';
 
@@ -461,7 +462,7 @@ export function mix(sky, post, a, b, k) {
 }
 const tv = new THREE.Vector3();
 function weather(H, set) {
-  let k = null, voice = null, far = false, shelves = null, round = null; const fire = new THREE.DirectionalLight('#ff5418', 0); H.group.add(fire, fire.target);
+  let k = null, voice = null, far = false, shelves = null, round = null; const city = new LastCity(H.view.sky.map('below')); H.group.add(city.g); const fire = new THREE.DirectionalLight('#ff5418', 0); H.group.add(fire, fire.target);
   H.live.push((run, t, dt, cam) => {
     const p = run.p, F = run.path.faces, v = H.view; if (!v) return;
     v.sky.dome.position.y = cam.y + 64; // you're at the top of the world: the horizon is below you
@@ -484,6 +485,7 @@ function weather(H, set) {
     const heat = k <= 0 ? mix(v.sky, v.post, 'throat', 'voice', voice) : k < 1 ? mix(v.sky, v.post, 'voice', 'grey', k) : mix(v.sky, v.post, 'grey', 'dawn', k - 1), h = run.path.heading(p.x) + .5;
     // The furnace: everything in here is lit from below.
     fire.intensity = heat * (.92 + .08 * Math.sin(t * 7) * Math.sin(t * 3.1)) + (H.gag || 0) * 3.4 * smooth(26, 5, p.y - (run.tide?.y ?? -99)); run.path.at(p.x, p.y, 0, fire.target.position); fire.position.copy(fire.target.position).add(tv.set(Math.sin(h) * 5, -30, Math.cos(h) * 5)); fire.target.updateMatrixWorld();
+    city.step(run, v, dt, F[AT.head + 3].x0);
     if (run.flags.still) prepare(v, run); // only if it has been played and put away since
     if (out > .5) { // high wind, thin cloud going past
       if (Math.random() < .16) { const x = p.x + rnd(-24, 24), y = p.y + rnd(-9, 12); v.fx.puff(v.fx.at(clamp(x, 1, run.path.length - 1), y, rnd(-1, 5)), v.fx.dir(x, 9, .6, 0), [.62, .68, .7], 1.8, 2.4, 1.6, .075); }

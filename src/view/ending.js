@@ -19,7 +19,7 @@ const GOLD = [1, .78, .5], HOT = [1.5, 1.15, .7], rnd = (a, b) => a + (b - a) * 
 const art = k => tex(`art/ending/${k}.webp`, { repeat: false });
 const DAWN = new Set(['morning', 'claw', 'far', 'hound']);
 let A = null; // paintings, loaded with everything else so nothing pops in at the end
-export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), storm: art('storm'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall'), skull: art('skull'), hound: art('hound') });
+export const load = () => (A ||= { stand: art('stand'), plain: art('plain'), storm: art('storm'), gaze: art('gaze'), morning: art('morning'), claw: art('claw'), far: art('far'), fall: art('fall'), skull: art('skull'), dust_a: art('dust_a'), dust_b: art('dust_b'), hound: art('hound') });
 load();
 
 // body: the standing painting, whose eyes, lungs and seams are lit from here.
@@ -67,10 +67,10 @@ export class Ending {
     this.fall = new Falling(A.fall, A.skull, BIG, this.air); this.fall.g.position.set(13.1, H * (1 - .4736), 0); this.fall.g.visible = false; S.add(this.fall.g);
     // Dust, painted, in two kinds. skirt: what the blow drives out along the ground, all round him.
     // banks: what goes up after it, out of the middle.
-    const cloud = (i, order) => { const m = this.plane(view.sky.map('cloud_' + [1, 2, 4][i % 3]), 2.7, 1), u = m.material.uniforms; m.visible = false; m.material.depthTest = false; m.renderOrder = order; u.sat.value = 0; u.tint.value.set(1.14, .8, .47); u.haze.value = .16; u.mist.value = .12; u.mistY.value = 6; u.sun.value = 1; S.add(m); return m; };
+    const dust = (low, order) => { const m = this.plane(low ? A.dust_a : A.dust_b, low ? 1280 / 240 : 900 / 697, 1), u = m.material.uniforms; m.visible = false; m.material.depthTest = false; m.renderOrder = order; u.sat.value = .9; u.haze.value = .06; u.sun.value = 1; S.add(m); return m; };
     // Most of the skirt runs toward the city, and the first six get as far as its wall.
-    this.skirt = Array.from({ length: 34 }, (_, i) => { const tail = i > 20, a = (tail ? lerp(-1.3, 2.2, (i - 20.5) / 13) : lerp(1.2, 4.6, (i + .5) / 21)) + r.range(-.08, .08), back = Math.sin(a) > .1, m = cloud(i, i < 6 ? 16.5 - i * .01 : back ? 3.5 - Math.sin(a) + i * .01 : 17 + i * .01); m.material.uniforms.gain.value = 1.35; m.userData = { tail, a, wall: i < 6 && [-108 + i * 9, -268 + (i % 3) * 26], s: r.range(11, 17), d: r.range(0, .25), f: r.chance(.5) ? -1 : 1, v: r.range(.72, 1.04) }; return m; });
-    this.banks = Array.from({ length: 18 }, (_, i) => { const a = (i + .5) / 18 * 2 - 1, m = cloud(i, 16 + i * .01); m.material.uniforms.gain.value = 1.45; m.userData = { a: a + r.range(-.05, .05), z: 2 + (i * 7 % 18) / 18 * 16, s: r.range(17, 28), d: r.range(0, .6), up: r.range(.6, 1.2), f: r.chance(.5) ? -1 : 1 }; return m; });
+    this.skirt = Array.from({ length: 34 }, (_, i) => { const tail = i > 20, a = (tail ? lerp(-1.3, 2.2, (i - 20.5) / 13) : lerp(1.2, 4.6, (i + .5) / 21)) + r.range(-.08, .08), back = Math.sin(a) > .1, m = dust(true, i < 6 ? 16.5 - i * .01 : back ? 3.5 - Math.sin(a) + i * .01 : 17 + i * .01); m.userData = { tail, a, wall: i < 6 && [-108 + i * 9, -268 + (i % 3) * 26], s: r.range(11, 17), d: r.range(0, .25), f: r.chance(.5) ? -1 : 1, v: r.range(.72, 1.04) }; return m; });
+    this.banks = Array.from({ length: 18 }, (_, i) => { const a = (i + .5) / 18 * 2 - 1, m = dust(false, 16 + i * .01); m.userData = { a: a + r.range(-.05, .05), z: 2 + (i * 7 % 18) / 18 * 16, s: r.range(17, 28), d: r.range(0, .6), up: r.range(.6, 1.2), f: r.chance(.5) ? -1 : 1 }; return m; });
 
     // In the dust, and the morning after. Flat pictures in layers.
     this.gaze = back(A.gaze, 1.5, -10); this.morning = back(A.morning, 1.5, -10); this.other = back(A.far, 683 / 907, -9); this.claw = back(A.claw, 1.5, 4); this.hound = back(A.hound, 950 / 432, 5);
@@ -159,7 +159,7 @@ export class Ending {
     for (; this.bumps < DOWN.hits.length && DOWN.hits[this.bumps].t < f; this.bumps++) this.hit(DOWN.hits[this.bumps]);
     // What the ground does to a camera that stands on it.
     for (const h of DOWN.hits) { const s = f - h.t - LATE; if (s > 0 && s < .1) this.trauma = Math.max(this.trauma, { leg: .22, pillar: .26, skull: .9, nose: .75, tail: 1 }[h.k] || 0); }
-    this.roll(t); if (t > K.head && t < AT.wall && Math.random() < .5) { const a = rnd(-1, 1); this.puff(8 + a * 62, rnd(0, 5), rnd(4, 30), a * 9, rnd(.5, 4), rnd(0, 5), rnd(5, 9), 5, .16); }
+    this.roll(t); if (t > K.head && t < AT.wall && Math.random() < .5) { const a = rnd(-1, 1); this.puff(8 + a * 62, rnd(-2, 1), rnd(4, 30), a * 9, rnd(.3, 1.6), rnd(0, 5), rnd(4, 7), 4, .13); }
     if (Math.random() < .25) this.puff(rnd(-34, 60), rnd(0, 3), rnd(4, 16), rnd(.6, 2), .1, 0, rnd(4, 9), 5, .07); this.glint(t, 1, 0);
     const e = F.eye(low); if (t < K.head) D.world(GLOW, F.world(e[0], e[1], 1, tv), 2.6, [1, .6, .25], .35);
   }
@@ -167,25 +167,26 @@ export class Ending {
   hit(h) {
     const F = this.fall, at = (x, y) => F.world(x, y, 2, tv), dust = (n, x, w, v, s, a) => { for (let i = 0; i < n; i++) this.puff(x + rnd(-w, w), 1.5 + rnd(0, 3), rnd(2, 14), rnd(-v, v), rnd(1, v * .8), rnd(0, 3), rnd(s * .6, s), rnd(3, 5), a); };
     if (h.k === 'leg') { const p = F.shell(h.x, h.y - F.p[1] - 90), o = at(p[0], p[1]); for (let i = 0; i < 26; i++) { const a = rnd(0, 6.3), v = rnd(3, 13); this.puff(o.x, o.y, 4, Math.cos(a) * v, Math.sin(a) * v + 2, rnd(-1, 4), rnd(.7, 2.2), rnd(.8, 1.8), .5); } for (let i = 0; i < 22; i++) { const a = rnd(0, 6.3), v = rnd(4, 17); this.bits.push({ x: o.x + rnd(-1, 1), y: o.y + rnd(-1, 1), vx: Math.cos(a) * v, vy: Math.sin(a) * v + 4, s: rnd(.15, .8), a, w: rnd(-5, 5) }); } this.flash = [o.x, o.y, .16]; }
-    else if (h.k === 'pillar') dust(16, at(h.x, 0).x, 12, 5, 7, .34); else if (h.k === 'skull') dust(14, at(h.x, 0).x, 22, 20, 11, .34); else if (h.k === 'nose') dust(8, at(h.x, 0).x, 22, 16, 10, .34); else if (h.k === 'tail') dust(16, at(h.x, 0).x, 30, 24, 12, .36);
+    else if (h.k === 'pillar') dust(16, at(h.x, 0).x, 12, 5, 7, .34); else if (h.k === 'skull') dust(9, at(h.x, 0).x, 22, 14, 7, .2); else if (h.k === 'nose') dust(6, at(h.x, 0).x, 22, 12, 7, .2); else if (h.k === 'tail') dust(12, at(h.x, 0).x, 30, 20, 9, .24);
   }
   // The dust. The blow drives it out along the ground, fast, then slower and slower, to the city; and at the wall it stops.
   // Only then does it go up, over all of him, as high as he was.
   roll(t) {
-    const { head, tail, blow, dust } = this.K, low = this.K === REST; if (this.lit !== low) { this.lit = low; for (const m of [...this.skirt, ...this.banks]) { const q = m.material.uniforms; q.gain.value = (m.userData.up ? 1.45 : 1.35) * (low ? .74 : 1); q.tint.value.set(...(low ? [1.2, .76, .42] : [1.14, .8, .47])); } }   // the storm lights the dust less than the evening does
+    const { head, tail, blow, dust } = this.K, low = this.K === REST; if (this.lit !== low) { this.lit = low; for (const m of [...this.skirt, ...this.banks]) { const q = m.material.uniforms; q.gain.value = low ? .27 : .40; q.tint.value.set(...(low ? [1.12, .90, .72] : [1.06, .94, .80])); } }   // the storm lights the dust less than the evening does
     const legs = smooth(dust, Math.max(dust + 2, Math.min(head, tail)), t);
-    for (const m of this.skirt) {
-      const e = m.userData, h = t - (e.tail ? tail : head) - e.d, more = Math.max(0, t - blow - .2 - e.d), early = e.tail ? .3 * legs : 0; m.visible = h > 0 || early > .02; if (!m.visible) continue;
+    for (const [i, m] of this.skirt.entries()) {
+      const e = m.userData, h = t - (e.tail ? tail : head) - e.d, more = Math.max(0, t - blow - .2 - e.d), early = e.tail ? .3 * legs : 0; m.visible = (h > 0 || early > .02) && (i < 6 || i % 2 === 0); if (!m.visible) continue;
       const g = Math.max(early, h > 0 ? .3 * early + .72 * (1 - Math.exp(-h * .95)) + .28 * (1 - Math.exp(-more * .7)) : 0) * e.v, c = Math.cos(e.a), s = Math.sin(e.a);   // how far out it is: 1 is at the wall
       const x = (e.tail ? 46 : -30) + c * (c < 0 ? (e.tail ? 50 : 54) : (e.tail ? 90 : 60)) * g, z = -s * (s > 0 ? 195 : 20) * g, grown = .45 + .75 * g, k = e.s * grown * (1 + .25 * Math.min(1, more * .4)) * (1 - z * .0045), lift = k * (.55 + .5 * Math.exp(-Math.max(0, h) * .8));   // bigger the further back, or one wouldn't see it
-      if (e.wall && this.K !== REST) { const q = Math.min(1, g / .97), w = e.s * (.6 + 1.1 * q); m.scale.set(w * 1.2 * e.f, w * .62, 1); m.position.set(lerp(-36, e.wall[0], q), 1 + w * .2, lerp(4, e.wall[1], q)); } else { m.scale.set(k * 1.25 * e.f, lift, 1); m.position.set(x, 1 + lift * .3 + .3 * Math.sin(t * .6 + e.a * 5), z); }
+      if (e.wall && this.K !== REST) { const q = Math.min(1, g / .97), w = e.s * (.6 + 1.1 * q); m.scale.set(w * .62, w * .62, 1); m.position.set(lerp(-36, e.wall[0], q), 1 + w * .26, lerp(4, e.wall[1], q)); } else { const long = .62 + .5 * ((i * 7 % 11) / 10), tall = lift * (.7 + .7 * ((i * 5 % 9) / 8)); m.scale.set((c < 0 ? long : -long) * k, tall, 1); m.position.set(x - Math.sign(c) * k * 1.2, tall * .44 + .15 * Math.sin(t * .6 + e.a * 5), z); }   // its head runs ahead, the rest trails behind
+      if (i < 6) m.renderOrder = (m.position.z < -12 ? 3.4 : 16.5) - i * .01;   // once they're past him they're behind him
       m.material.uniforms.op.value = Math.min(1, Math.max(early * 4, h * 5)) * (1 - .55 * smooth(AT.wall, AT.eye + 1, t)) * .94;
     }
-    for (const m of this.banks) {
+    for (const [i, m] of this.banks.entries()) {
       const e = m.userData, left = e.a < -.05, h = t - (left ? head : tail) - .55 - e.d, more = Math.max(0, t - blow - 1 - e.d); m.visible = h > 0; if (!m.visible) continue;
       const b = 1 - Math.exp(-h * .5), c = 1 - Math.exp(-more * .55), rise = e.up * ((left ? .62 : .95) * (1 - Math.exp(-h * 1.5)) * Math.exp(-Math.max(0, h - 1.6) * .16) + (left ? 1.05 : .75) * (1 - Math.exp(-more * 1.1)) * Math.exp(-Math.max(0, more - 2.2) * .22));
-      const k = e.s * (.55 + .5 * b + .4 * c), q = left ? (e.a + .52) / .48 : (e.a - .47) / .53, x = left ? -20 + q * (24 + 10 * c) : 46 + q * (32 + 14 * c); m.scale.set(k * e.f, k * (.55 + .85 * Math.min(1.6, rise)), 1);
-      m.position.set(x, rise * 14 + .5 * Math.sin(t * .5 + e.d * 40), e.z); m.material.uniforms.op.value = Math.min(1, h * 1.8) * .95;
+      const k = e.s * (.55 + .5 * b + .4 * c), q = left ? (e.a + .52) / .48 : (e.a - .47) / .53, x = left ? -20 + q * (24 + 10 * c) : 46 + q * (32 + 14 * c); const high = k * (.55 + .85 * Math.min(1.6, rise)) * (.78 + .44 * ((i * 5 % 7) / 6)); m.scale.set((1.35 + .75 * ((i * 3 % 5) / 4)) * k * (low ? -1 : 1), high, 1);   // the light comes from the sun's side, so none of them is turned round
+      m.position.set(x, .43 * high + .3 * Math.sin(t * .5 + e.d * 40), e.z); m.material.uniforms.op.value = Math.min(1, h * 1.8) * .95;
     }
   }
 
@@ -238,8 +239,8 @@ export class Ending {
   }
   puff(x, y, z, vx, vy, vz, s, life, a) { if (this.puffs.length < 900) this.puffs.push({ x, y, z, vx, vy, vz, s, life: life * rnd(.7, 1.2), t: 0, a, r: rnd(0, 6), k: Math.random() }); }
   smoke(dt) {
-    let n = 0; const D = this.draw, c = this.air;
-    for (const p of this.puffs) { p.t += dt; if (p.t > p.life) continue; this.puffs[n++] = p; const f = Math.exp(-dt * .75); p.vx *= f; p.vy *= f; p.vz *= f; p.x += p.vx * dt; p.y += (p.vy - .25) * dt; p.z += p.vz * dt; const u = p.t / p.life, l = .5 + .32 * clamp(p.y / 30, 0, 1); D.worldSmoke(p, p.s * (.6 + 1.5 * Math.sqrt(u)), [c.r * l * 1.2, c.g * l * .96, c.b * l * .78], p.a * (1 - u) ** 1.2 * Math.min(1, p.t * 3), p.r + u * .5, p.k); }
+    let n = 0; const D = this.draw, c = this.air, q = this.shot === 'wide' ? [.62, .46, .33] : [1.2, .96, .78];   // out there it's soil
+    for (const p of this.puffs) { p.t += dt; if (p.t > p.life) continue; this.puffs[n++] = p; const f = Math.exp(-dt * .75); p.vx *= f; p.vy *= f; p.vz *= f; p.x += p.vx * dt; p.y += (p.vy - .25) * dt; p.z += p.vz * dt; const u = p.t / p.life, l = .5 + .32 * clamp(p.y / 30, 0, 1); D.worldSmoke(p, p.s * (.6 + 1.5 * Math.sqrt(u)), [c.r * l * q[0], c.g * l * q[1], c.b * l * q[2]], p.a * (1 - u) ** 1.2 * Math.min(1, p.t * 3), p.r + u * .5, p.k); }
     this.puffs.length = n;
   }
   // What flies off: plates as big as houses, so they take their time.

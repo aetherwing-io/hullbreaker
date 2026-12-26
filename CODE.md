@@ -126,7 +126,7 @@ may never keep a floor, a block, a mover or the level itself from the build: rea
 - `Mesher.tube` ignores `tint`; `hue` works. Making `tint` work would change the colours of every finished level.
 
 ## Releases
-`tools/site.mjs` packs what a player needs; a tag `v*` on `main` puts it on hullbreaker.app
+`tools/site.mjs` packs what a player needs (`pack.mjs` does the work; `ready.mjs` serves it from memory); a tag `v*` on `main` puts it on hullbreaker.app
 (`.github/workflows/deploy.yml`). Every release lives in its own folder, so a page from the
 cache never mixes two of them. Keep the code in the style that's here: small, direct, no
 dependencies, no build step, comments only where the why isn't obvious.
@@ -166,6 +166,7 @@ shows. `--quick` takes about a minute, for in between; `--only touch,saves` trie
 - `run.tide = { y, v, max }`: something rising from below that burns and bounces RIG.
 - `level.view` sets framing height; `run.boss.view` adds to it; `run.boss.focus = { x, y, k }`.
 - `run.arenaKill = y` fixes the fall line during a boss.
+- `f.lock(x, y0, y1, { el, want })` puts a gate across the way whose lock is a floating cell (sim/lock.js, view/lock.js). `run.lessons`, `run.knowsLock`: what he has learnt already, set from his save by ui.js; both are off for bots.
 
 - A floor with `loose: .55` gives way after that many seconds underfoot and is drawn as a wreck.
   60 or more means it only moves when a boss says so, and it's drawn whole.
@@ -197,11 +198,12 @@ Start the server with `const { port, srv } = await own();` from `tools/own.mjs`,
 picked yourself: two tools on one port quietly show each other's copy of the game.
 
 ## Changing files while others do too
-`node tools/safe.mjs --copy <new folder>` makes a copy of your own, `node tools/safe.mjs <files in your copy>` puts them back: only if the
-game still starts with them in both ways into the sim, on the title and in every level, all at once, and not over somebody else's change.
+`node tools/safe.mjs --copy <new folder>` makes a copy of your own, `--update <your copy>` brings in what the others have changed since,
+`node tools/safe.mjs <files in your copy>` puts yours into the shared folder: only if the game still starts with them in both ways into
+the sim, on the title and in every level, all at once, and not over somebody else's change. One copy for each is enough.
 
 ## Before you say it's done
-Run `node tools/check.mjs` (10 to 30 s; `--times` says what took how long): syntax of every module, that every event says what its listeners read (`tools/names.mjs`: two callers of one name have to send the same things, or the listener has to ask), the sim on every level, that RIG walks up every step and every gun opens every wall, and the real page starting the title and playing every level with its sound on. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
+Run `node tools/check.mjs` (10 to 30 s; `--times` says what took how long): syntax of every module, that every event says what its listeners read (`tools/names.mjs`: two callers of one name have to send the same things, or the listener has to ask), every gun at every enemy (`tools/hits.mjs`), the sim on every level, that RIG walks up every step and every gun opens every wall, and the real page starting the title and playing every level with its sound on. Node can't see mistakes in drawing code, and one duplicate name in one view file stops the whole game from loading.
 
 ## Yardsticks (24 December, evening)
 Same seed, same game, so a change that moves these numbers really moved them. Compare
@@ -210,5 +212,5 @@ committed versions only (`git archive <commit> . | tar -x -C <folder>`): somebod
 - **Each level, seeds 2001-2020, average / novice, deaths a run**, all 160 climbs finished: ITCH 0 / .1, RASH .8 / 1.3, FEVER .3 / .7, SEPSIS 1.0 / 2.0. FEVER is the soft one, on purpose until people have played it.
 - **The whole game**, `tools/full.mjs --human ...`, seeds 41-43: 12 to 14 minutes, 1 or 2 deaths, always finished.
 - **Who you kill**, average players, without boss parts and pods: mites and Y-wings 37% (ITCH 37, RASH 36, FEVER 33, SEPSIS 43); they were 67% that morning. Bulwark, mast and platelet each at least 5% on every level.
-- **Bosses**, winning fights: the Hand 70-90 s, the Macrophage about 80 s, the Wyrm 80-105 s. Killer T, 96 duels each, won within one / two / three tries: average 68 / 95 / 99%, novice 47 / 79 / 94%.
+- **Bosses**, winning fights: the Hand 70-90 s, the Macrophage about 80 s, the Wyrm 80-105 s. Killer T, won within one / two / three tries: average 77 / 94 / 98% (48 duels), novice 55 / 71 / 88% (42 duels; before the mercy for whoever has lost twice). The bots read his recording and know where he'll be: people should find him harder. `run.flags.ktAt = 2` or `3` starts the duel at that part, for pictures.
 - **Frame time**: 0.2% of about 9,000 frames missed at 3440x1440 on an M4 Max, in 13 places with every boss among them. Count missed frames in the real loop. Timing single frames with readPixels bunches up at 16.6 ms however light the frame is.

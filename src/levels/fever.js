@@ -43,7 +43,7 @@ const bellow = (f, x0, x1, y, rise) => f.ledge(x0, x1, y, y, { look: 'none', sac
 const pad = (f, x0, x1, y) => f.ledge(x0, x1, y, y, { look: 'none', pad: true });
 
 export function fever() {
-  const L = new Level('fever', { rim: [.6, 1, 1.12], title: 'FEVER', theme: 'ribs', gait: 11, breathing: BREATH, start: { x: 4, y: 0 }, enter: { lift: true, t: 1 }, ribs: [], air: [], views: [], view: 18 });
+  const L = new Level('fever', { rim: [.6, 1, 1.12], title: 'FEVER', theme: 'ribs', framed: true, seen: .35, gait: 11, breathing: BREATH, start: { x: 4, y: 0 }, enter: { lift: true, t: 1 }, ribs: [], air: [], views: [], view: 18 });
   const view = (f, x0, y0, x1, y1, v) => L.views.push({ box: [f.X(x0), y0, f.X(x1), y1], v });
 
   // 0. The waist. Out of the machinery and into the sky.

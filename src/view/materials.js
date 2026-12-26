@@ -25,10 +25,10 @@ const PLAN = {
   fever: [`${BASE} guts lung membrane`, 'sky/sky_above sky/city'],
   chills: [`${BASE} enamel enamel_b frost frost_b gullet guts ice ice_tall painted plate_b shell snow trim_ice`, 'sky/sky_aurora sky/titan ending/eye'],
   nausea: [`${BASE} acid bone_plain chitin corroded crust enamel enamel_b painted planks salvage softflesh stomach stone swallowed trim_wreck`, 'sky/sky_gut'],
-  sepsis: [`${BASE} bone_plain enamel enamel_b gullet guts membrane painted trim_flesh`, 'sky/sky_fever sky/sky_dawn ending/eye'],
+  sepsis: [`${BASE} bone_plain enamel enamel_b gullet guts membrane painted trim_flesh`, 'sky/sky_fever sky/sky_dawn sky/below ending/eye'],
   shock: [`${BASE} bone_plain enamel enamel_b guts membrane painted plate_b shell`, 'sky/sky_dawn sky/sky_storm sky/cloud_1 sky/cloud_2 sky/cloud_3 sky/cloud_4 sky/last_city sky/plain_far sky/plain_near tex/decals'],
   five: [`${BASE} bone_plain guts painted scales wire`, 'sky/sky_tower sky/brittle sky/brittle_near sky/cloud_1 sky/cloud_2 sky/cloud_4 sky/sky_dawn'],
-  ending: ['', 'ending/stand ending/plain ending/storm ending/gaze ending/morning ending/claw ending/far ending/fall ending/skull ending/hound'],
+  ending: ['', 'ending/stand ending/plain ending/storm ending/gaze ending/morning ending/claw ending/far ending/fall ending/skull ending/dust_a ending/dust_b ending/hound'],
   dawn: ['', 'ending/morning ending/claw ending/far ending/hound'],   // the title, once he has fallen (view/ending.js)
 };
 const HOME = { hand: 'itch', tenant: 'nausea', hands: 'chills' };   // the test arenas
