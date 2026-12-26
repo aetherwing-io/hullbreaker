@@ -102,7 +102,7 @@ export class Run {
       const t = this.tide;
       t.y = Math.min(t.max ?? Infinity, t.y + (t.v + Math.max(0, p.y - t.y - 20) * .35) * dt);
       if (p.y < t.y - .1 && p.st !== 'recover' && p.st !== 'down') {
-        this.hurt(1, p.x, p.y - 1, 'tide');
+        if (!(t.spare > 0)) this.hurt(1, p.x, p.y - 1, 'tide');   // spare: it has just had him, and only throws him
         if (p.st !== 'down') { p.vy = 25; p.cutable = false; p.on = null; p.st = 'air'; p.air = 1; p.airDash = 1; p.y = t.y; p.hurtT = 0; }   // letting go of jump doesn't cut it short
       }
     }

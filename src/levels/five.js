@@ -50,7 +50,8 @@ export function five() {
   f = L.face(W, 60); f.wave([-9, 80, 28, 96], [['mite', 29.5, 90], ['mite', 33, 90.8], ['rider', 24, 87.4]], { hump: true });      // after the hump, there before he jumps, and not where he lands
 
   // 9. THE DOORMAN. He's standing on a piece whose hooks you can see.
-  f = L.face(W, 60); steel(1, 6, 96.4); steel(10, 17, 100.6); f.item(13.4, 102.4, 'S'); mark(-2, 2)
+  f = L.face(W, 60); steel(1, 6, 96.4); steel(10, 17, 100.6); f.item(21.5, 102, 'S'); mark(-2, 2)      // the orb hangs clear of the mast cell: orb, label, gas and he himself on one spot was a heap nobody could read
+   
     .wave([-6, 84, 20, 104], [['bulwark', 18, 92.8], ['mast', 13, 101, { post: 1 }]]);
   // 10. UP AGAIN, or round by the steel.
   f = L.face(W, 60); f.rungs(3.7, 97.6, 6.5, 107.6); steel(1, 7.6, 108.2, { grid: 10 }); steel(13, 21.4, 109.2, { grid: 11 }); steel(24, 29, 114.2, { grid: 11 }); mark(1, 2)

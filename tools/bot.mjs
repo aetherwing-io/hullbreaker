@@ -105,7 +105,7 @@ export class Bot {
   value(run, p, from) {
     if (p.y < run.kill + 1 || (run.tide && p.y < run.tide.y + 1.2)) return 1e4;
     const n = this.node(run, p); if (!n || n.c === Infinity) return 1500 + Math.max(0, (from?.y ?? 0) - p.y);   // over nothing: worse than any route
-    let c = n.c;
+    let c = n.c; if (run.tide?.line > p.y + .1) c += 4;   // it's written on the wall that the flood comes up to here next (RASH)
     if (n.next) { const q = n.next, dx = Math.max(0, Math.max(0, q.x0 - p.x, p.x - q.x1) - Math.max(0, q.x0 - n.x1, n.x0 - q.x1)); c += dx * .075; if (n.side || n.rung) c += Math.max(0, Math.min(n.hi, q.lo) - p.y) * .14; if (q.lo > p.y && !n.side && !n.rung) { c += n.mv ? -Math.max(0, p.y - n.lo) * .14 : Math.min(4, q.lo - p.y) * .05; if (Math.abs(n.y1 - n.y0) > .8 && q.lo - p.y > 5.4) c += .6 + Math.abs(p.x - (n.y1 > n.y0 ? n.x1 : n.x0)) * .12; } }
     else c += Math.abs(p.x - this.g.x) * .1;
     if (!p.on && p.st === 'air') c += .5 + Math.max(0, -p.vy) * .02 + (n.mv && !n.side ? 3 : 0);   // between a wheel's pedals is not on a pedal
@@ -269,7 +269,7 @@ export class Clumsy extends Human {
     const p = run.p, d = this.dice, kind = f => f?.frost ? 'ice' : f?.loose ? 'plates' : 'floor';
     if (!p.on && this.was?.live === false && kind(this.was) !== 'floor') this.knows[kind(this.was)] = true;
     if (p.on && p.on !== this.was) { this.was = p.on; this.wait = this.knows[kind(p.on)] ? 0 : d.range(1, 4); this.slip = null; }
-    if (this.wait > 0 && (p.hurtT > 0 || run.tide?.y > p.y - 5 || run.peril(p.x, p.y + 1, .5) > 0)) this.wait = DT;
+    if (this.wait > 0 && (p.hurtT > 0 || run.tide?.y > p.y - 5 || run.tide?.line > p.y - 1 || run.peril(p.x, p.y + 1, .5) > 0)) this.wait = DT;
     if (p.on && this.wait > 0) { this.wait -= DT; this.air = 0; if (this.wait <= 0) this.plan = null; const i = { x: 0, y: 0 }; this.shoot(run, i); return i; }
     const i = { ...super.think(run) }; if (p.on || p.st !== 'air') { this.air = 0; } else { if (!this.air) this.slip = d.chance(.55) ? { early: d.chance(.5), t: d.range(.12, .4), dir: Math.sign(p.vx) } : null; this.air += DT; }
     const s = this.slip; if (s?.dir) { if (s.early && this.air > s.t) i.x = 0; if (!s.early && this.air < .45 + s.t) i.x = s.dir; } return i;

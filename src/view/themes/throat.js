@@ -28,11 +28,26 @@ THEMES.throat = Object.assign(H => {
   const set = (H.sets = { throat: new THREE.Group(), silo: new THREE.Group(), mouth: new THREE.Group(), head: new THREE.Group(), front: new THREE.Group() });   // mouth: from inside. front: the same place with the lips and the cheek on
   for (const k in set) H.group.add(set[k]);
   const put = (k, m, o) => { const g = H.add(m, o); set[k].add(g); return g; };
-  gullet(H, put); mouth(H, put); skull(H, put); ear(H, put); crown(H, put);
+  gullet(H, put); mouth(H, put); skull(H, put); ear(H, put); crown(H, put); first(H, put);
   H.face = new FaceView(H, set.head);
   bile(H, set); machines(H, set); weather(H, set); upward(H, put);
 }, {});
 
+// The first wall: up, and at the top round the corner to the right. Nobody can see that from below, and above the last ledge there is only wall.
+// The same boards as later on, lit from the start, the light running along the way.
+function first(H, put) {
+  const m = H.batch(), X = H.path.faces[0].x0, boards = [[26.4, 5.7, 1], [19.5, 10.8, 1], [27, 18.5, 1], [20.5, 27.4, 0], [28.6, 27.3, 0], [35, 27.3, 0]].map(([x, y, up]) => [X + x, y, up]);
+  for (const [x, y] of boards) {
+    m.at(x, y, -1.7); m.plate('plate_dark', [[-1.15, -.85], [1.15, -.85], [1.3, -.7], [1.3, .7], [1.15, .85], [-1.15, .85], [-1.3, .7], [-1.3, -.7]], -.22, 0, .08, { tint: 1.5 });
+    for (const [a, b] of [[-1.1, -.65], [1.1, -.65], [1.1, .65], [-1.1, .65]]) m.bolt(a, b, .02, .08);
+    for (const s of [-.8, .8]) m.tube('bronze', [[s, .8, -.1], [s * 1.05, 1.9, -.5], [s * 1.1, 3, -1.4], [s * 1.1, 3.4, -4.4]], .05, 5, { tint: 1.3 });
+  }
+  m.at(); put('throat', m); const end = X + H.path.faces[0].w;
+  H.live.push((run, t) => {
+    if (run.p.x > end + 6) return; const D = H.view.draw;
+    boards.forEach(([x, y, up], n) => { if (Math.abs(run.p.y - y) > 22) return; for (let j = 0; j < 2; j++) { const a = .4 + .9 * Math.max(0, Math.sin(t * 4.4 - (n + j * .5) * .8)) ** 3; for (const g of [-1, 1]) { const at = (a, b) => (up ? [b, a] : [a, b]), c = (j - .5) * .62, u = at(c - .22, g * .55), v = at(c + .3, 0); D.beam(x + u[0], y + u[1], x + v[0], y + v[1], .13, WAYLIGHT, a, -1.6); } } });
+  });
+}
 // After the duel the way on is up, out of the picture, and it's the only one. So the picture goes up there for a moment,
 // and boards and lamps light from below to above, as after each eye of the Face. The boards hang there all along, dark.
 const WAYLIGHT = [3, 1.75, .6];
@@ -437,13 +452,13 @@ function machines(H, set) {
       // At rest deep in the wall, on its warning up to the edge of the floors.
       const q = L.rings[o.i], up = Math.max(q.k, Math.min(1, q.warn || 0)), out = q.k * 3.5 - 1.7 * (1 - up), s = o.s; o.g.position.set(s.s * out, 0, s.c * out);
       const u = run.time - q.at;
-      if (q.warn > 0 && near(p.x, q.y) && p.x > q.x0 && p.x < q.x1) for (let j = 0; j < o.n; j++) { const x = o.x0 + o.w * (j + .5); D().glow(x, q.y, .5 + q.warn * .9, [2.6, .5, .1], .25 + q.warn * .6 * (.6 + .4 * Math.sin(t * 50)), -1.9); }
+      if (q.warn > 0 && near(p.x, q.y) && p.x > q.x0 && p.x < q.x1) for (let j = 0; j < o.n; j++) { const x = o.x0 + o.w * (j + .5); D().glow(x, q.y, .5 + q.warn * .9, [2.6, .5, .1], .25 + q.warn * .6 * (.6 + .4 * Math.sin(t * 15)), -1.9); }
       if (u > -.3 && u < .9) { const w = 1 - Math.abs(u - .15) / 1.05; if (w > k) { k = w; } top = Math.max(top, u < .3 ? q.y : top); }
     }
     const go = L.rings.filter(q => run.time - q.at > -1.2 && run.time - q.at < 1);
     if (go.length) { let y = 0, w = 0; for (const q of go) { const c = Math.exp(-(((run.time - q.at - .1) / .2) ** 2)); y += q.y * c; w += c; } if (w > .01) { W.gulp.value = damp(W.gulp.value, y / w, 30, dt); W.k.value = damp(W.k.value, 1, 12, dt); } } else W.k.value = damp(W.k.value, 0, 5, dt);
     for (const f of H.far) { const c = Math.exp(-(((f.y - W.gulp.value) / 11) ** 2)) * W.k.value, s = 1 - .16 * c; f.g.scale.set(s, 1, s); }
-    for (const c of H.cords) { c.a = damp(c.a, H.voice > 0 ? .13 : .006, 6, dt); const q = Math.sin(t * (31 + c.i * 5.3)) * c.a, l = c.l; c.g.position.set(c.s.c * q, 0, -c.s.s * q); if (c.a > .02 && near(l[0], FLOOR + 8)) D().beam(l[0] + q, l[1], l[2] + q, l[3], .22 + c.a, [1.5, .95, .7], c.a * 4.5 * (.7 + .3 * Math.sin(t * 23 + c.i)), -4.4); }
+    for (const c of H.cords) { c.a = damp(c.a, H.voice > 0 ? .13 : .006, 6, dt); const q = Math.sin(t * (31 + c.i * 5.3)) * c.a, l = c.l; c.g.position.set(c.s.c * q, 0, -c.s.s * q); if (c.a > .02 && near(l[0], FLOOR + 8)) D().beam(l[0] + q, l[1], l[2] + q, l[3], .22 + c.a, [1.5, .95, .7], c.a * 4.5 * (.8 + .2 * Math.sin(t * 8 - c.i * .6)), -4.4); }   // the light runs through the harp as a slow wave: more than three flashes a second can hurt people
     H.voice = Math.max(0, (H.voice || 0) - dt);
     // Jets.
     for (const v of L.vents) {

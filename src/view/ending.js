@@ -28,12 +28,12 @@ load();
 
 // body: the standing painting, whose eyes, lungs and seams are lit from here.
 const paint = body => `
-  uniform sampler2D t; uniform float op, gain, sun, haze, mist, mistY, sat; uniform vec3 air, tint, coil; uniform vec2 low; varying vec2 v; varying vec3 w;
+  uniform sampler2D t; uniform float op, gain, sun, haze, mist, mistY, sat; uniform vec3 air, tint, coil; uniform vec2 low; uniform float foot; varying vec2 v; varying vec3 w;
   ${body ? `uniform vec3 eyes; uniform float fire, wave, flash, lamps;
   // The lungs: along the spine, between the ribs.
   float along(vec2 p, out float k){ vec2 a = vec2(.27, .83), d = vec2(.29, -.25), q = p - a; k = clamp(dot(q, d) / dot(d, d), 0., 1.); return smoothstep(.09, .02, length((q - d * k) * vec2(1., .7))); }` : ''}
-  // coil: something winds itself tighter round the line x, at the height y, by z. low: between which heights it comes out of the haze.
-  void main(){ vec2 at = vec2(coil.x + (v.x - coil.x) / (1. - coil.z * exp(-pow((v.y - coil.y) * 4.5, 2.))), v.y); vec4 c = texture2D(t, at) * smoothstep(low.x, low.y, v.y); if (c.a < .01) discard; vec3 q = c.rgb / max(c.a, .35) * c.a; float add = 0.;
+  // coil: something winds itself tighter round the line x, at the height y, by z. low: between which heights it comes out of the haze. foot: how ragged that edge is.
+  void main(){ vec2 at = vec2(coil.x + (v.x - coil.x) / (1. - coil.z * exp(-pow((v.y - coil.y) * 4.5, 2.))), v.y); vec4 c = texture2D(t, at) * smoothstep(low.x, low.y, v.y + foot * (sin(v.x * 19. + w.z) + .6 * sin(v.x * 47. + w.z * 2.3))); if (c.a < .01) discard; vec3 q = c.rgb / max(c.a, .35) * c.a; float add = 0.;
     ${body ? `float warm = smoothstep(.2, .55, q.r - q.b), k, in_ = along(v, k) * warm, dark = 1. - smoothstep(.0, .055, dot(q, vec3(.3, .59, .11)));
     vec3 lungs = mix(q * vec3(.17, .14, .16), q * vec3(2., 1.3, .85), fire); vec3 o = mix(q * mix(1., .34, (1. - lamps) * warm * smoothstep(.4, .8, q.r)), lungs, in_);
     vec3 E[3]; E[0] = vec3(.0725, .670, eyes.x); E[1] = vec3(.0652, .584, eyes.y); E[2] = vec3(.0652, .505, eyes.z);
@@ -71,7 +71,7 @@ export class Ending {
     this.fall = new Falling(A.fall, A.skull, BIG, this.air); this.fall.g.position.set(13.1, H * (1 - .4736), 0); this.fall.g.visible = false; S.add(this.fall.g);
     // Dust, painted, in two kinds. skirt: what the blow drives out along the ground, all round him.
     // banks: what goes up after it, out of the middle.
-    const dust = (low, order) => { const m = this.plane(low ? A.dust_a : A.dust_b, low ? 1280 / 240 : 900 / 697, 1), u = m.material.uniforms; m.visible = false; m.material.depthTest = false; m.renderOrder = order; u.sat.value = .9; u.haze.value = .06; u.sun.value = 1; S.add(m); return m; };
+    const dust = (low, order) => { const m = this.plane(low ? A.dust_a : A.dust_b, low ? 1280 / 240 : 900 / 697, 1), u = m.material.uniforms; m.visible = false; m.material.depthTest = false; m.renderOrder = order; u.sat.value = .9; u.haze.value = .06; u.sun.value = 1; u.low.value.set(.01, low ? .3 : .17); u.foot.value = low ? .05 : .03; S.add(m); return m; };   // no ruler-straight edge where it lies on the ground
     // Most of the skirt runs toward the city, and the first six get as far as its wall.
     this.skirt = Array.from({ length: 34 }, (_, i) => { const tail = i > 20, a = (tail ? lerp(-1.3, 2.2, (i - 20.5) / 13) : lerp(1.2, 4.6, (i + .5) / 21)) + r.range(-.08, .08), back = Math.sin(a) > .1, m = dust(true, i < 6 ? 16.5 - i * .01 : back ? 3.5 - Math.sin(a) + i * .01 : 17 + i * .01); m.userData = { tail, a, wall: i < 6 && [-108 + i * 9, -268 + (i % 3) * 26], s: r.range(11, 17), d: r.range(0, .25), f: r.chance(.5) ? -1 : 1, v: r.range(.72, 1.04) }; return m; });
     this.banks = Array.from({ length: 18 }, (_, i) => { const a = (i + .5) / 18 * 2 - 1, m = dust(false, 16 + i * .01); m.userData = { a: a + r.range(-.05, .05), z: 2 + (i * 7 % 18) / 18 * 16, s: r.range(17, 28), d: r.range(0, .6), up: r.range(.6, 1.2), f: r.chance(.5) ? -1 : 1 }; return m; });
@@ -92,7 +92,7 @@ export class Ending {
   paint(t, body) {
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { t: { value: t }, op: { value: 1 }, gain: { value: .66 }, sun: { value: .3 }, haze: { value: 0 }, mist: { value: 0 }, mistY: { value: 30 }, sat: { value: .86 }, air: { value: this.air }, tint: { value: new THREE.Vector3(1, 1, 1) }, coil: { value: new THREE.Vector3() }, low: { value: new THREE.Vector2(-2, -1) }, ...(body && { eyes: { value: new THREE.Vector3(1, 1, 1) }, fire: { value: 1 }, wave: { value: 0 }, flash: { value: 0 }, lamps: { value: 1 } }) },
+      uniforms: { t: { value: t }, op: { value: 1 }, gain: { value: .66 }, sun: { value: .3 }, haze: { value: 0 }, mist: { value: 0 }, mistY: { value: 30 }, sat: { value: .86 }, air: { value: this.air }, tint: { value: new THREE.Vector3(1, 1, 1) }, coil: { value: new THREE.Vector3() }, low: { value: new THREE.Vector2(-2, -1) }, foot: { value: 0 }, ...(body && { eyes: { value: new THREE.Vector3(1, 1, 1) }, fire: { value: 1 }, wave: { value: 0 }, flash: { value: 0 }, lamps: { value: 1 } }) },
       vertexShader: 'varying vec2 v; varying vec3 w; void main(){ v = uv; vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
       fragmentShader: paint(body),
     });
@@ -206,12 +206,14 @@ export class Ending {
   // Only then does it go up, over all of him, as high as he was.
   roll(t) {
     const { head, tail, blow, dust } = this.K, low = this.K === REST; if (this.lit !== low) { this.lit = low; for (const m of [...this.skirt, ...this.banks]) { const q = m.material.uniforms; q.gain.value = low ? .27 : .40; q.tint.value.set(...(low ? [1.12, .90, .72] : [1.06, .94, .80])); } }   // the storm lights the dust less than the evening does
+    // It never comes to rest: the wind goes on pushing it, and it wears thin, until one sees his ribs in it again. Then the rest of it is here (between()).
+    const on = Math.max(0, t - blow - 1.1), creep = on * on / (on + 1.5), thin = smooth(blow + 2.4, AT.eye - 1.9, t);
     const legs = smooth(dust, Math.max(dust + 2, Math.min(head, tail)), t);
     for (const [i, m] of this.skirt.entries()) {
       const e = m.userData, h = t - (e.tail ? tail : head) - e.d, more = Math.max(0, t - blow - .2 - e.d), early = e.tail ? .3 * legs : 0; m.visible = (h > 0 || early > .02) && (i < 6 || i % 2 === 0); if (!m.visible) continue;
       const g = Math.max(early, h > 0 ? .3 * early + .72 * (1 - Math.exp(-h * .95)) + .28 * (1 - Math.exp(-more * .7)) : 0) * e.v, c = Math.cos(e.a), s = Math.sin(e.a);   // how far out it is: 1 is at the wall
       const x = (e.tail ? 46 : -30) + c * (c < 0 ? (e.tail ? 50 : 54) : (e.tail ? 90 : 60)) * g, z = -s * (s > 0 ? 195 : 20) * g, grown = .45 + .75 * g, k = e.s * grown * (1 + .25 * Math.min(1, more * .4)) * (1 - z * .0045), lift = k * (.55 + .5 * Math.exp(-Math.max(0, h) * .8));   // bigger the further back, or one wouldn't see it
-      if (e.wall && this.K !== REST) { const q = Math.min(1, g / .97), w = e.s * (.6 + 1.1 * q); m.scale.set(w * .62, w * .62, 1); m.position.set(lerp(-36, e.wall[0], q), 1 + w * .26, lerp(4, e.wall[1], q)); } else { const long = .62 + .5 * ((i * 7 % 11) / 10), tall = lift * (.7 + .7 * ((i * 5 % 9) / 8)); m.scale.set((c < 0 ? long : -long) * k, tall, 1); m.position.set(x - Math.sign(c) * k * 1.2, tall * .44 + .15 * Math.sin(t * .6 + e.a * 5), z); }   // its head runs ahead, the rest trails behind
+      if (e.wall && this.K !== REST) { const q = Math.min(1, g / .97), w = e.s * (.6 + 1.1 * q); m.scale.set(w * .62, w * .62, 1); m.position.set(lerp(-36, e.wall[0], q), 1 + w * .26, lerp(4, e.wall[1], q)); } else { const long = .62 + .5 * ((i * 7 % 11) / 10), tall = lift * (.7 + .7 * ((i * 5 % 9) / 8)); m.scale.set((c < 0 ? long : -long) * k, tall, 1); m.position.set(x - Math.sign(c) * k * 1.2 - creep * (1 + 2.5 * ((i * 5 % 9) / 8)), tall * .33 + .15 * Math.sin(t * .6 + e.a * 5), z); }   // its head runs ahead, the rest trails behind
       if (i < 6) m.renderOrder = (m.position.z < -12 ? 3.4 : 16.5) - i * .01;   // once they're past him they're behind him
       m.material.uniforms.op.value = Math.min(1, Math.max(early * 4, h * 5)) * (1 - .55 * smooth(AT.wall, AT.eye + 1, t)) * .94;
     }
@@ -219,7 +221,8 @@ export class Ending {
       const e = m.userData, left = e.a < -.05, h = t - (left ? head : tail) - .55 - e.d, more = Math.max(0, t - blow - 1 - e.d); m.visible = h > 0; if (!m.visible) continue;
       const b = 1 - Math.exp(-h * .5), c = 1 - Math.exp(-more * .55), rise = e.up * ((left ? .62 : .95) * (1 - Math.exp(-h * 1.5)) * Math.exp(-Math.max(0, h - 1.6) * .16) + (left ? 1.05 : .75) * (1 - Math.exp(-more * 1.1)) * Math.exp(-Math.max(0, more - 2.2) * .22));
       const k = e.s * (.55 + .5 * b + .4 * c), q = left ? (e.a + .52) / .48 : (e.a - .47) / .53, x = left ? -20 + q * (24 + 10 * c) : 46 + q * (32 + 14 * c); const high = k * (.55 + .85 * Math.min(1.6, rise)) * (.78 + .44 * ((i * 5 % 7) / 6)); m.scale.set((1.35 + .75 * ((i * 3 % 5) / 4)) * k * (low ? -1 : 1), high, 1);   // the light comes from the sun's side, so none of them is turned round
-      m.position.set(x, .43 * high + .3 * Math.sin(t * .5 + e.d * 40), e.z); m.material.uniforms.op.value = Math.min(1, h * 1.8) * .95;
+      const own = (i * 7 % 18) / 17; m.scale.x *= 1 + .03 * creep * own + .02 * Math.sin(t * .8 + i) * Math.min(1, on); m.scale.y *= 1 + (.09 * creep * (own - .25) + .04 * Math.sin(t * 1.3 + i * 2)) * Math.min(1, on);
+      m.position.set(x - creep * lerp(1.2, 6.5, own), .34 * m.scale.y + .3 * Math.sin(t * .5 + e.d * 40), e.z); m.material.uniforms.op.value = Math.min(1, h * 1.8) * .95 * (1 - thin * (i % 3 ? .82 : .4));
     }
   }
 
@@ -264,7 +267,7 @@ export class Ending {
 
   // high: 1 is above the weather with only sky behind; 0 has the horizon where the painting puts it.
   sky(t, high, sun) {
-    const c = this.c, d = 900, h = 2 * d * Math.tan(c.fov * Math.PI / 360), w = h * c.aspect, a = 1.5, z = Math.max(w / a, h) * 1.02, m = this.plain, g = this.up, storm = this.K === REST; m.visible = true; g.visible = !storm; m.material.uniforms.t.value = storm ? A.storm : A.plain;
+    const c = this.c, d = 900, h = 2 * d * Math.tan(c.fov * Math.PI / 360), w = h * c.aspect, a = 1.5, z = Math.max(w / a * 1.02, h * 1.06), m = this.plain, g = this.up, storm = this.K === REST; m.visible = true; g.visible = !storm; m.material.uniforms.t.value = storm ? A.storm : A.plain;
     c.updateMatrixWorld(); m.position.copy(c.position); m.quaternion.copy(c.quaternion); m.translateZ(-d); m.scale.setScalar(z); m.translateY(-h * (.02 + high * .78));
     g.position.copy(m.position); g.quaternion.copy(m.quaternion); g.scale.setScalar(z); g.translateY(z * .995); for (const q of [m, g]) { const u = q.material.uniforms; u.sun.value = sun; u.gain.value = .68; u.haze.value = .16 * high; }
     const T = U.time.value;

@@ -25,10 +25,19 @@ function nearly(p, c) {
 // A dropped cell tumbles, settles, and fades if it's ignored.
 export function dropCell(run, x, y, el, o = {}) {
   if (el === '?') { const pool = 'RASB'.split('').filter(e => e !== run.adapted && !run.cells.includes(e)); el = run.rng.pick(pool.length ? pool : ['R', 'A', 'S', 'B']); }
-  const c = { x, y, el, vx: o.vx ?? run.rng.range(-2, 2), vy: o.vy ?? 8, t: 0, cap: !!o.cap, loose: !!o.loose, life: o.life ?? (o.loose ? 5 : 16), swap: 0, h: .8 };
+  const c = { x, y, el, vx: o.vx ?? run.rng.range(-2, 2), vy: o.vy ?? 8, t: 0, cap: !!o.cap, loose: !!o.loose, life: o.life ?? (o.loose ? 5 : 16), swap: 0, h: .8, base: undefined, sink: 0 };
   c.x0 = x; c.y0 = y;
   run.pickups.push(c);
   return c;
+}
+// What floats belongs to the floor under it. When that has gone for good, it doesn't stay hanging where nobody can get it any
+// more: after a moment it sinks to the next one below. Plates that grow back keep theirs, and over an abyss it stays.
+const OVER = 1.5, DEEP = 26, SINK = 5;
+function settle(run, c, dt) {
+  const T = run.T; if (c.base === undefined) { const g = T.ground(c.x, c.y0, .3); c.base = g && c.y0 - g.y < 7 ? g.o : null; }
+  if (!c.base || c.base.live || c.base.loose < 60) return;
+  if ((c.sink += dt) < .5) return; const g = T.ground(c.x, c.y0, .1); if (!g || c.y0 - g.y > DEEP || run.tide && g.y < run.tide.y) return;
+  if (c.y0 > g.y + OVER) c.y0 = Math.max(g.y + OVER, c.y0 - SINK * dt); else { c.base = g.o; c.sink = 0; }
 }
 export function stepCells(run, dt) {
   const p = run.p, able = p.st !== 'down' && !run.out; let at = null, bd = Infinity;
@@ -40,6 +49,7 @@ export function stepCells(run, dt) {
     // The first one of his life isn't left behind: jump past it, and it comes after him.
     if (c.come && able && (c.gift || !full(run)) && p.x > c.x + .6 && p.x < c.x + 12) { c.cap = c.come = false; c.seek = true; c.t = 1; c.life = 99; }
     if (c.cap && !c.heal) c.hold = able && nearly(p, c) ? .25 : Math.max(0, (c.hold || 0) - dt);
+    if (c.cap || c.heal && !c.seek) settle(run, c, dt);
     if (c.heal && !c.seek) { c.y = c.y0 + Math.sin(c.t * 2.4) * .16; }
     else if (c.cap) { c.y = c.y0 + Math.sin(c.t * 2.2) * .22; }
     else if (c.seek && c.t > .5 && (c.heal ? p.hp < TUNE.armor : c.gift || !full(run))) { // a gift: it hangs a moment, then comes to him

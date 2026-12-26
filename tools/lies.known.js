@@ -77,4 +77,7 @@ export const ACCEPTED = {
     [348.6, 349.5, 121.6, 121.6, 'the slanted iron cap of an icicle'],
     [372.1, 373, 130.2, 130.2, 'a seam in the wall'],
   ],
+  bite: [
+    [34.3, 46.1, 13, 13.2, 'the round back of a louse sitting on the first shelf: the shelf a metre below carries'],
+  ],
 };

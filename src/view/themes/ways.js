@@ -39,3 +39,23 @@ PROPS.wayIn = (H, m, q) => {
   b.lamp(0, 4.2, d + .96, .9, .16, WARM, 3.4); b.at(); H.add(b);
 };
 when('wayShut', (v, e, run, fx) => { for (const s of [-1, 1]) fx.smoke(e.x + s * .8, e.y + .1, 9, DUST, 2, { vx: s * 5, w: .5, op: .5, life: .8 }); fx.burst(e.x, e.y + .1, 12, [2.4, 1.3, .5], 8, { life: .35 }); });
+
+// Lit arrows, the same boards as in SEPSIS (throat.js): where somebody has to choose, and the way doesn't show itself. A light
+// runs along them from the first to the last. They hang free and well above the deck, or they'd look like one more step.
+//   .prop('arrows', x, y, { more: [[x, y, up], ..], up })   the first at x, y; the others in level metres; up: points up, else right
+const WAYLIGHT = [3, 1.75, .6];
+PROPS.arrows = (H, m, q) => {
+  const boards = [[q.x, q.y, q.up], ...(q.more || [])], b = H.batch();
+  for (const [x, y] of boards) {
+    b.at(x, y, -1.7); b.plate('plate_dark', [[-1.15, -.85], [1.15, -.85], [1.3, -.7], [1.3, .7], [1.15, .85], [-1.15, .85], [-1.3, .7], [-1.3, -.7]], -.22, 0, .08, { tint: 1.5 });
+    for (const [u, v] of [[-1.1, -.65], [1.1, -.65], [1.1, .65], [-1.1, .65]]) b.bolt(u, v, .02, .08);
+    for (const s of [-.8, .8]) b.tube('bronze', [[s, .8, -.1], [s * 1.05, 1.9, -.5], [s * 1.1, 3, -1.4], [s * 1.1, 3.4, -4.4]], .05, 5, { tint: 1.3 });
+  }
+  b.at(); H.add(b);
+  H.live.push((run, t) => {
+    const D = H.view.draw, p = run.p;
+    for (let n = 0; n < boards.length; n++) { const [x, y, up] = boards[n]; if (Math.abs(p.y - y) > 22 || Math.abs(p.x - x) > 40) continue;
+      for (let j = 0; j < 2; j++) { const a = .4 + .9 * Math.max(0, Math.sin(t * 4.4 - (n + j * .5) * .8)) ** 3, c = (j - .5) * .62;
+        for (let g = -1; g < 2; g += 2) up ? D.beam(x + g * .55, y + c - .22, x, y + c + .3, .13, WAYLIGHT, a, -1.6) : D.beam(x + c - .22, y + g * .55, x + c + .3, y, .13, WAYLIGHT, a, -1.6); } }
+  });
+};

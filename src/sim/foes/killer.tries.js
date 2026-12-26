@@ -140,7 +140,8 @@ function topple(run, f, at) {
   f.fellAt = b.y; to(f, 'drop'); run.emit('ktDropped', { f, x: b.x, y: b.y }); f.words = 'kt_5';
 }
 function pained(run, f, hurt, at) {
-  f.poise += hurt; if (f.mode === 'first') { if (f.hp <= 0) topple(run, f, at); return; } const b = f.b, big = f.fights || f.mode === 'arms';
+  f.poise += hurt; if (f.mode === 'arms' && f.st === 'sprawl') f.hp -= hurt;   // lying there he takes twice as much: nobody wants to stand and shoot at somebody on the floor for long
+  if (f.mode === 'first') { if (f.hp <= 0) topple(run, f, at); return; } const b = f.b, big = f.fights || f.mode === 'arms';
   if (big && f.hp < f.max * .3) { f.hp = Math.max(f.hp, 1); if (['sunk', 'drop'].includes(f.st)) return; prize(run, f);
     if (f.mode === 'under') { b.vy = 12; b.vx = Math.sign(at.vx || 1) * 5; f.fellAt = b.y; to(f, 'drop'); run.emit('ktDropped', { f, x: b.x, y: f.y }); f.words = 'kt_4'; } else { b.spin = 0; b.hurtT = 0; run.emit('ktArm', { f, x: b.x, y: b.y + 1.2, vx: at.vx || 0 }); to(f, 'sunk'); } }
 }

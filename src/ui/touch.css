@@ -60,7 +60,7 @@ body:not(.tablet)[data-scheme=touch] .line:not(.high){margin-left:23vw;margin-ri
 .news .k i{font-style:normal;font-size:1.4em;line-height:1;opacity:.85}.news .k .then{font-size:.72em}.news .key,.news .pad{font-size:.85em;letter-spacing:0}.news .way{width:1.5em;height:1.5em;fill:var(--orange)}
 @media (prefers-reduced-motion:reduce){.news .clip{animation:none!important;background-position-x:46%}}
 /* Four lines on a low screen: closer to the name, and they matter more than the row of keys. */
-@media (max-height:420px){#title.many .menu{margin-top:1vh}#title.many .keys{display:none}}
+@media (max-height:440px){#title h1{margin-top:2.5vh}#title.many .menu{margin-top:1vh}#title.many .menu .row{--pad:max(.32em,calc(min(22px,5.3vh) - .5em))}}#title .keys.off{visibility:hidden}
 
 /* ---- One thing at a time. A sign without a headline is just the key and what to do. */
 #hud .word b:empty{display:none}#hud .word.ab b:empty+span{margin-top:.1rem;font-family:"Hull Heavy";font-size:2.3rem;letter-spacing:0;color:var(--acid);background:rgba(7,18,24,.8)}

@@ -13,11 +13,11 @@ import { covers, TOO_MUCH, EMPTIER } from './room.js';
 
 // Two lines start over an empty floor that RIG, or the thing under him, is about to fill.
 // They play in the same place every time, so they are simply told.
-const HIGH = new Set(['rash_1', 'rash_4', 'rash_6', 'end_small', 'five_7', 'shock_falling']);   // end_small: RIG stands at the bottom of that picture
+const HIGH = new Set(['rash_1', 'rash_4', 'rash_6', 'end_small', 'five_7', 'shock_falling', 'bite_3']);   // end_small: RIG stands at the bottom of that picture. bite_3: it's the fish that asks, and its head is up there
 // One row at the very top. sign_1 is his very first line: at the bottom the first crabs come up at RIG's feet, and any higher it lies across the drawing he's talking about.
 const TOP = new Set(['end_small', 'sign_1']);
 // Written, not recorded yet. Once lines.json knows one, that counts.
-const SOON = { end_felt: 'That one I felt.', end_small: 'You are still very small.' };
+const SOON = { bite_3: 'Is everybody off?', end_felt: 'That one I felt.', end_small: 'You are still very small.' };
 
 // What it says about cells, or RIG's rank, is said in passing. Not while a boss is dying. (sound.js stops the same ones.)
 const ASIDE = /^(adapt|mutate|rise|gun|fall|idle)_/;
@@ -72,7 +72,7 @@ export class Voice {
     if (!text) return;
     dur ||= L.dur || .8 + text.length * .085;
     const words = text.toUpperCase().split(/\s+/), size = words.map(w => w.length + 1.5), all = size.reduce((a, b) => a + b, 0);
-    const p = el(id.startsWith('rig') ? 'line rig' : 'line'), n = text.length, last = TOP.has(id), rows = n > 24 && !(last && innerWidth > innerHeight * 1.3) ? 2 : 1; if (last) p.classList.add('top');
+    const p = el(id.startsWith('rig') ? 'line rig' : 'line'), n = text.length, last = TOP.has(id), rows = n > 24 && !(last && innerWidth > innerHeight * 1.3) ? 2 : 1; if (last) p.classList.add('top'); if (id === 'bite_3') p.classList.add('left');
     p.style.setProperty('--size', Math.min(rows > 1 ? 4.2 : 6.4, 80 / (n / rows * 1.12)).toFixed(2)); p.style.setProperty('--t', 0);
     // Several sentences: a line breaks between them, never inside one.
     const parts = text.match(/[^.!?]+[.!?]+/g) || [], whole = parts.length > 1 && parts.every(s => s.trim().length <= 24);

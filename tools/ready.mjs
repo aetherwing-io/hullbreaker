@@ -138,6 +138,7 @@ const OLD = [['v1.0', FOUR, (o, far) => ({ far })], ['v1.1 to v1.2', FOUR, (o, f
 const climb = (level, point) => ({ level, from: point ? { x: 100, y: 20, i: 2 } : null, cells: ['R', 'S'], score: 777, seed: 3, flags: {}, heat: 1 });
 let cases = 0;
 const saves = async () => {
+  { const r = await node(['tools/saves.mjs']); must(r.ok, r.out.trim().split('\n').slice(0, 3).join('; ').slice(0, 500)); }   // old versions, old tabs, broken storage: in Node, five seconds
   const lost = []; await alone(async () => {
   const look = async (name, order, far, s) => {
     cases++; const no = w => lost.push(`${name}: ${w}`), done = Object.keys(s.best || {}), q = await open(s), can = q.open(), gone = order.slice(0, far + 1).filter(l => ORDER.includes(l) && !can.includes(l)); if (gone.length) no(`${gone.join(', ')} can't be started any more`);

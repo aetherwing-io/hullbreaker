@@ -65,10 +65,11 @@ export class Camera {
       const next = P.corners.find(c => c.i === this.face), prev = P.corners.find(c => c.i === this.face - 1);
       // Just turned at this corner? Then a step or two back, fast or slow, is no reason to
       // swing the world round again: for CALM seconds it takes a real way back across it.
-      this.calm = Math.max(0, this.calm - dt); const fast = clamp(Math.abs(p.vx) * .16, 0, 1.9), lead = (c, on) => this.calm > 0 && c.x === this.calmX || !goesOn(run, c.x, c === next ? 1 : -1) ? -1.4 : on ? fast : -.4;
+      this.calm = Math.max(0, this.calm - dt); const fast = clamp(Math.abs(p.vx) * .16, 0, 1.9), keep = run.boss?.fightWall, lead = (c, on, dir) => keep !== undefined ? (Math.sign(keep - this.face) === dir ? 1.9 : -1.4) : this.calm > 0 && c.x === this.calmX || !goesOn(run, c.x, c === next ? 1 : -1) ? -1.4 : on ? fast : -.4;
+      // A boss that names the wall it's on (fightWall) keeps the picture there: away from it only when he's really round the corner, back to it at once.
       let way = 0;
-      if (next && p.x > next.x - lead(next, p.vx > 1)) way = 1;
-      else if (prev && p.x < prev.x + lead(prev, p.vx < -1)) way = -1;
+      if (next && p.x > next.x - lead(next, p.vx > 1, 1)) way = 1;
+      else if (prev && p.x < prev.x + lead(prev, p.vx < -1, -1)) way = -1;
       if (way) {
         const from = this.head, to = P.faceHeading(this.face + way);
         const soft = !!run.boss?.riding; this.turn = { t: 0, from, to, way, x: (way > 0 ? next : prev).x, soft }; if (!soft) this.events.push({ type: 'turnWind', x: this.turn.x, y: p.y });   // carried round, not run round: no catches, one long swing

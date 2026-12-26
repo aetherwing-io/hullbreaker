@@ -110,8 +110,9 @@ export class Hud {
     this.busy = Math.max(0, (this.busy || 0) - dt); if (!this.bad) this.later = 0;
     if (this.later > 0 && (!this.stamped && (this.later -= dt) <= 0 || !this.stamped && p.hurtT <= 0 && !run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 7) && !(run.boss && run.peril(p.x, p.y + .9, .5) > .3))) { this.later = 0; this.shout('', 'ab', ...this.cure(run)); }
     // Healthy again: gone this frame. Only unpinning it would play its entrance.
-    if ((!this.bad || run.beaten) && this.word.classList.contains('ab')) { this.word.className = 'word'; this.busy = 0; }
-    this.word.classList.toggle('stay', !!this.bad && !this.later && !run.beaten); if (this.bad && !this.later && !run.beaten && this.scheme !== this.input?.scheme) this.do(...this.act);
+    const last = run.beaten || !!run.boss && run.boss.hp < run.boss.max * .03;   // with its bar as good as empty there's nothing left to throw it at
+    if ((!this.bad || last) && this.word.classList.contains('ab')) { this.word.className = 'word'; this.busy = 0; }
+    this.word.classList.toggle('stay', !!this.bad && !this.later && !last); if (this.bad && !this.later && !last && this.scheme !== this.input?.scheme) this.do(...this.act);
     if (this.bad && !this.later && run.cells.length < 2) this.point(run);
     if (this.bad) this.show('gun', .5);                        // a dead cell stays in view until it's gone
     if (run.mutate > 0) { this.show('gun', .5); this.mut.style.setProperty('--k', clamp(run.mutate / 6, 0, 1)); }
@@ -138,7 +139,7 @@ export class Hud {
   }
   bossBar(run, dt) {
     const b = run.boss, live = b && b.max > 1 && b.hp > 0 && !b.quiet;
-    if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); this.boss.classList.remove('told'); this.named = 4.5; if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.lag = clamp(b.hp / b.max, 0, 1) || 0; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
+    if (live !== this.bossOn) { this.bossOn = live; this.boss.classList.toggle('on', !!live); this.boss.classList.remove('told'); this.named = 4.5; if (live) { this.bname.textContent = (b.name || BOSS[b.k] || b.k).toUpperCase(); this.boss.classList.toggle('acts', b.acts === 3); this.lag = clamp(b.hp / b.max, 0, 1) || 0; } else if (b && b.hp <= 0) this.boss.style.setProperty('--hp', 0); }
     if (!live) return;
     if (this.named > 0 && (this.named -= dt) <= 0) this.boss.classList.add('told');   // he knows by now who that is, and the name lies over things he has to see
     const k = clamp(b.hp / b.max, 0, 1);

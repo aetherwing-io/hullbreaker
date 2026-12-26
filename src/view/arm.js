@@ -103,6 +103,7 @@ function palm() {
 }
 // What the hands catch hold of in the fall: a bar that stands out from the cable on two struts. Lies along x, under the fingers.
 const bar = () => { const m = free(); m.tube('plate_dark', [[-2.5, 0, 0], [0, 0, 0], [2.5, 0, 0]], .34, 12, { hue: [3.2, 3.3, 3.4] }); for (const x of [-2.4, -1.75, 1.75, 2.4]) { m.at(x, 0, 0); m.lathe('bronze', [[.34, -.17], [.52, -.12], [.52, .12], [.34, .17]], 12, { axis: 'x', tint: 1.9 }); } for (const x of [-2.08, 2.08]) { m.at(x, 0, 0); m.tube('plate_dark', [[0, 0, -.15], [0, .25, -4], [0, .9, -10]], .26, 8, { hue: [2.2, 2.35, 2.5] }); m.box('plate_dark', -.26, -.42, -.6, .26, .42, -.1, .06, { tint: 2.6 }); } m.at(0, 0, 0); return m; };
+const FIST = { y: 0 };      // where the rolled-up end was drawn last
 const heat = (S, hot, t) => { const dt = Math.min(.05, Math.max(0, t - (S.ht ?? t))); S.ht = t; if (hot) { if (!(S.hk > .1)) S.hb = 1; S.hold = .24; } S.hold = Math.max(0, (S.hold || 0) - dt); S.hk = damp(S.hk || 0, S.hold ? 1 : 0, S.hold ? 30 : 4, dt || 1e-6); S.hb = (S.hb || 0) * Math.exp(-7 * dt); return lerp(S.w || 1, 1.5, S.hk) + .95 * S.hb; };
 // Its lid. An eye that's shut can't be hurt, and nobody should think so.
 const lid = () => { const m = free(); m.lathe('painted', [[.36, .5], [.33, .61], [.2, .7], [0, .73]], 14, { hue: [1.15, .62, .36] }); m.box('dark', -.31, -.028, .56, .31, .028, .735, .01); for (const x of [-.36, .36]) { m.at(x, 0, .52); m.bolt(0, 0, 0, .06); } m.at(0, 0, 0); return m; };
@@ -187,13 +188,15 @@ export class Arms {
     const at = (m, x) => (m.high ? m.y : y(x)), told = (m, r) => { for (let e = -1; e < 2; e += 2) teeth(D, m.x + e * r, at(m, m.x + e * r), m.x, at(m, m.x), m.k, t, .95); D.glow(m.x, at(m, m.x) + .1, 1 + 1.5 * m.k, AMBER, .16 + .3 * m.k, 1); };
     const m = b.tip; if (m) { const g = at(m, m.x); let h = 0; if (m.st === 'mark') { const top = m.high ? 6.2 : 8.6; h = m.left > .15 ? top + 8 * (1 - smooth(0, .38, 1.05 - m.left)) + 1.2 * smooth(.34, .16, m.left) : (top + 1.2) * (m.left / .15) ** .7; told(m, 1.9); }
       else if (m.st === 'up') h = 15 * smooth(0, 1, m.k); this.fist(m.x, g + h, t, m.st === 'down' ? Math.exp(-m.k * 9) : 0); }
+    // The last hook dies while it still hangs over him: then it lets be and swings away, behind the cable.
+    { const q = this.hang ||= { run: null, x: 0, y: 0, t: 9 }; if (q.run !== run) { q.run = run; q.t = 9; } if (m) { q.x = m.x; q.y = FIST.y; q.t = 0; } else if (q.t < 1) { q.t += dt; const u = q.t; this.fist(q.x - 5 * u - 16 * u * u, q.y - .5 * Math.sin(Math.min(1, u * 4) * Math.PI) + 20 * u * u, t, 0); } }
     if (b.reach?.st === 'mark') told(b.reach, 1.7);      // a hand on its way down
   }
   // The comb stands up where a ripple is passing.
   ruffle(i) { let k = 0; for (const q of this.waves) if (!q.left) k = Math.max(k, clamp(1.5 - Math.abs(i + .5 - q.at), 0, 1)); return k; }
   // The rolled-up end of the arm, come round from behind the cable.
   fist(x, y, t, jolt) {
-    let a = 1.75, r = 1.75, px = x + Math.cos(a) * r, py = y + 1.95 + Math.sin(a) * r, d = -.7; const sx = px, sy = py, sq = 1 - jolt * .14;
+    FIST.y = y;     let a = 1.75, r = 1.75, px = x + Math.cos(a) * r, py = y + 1.95 + Math.sin(a) * r, d = -.7; const sx = px, sy = py, sq = 1 - jolt * .14;
     for (let i = 0; i < 13; i++) { a -= .5; r *= .925; const qx = x + Math.cos(a) * r * (2 - sq), qy = y + (1.95 + Math.sin(a) * r) * sq; this.link(px, py, d, qx, qy, d, .5 * .95 ** i, i + 9, 1, jolt); px = qx; py = qy; }
     px = sx; py = sy * 1; for (let i = 0; i < 9; i++) { const u = (i + 1) / 9, qx = lerp(sx, x - 9, u * u) + .25 * Math.sin(t * 1.7 + i), qy = sy + 19 * u - 3 * u * u, qd = lerp(-.7, -9, u); this.link(qx, qy, qd, px, py, d, lerp(.52, 1, u), 8 - i, lerp(1, .5, u), jolt * .5); px = qx; py = qy; d = qd; }
   }

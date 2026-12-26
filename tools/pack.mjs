@@ -56,6 +56,12 @@ const ROADS = `(() => { const D = document.documentElement.dataset, KIND = 'cred
 const FETCH = size => `(async main => { const d = document.documentElement, put = o => document.body.append(Object.assign(document.createElement('script'), o)), now = () => performance.now(), SIZE = ${size}, roads = window.hbRoad = ${ROADS};
   const pull = (n, road) => { const s = { n: 0, road, t: now(), at: now(), log: [], stop: new AbortController() }; s.text = (async () => { const r = await roads(road, 'code.json' + (n ? '?again=' + n : ''), { signal: s.stop.signal }), parts = []; if (!r.ok) throw r.status; const b = r.body.getReader();
     for (;;) { const c = await b.read(); if (c.done) break; s.n += c.value.length; s.at = now(); s.first = s.first || s.at; parts.push(c.value); } const t = JSON.parse(await new Blob(parts).text()); d.dataset.road = road; roads.speed = s.n / Math.max(1, s.at - s.t); return t; })(); return s; };
+  // The wear on the lettering is a mask, and the style sheet asks for it by itself. If that one request fails, Safari doesn't try again, and
+  // without its mask a word isn't drawn at all: the title had no name. The page's first line asks for the same file (hbArt), so we hear of it:
+  // from then on the letters are clean, and we go and get the wear ourselves.
+  const lettering = (window.hbArt || []).map((p, i) => { const set = v => d.style.setProperty('--art' + i, v); let on = false;
+    const go = (n = 0) => roads(+d.dataset.road || 0, p.getAttribute('src'), n ? { cache: 'reload' } : {}).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => { const q = new Image(); q.src = URL.createObjectURL(b); return q.decode().then(() => set('url(' + q.src + ')')); }).catch(() => { if (n < 5) setTimeout(go, 500 * (n + 1), n + 1); });
+    const lost = () => { if (on || p.naturalWidth) return; on = true; set('linear-gradient(#000,#000)'); go(); }; if (p.complete) lost(); else p.onerror = lost; return lost; });
   let code;
   if (HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')) { d.dataset.fetching = '1';
     code = await new Promise(done => { const live = new Set(), T0 = now(), nav = performance.getEntriesByType('navigation')[0]; let begun = T0, asked = 0, k = 0, test = null, line = 0, wait = 0;
@@ -71,8 +77,8 @@ const FETCH = size => `(async main => { const d = document.documentElement, put 
       const w = setInterval(look, 200); ask(); });
     delete d.dataset.fetching; }
   if (!code) return put({ type: 'module', src: main });
-  // The first road crawls, or the server refused us? Then the pictures the style sheet asked for aren't here either.
-  if (+d.dataset.road || roads.refused) for (const m of document.querySelectorAll('style[data-art]')) m.dataset.art.split(' ').forEach((u, i) => roads(+d.dataset.road, u).then(r => r.blob()).then(b => d.style.setProperty('--art' + i, 'url(' + URL.createObjectURL(b) + ')')).catch(() => {}));
+  // The first road crawls, or the server refused us? Then what the style sheet asked for isn't here either.
+  if (+d.dataset.road || roads.refused) lettering.forEach(f => f());
   const imports = {}; for (const k in code) imports['hb/' + k] = URL.createObjectURL(new Blob([code[k], '\\n//# sourceURL=hb/' + k], { type: 'text/javascript' }));
   put({ type: 'importmap', textContent: JSON.stringify({ imports }) }); put({ type: 'module', textContent: 'import ' + JSON.stringify('hb/' + main) }); })`;
 
@@ -96,8 +102,8 @@ export function pack(old) {
   // In the page itself: the three fonts (11 KB; the game waits for them, and on a crawling road that takes seconds)
   // and the style sheets. The pictures in those get a variable each, so that another road can bring them.
   const ART = [], css = f => readFileSync(join(root, f), 'utf8').replace(/url\((art\/[^)]+\.woff)\)/g, (_, u) => `url(data:font/woff;base64,${readFileSync(join(root, u)).toString('base64')})`).replace(/url\((art\/[^)]+\.webp)\)/g, (u, f) => { if (!ART.includes(f)) ART.push(f); return `var(--art${ART.indexOf(f)},${u})`; });
-  const sheets = page.replace(/<link rel="preload" href="[^"]+\.woff"[^>]*>/g, '').replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => `<style>\n${css(f)}</style>`).replace('<style>', () => `<style data-art="${ART.join(' ')}">`);
-  site.set('index.html', Buffer.from(sheets.replace('<head>', `<head><base href="${base}">`).replace('<script type="module" src="src/main.js"></script>', () => `<script data-release="${id}">\n${FETCH(Buffer.byteLength(packed))}\n('src/main.js');\n</script>`)));
+  const sheets = page.replace(/<link rel="preload" href="[^"]+\.woff"[^>]*>/g, '').replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, f) => `<style>\n${css(f)}</style>`);
+  site.set('index.html', Buffer.from(sheets.replace('<head>', `<head><base href="${base}"><script>window.hbArt=${JSON.stringify(ART)}.map(u=>{const i=new Image();i.crossOrigin='anonymous';i.src=u;return i})</script>`).replace('<script type="module" src="src/main.js"></script>', () => `<script data-release="${id}">\n${FETCH(Buffer.byteLength(packed))}\n('src/main.js');\n</script>`)));
   if (existsSync(join(root, 'art/ui/share.jpg'))) site.set('share.jpg', readFileSync(join(root, 'art/ui/share.jpg')));
   site.set('404.html', Buffer.from('<!doctype html><meta charset="utf-8"><title>HULLBREAKER</title><meta http-equiv="refresh" content="0;url=/">'));
   site.set('release.json', Buffer.from(JSON.stringify({ id, files: all.length, bytes }) + '\n'));

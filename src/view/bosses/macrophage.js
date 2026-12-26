@@ -125,7 +125,8 @@ function draw(W, run, b, dt) {
   view.path = run.path; run.path.at(cx, b.y, 0, root.position); root.rotation.y = run.path.heading(cx);
   const inside = b.st === 'inside', still = b.st === 'choke' || b.st === 'fall', T = b.st === 'fall' ? b.stT : 0, chew = b.chew > 0 ? 1 : 0, breath = Math.sin(t * 2.2) * .5 + .5;
   root.position.y += Math.sin(t * 1.7) * .12; if (b.st === 'choke') { root.rotation.z = Math.sin(t * 31) * .02 * smooth(.6, .4, b.stT); } else root.rotation.z = Math.sin(t * .8) * .015;
-  const gape = clamp(b.gape + (chew ? Math.sin(t * 34) * .3 : 0), 0, 1.1); W.gape = gape;
+  // Chewing, slower than three times a second: the lit throat behind the mouth is a large light.
+  const gape = clamp(b.gape + (chew ? Math.sin(t * 15) * .3 : 0), 0, 1.1); W.gape = gape;
 
   // Plates flare with the mouth. Inside, it's a different place.
   for (const g of W.outer ||= root.children.filter(c => c !== W.belly)) g.visible = !inside; W.belly.visible = inside;
@@ -143,7 +144,7 @@ function draw(W, run, b, dt) {
   for (const k of W.teeth) {
     k.turn += dt * k.spin * (chew ? 1.6 : still ? .02 : .1 + (b.st === 'inhale' ? .5 : 0));
     for (let i = 0; i < k.n; i++) {
-      const a = i / k.n * TAU + k.turn, p = ring(a, k.r0, k.y), far = Math.sin(a) > .22, wave = Math.sin(t * (chew ? 26 : 2.6) + i * 1.7) * (chew ? .22 : .06);
+      const a = i / k.n * TAU + k.turn, p = ring(a, k.r0, k.y), far = Math.sin(a) > .22, wave = Math.sin(t * (chew ? 15 : 2.6) + i * 1.7) * (chew ? .22 : .06);
       const f = lerp(.16, 1.42, clamp(gape + wave, 0, 1.15));
       v1.set(-Math.cos(a) * RX, 0, -Math.sin(a) * RZ).normalize(); v2.set(0, 1, 0); v3.copy(v1).multiplyScalar(Math.cos(f)).addScaledVector(v2, Math.sin(f)); // along the blade
       v3.y += -v3.z * LEAN * .7; v3.normalize(); v2.copy(v1).multiplyScalar(-Math.sin(f)).addScaledVector(new THREE.Vector3(0, 1, 0), Math.cos(f)); v1.crossVectors(v3, v2).normalize(); v2.crossVectors(v1, v3);
@@ -190,17 +191,17 @@ function draw(W, run, b, dt) {
     o.joint.position.set(X(a.ex), Y(a.ey), ez + .5); o.joint.rotation.z = o.dir * .5; const hit = a.joint?.flash > 0 ? 1.18 : 1; o.joint.scale.setScalar(a.joint ? hit : .01); if (a.joint?.flash > 0 && !inside) D.glow(a.ex, a.ey, 1.7, G2, .4, .4);
     // Dark, until it's about to strike. Then the whole forearm heats up, elbow to claw.
     a.hot = damp(a.hot || 0, ['wind', 'swipe', 'reach', 'clamp', 'pry'].includes(a.st) ? 1 : 0, a.st === 'spent' ? 5 : 9, dt);
-    if (a.hot > .04 && !inside) { const q = a.hot * (.8 + .2 * Math.sin(t * 34)); D.glow(a.x, a.y, 2.5, HEAT, .55 * q, .9); D.glow(a.ex, a.ey, 1.7, HEAT, .4 * q, .5); for (let j = 1; j < 8; j++) { const w = j / 8, m = 1 - w; D.glow(m * m * a.ex + 2 * m * w * lerp(a.ex, a.x, .4) + w * w * a.x, m * m * a.ey + 2 * m * w * (lerp(a.ey, a.y, .4) + .7) + w * w * a.y, 1.15, HEAT, .34 * q, .8); } }
+    if (a.hot > .04 && !inside) { const q = a.hot * (.8 + .2 * Math.sin(t * 15)); D.glow(a.x, a.y, 2.5, HEAT, .55 * q, .9); D.glow(a.ex, a.ey, 1.7, HEAT, .4 * q, .5); for (let j = 1; j < 8; j++) { const w = j / 8, m = 1 - w; D.glow(m * m * a.ex + 2 * m * w * lerp(a.ex, a.x, .4) + w * w * a.x, m * m * a.ey + 2 * m * w * (lerp(a.ey, a.y, .4) + .7) + w * w * a.y, 1.15, HEAT, .34 * q, .8); } }
     // Tells. The line it's about to take; the ledge it's about to have.
-    if (a.st === 'wind') { const k = smooth(.1, .5, a.t), lock = a.t > .55, x1 = b.cx - a.side * 8.4, w = lock ? .24 : .09; D.beam(a.x, a.y, x1, a.y, w, HEAT, k * (lock ? .65 + .35 * Math.sin(t * 50) : .4), .5, 1); }   // 1: orange right through. Burning white at the core it looked like a floor
+    if (a.st === 'wind') { const k = smooth(.1, .5, a.t), lock = a.t > .55, x1 = b.cx - a.side * 8.4, w = lock ? .24 : .09; D.beam(a.x, a.y, x1, a.y, w, HEAT, k * (lock ? .65 + .35 * Math.sin(t * 15) : .4), .5, 1); }   // 1: orange right through. Burning white at the core it looked like a floor
     if (a.st === 'swipe') for (let q = 0; q < 3; q++) D.streak(a.x + a.side * (4 + q), a.y + (q - 1) * .7, a.x, a.y + (q - 1) * .5, .05, .34, HEAT, .7, .7, 1);
-    if (a.st === 'reach' && a.f) { const f = a.f, k = .5 + .5 * Math.sin(t * 26); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .2, HEAT, .4 + k * .4, 1.5, 1); if (Math.random() < .4) fx.smoke(R(f.x0, f.x1), f.y0 - .4, 1, DUST, .4, { vy: -2, w: .22, op: .5, life: .6, d: 1 }); }
+    if (a.st === 'reach' && a.f) { const f = a.f, k = .5 + .5 * Math.sin(t * 15); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .2, HEAT, .4 + k * .4, 1.5, 1); if (Math.random() < .4) fx.smoke(R(f.x0, f.x1), f.y0 - .4, 1, DUST, .4, { vy: -2, w: .22, op: .5, life: .6, d: 1 }); }
     if (limp && Math.random() < .2) fx.burst(a.ex, a.ey, 2, [2.4, 1.5, .4], 6, { life: .3 });
   });
   W.bones.done(n);
 
   if (W.gulp && (W.gulp.t -= dt) > 0) { const k = W.gulp.t / .55, h = 13 * Math.min(1, (1 - k) * 5), w = 2.6 * k * k; D.beam(W.gulp.x, b.y - 3, W.gulp.x, b.y + h, w, COOL, k, .5); D.beam(W.gulp.x, b.y - 3, W.gulp.x, b.y + h * .8, w * .3, [1.6, 2.4, 2.5], k * .7, .6); }
-  b.cans.forEach((c, i) => { const o = W.cans[i] ||= W.can(); o.g.visible = o.chain.visible = c.st !== 'gone' && !inside; if (c.st === 'gone') return; const sw = Math.sin(t * 1.3 + i) * .07 + (c.hit || 0) * Math.sin(t * 40) * .1; o.g.position.set(c.x - cx + (c.st === 'hang' ? sw * 6 * .3 : 0), c.y - b.y - by, 0); o.g.rotation.z = c.st === 'hang' ? sw : c.rot; o.chain.visible = c.st === 'hang' && !inside; o.chain.position.set(c.x - cx, (c.to ? c.y : c.y0) - b.y - by, 0); D.glow(c.x, c.y, 1.5 + (c.hit || 0), COOL, .28 + .14 * Math.sin(t * 6 + i) + (c.hit || 0) * .4, .7); if (c.shake && c.st !== 'gone') { D.beam(c.x, c.y - 1, c.x, b.y - 1, .05, COOL, .28 + .2 * Math.sin(t * 30), .4); D.sprite(2, c.x, c.y, 1.7 + .15 * Math.sin(t * 20), COOL, .8, .8, 0, .9); if (c.st === 'hang' && Math.random() < .5) fx.burst(c.x, c.y + 1, 3, [3, 2.6, 2], 7, { life: .3 }); } if (c.st === 'fall' && Math.random() < .7) fx.smoke(c.x, c.y + .8, 1, [.3, .2, .14], .5, { w: .3, op: .5, life: .6 }); });
+  b.cans.forEach((c, i) => { const o = W.cans[i] ||= W.can(); o.g.visible = o.chain.visible = c.st !== 'gone' && !inside; if (c.st === 'gone') return; const sw = Math.sin(t * 1.3 + i) * .07 + (c.hit || 0) * Math.sin(t * 40) * .1; o.g.position.set(c.x - cx + (c.st === 'hang' ? sw * 6 * .3 : 0), c.y - b.y - by, 0); o.g.rotation.z = c.st === 'hang' ? sw : c.rot; o.chain.visible = c.st === 'hang' && !inside; o.chain.position.set(c.x - cx, (c.to ? c.y : c.y0) - b.y - by, 0); D.glow(c.x, c.y, 1.5 + (c.hit || 0), COOL, .28 + .14 * Math.sin(t * 6 + i) + (c.hit || 0) * .4, .7); if (c.shake && c.st !== 'gone') { D.beam(c.x, c.y - 1, c.x, b.y - 1, .05, COOL, .28 + .2 * Math.sin(t * 15), .4); D.sprite(2, c.x, c.y, 1.7 + .15 * Math.sin(t * 20), COOL, .8, .8, 0, .9); if (c.st === 'hang' && Math.random() < .5) fx.burst(c.x, c.y + 1, 3, [3, 2.6, 2], 7, { life: .3 }); } if (c.st === 'fall' && Math.random() < .7) fx.smoke(c.x, c.y + .8, 1, [.3, .2, .14], .5, { w: .3, op: .5, life: .6 }); });
   let k = 0; for (const s of run.bolts) if (s.k === 'scrap' && k < 26) { const z = scrapZ(s); m4.makeRotationZ(s.spin || 0).scale(v4.set(1.05, 1.05, 1.05)).setPosition(s.x - cx, s.y - b.y - by, z); W.scrap.set(k++, m4); } W.scrap.done(k);
   k = 0; for (const s of run.bolts) if (s.k === 'scrap' && k < W.marks.length) { const q = W.marks[k++], u = clamp(s.t / s.fly, 0, 1); q.visible = true; q.position.set(s.tx - cx, s.ty + .07 - b.y - by, -.7); q.rotation.set(-PI / 2, 0, 0); q.scale.set(2.7, 3.6, 1); q.material.uniforms.k.value = u; } for (; k < W.marks.length; k++) W.marks[k].visible = !W.warm;
 
@@ -285,7 +286,8 @@ when('mawTop', (v, e, run, fx, cam) => { cam.shake(1); cam.kick = 1; for (let i 
 // The hatch. Everything we have.
 when('mawSlam', (v, e, run, fx, cam) => {
   cam.shake(1); cam.kick = 1.6; const W = [1.5, 1.4, 1.25];
-  for (const s of [-1, 1]) fx.flash(fx.at(e.x + s * 10.5, e.y + .4, 2), 7, W, .12); fx.light(fx.at(e.x, e.y + 3, 3), W, 300, 40, .4);   // bright at both jaws of the hatch: the neck between them has to be seen fx.ring(fx.at(e.x, e.y + 1, 1), 1, 24, W, .5); fx.ring(fx.at(e.x, e.y + 1, 1), .5, 15, G1, .7);
+  // Bright at both jaws of the hatch: the neck between them has to be seen. So no rings across it.
+  for (const s of [-1, 1]) fx.flash(fx.at(e.x + s * 10.5, e.y + .4, 2), 7, W, .12); fx.light(fx.at(e.x, e.y + 3, 3), W, 300, 40, .4);
   for (let i = 0; i < 13; i++) { const x = e.x - 12 + i * 2; fx.boom(x, e.y + R(0, 2), R(1.1, 1.9), i % 3 ? [.6, 1.4, .15] : W, { chunks: 16 }); fx.chunks(x, e.y + 1.5, 9, 21, .42); }
   for (let i = 0; i < 90; i++) fx.puff(fx.at(e.x + R(-11, 11), e.y + 1, R(-6, 2)), fx.dir(e.x, R(-9, 9), R(8, 27)), i % 3 ? [.4, .62, .12] : STEAM, 1.1, .7, 2.2, .6);
   fx.burst(e.x, e.y + 1, 120, G1, 34, { a: PI / 2, arc: 1.2, life: 1, w: .1 }); fx.burst(e.x - 6, e.y + 1, 50, RUST, 28, { a: PI * .75, arc: .5, life: .8 }); fx.burst(e.x + 6, e.y + 1, 50, RUST, 28, { a: PI * .25, arc: .5, life: .8 });

@@ -31,7 +31,7 @@ export function stepDirector(run, dt) {
   }
   for (const q of d.pending) { q.t -= dt; if (q.t <= 0) { q.gone = true; bring(run, () => run.addFoe(q.k, q.x, q.y, q.o)); } }
   if (d.pending.length) d.pending = d.pending.filter(q => !q.gone);
-  for (const q of d.items) if (!q.done && Math.abs(q.x - p.x) < 26 && Math.abs(q.y - p.y) < 20) {
+  for (const q of d.items) if (!q.done && Math.abs(q.x - p.x) < 26 && Math.abs(q.y - p.y) < 20 && (!q.after || run.flags[q.after] && !run.duel)) {   // after: not in plain sight behind a door that's still shut
     q.done = true;
     const c = dropCell(run, q.x, q.y, q.el || '?', { cap: true });
     if (q.heal) c.heal = q.heal; if (q.keep) c.keep = true; if (q.come) c.come = true;   // shots go through it: it's still the same one when he gets there

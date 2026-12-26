@@ -21,6 +21,8 @@ BOSS_VIEWS.face = { make: () => ({ front: 15, update() {}, dispose() {} }) };   
 const R = HEAD.R, D0 = -12, DEEP = 3.6, rnd = (a, b) => a + (b - a) * Math.random();
 const PALE = [1.12, 1.08, .98], AMBER = [3, 1.5, .4], FIRE = [3, .95, .2], TEAR = [1.1, 2.1, 2.3];
 let V3 = null;   // the one that's on
+// How fast a warning may pulse: 2.4 times a second. More than three large flashes a second can hurt people with photosensitive epilepsy.
+const PULSE = 15;
 const ASLEEP = { lid: 1, gx: 0, gy: -.45, pupil: .2, clamps: [true, true, true], shake: 0, flinch: 0 };
 
 export class FaceView {
@@ -230,7 +232,7 @@ export class FaceView {
     this.ways.forEach((w, i) => this.lead(run, w, i === 2 ? run.flags.still && run.p.y < HEAD.crown + 2 && run.p.x < run.level.head[3] + 6 : F && F.stage === i + 1 && F.opened, t, dt, D, fx)); this.guide(run, F, dt, cam);
     const j = F && run.boss ? F.jaw.k : 0; this.teeth.g.position.y = this.teeth.y - j * 3.35 + .06 * Math.sin(t * 1.1) + (F?.jaw.st === 'warn' ? Math.sin(t * 60) * .07 : 0);
     if (F?.jaw.st === 'warn' && run.boss) { // the bite, told in the colour of every blow: a band as wide as it hits, closing
-      const k = clamp(F.jaw.t / .78, 0, 1), a = (.35 + .6 * k) * (.75 + .25 * Math.sin(t * 34)), c = [2.6, .74, .07], x0 = run.level.head[0] + 15, x1 = x0 + 14, lo = HEAD.lip + 1.9, hi = lerp(HEAD.lip + 5.2, HEAD.lip + 2.5, k * k);
+      const k = clamp(F.jaw.t / .78, 0, 1), a = (.35 + .6 * k) * (.75 + .25 * Math.sin(t * PULSE)), c = [2.6, .74, .07], x0 = run.level.head[0] + 15, x1 = x0 + 14, lo = HEAD.lip + 1.9, hi = lerp(HEAD.lip + 5.2, HEAD.lip + 2.5, k * k);
       D.beam(x0, (lo + hi) / 2, x1, (lo + hi) / 2, (hi - lo) / 2, c, a * .16, 1.2, 1); for (const y of [lo, hi]) { D.beam(x0, y, x1, y, .4, c, a * .3, 1.25, 1); D.beam(x0, y, x1, y, .09, c, a * 1.3, 1.3, 1); }
     }
     { const k = saying(V.t) || 0; this.word = damp(this.word || 0, k, 10, dt); this.ember.value = 1.25 + .2 * Math.sin(t * 1.5) + .7 * this.word; }
@@ -244,25 +246,29 @@ export class FaceView {
     const m = b.beam, e = b.eyes[b.stage - 1], last = b.stage === 3;
     if (m && b.st === 'gazeWarn') {
       const k = Math.min(1, b.stT / .95), c = Math.cos(m.a), s = Math.sin(m.a), x = e.x + e.gx * 4.9, y = e.y + e.gy * 4.9;
-      D.beam(x, y, x + c * 34 * k, y + s * 34 * k, .06 + .07 * k, FIRE, .3 + .5 * k * (.6 + .4 * Math.sin(t * 40)), 0, 1); D.glow(x, y, 1 + 1.4 * k, [2, .7, .15], .25 + .4 * k, -.6);
+      D.beam(x, y, x + c * 34 * k, y + s * 34 * k, .06 + .07 * k, FIRE, .3 + .5 * k * (.6 + .4 * Math.sin(t * PULSE)), 0, 1); D.glow(x, y, 1 + 1.4 * k, [2, .7, .15], .25 + .4 * k, -.6);
       for (let i = 0; i < 2; i++) { const a = rnd(0, 6.28), r = rnd(5, 9) * (1 - k * .4); D.streak(x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a) * r * .5, y + Math.sin(a) * r * .5, .02, .06, FIRE, .7 * k, -.4); }
     } else if (m && b.st === 'gaze') {
-      const w = .9 + .12 * Math.sin(t * 70);
+      const w = .95 + .04 * Math.sin(t * 70);
       D.beam(m.x, m.y, m.hx, m.hy, 1.6 * w, [1.5, .36, .04], .5, 0, 1); D.beam(m.x, m.y, m.hx, m.hy, .7 * w, [2.2, .6, .06], 1, .1, 1); D.beam(m.x, m.y, m.hx, m.hy, .16, [2.4, 1.3, .3], .8, .2, 1);
       D.glow(m.x, m.y, 5.5, [2.2, .8, .2], .8, -.4); D.sprite(STAR, m.hx, m.hy, 2.6 + .5 * Math.sin(t * 90), [3, 1.4, .4], .9, .5, t * 9);
       fx.burst(m.hx, m.hy, 3, FIRE, 15, { a: m.a + Math.PI, arc: 1.2, life: .3 }); if (Math.random() < .5) fx.smoke(m.hx, m.hy, 1, [.12, .1, .1], 2, { w: .5, op: .5, vy: 2 });
       fx.light(fx.at(m.hx, m.hy, 1), FIRE, 60, 15, .06);
     }
     // Clamps say where to shoot. So does an open eye.
+    // Until somebody has touched one they call: every seven seconds, and much sooner for someone who shoots and hits nothing that matters.
+    if (b.stage === 1 && b.t > .6 && b.eyes[0].clamps.every(Boolean) && t - (this.lampHit ?? -9) > 5) {
+      this.vain = Math.max(0, (this.vain || 0) + (run.gun.firing ? dt : -dt * .5)); this.call = this.call === undefined ? 0 : this.call + dt; if (this.call > (this.vain > 1.2 ? 2.4 : 7)) this.call = 0;
+    } else { this.call = undefined; this.vain = 0; }
     for (const f of b.parts) {
       if (f.dead || f.ghost) continue;
       const x = f.x, y = f.y + f.r, hot = f.flash > 0 ? 2.2 : 1, pulse = .75 + .25 * Math.sin(t * 6 + f.id);
       if (f.clamp !== undefined) {
         // A shot into the eye while they still hold it: they light up, they're first. And one that stands in the line of its stare shakes.
         if (f.flash > 0 && !(f.sear > 0)) this.lampHit = t; const ask = t - (this.lampHit ?? -9) < .6 ? 0 : clamp((e.stung || 0) * 2, 0, 1), dx = x - (e.x + e.gx * 4.9), dy = y - (e.y + e.gy * 4.9), doom = m && Math.abs(angDiff(m.a0, Math.atan2(dy, dx))) < m.arc + .1 && (b.st === 'gazeWarn' || b.st === 'gaze') ? 1 : 0, near = doom * clamp(1 - Math.abs(angDiff(m?.a ?? 0, Math.atan2(dy, dx))) / .8, 0, 1), eyed = clamp((f.eyed || 0) * 3, 0, 1), j = doom * .14 + near * .2, X = x + rnd(-j, j), Y = y + rnd(-j, j);
-        D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom + 2.6 * near + 1.2 * eyed, doom ? FIRE : AMBER, (.5 + .5 * ask + .4 * eyed) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .9 * near + .6 * eyed * Math.abs(Math.sin(t * 13)) + .12 * Math.sin(t * 6) + .8 * ask * Math.abs(Math.sin(t * 9)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
+        D.glow(X, Y, 1.9 + 1.4 * ask + .8 * doom + 2.6 * near + 1.2 * eyed, doom ? FIRE : AMBER, (.5 + .5 * ask + .4 * eyed) * pulse * hot, .4); D.sprite(RING, X, Y, 1.7 + .9 * near + .6 * eyed * Math.abs(Math.sin(t * PULSE / 2)) + .12 * Math.sin(t * 6) + .8 * ask * Math.abs(Math.sin(t * 9)), doom ? FIRE : AMBER, (.5 + .4 * ask + .3 * doom) * hot, .5, 0, .8);
         // As long as nobody has touched one, they flare up one after the other: when it wakes, and every few seconds. They aren't there for decoration.
-        if (b.stage === 1 && e.clamps.every(Boolean) && t - (this.lampHit ?? -9) > 5) { const u = ((b.t - .6) % 7 - f.clamp * .3) / .8; if (b.t > .6 && u > 0 && u < 1) { D.sprite(RING, X, Y, 1.8 + 4.2 * u ** .6, AMBER, 1.2 * (1 - u), .5, 0, .8); D.glow(X, Y, 3.8, AMBER, 1.1 * (1 - u) ** 2, .45); } }
+        if (this.call !== undefined) { const u = (this.call - f.clamp * .3) / .8; if (u > 0 && u < 1) { D.sprite(RING, X, Y, 1.8 + 4.2 * u ** .6, AMBER, 1.2 * (1 - u), .5, 0, .8); D.glow(X, Y, 3.8, AMBER, 1.1 * (1 - u) ** 2, .45); } }
         // Shot at the eye too early: from where it bounced off, light runs to every lamp that still guards it.
         if (ask > 0) { const n = Math.hypot(dx, dy) || 1, u = 1 - ask; for (let i = 0; i < 3; i++) { const a = clamp(u * 1.5 - i * .12, 0, 1); D.streak(x - dx * (1 - a), y - dy * (1 - a), x - dx * (1 - a) - dx / n * 1.6, y - dy * (1 - a) - dy / n * 1.6, .16, .03, AMBER, ask, .6, 1); } }
         if (f.sear > 0) { fx.burst(x, y, 4, FIRE, 16, { life: .4 }); fx.smoke(x, y, 1, [.1, .08, .07], 2, { w: .6, op: .6, vy: 3 }); }
@@ -286,7 +292,7 @@ export class FaceView {
         fx.spark(fx.at(x, y, rnd(-.6, 1)), fx.dir(x, Math.cos(a) * 80, Math.sin(a) * 80, 0), [1.7 * k, .7 * k, .2 * k], .17, .06 * k, 0, 2);
       }
       // Which floor it's going to sweep. Get off it.
-      if (!out) { const k = smooth(0, .9, b.stT) * (.65 + .35 * Math.sin(t * 28)); for (const f of run.T.floors) if (f.live && Math.abs(f.y0 - HEAD.lip) < .3 && f.x1 > w.x - 26 && f.x0 < w.x + 26) D.beam(f.x0, f.y0 + .06, f.x1, f.y0 + .06, .16, FIRE, k, 1.2, 1); }
+      if (!out) { const k = smooth(0, .9, b.stT) * (.65 + .35 * Math.sin(t * PULSE)); for (const f of run.T.floors) if (f.live && Math.abs(f.y0 - HEAD.lip) < .3 && f.x1 > w.x - 26 && f.x0 < w.x + 26) D.beam(f.x0, f.y0 + .06, f.x1, f.y0 + .06, .16, FIRE, k, 1.2, 1); }
       if (dt > 0) for (let i = 0; i < (out ? 5 : 3); i++) {
         const q = from(), l = out ? 3.2 : 2; D.streak(q.x + q.c * l, q.y + q.s * l, q.x, q.y, .02, .07, [1.7, .7, .18], .35, rnd(-1, 1), 1);
         if (out && Math.random() < 36 * dt) fx.ember(fx.at(w.x, w.y, 0), fx.dir(w.x, q.c * q.v * 1.4, q.s * q.v * 1.4, 0), FIRE, .8, .07);
@@ -294,7 +300,7 @@ export class FaceView {
     }
     // A landing about to give way says so: its edge glows, more and more, and crumbs fall.
     for (const f of this.perches ||= run.T.floors.filter(f => f.perch)) if (f.live && f.loose < 60 && f.wear > f.loose - 1.6) {
-      const k = clamp((f.wear - f.loose + 1.6) / 1.6, 0, 1), a = (.3 + .7 * k) * (.6 + .4 * Math.sin(t * 24));
+      const k = clamp((f.wear - f.loose + 1.6) / 1.6, 0, 1), a = (.3 + .7 * k) * (.6 + .4 * Math.sin(t * PULSE));
       D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, .74, .07], a * .35, 1.2, 1); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .1, [2.6, .74, .07], a * 1.2, 1.25, 1);
       if (Math.random() < 26 * dt * k) fx.chunks(rnd(f.x0, f.x1), f.y0 - .3, 1, 3, .16);
     }
@@ -317,7 +323,7 @@ export class FaceView {
         const k = clamp(1 + q.t, 0, 1), full = smooth(0, .75, k), go = smooth(.82, 1, k), shy = Math.sin(t * 41 + q.x) * .07 * smooth(.35, .9, k), rad = .18 + .86 * full, sill = from(q) ? 0 : .4;   // out of the brow it comes from under the girder, not in front of it
         hang(q.x + shy, q.y1 - sill - rad * (.35 + .55 * full + .7 * go), rad * (1 - .14 * go), 1 + .16 * full + .42 * go, .25 + .6 * full);
         pour(q.x, q.y1, lerp(q.y1, q.y0, smooth(.1, .8, k)), .16, .55, .2, 0, 1); D.glow(q.x, q.y1 - rad, 1 + 1.2 * k, TEAR, .1 + .14 * k, .2);
-        for (const f of decks(q.x, q.y0, q.y1)) { const a = k * (.6 + .4 * Math.sin(t * 30)), x0 = Math.max(f.x0, q.x - 1.1), x1 = Math.min(f.x1, q.x + 1.1); D.beam(x0, f.y0 + .06, x1, f.y0 + .06, .16, FIRE, a, 1.2, 1); }
+        for (const f of decks(q.x, q.y0, q.y1)) { const a = k * (.6 + .4 * Math.sin(t * PULSE)), x0 = Math.max(f.x0, q.x - 1.1), x1 = Math.min(f.x1, q.x + 1.1); D.beam(x0, f.y0 + .06, x1, f.y0 + .06, .16, FIRE, a, 1.2, 1); }
         continue;
       }
       const h = Math.max(q.y0, q.head - 3.2 * (1 - smooth(0, .25, q.t))), u = q.tail; if (!q.ran) { q.ran = true; WET.push({ x: q.x, y0: q.y0, y1: q.y1, t: 0, q }); } if (u <= h) continue;
@@ -389,12 +395,12 @@ export class FaceView {
         f.a.rotation.z = c * .5; f.b.rotation.z = -c * 1.1; f.c.rotation.z = -c * 1.0; return; }
       const s = gap * (f.inner ? .17 : .2), z = gap * (f.inner ? 1.5 : 1.7) - cov * (1 - gap) * (f.inner ? .25 : .7); f.a.rotation.y = f.y0 - f.out * s; f.a.position.z = f.z0 + f.out * z; } f.a.rotation.z = c * .5 - open * .12 + tuck * .45; f.b.rotation.z = -c * 1.1 + open * .05 - tuck * 1.75; f.c.rotation.z = -c * 1.0 + open * .1 - tuck * 1.3; return; } f.a.rotation.x = -c * .55 + open * .1; f.b.rotation.x = c * 1.3 - open * .05; f.c.rotation.x = c * 1.2 - open * .12; });
     if (h.st === 'press' && !h.fell) for (const f of h.ls) { // which ledges are going, and how soon
-      const k = clamp(h.t / 1.8, 0, 1), a = (.25 + .6 * k) * (.7 + .3 * Math.sin(t * (8 + 14 * k)));
+      const k = clamp(h.t / 1.8, 0, 1), a = (.25 + .6 * k) * (.7 + .3 * Math.sin(t * PULSE));
       D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .5, [2.6, .74, .07], a * .3, .8, 1); D.beam(f.x0, f.y0 + .04, f.x1, f.y0 + .04, .09, [2.6, .74, .07], a, .9, 1);
       if (Math.random() < .5) fx.smoke(rnd(f.x0, f.x1), f.y0 - .5, 1, [.5, .46, .42], 1.2, { w: .35, op: .4, life: .7, vy: -2 });
     }
     if (h.st === 'warn') { // where the claws will go
-      const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * 34)), c = [2.6, .74, .07];
+      const k = clamp(h.t / W, 0, 1), a = .16 + .5 * k * (.6 + .4 * Math.sin(t * PULSE)), c = [2.6, .74, .07];
       if (side) { D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .9, c, a * .3, .1, 1); D.beam(h.xa, h.sy, lerp(h.xa, h.xb, k), h.sy, .09, c, a * 1.3, .3, 1); }
       else for (const q of h.on.map(i => FINGERS[i])) { D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), 1.2, c, a * .3, 1.2, 1); D.beam(h.x + q, h.y0, h.x + q, lerp(h.y0, h.y1, k), .1, c, a * 1.4, 1.25, 1); if (b.stage === 3) { const y = h.y1 + .34, w = .25 + .5 * k; D.beam(h.x + q - w, y, h.x + q + w, y, .16, c, .4 + a, 1.2, 1); } }
     }

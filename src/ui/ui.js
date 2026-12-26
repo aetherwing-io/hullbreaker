@@ -40,7 +40,7 @@ export class Ui {
     this.cards = new Cards($('#card'), $('#cut'), sound); this.attract = new Attract(view); this.ridge = new Ridge($('#title'), by => { if (this.state === 'title') this.other(by); }); $('#title').addEventListener('click', () => this.fold()); this.settle(); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => this.settle());
     this.menu = new Menu($('#title .menu'), sound); this.menu.side = by => this.other(by); view.onFlash = x => { if (this.state === 'title') sound.flash?.(x); }; this.sheetMenu = new Menu($('#pause .menu'), sound);
     this.scheme = null; this.state = 'boot'; this.dead = 0;
-    const size = () => { this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize); }; size(); addEventListener('resize', size);
+    const size = () => { this.rem = parseFloat(getComputedStyle(document.documentElement).fontSize); }; size(); addEventListener('resize', () => { size(); if (this.state === 'title') { this.sentence(); this.fits(); } });
     this.touch = input.touch = new Touch($('#touch'), input); this.touch.game = game; this.arrange = new Arrange(this.touch, sound); body.classList.toggle('tablet', TABLET);
     // Turned upright, or squeezed into a narrow window: nothing goes on without you.
     const upright = matchMedia('(max-aspect-ratio:17/20) and (pointer:coarse)'), turn = () => { $('#turn b').textContent = /^land/.test(screen.orientation?.type || '') ? 'MAKE THIS WINDOW WIDER' : 'TURN IT SIDEWAYS'; if (upright.matches) game.pause(true); }; upright.addEventListener?.('change', turn); addEventListener('resize', turn); setTimeout(turn);
@@ -57,7 +57,12 @@ export class Ui {
     $('#title').addEventListener('click', e => { if (this.state === 'title' && this.first() && !e.target.closest('.row')) this.menu.rows[0].go(); });
     $('#done').addEventListener('click', () => this.next?.());
     $('#turn').innerHTML = '<svg viewBox="0 0 80 80"><path d="M26 8h28l4 4v56l-4 4H26l-4-4V12z"/></svg><b>TURN IT SIDEWAYS</b>';
-    sound.mix?.({ sfx: save.set.sfx, music: save.set.music, voice: save.set.voice });
+    const mix = () => sound.mix?.({ sfx: save.set.sfx, music: save.set.music, voice: save.set.voice }); mix();
+    // Another tab has written (save.look). The title shows it, and if the titan has been beaten there, it's another title.
+    save.changed = () => {
+      if (this.state === 'boot') return; mix(); this.settle(); if (this.state !== 'title' || $('#title .trip')) return;
+      if (this.dawn !== !!this.game.run.dawn) this.game.title(); else { this.pick = Math.min(save.here, this.game.order.length - 1); this.titleRows(this.menu.i); }
+    };
     this.set('boot');
   }
   // The script is a few KB; wait for it, but never let it hold up the game.
@@ -91,11 +96,18 @@ export class Ui {
   other(by) { if (!this.wanted()) return; if ($('#title .trip')) { this.fold(); return; } if (this.ridge.turn(by)) { this.game.sound.ui?.('move'); this.titleRows(0); } }
   // The page behind it (view/pages.js), and the names at its foot: the one he's on, and who stands left and right of it.
   who(b) {
-    const { view, sound } = this.game, L = this.ridge.list, n = this.ridge.at; view.page = n; sound.page?.(this.game.run?.dawn ? b.id : null); this.past(this.fallen && b.id === TITAN); $('#title .tag').classList.toggle('hush', !b.levels.length);
+    const { view, sound } = this.game, L = this.ridge.list, n = this.ridge.at; view.page = n; sound.page?.(this.game.run?.dawn ? b.id : null); this.past(this.fallen && b.id === TITAN); $('#title .tag').classList.toggle('hush', !b.levels.length); this.sentence();
     let e = $('#title .ridge'); if (L.length < 2) { e?.remove(); return; }
     if (!e) { e = el('ridge'); $('#title').append(e); e.addEventListener('click', ev => { const q = ev.target.closest('[data-by]'); if (!q) return; ev.stopPropagation(); this.other(+q.dataset.by); }); }
     const side = (q, by) => (q ? `<button type="button" tabindex="-1" data-by="${by}">${by < 0 ? `<i>${q.name}</i>${turn(-90)}` : `${turn(90)}<i>${q.name}</i>`}</button>` : '<span></span>');
     e.innerHTML = side(L[n - 1], -1) + `<b>${b.name}</b>` + side(L[n + 1], 1);
+  }
+  // Where the sentence under the name ends, as parts of the screen, y from below: the picture makes room for it.
+  sentence() { const q = $('#title .tag').getBoundingClientRect(); this.game.view.sentence = { x: q.right / innerWidth, y: 1 - (q.top + q.bottom) / 2 / innerHeight, h: 1.15 * q.height / innerHeight }; }
+  // The line of controls gives way where a small screen has no room for it, under the last row or beside the monsters' names: whoever has so much to choose from knows the controls.
+  fits() {
+    const k = $('#title .keys'), q = k.getBoundingClientRect(), last = this.menu.root.querySelector('.row:last-child .lab')?.getBoundingClientRect(), names = $('#title .ridge')?.getBoundingClientRect();
+    k.classList.toggle('off', this.state === 'title' && (!!last && last.bottom + 5 > q.top && last.left < q.right || !!names && names.left < q.right + 8 && names.top < q.bottom));
   }
   // Another monster than the titan: go on where he was, or begin.
   beastRows(b) {
@@ -231,7 +243,7 @@ export class Ui {
     const { input, view, mode } = this.game;
     if (input.scheme !== this.scheme || input.padKind !== this.padKind) this.dress();
     const last = this.stage(run);
-    this.body.classList.toggle('ending', !!run?.ending); this.voice.frame(run, dt); this.cards.frame(dt);
+    this.body.classList.toggle('ending', !!run?.ending || run?.level.sink?.dark > 0); this.voice.frame(run, dt); this.cards.frame(dt);
     if (!run || this.state !== 'play') return;
     const t = this.tally; if (run.chainT > 0 && run.chain > t.chain) t.chain = run.chain; if (run.boss) { t.tries ||= 1; if ((t.boss ||= run.boss.k) !== run.boss.k) t.two = true; }   // how often he's been at the boss, and whether it's always the same one
     const L = this.voice.line; this.hud.stamped = !!this.flag; this.hud.said = L?.el.classList.contains('high') ? L.box : null;
@@ -255,7 +267,7 @@ export class Ui {
   // Every key on screen follows whatever was touched last.
   dress() {
     const { input } = this.game; this.scheme = input.scheme; this.padKind = input.padKind; this.body.dataset.scheme = input.scheme;
-    $('#title .keys').innerHTML = line(input); $('#pause').classList.toggle('book', !!this.up); $('#pause .how').innerHTML = !this.up ? picture(input) : this.fresh ? news(input) : moves(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
+    $('#title .keys').innerHTML = line(input); this.fits(); $('#pause').classList.toggle('book', !!this.up); $('#pause .how').innerHTML = !this.up ? picture(input) : this.fresh ? news(input) : moves(input); this.body.querySelectorAll('.okkey').forEach(e => { e.innerHTML = glyph(input, 'ok') || press(input); });
     $('#pause .menu').classList.toggle('touch', input.scheme === 'touch');
   }
 
@@ -277,7 +289,7 @@ export class Ui {
   anchored(run) { const c = run.checkpoint, s = run.level.start || {}; return c.i >= 0 || c.x !== s.x || c.y !== s.y; }
   settings() {
     const { sound, input } = this.game, S = save.set, bar = k => ({ get: () => S[k], set: v => { S[k] = v; save.put(); sound.mix?.({ [k]: v }); } });
-    const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.taught = {}; save.put(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
+    const hints = { label: 'SHOW HINTS AGAIN', go: () => { save.forget(); this.teach.again(); hints.el.querySelector('.lab').textContent = 'HINTS ARE BACK'; } };
     return [{ label: 'SOUND', gap: true, bar: bar('sfx') }, { label: 'MUSIC', bar: bar('music') }, { label: 'VOICE', bar: bar('voice') },
       { label: 'CAMERA', flag: { words: ['NORMAL', 'CALM'], get: calm, set: v => { S.calm = v; save.put(); this.settle(); } } }, { label: 'CONTROLS', go: () => this.controls() }, hints, ...(this.game.mark?.rows() || [])];
   }

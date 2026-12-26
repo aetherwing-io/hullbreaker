@@ -1,5 +1,5 @@
 // A floor carries, whatever happens on it. No browser: every end of every floor from both sides, a slow walk over every joint,
-// everything that moves or tips while something bites, down and jump together, every ladder up with W alone and down with S alone.
+// everything that moves or tips while something bites, down and jump together, every ladder up with W alone and down with S alone, every wall that ends right under a deck.
 // What's known and waits for its repair stands in OPEN with its backlog number. Ends with 1 if there is anything else.
 //   node tools/floors.mjs [level,level] [--v] [--prove] [--few]      --few: only every fourth bite where there are very many (tools/check.mjs)
 //   --prove: lets one floor of each level sag by three metres, and has to notice
@@ -34,6 +34,10 @@ for (const id of list) { const t0 = performance.now(), say = new Map(), tell = (
   // In SHOCK the whole road moves, and no floor says so.
   r = make(); const move = r.T.floors.filter(f => f.live && !f.loose && (f.mv || f.driven || f.arm || id === 'shock')); const part = FEW && move.length > 60 ? 4 : 1; let turn = 0;
   for (const f of move) for (const u of [.3, .7]) for (const w of id === 'five' ? [.1, .7, 1.4, 2.2] : [.1, 1.4]) { if (turn++ % part) continue; const c = falls(f, u, 0, w); if (c === null) continue; if (c) { tell('falls through a moving floor without a bite', c[0], c[1], c[2]); continue; } for (const side of [-1, 1]) { count.bites++; const q = falls(f, u, side, w); if (q) tell('bitten through a moving floor', q[0], q[1], q[2]); } } if (own) r = make();
+  // A wall that ends under a deck with less than a man's height between: he climbs it from both sides, and never stands stuck in the deck.
+  count.tops = 0; const inside = p => r.T.floors.some(f => f.live && !f.mv && f !== p.on && p.x > f.x0 + f.px && p.x < f.x1 + f.px && r.T.height(f, p.x) > p.y + .55 && r.T.height(f, p.x) < p.y + 1.72);
+  for (const b of LEVELS[id]().blocks) { if (b.mv || b.hp || b.slick || b.y1 - b.y0 < 3 || b.look === 'none') continue; const over = all.some(f => f.x1 > b.x0 + .3 && f.x0 < b.x1 - .3 && [Math.max(f.x0, b.x0) + .2, Math.min(f.x1, b.x1) - .2].some(x => { const h = r.T.height(f, x) - b.y1; return h > .55 && h < 1.75; })); if (!over) continue;
+    for (const s of [-1, 1]) { const x = s < 0 ? b.x0 - .5 : b.x1 + .5; if (r.T.solid(x, b.y1 - 2.4) || r.T.solid(x, b.y1 - 1)) continue; count.tops++; r = make({ x, y: b.y1 - 3, i: 90 }); r.tide = null; let stuck = 0; for (let k = 0; k < 150 && stuck < 7; k++) { r.tide = null; go({ x: -s, y: 1 }); stuck = r.p.on && inside(r.p) ? stuck + 1 : 0; } if (stuck > 6) tell('stands stuck in a deck', s < 0 ? b.x0 : b.x1, b.y1); } }
   // 4. Every ladder with W alone, off its middle too.
   count.climbs = 0; for (const [q, g] of LEVELS[id]().rungs.entries()) for (const dx of [.15, .5, .85]) for (const wait of [0, 1.3]) { count.climbs++; const x = g.x0 + (g.x1 - g.x0) * dx; r = make({ x, y: g.y0 + .4, i: 90 }); const p = r.p; for (let t = 0; t < wait; t += DT) { go({}); p.x = x; p.y = g.y0 + .4; p.vx = p.vy = 0; } let top = false; for (let t = 0; t < 7; t += DT) { go({ x: 0, y: 1 }); top = !!p.on && p.y > g.y1 - .3; if (top && t > 5) break; } if (!top) tell('ladder: W alone does not take him up', g.x0, g.y1, `${p.st} at ${p.x.toFixed(1)},${p.y.toFixed(1)}`); }
   // And down again with S alone, from the deck it leads to.

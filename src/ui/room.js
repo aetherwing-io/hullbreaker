@@ -38,7 +38,8 @@ export class Berth {
   settle(run, dt, at, area, fresh) {
     const cost = i => { const b = area(i); return busy(run, at, b) + (b.left < 0 || b.right > innerWidth || b.top < innerHeight * .04 || b.bottom > innerHeight ? OFF : 0); };
     this.t += dt; let c = fresh ? 1e9 : cost(this.i);
-    if (c > 0 && (fresh || this.t > STAY)) { for (let i = 0; i < 4; i++) { const n = i === this.i && !fresh ? c : cost(i); if (n < c) { c = n; this.i = i; this.t = 0; } } if (fresh) this.dim = c % OFF > 0; }
+    if (c > 0 && (fresh || this.t > STAY || c >= OFF)) {   // cut off by the edge: at once. The picture moves on, and KICKS YOU UP lost its end
+      for (let i = 0; i < 4; i++) { const n = i === this.i && !fresh ? c : cost(i); if (n < c) { c = n; this.i = i; this.t = 0; } } if (fresh) this.dim = c % OFF > 0; }
     this.home = this.i && !cost(0) ? this.home + dt : 0; if (this.home > HOME) { this.i = 0; this.t = this.home = c = 0; }   // not at the first gap between two shots
     c %= OFF; this.free = c > 0 ? 0 : this.free + dt; if (c > 0) this.dim = true; else if (this.free > CLEAR) this.dim = false;
   }

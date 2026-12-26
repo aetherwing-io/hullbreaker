@@ -646,39 +646,61 @@ function tide(H) {
   const top = new THREE.ShaderMaterial({ uniforms: uni, transparent: true, side: THREE.DoubleSide,
     vertexShader: `uniform float surge, uTime; attribute vec2 loc; varying vec3 vWorld; varying vec2 vL; varying float vH; ${wave} void main(){ vL = loc; vec4 w = modelMatrix * vec4(position, 1.); vH = swell(w.xz); w.y += vH; vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR_GLSL + NOISE + `varying vec2 vL; varying float vH; uniform float surge;
-      void main(){ vec2 q = vWorld.xz; float a = ns(q * .9 + uTime * vec2(.5, -.3)), b = ns(q * 2.3 - uTime * vec2(.7, .4)), c = ns(q * 5.5 + uTime * vec2(-.9, 1.1));
+      void main(){ vec2 q = vWorld.xz; float a = ns(q * .9 + uTime * vec2(.5, -.3)), b = ns(q * 2.3 - uTime * vec2(.7, .4)), c = ns(q * 5.5 + uTime * vec2(-.5, .6));
         float vein = pow(1. - abs(a * 2. - 1.), 5.) + .6 * pow(1. - abs(b * 2. - 1.), 6.);
-        float edge = min(min(vL.x, 1. - vL.x) * 26., (1. - vL.y) * 11.) + (b - .5) * 1.6; float foam = smoothstep(1.1, .1, edge) + smoothstep(.16, .42, vH) * c * (.7 + surge);
-        vec3 col = mix(vec3(.002, .05, .055), vec3(.01, .30, .27), a * .55 + vH * .9 + .15); col += vec3(.08, .85, .7) * vein * .62; col = mix(col, vec3(.85, 1.35, 1.25), clamp(foam, 0., 1.) * (.3 + c * .55));
+        float edge = min(min(vL.x, 1. - vL.x) * 26., (1. - vL.y) * 11.) + (b - .5) * 1.6; float foam = smoothstep(1.1, .1, edge) + smoothstep(.16, .5, vH) * c * (.5 + .6 * surge);
+        vec3 col = mix(vec3(.002, .05, .055), vec3(.01, .30, .27), a * .55 + vH * .9 + .15); col += vec3(.08, .85, .7) * vein * .5; col = mix(col, vec3(.5, .92, .85), clamp(foam, 0., 1.) * (.3 + c * .45));   // dimmer than it could be: in the first room its crests flickered at the limit for sensitive eyes (strobe.mjs)
         gl_FragColor = vec4(air(col, vWorld, length(vWorld - cameraPosition)), .93); }` });
   const face = new THREE.ShaderMaterial({ uniforms: uni, transparent: true, side: THREE.DoubleSide, depthWrite: false,
     vertexShader: `uniform float surge, uTime; attribute vec2 loc; varying vec3 vWorld; varying vec2 vL; varying float vD; ${wave} void main(){ vL = loc; vec4 w = modelMatrix * vec4(position, 1.); float s = swell(w.xz) * loc.y; vD = (1. - loc.y); w.y += s; vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: AIR_GLSL + NOISE + `varying vec2 vL; varying float vD; uniform float surge;
       void main(){ float dep = vD * 26.; vec2 q = vec2(vL.x * 30., -dep); float n = ns(q * vec2(.5, .22) + vec2(uTime * .3, -uTime * .8)), n2 = ns(q * vec2(1.6, .5) + vec2(-uTime * .5, -uTime * 1.7)), bub = smoothstep(.86, .97, ns(q * vec2(3.4, 3.4) + vec2(sin(uTime + dep) * .4, -uTime * 3.4)));
         float ray = pow(n, 2.4) * exp(-dep * .13); vec3 col = mix(vec3(.006, .17, .16), vec3(.001, .018, .026), smoothstep(0., 5., dep)); col += vec3(.02, .3, .26) * ray * 1.2 + vec3(.2, .8, .7) * bub * .5 * exp(-dep * .2);
-        float lip = smoothstep(.34, .02, dep + (n2 - .5) * .5); col = mix(col, vec3(.95, 1.9, 1.75), lip * (.55 + .45 * n2)); float al = mix(.66, .97, smoothstep(0., 9., dep)); al = max(al, lip);
+        float lip = smoothstep(.34, .02, dep + (n2 - .5) * .5); col = mix(col, vec3(.82, 1.65, 1.55), lip * (.58 + .36 * n2)); float al = mix(.66, .97, smoothstep(0., 9., dep)); al = max(al, lip);
         gl_FragColor = vec4(air(col, vWorld, length(vWorld - cameraPosition)), al); }` });
   const sheets = [];
   H.path.faces.forEach((f, i) => {
     const set = H.level.faces[i].set; if (!['shaft', 'wheel', 'vista'].includes(set)) return;
     const S = stage(H, i), g = new THREE.Group(), mk = (nx, ny, at, mat) => { const P = [], Lc = [], I = [], a = new THREE.Vector3(); for (let r = 0; r <= ny; r++) for (let c = 0; c <= nx; c++) { const [x, y, d, u, v] = at(c / nx, r / ny); S.P.mitre(x, y, d, a); P.push(a.x, a.y, a.z); Lc.push(u, v); } for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) { const k = r * (nx + 1) + c; I.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); } const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('loc', new THREE.Float32BufferAttribute(Lc, 2)); geo.setIndex(I); const q = new THREE.Mesh(geo, mat); q.frustumCulled = false; return q; };
-    const x0 = set === 'shaft' ? -1.4 : 1, x1 = set === 'shaft' ? f.w + 1.4 : f.w - 1, back = set === 'shaft' ? -11 : -40;
+    const x0 = set === 'shaft' ? 2.2 : 1, x1 = set === 'shaft' ? 29.6 : f.w - 1, back = set === 'shaft' ? -11 : -40;
     const a = mk(56, 22, (u, v) => [lerp(x0, x1, u), 0, lerp(1.75, back, v ** 1.4), u, v], top), b = mk(56, 10, (u, v) => [lerp(x0, x1, u), -26 * (1 - v ** .6), 1.76, u, v ** .6], face); b.renderOrder = 12; a.renderOrder = 11; g.add(a, b); g.visible = false; H.group.add(g); sheets.push({ g, i, x0: f.x0, w: f.w, set });
   });
   const L = [0, 1].map(() => { const l = new THREE.PointLight('#38ffe0', 0, 24, 1.25); H.group.add(l); return l; });
   H.deep = L; // the boss borrows these: adding lights mid-level would stall
   H.live.push((run, t, dt) => {
     const q = run.tide, V = H.view, p = run.p, at = run.path.face(p.x).i, near = q ? p.y - q.y : 99;
-    for (const s of sheets) { s.g.visible = !!q && Math.abs(s.i - at) <= 1 && near < 34; if (q) s.g.position.y = q.y; }
+    // The next room's flood lies far below its own floor for a long time: from here that was a loose sheet on the outside of the wall.
+    for (const s of sheets) { s.g.visible = !!q && Math.abs(s.i - at) <= 1 && near < 34 && (s.i <= at || q.y > H.level.faces[s.i].y0 - 6); if (q) s.g.position.y = q.y; }
     uni.surge.value = damp(uni.surge.value, q ? q.surge || 0 : 0, 6, dt);
-    L.forEach((l, i) => { if (q) l.color.set('#38ffe0'); l.intensity = q ? 90 * smooth(24, 2, near) * (1 + .15 * Math.sin(t * 5 + i * 2)) : 0; if (q) H.path.at(p.x + (i ? 6 : -6), q.y + 1.6, -1.2, l.position); });
-    if (!q || near > 22 || dt <= 0) return;
-    const D = V.draw, x0 = run.path.face(p.x).x0;
+    // They come up slowly: with the first heave they shot up ten metres and lit everything on the way (strobe.mjs).
+    L.forEach((l, i) => { if (q) l.color.set('#38ffe0'); l.intensity = q ? damp(l.intensity, 90 * smooth(24, 2, near) * (1 + .15 * Math.sin(t * 5 + i * 2)), 1.5, dt) : 0; if (q) H.path.at(p.x + (i ? 6 : -6), q.y + 1.6, -1.2, l.position); });
+    if (!q || near > 22) return; const D = V.draw, x0 = run.path.face(p.x).x0, w = H.level.faces[at].set === 'shaft' ? [3.6, 28.3] : [1, 31];
+    told(run, D, q, x0, w, t, dt); if (dt <= 0) return;
+    if (q.spare > 0 && p.st !== 'down' && Math.random() < .22) V.fx.smoke(p.x + (Math.random() - .5) * .6, p.y + 1.2 + Math.random() * .6, 1, [.86, .95, .84], .6, { vy: 2.2, w: .25, op: .3, life: .6, d: -.5 });   // still steaming: as long as that, it only throws him
     for (let i = 0; i < 5; i++) { const x = x0 + 5 + i * 5.4, k = (.045 + .025 * Math.sin(t * .8 + i * 2.1)); D.streak(x + Math.sin(t * .3 + i) * 1.5, q.y + 11, x, q.y, .5, 3.4, AQUA, k, -4.5); }
     if (Math.random() < .35 + (q.surge || 0)) { const x = x0 + (Math.random() < .4 ? (Math.random() < .5 ? 3.8 : 28) : 4 + Math.random() * 24); V.fx.smoke(x, q.y + .2, 1, [.5, .85, .8], 1.4, { vy: 2.4 + Math.random() * 3, w: .4, op: .32, life: .9, d: Math.random() * 2 - 1.5 }); }
     if (Math.random() < .5) V.fx.ember(V.fx.at(x0 + 4 + Math.random() * 24, q.y + .1, Math.random() * 2 - 2), V.fx.dir(x0, Math.random() - .5, 2.5 + Math.random() * 5), [.4, 2.2, 1.8], 1, .06);
   });
 }
+// Where the next heave ends: a line of heat along the back wall and up to the pipes. It comes up faint and burns brighter
+// until the flood gets there. Below it a paler one stays: that's how high it has been.
+const HOT = [1.25, .34, .03], STAIN = [.1, .3, .2]; let lit = 0, lineAt = 0;
+function told(run, D, q, x0, [a, b], t, dt) {
+  const on = q.line !== null && q.line !== undefined && q.line - q.y > .12; if (on) { if (Math.abs(lineAt - q.line) > .05) lit = 0; lineAt = q.line; } lit = damp(lit, on ? 1 : 0, on ? 6 : 14, dt);
+  if (lit > .02) {
+    const k = lit * (.45 + .55 * clamp(q.t / 1.55, 0, 1)), n = 15, s = (b - a) / n;
+    for (let i = 0; i < n; i++) { const x = x0 + a + i * s; D.beam(x + .24 * s, lineAt, x + .76 * s, lineAt, .1, HOT, k, -2.7, 1); if (i % 3 === 1) for (const g of [-1, 1]) D.beam(x + .5 * s + g * .34, lineAt + .3, x + .5 * s, lineAt + .62, .07, HOT, k * .9, -2.7, 1); }   // dashes, never an edge: an edge is something to stand on
+    for (const x of [x0 + a, x0 + b]) { D.glow(x, lineAt, 1.2, HOT, k * .45, -.9); D.beam(x - .4, lineAt, x + .4, lineAt, .12, HOT, k, -.8, 1); }
+  }
+  if (q.high - q.y > 1) for (let i = 0; i < 12; i++) { const x = x0 + a + (b - a) * (i + .5) / 12, y = q.high - .14 * Math.sin(i * 2.7), l = 1.05 + .3 * Math.sin(i * 4.1); D.beam(x - l, y, x + l, y, .08, STAIN, .4, -2.9, 1); if (i % 2) D.beam(x, y, x, y - .5 - .4 * Math.sin(i * 1.7) ** 2, .05, STAIN, .3, -2.9, 1); }
+}
+// It heaves: foam along both walls, and it's already on its way.
+when('heave', (v, e, run, fx, cam) => { const x0 = run.path.face(e.x).x0; if (e.to - e.y > .7) cam.shake(.12); for (let i = 0; i < 10; i++) fx.smoke(x0 + 4 + Math.random() * 24, e.y + .1, 1, [.6, .95, .9], 1.5, { vy: 3 + (e.to - e.y) * .8 + Math.random() * 2, w: .5, op: .34, life: .8, d: -1 - Math.random() }); });
+// What it does to somebody who's in it. The crab at the beginning is there to show it.
+when('scald', (v, e, run, fx, cam, near) => {
+  fx.burst(e.x, e.y + .2, 26, [1.5, 2.8, 1.7], 10, { a: 1.57, arc: 1.2, life: .6, g: 16 }); fx.ring(fx.at(e.x, e.y + .15, .2), .4, 2.6, [.7, 2.1, 1.5], .4, .7);
+  for (let i = 0; i < 16; i++) fx.smoke(e.x + (Math.random() - .5) * 1.8, e.y + .2, 1, [.86, .95, .82], 1.5, { vy: 2.5 + Math.random() * 5, w: .5, op: .55, life: .9 + Math.random() * .8 }); fx.chunks(e.x, e.y + .3, 9, 7, .16);
+});
 when('surge', (v, e, run, fx, cam) => { const x0 = run.path.face(run.p.x).x0; cam.shake(.25); for (let i = 0; i < 16; i++) { const x = x0 + 3 + Math.random() * 26; fx.smoke(x, e.y, 1, [.6, .95, .9], 2, { vy: 5 + Math.random() * 4, w: .6, op: .45, life: 1 }); } });
 when('ebb', (v, e, run, fx, cam) => { // it throws you, then drains away
   const x0 = run.path.face(e.x).x0; cam.shake(.4);

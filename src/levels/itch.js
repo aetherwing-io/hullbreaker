@@ -35,6 +35,7 @@ export function itch() {
     .ledge(14, 21, 23.4, 24.6, { look: 'rib' }).ledge(23.5, 29, 21.6).block(30, 17, 33.4, 29).ledge(29.6, 37, 29, 29, { look: 'plate' })
     .ledge(4, 10, 27).ledge(12.5, 18, 29.4).ledge(20, 26.5, 31, 32, { look: 'rib' })
     .prop('rope', 21.5, 31, { l: 12 }).prop('suit', 24.4, 21.6).prop('harpoons', 8.6, 23.9, { l: 1.1 }).prop('lantern', 6.8, 25.6)
+    .prop('arrows', 31.6, 32.7)   // the deck goes on round the corner, and from here it looks as if it ended
     .item(8, 23.2, 'S').item(15, 32, '?', { heal: 2 }).item(16.5, 19.2, '?', { heal: 1 })   // under the rib: here you learn to drop
     .wave([4, 11, 14, 22], [['iris', 19, 27.6]])
     .wave([2, 18, 36, 27], [['mast', 23, 31.7, { post: 1 }]])          // the bell tower: it lobs down the zigzag, always at your next ledge
@@ -49,6 +50,7 @@ export function itch() {
     .ledge(8, 15, 42.6, 43.4, { look: 'rib' }).ledge(1.5, 6.5, 39).ledge(3, 8, 46.4).ledge(11, 17, 48).block(19, 45.4, 22.4, 53).ledge(18.6, 27, 53, 53, { look: 'plate' })
     .ledge(28.5, 33.5, 49.8).ledge(34, 41, 53, 54, { look: 'plate' })
     .prop('lantern', 20.7, 44.3, { l: .8 }).prop('lantern', 24.4, 50.7, { l: 1.1 })   // up the block: from light to light
+    .prop('arrows', 30.9, 56.6, { more: [[f.X(37), 57.4]] })   // over the small ledge, not along under the deck: whoever did that climbed it all twice
     .item(4, 41, 'B').item(14, 50.2, '?').item(29, 40.4, 'S')   // the last one: for the hole the bomb leaves
     .wave([-1, 28, 19, 42], [24.4, 25.2, 26, 26.8, 27.6, 28.4, 29.2, 30].map(x => ['mite', x, 35.6, { den: 2, yard: 1.4, size: 1 }]))   // eight at once: a bomb clears them at one blow, a gun needs a second and a half and good aim
     .wave([8, 29, 24, 42], [['hound', 29, 39.4]])   // on the ledge above them

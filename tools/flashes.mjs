@@ -8,7 +8,7 @@ import { FOES } from '../src/sim/registry.js';
 import { LEVELS, ORDER } from '../src/levels/index.js';
 const av = process.argv.slice(2), V = av.includes('--v'), only = av.find(a => !a.startsWith('--'))?.split(','), of = Object.fromEntries([...new Set([...ORDER, 'five'])].filter(l => LEVELS[l]).map(l => [l, new Set(LEVELS[l]().waves.flatMap(w => (w.foes || []).map(f => f[0])))])), home = new Set(Object.values(of).flatMap(s => [...s]));
 // Not here: parts are drawn by their boss, and washing hangs on a line only SHOCK can put up. The whole games look at those.
-const ELSEWHERE = ['part', 'washing'], WITH = { pod: { vx: 0, vy: 1, eta: 1 } };   // a pod is thrown
+const ELSEWHERE = ['part', 'washing', 'louse'], WITH = { pod: { vx: 0, vy: 1, eta: 1 } };   // a pod is thrown
 for (const k in FOES) if (!home.has(k) && !ELSEWHERE.includes(k)) of[ORDER[0]].add(k);   // whom no wave names: others bring them along
 const site = await serve(pack().site), b = await launch('chrome'), bad = [], unseen = []; let n = 0;
 try {

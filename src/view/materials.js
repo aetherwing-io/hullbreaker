@@ -1,7 +1,8 @@
-import { KEY, MENU } from '../core/finale.js';
+import { MENU } from '../core/finale.js';
+import { save } from '../ui/save.js';
+import { MEAL } from '../core/hidden.js';
 import { THREE, U, hook } from './shared.js';
 import { get, picture } from '../core/net.js';
-import { FIRST as TITAN, beastOf } from '../levels/beasts.js';
 
 // Painted tiling surfaces. size = metres covered by one tile.
 export const SIZE = { plate: 6, plate_b: 6, plate_dark: 6, guts: 5, deck: 3, deck_calm: 6, trim: 3, trim_long: 12, trim_brass: 6, trim_flesh: 6, gullet: 6, lung: 5, shell: 12, enamel: 6, enamel_b: 6, bone_plain: 6, bronze: 3, painted: 6, bone: 6.5, membrane: 5, crust: 4,
@@ -33,6 +34,7 @@ const PLAN = {
   dawn: ['', 'ending/morning ending/claw ending/far ending/hound'],   // the title, once he has fallen (view/ending.js)
   menu: ['', 'sky/sky_tower sky/cloud_2 menu/tower menu/stand menu/sea menu/fin menu/dock'],   // and what lies to the right of it (view/pages.js): fetched once the morning is there
 };
+if (MEAL) PLAN.bite = [`${BASE} bone_plain enamel painted scales softflesh`, 'sky/meal_sea'];   // or everybody would fetch it in the background
 const HOME = { hand: 'itch', tenant: 'nausea', hands: 'chills' };   // the test arenas
 PLAN.shock[1] += ' ' + PLAN.ending[1];   // it ends in the ending: what's there already stays there
 const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.split(' ').filter(Boolean));
@@ -50,7 +52,7 @@ const plan = level => (PLAN[HOME[level] || level] || [BASE, '']).map(s => s.spli
 const ask = new URLSearchParams(globalThis.location?.search || ''), first = ask.get('level') || 'itch', MANUAL = ask.has('manual');
 const SMALL = ask.has('small') || !!globalThis.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iP/.test(navigator.platform));
 // He's down and nobody has begun again: then the title is the morning after (the same question as in ui.js).
-const FALLEN = !ask.has('level') && (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return !!s.done && (MENU || beastOf(s.climb?.level)?.id !== TITAN); } catch { return false; } })();
+const FALLEN = !ask.has('level') && save.done && (MENU || !save.climb);
 const half = url => url.replace(/^(art\/(?:tex|sky|ending|menu|sprites)\/)/, '$1half/'), best = url => (SMALL && !url.startsWith('art/sprites/') ? half(url) : url);
 const FIRST = new Set(FALLEN ? plan('dawn')[1].map(k => `art/${k}.webp`) : ['sprites/rig', ...plan(first)[1], ...plan(first)[0].filter(k => k !== 'guts' && k !== 'membrane').map(k => 'tex/' + k)].map(k => `art/${k}.webp`));
 const jobs = new Map(), early = new Map(), waiting = new Set(), files = new Map(), kept = new Set(); let line = [], open = 0, up = false;

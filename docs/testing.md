@@ -60,4 +60,5 @@ Open the game once with `?playtest` (until `?playtest=off`), press N while playi
 
 ## Before you say it's done
 `check.mjs` says OK. You've looked at it. You've said what nobody has tried, and it has a ticket.
+Touched how files load (`src/core/net.js`, `tools/pack.mjs`), or gave a style sheet a picture? `lost.mjs`, about three minutes: it refuses and cuts off files on purpose, in both browsers, and in the end every one has to be there. `ready.mjs` doesn't run it. It found that one lost file took the name off Safari's title.
 `ready.mjs` is the release test, about three minutes, and the lead's business.

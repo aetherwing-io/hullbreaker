@@ -31,7 +31,7 @@ const HEAD = `
   }`;
 
 const STORM = `${HEAD}
-  uniform sampler2D sky, tower, claw, cloud; uniform vec4 pSky, pTower, pClaw; uniform vec4 lit; uniform vec4 cape; uniform vec2 name;
+  uniform sampler2D sky, tower, claw, cloud; uniform vec4 pSky, pTower, pClaw; uniform vec4 lit; uniform vec4 cape; uniform vec2 name; uniform vec4 line;
   float l2(vec3 c){ return dot(c, vec3(.3, .59, .11)); }
   float rain(vec2 p, float many, float fast, float thin){ p.x += p.y * .16; p *= vec2(many, 2.2); float c = floor(p.x), h = hash(vec2(c, 3.)); p.y += time * fast * (.8 + .4 * h) + h * 17.; float r = floor(p.y), on = step(.55, hash(vec2(c, r))), y = fract(p.y), x = abs(fract(p.x) - .5); return on * smoothstep(0., .5, y) * smoothstep(1., .82, y) * smoothstep(thin, 0., x); }
   void main(){
@@ -47,6 +47,8 @@ const STORM = `${HEAD}
     vec4 t = layer(tower, b); float l = dot(t.rgb, vec3(.3, .59, .11)), warm = smoothstep(.25, .6, t.r - t.b) * smoothstep(.45, .8, l); vec3 body = t.rgb * vec3(.62, .66, .68) + t.rgb * vec3(.7, 1.05, 1.15) * flash * (.5 + 1.4 * near) + t.rgb * vec3(1.5, .85, .35) * warm * (.75 + .45 * sin(time * 1.1));
     float foot = smoothstep(.10, .34, at.y + .05 * sin(at.x * 9.) + .06 * noise(vec2(at.x * 7. - time * .05, 2.))); body *= 1. - .5 * smoothstep(name.x, name.x - .16, at.x) * smoothstep(.40, .56, at.y); c = mix(c, body, t.a * foot);
     c += rain(vec2(at.x * aspect, at.y), 58., 3.4, .10) * vec3(.10, .15, .16) * (.55 + 3.2 * flash);
+    // The sentence under the name runs out over the arm. Behind it, and only there, it's darker. line: where it ends, its middle, how high, how much.
+    { float e = (at.y - line.y) / line.z; c *= 1. - line.w * exp(-e * e) * (1. - smoothstep(line.x, line.x + .08, at.x)); }
     // Cloud between it and us, low down.
     vec4 mid = texture2D(cloud, vec2(at.x * .8 + time * .009, clamp(at.y * 2.3 + .05, 0., 1.))); c = mix(c, mid.rgb * vec3(.16, .29, .32) * (1. + 2. * flash * near), mid.a * .8 * smoothstep(.46, .1, at.y));
     // The claw, and he's on his feet. cape: where his scarf begins and ends, how far up and down it may beat.
@@ -94,7 +96,7 @@ export class Pages {
     this.e = ending; this.v = view; this.p = 0; this.want = 0; this.t = 0; this.bolt = 2.4; this.since = 9;
     const one = { value: 1 }, T = this.time = { value: 0 }, R = this.aspect = { value: 1.6 }, S = this.still = one, v4 = () => ({ value: new THREE.Vector4() }), sheet = (frag, uniforms, order) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: VERT, fragmentShader: frag, uniforms: { time: T, aspect: R, still: S, k: { value: 0 }, ...uniforms } })); m.renderOrder = order; m.frustumCulled = false; m.visible = false; ending.S.add(m); return m; };
     const sky = view.sky.map('sky_tower'), cloud = view.sky.map('cloud_2');
-    this.storm = sheet(STORM, { sky: { value: sky }, cloud: { value: cloud }, tower: { value: A.tower }, claw: { value: A.claw }, pSky: v4(), pTower: v4(), pClaw: v4(), lit: v4(), cape: { value: new THREE.Vector4(.612, .84, .596, .036) }, name: { value: new THREE.Vector2(.5, 0) } }, 50);
+    this.storm = sheet(STORM, { sky: { value: sky }, cloud: { value: cloud }, tower: { value: A.tower }, claw: { value: A.claw }, pSky: v4(), pTower: v4(), pClaw: v4(), lit: v4(), cape: { value: new THREE.Vector4(.612, .84, .596, .036) }, name: { value: new THREE.Vector2(.5, 0) }, line: { value: this.line = new THREE.Vector4(0, 0, 1, 0) } }, 50);
     this.night = sheet(NIGHT, { sea: { value: A.sea }, fin: { value: A.fin }, dock: { value: A.dock }, ...(FANGS && { teeth: { value: A.teeth } }), pSea: v4(), pFin: v4(), pDock: v4(), ring: v4(), line: { value: .5 }, open_: { value: 1 }, poke: { value: new THREE.Vector4(0, 0, 99, -1) } }, 51);
     this.ready(2);   // fetch them now, not when he turns
   }
@@ -111,6 +113,7 @@ export class Pages {
     const to = this.want > this.p && !this.ready(Math.min(this.want, Math.floor(this.p) + 1)) ? this.p : this.want, d = to - this.p; this.p = calm && Math.abs(d) > .02 ? this.p + d * Math.min(1, dt * 7) : Math.abs(d) < dt / PACE ? to : this.p + Math.sign(d) * dt / PACE;
     const k1 = clamp(this.p, 0, 1), k2 = clamp(this.p - 1, 0, 1); this.storm.visible = k1 > 0 && k2 < 1; this.night.visible = k2 > 0; S.k.value = k1 >= 1 ? 1 : lerp(k1, k1 * k1 * (3 - 2 * k1), .7); N.k.value = k2 >= 1 ? 1 : lerp(k2, k2 * k2 * (3 - 2 * k2), .7);
     if (this.storm.visible) {
+      const L = this.v.sentence; if (L) this.line.set(L.x, L.y, L.h, .72);
       // Lightning: every few seconds, somewhere behind it all. It strikes once and dies away: a whole screen that flickers can make people ill. calm: only a glow. onFlash: for the thunder, with where it was, 0 left to 1 right.
       this.bolt -= dt; this.since += dt; if (this.bolt < 0) { this.bolt = 3.5 + Math.random() * 6; this.since = 0; S.lit.value.set(lerp(.34, .95, Math.random()), lerp(.45, .92, Math.random()), 0, 0); this.v.onFlash?.(S.lit.value.x); }
       const s = this.since; S.lit.value.z = calm ? .4 * Math.max(0, Math.sin(Math.min(1, s / 1.6) * Math.PI)) : s < .05 ? s / .05 : Math.exp(-(s - .05) * 2.4) * (s < 3 ? 1 : 0);

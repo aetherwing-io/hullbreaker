@@ -16,14 +16,14 @@ import { makeTape, record, at, tick, wear, retell, solidNow, makeCords, stepCord
 //         show (those it kept come out, and nobody can hit anybody), crow (your victory pose, too soon), near, wait (you're standing still, and it has nothing to do), daze, join, crack (a third gone), dying
 // share: of its health. least: whatever you throw at it, a part takes that many seconds, and no single blow more than a third of it.
 const SHARE = [.28, .34, .38], LEAST = [11, 14.5, 12], SHOW = 2.85, HOP = .42, OUT = [.55, 1.05, 1.55], LAG = 1, CREEP = .36, STUN = .85, GAG_BITE = 70, LINE = [1, 1.75, 2.5];
-const KNOW = .42, THERE = [.62, .5], WRONG = .85, ROAM = .42, SORE = 18, CROW = 1.15, PEEK = 1.5, BORED = 2.7, WIND = .5;
+const KNOW = .42, THERE = [.62, .5], WRONG = .85, ROAM = .42, SORE = 18, HUSH = 3.2, CROW = 1.15, PEEK = 1.5, BORED = 2.7, WIND = .5;
 const say = (run, id) => run.emit('say', { id });
 const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 const half = (run, x) => { const F = run.path.face(x); return { i: F.i, m: (F.x0 + F.x1) / 2 }; };
 
 export function born(run, f) {
   const p = run.p, lost = run.flags.lost?.killer || 0; f.ego = f.base = clamp(lost * .4, 0, .9);   // whoever it has beaten before gets it a little full of itself
-  f.tape = makeTape(); record(run, f.tape); f.scars = f.sore = 0; f.lag = 0; f.room = Math.min(.3, lost * .1); f.slow = LAG + f.room; f.idle = f.stood = 0; f.cap = f.max * SHARE[0] / 3; f.deep = 1; f.touch = 0; f.ghost = true; f.half = half(run, p.x); f.boast = 0; f.steady = 0; f.ramAt = Infinity; f.crowT = 0;
+  f.tape = makeTape(); record(run, f.tape); f.scars = f.sore = f.mute = 0; f.lag = 0; f.room = Math.min(.3, lost * .1); f.slow = LAG + f.room; f.idle = f.stood = 0; f.cap = f.max * SHARE[0] / 3; f.deep = 1; f.touch = 0; f.ghost = true; f.half = half(run, p.x); f.boast = 0; f.steady = 0; f.ramAt = Infinity; f.crowT = 0;
   wear(f.b, at(f.tape, 0)); f.first = { ...at(f.tape, 0) }; f.home = { x: p.x, y: p.y }; f.g = { st: 'ready', t: .5, n: 0 }; to(f, 'wall'); run.emit('nemesis', { f, mode: 'duel', key: f.key, met: f.mem.met });
   const skip = run.flags.ktAt | 0; if (skip > 1) { f.phase = skip; f.hp = f.max * (1 - SHARE.slice(0, skip - 1).reduce((a, q) => a + q, 0)); f.deep = 0; to(f, 'crack'); f.stT = 1; }   // for pictures: straight to part two or three
 }
@@ -33,6 +33,7 @@ function duelling(run, f, dt) {
   if (run.hits > f.hits) { f.hits = run.hits; if (f.st === 'after' && f.touch && Math.abs(f.b.x - p.x) < 1.6) f.room = Math.min(.5, f.room + .15);   // caught you up? It gives you a little more room
     f.ego = Math.min(1, f.ego + .22); f.crowT = 1.2; }
   if (p.st === 'down' && f.phase === 3 && b.on && !['crow', 'crack', 'dying', 'zip'].includes(f.st)) { f.boast = 99; f.beam = f.omen = null; b.vx = 0; to(f, 'crow'); }
+  f.mute = run.gun.firing || f.phase !== 2 || ['crack', 'join', 'crow', 'there'].includes(f.st) ? 0 : f.mute + dt; if (run.mutate > 0 && (f.st === 'crack' || f.st === 'show')) run.mutate += dt;   // nobody can hurt him now: the double damage waits
   PART[f.st]?.(run, f, dt); b.z = -DEEP * f.deep;
   f.vx = b.vx; f.vy = b.vy; f.x = b.x; f.y = b.y; f.h = b.h; f.dir = b.aimDir;
 }
@@ -63,6 +64,8 @@ const PART = {
   with(run, f, dt) {
     const T = f.tape, s = at(T, 0), h = half(run, s.x); if (h.i !== f.half.i) { f.beam = null; f.g = { st: 'ready', t: .7, n: 0 }; to(f, 'sink'); return; }
     retell(run, f, T, T.n - 1, h.m); wear(f.b, s, h.m); f.b.x = clamp(f.b.x, f.box[0] - 1, f.box[2] + 1); solidNow(f, s); f.touch = 0; bump(run, f, true); newGun(run, f, s.key); volley(run, f, dt);
+    // It does what you do. If you don't shoot, it doesn't either, and then you'd both be standing there: so after a while it starts.
+    if (f.mute > HUSH && f.g.st === 'ready' && f.b.on) { f.mute = 0; f.b.vx = 0; takeAim(run, f, 99); return; }
     if (f.idle > 2.4 && f.g.st === 'ready') beside(run, f);
   },
   // You're standing still. It doesn't know what to do when you do nothing. It stands as you stand,

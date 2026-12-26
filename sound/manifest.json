@@ -2490,7 +2490,7 @@
    "gain": 0.95,
    "pitchVar": 0.02,
    "loop": null,
-   "max": 2
+   "max": 6
   },
   "five_ding": {
    "files": [
@@ -4245,6 +4245,13 @@
    "text": "Again.",
    "gain": 1.0,
    "speech": 1.47
+  },
+  "bite_3": {
+   "file": "voice/bite_3.m4a",
+   "who": "fish",
+   "text": "Is everybody off?",
+   "gain": 1.0,
+   "speech": 2.73
   }
  }
 }

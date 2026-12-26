@@ -15,7 +15,7 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), smooth = (a, b, 
 const pickOf = a => a[Math.random() * a.length | 0], semi = n => 2 ** (n / 12);
 const AIR = { itch: 'amb_leg', rash: 'amb_knee', fever: 'amb_ribs', sepsis: 'amb_throat', nausea: 'amb_gut', chills: 'amb_ice', shock: 'amb_ribs' };
 // What a level can ask the band for, besides its own theme.
-const SONGS = { sepsis: ['boss', 'drone', 'face', 'end'], nausea: ['tenant'], chills: ['hands'], shock: [] }, THEME = { tenant: 'tenant', hands: 'hands' }, FIGHT = new Set(['boss', 'tenant', 'hands']);
+const SONGS = { sepsis: ['boss', 'drone', 'face', 'end'], nausea: ['tenant'], chills: ['hands'], shock: [], bite: [] }, THEME = { tenant: 'tenant', hands: 'hands' }, FIGHT = new Set(['boss', 'tenant', 'hands']);
 // A level with a band of its own: whole takes by the same people in the same room, never on a grid and never cut into layers.
 // quiet and loud go by the danger (the first quiet one is how the level begins), boss as long as one stands there, after once it's gone. Each take knows the beats it can come in on (`in`, in the manifest).
 const PAGE = { brittle: 'page_storm', meal: 'page_sea' };      // the air behind the pages of the menu. The titan has his own
@@ -39,7 +39,7 @@ const CHAT = { adapt: 'adapt', mutate: 'mutate', rise: 'rise', burn: 'gun', volt
 // The others: how long he takes to think of it. OWN belong to a fight: its big moments silence only what is said in passing.
 const OWN = /^(down|sorry|back|hand|lodger|lost_|back_)/, AFTER = { back: 1.4, back_wyrm: 1.4, fall: .55, there: .55, hic: .95, hand: .5, lodger: 1.1, lost_hands: .7 };
 // Other monsters' levels. He isn't there.
-const ELSEWHERE = new Set(['five']), BRITTLE = /^five_/;
+const ELSEWHERE = new Set(['five', 'bite']), BRITTLE = /^five_/;
 // What a gun feels like, once he's had two seconds of it. He waits for a quiet moment to say so, and if there isn't one he keeps it to himself.
 const FELT = { B: 'burn', BB: 'burn', SB: 'burn', AB: 'burn', A: 'volt', AA: 'volt', AS: 'volt' };
 // Killed by his own body, not by something that lives there. And the levels where you hang on the outside of him: only there can he think you have dropped off.
@@ -215,6 +215,14 @@ export class Sound {
   shaft(run, k) {
     const F = run.level.fall, ring = F?.stage === 'loop' ? F.loop || 0 : 0, dry = (1 - ring) ** 2 * (F?.cab && run.p.on === F.cab.f ? .45 : 1), watch = F?.stage === 'up' && !F.cab?.gone, over = watch ? 0 : F?.stage === 'up' ? clamp((F.s + 170) / 200) : 1, fast = F ? clamp(Math.abs(F.v) / 70) : 0;
     this.hold('five_rain', k * dry * over * (F ? .75 : 1), { tc: ring || watch ? .35 : .15, out: .3 }); this.hold('wind', k * dry * (.12 + .75 * fast) * (.3 + .7 * over), { tc: ring ? .35 : .2, r: .8 + .5 * fast, out: .3 });
+  }
+
+  // THE MEAL. Outside: sea without a storm, long swells, louder the nearer the mouth is, and a little wind. Inside, once it has him:
+  // everything through water, and very slowly the heart of whatever has swallowed them all. With the light the last of it goes too.
+  sea(run, dt, k) {
+    const S = run.level.sink, J = run.level.jaw, p = run.p; if (!J) return;
+    if (S) { k *= 1 - (S.dark || 0); this.hold('bite_inside', 1.5 * k, { tc: .8, out: .5 }); this.deep = (this.deep ?? 1.2) - dt; if (this.deep <= 0 && k > .5) { this.deep = 2.6; this.play('heartbeat', null, 1.1, .55, { self: true }); } return; }
+    const near = clamp(1.1 - (p.y - J.y) / 45, .4); this.deep = 1.2; this.hold('page_sea', k * near * (1.5 + .5 * Math.sin(this.clock * .6)), { tc: .3, out: .5 }); this.hold('flood', k * near * (.2 + .1 * Math.sin(this.clock * .6)), { tc: .3, r: .55, out: .5 }); this.hold('wind', k * .35, { tc: .4, r: .8, out: .5 });
   }
 
   // The hand that holds the lift is worn out, and doesn't say so. It breathes, every breath slower than the last, for as long as its
@@ -427,7 +435,7 @@ export class Sound {
     this.pulse(); if (!this.awake || !run) return;
     if (mode && mode !== this.mode && mode !== 'done') this.mode = mode; if (run !== this.run) this.run = run;
     const card = mode === 'done', K = this.card ||= { n: Math.random() * CARD.length | 0, on: false }; if (card !== K.on) { K.on = card; if (!card) K.n++; }
-    if (run.won && !card && !run.ending) this.track(CARD[K.n % CARD.length]);
+    if (run.won && !card && !run.ending && this.man?.music[CARD[0]]) this.track(CARD[K.n % CARD.length]);
     if (this.known !== run.level.id + this.mode) { this.known = run.level.id + this.mode; this.stock(this.jams(run.level.id) && this.mode !== 'title' ? this.coming(run.level.id) : songs(run, this.mode)); }
     if (this.staged(run)) this.solemn(dying(run, this.buried));
     // Straight from the ear into SHOCK: the picture stands still while the next level is built, but this doesn't. He groans right across the cut.
@@ -452,7 +460,7 @@ export class Sound {
     const fly = run.sheet?.st === 'slide' && run.sheet.up === 1; if (fly) { mus *= .03; fx *= .12; }
     const shut = fly || this.gap && this.clock >= this.gap[0]; if (shut && !fly) { mus = fx = 0; if (this.clock > this.gap[1]) this.gap = null; } if (this.free > 0) { this.free -= dt; fx = 1; }
     this.glide(this.musDuck.gain, mus * (1 - .6 * th), run.boss?.eased ? .5 : th > .3 ? .02 : fly ? .06 : plain ? .05 : line ? .1 : .3); this.glide(this.sfxDuck.gain, this.hushed ? .5 : fx, shut ? .02 : soft ? .3 : plain ? .035 : line ? .07 : .2);
-    const inside = run.boss?.k === 'macrophage' && run.boss.st === 'inside';   // swallowed
+    const inside = run.boss?.k === 'macrophage' && run.boss.st === 'inside' || !!run.level.sink?.t;   // swallowed
     this.glide(this.muffle.frequency, run.p.st === 'down' && this.mode === 'play' ? 430 : inside ? 1300 : 20000, run.p.st === 'down' ? .09 : .16);
   }
 
@@ -535,6 +543,7 @@ export class Sound {
     else if (e || run.dawn) { const t = e ? e.t : AT.done; this.hold('wind', (t < AT.white ? .4 : t < AT.out ? .16 : t < AT.eye - .6 ? Math.max(.07, .16 - (t - AT.out) * .02) : .13) + .22 * smooth(AT.eye - 3, AT.eye - 1.6, t) * (1 - smooth(AT.eye, AT.eye + 2.5, t)), { tc: .8, r: .8, out: 1 }); if (t > AT.morning - 1.6) this.hold('dawn', smooth(AT.morning - 1.6, AT.morning + 3.4, t) * .9, { tc: 1.5, out: 2 }); }
     else if (open) { this.hold('wind', .75, { tc: .6, r: .95, out: .8 }); this.hold('amb_ribs', .5, { tc: 1 }); }
     else if (id === 'five' && !title) { this.shaft(run, (run.over ? .5 : 1) * dip); if (this.mode === 'play' && !run.over) { this.five(run, dt); this.weary(run, dt); } }
+    else if (id === 'bite' && !title) this.sea(run, dt, (run.over ? .5 : 1) * dip);
     else if (AIR[home(id)]) this.hold(AIR[home(id)], low * (run.over ? .5 : 1) * (1 - .7 * (run.hush || 0)) * dip, { tc: this.sink > 0 ? .06 : .5, out: .5 });
     const blow = Math.max(Math.abs(T.wind || 0) * .5, run.air ? Math.min(1, Math.hypot(run.air.x, run.air.y) / 22) : 0); if (!e && blow > .05) this.hold('wind', blow * dip, { key: 'breath', tc: .1, r: .8 + .5 * blow, out: .25 });
   }

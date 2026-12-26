@@ -59,7 +59,7 @@ export function stepFoes(run, dt) {
     if (f.lid) comeOut(run, f, dt); else if (f.grit > 0) hangBack(f, dt); else if (f.flees) f.flees(run, f, dt); else K.step(run, f, dt);   // flees: a part to play, in place of its own mind (flee.js)
     if (f.meek) landed(run, f);
     if (f.touch && !f.meek && !f.dead && !(f.stun > 0) && overlap(f, p)) run.hurt(f.touch, f.x, f.y, f.k);
-    if (run.tide && !run.level.pools && f.y < run.tide.y - .5 && !f.part) run.slay(f);   // a level with pools drowns its own
+    if (run.tide && !run.level.pools && f.y < run.tide.y - .5 && !f.part) { const told = run.tide.line !== undefined; if (f.lastHit || !told) run.slay(f); else f.dead = f.lost = true; if (told) run.emit('scald', { f, x: f.x, y: run.tide.y }); }   // a level with pools drowns its own. In RASH (line) one sees it dissolve, and it's only your kill if you had hit it
     // Left far below or behind: gone. The climb never waits for stragglers.
     if (!f.keep && !run.boss && (f.y < p.y - 30 || Math.abs(f.x - p.x) > 60)) f.dead = f.lost = true;
   }

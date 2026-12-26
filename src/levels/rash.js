@@ -80,6 +80,7 @@ export function rash() {
 
   // 4. THE GREAT WHEEL. A proper line to break, then up the side of it.
   f = face(42, -90, { set: 'wheel', y0: 62, y1: 88 });
+  L.kick = [f.X(5), f.X(14.5), 62];   // where FLAK's shot straight down is worth knowing: the hint comes here and nowhere else (ui/teach.js)
   f.point(3.4, 62)
     // Pedals come down past the end of the deck, sweep under and lift you to the landing on the far side.
     // Miss, and there's a gantry under the wheel. It costs you the climb back, not armor.
@@ -112,7 +113,7 @@ export function rash() {
     .ledge(24.4, 28.4, 110.4)
     .ledge(10.6, 15.6, 115.4).ledge(17.4, 22, 117.6).ledge(22.6, 27.4, 120).ledge(28.3, 40, 122, 122, { look: 'plate' })
     .prop('lamp', 6.6, 110.5).prop('lamp', 26, 107, { hue: 'cyan' }).prop('chain', 17.4, 124, { l: 18, d: -1.8 })
-    .item(6.2, 107.8, 'B').item(26.4, 98, '?')
+    .item(6.2, 107.8, 'B').item(13, 102, '?')   // on the way up. It hung over the right-hand shaft, and that one only looks like a way
     .wave([-2, 80, 9, 92], [], { do: run => flood(run, 73.5) })
     .wave([8, 87, 28, 97], [['hound', 13, 95], ['mite', 26, 100, { wait: .6 }]])
     .wave([3, 97, 28, 108], [['iris', 14, 111.8], ['ywing', 24, 112, { wait: .3 }], ['platelet', 25.6, 108, { wait: .2 }]])
@@ -178,26 +179,36 @@ export function rash() {
   return L;
 }
 
-// The coolant comes up behind you. It hunts you, not the clock: quick while
-// you're well clear, a crawl once it's at your heels, and it surges with every
-// step the titan takes. Each time it gets you it drains back, further every time.
+// The coolant comes up behind you, in heaves, four to each step the titan takes, and holds still between them.
+// Where the next heave will end glows on the wall as soon as the last one is over (line): so one sees how high, and when.
+// It hunts you, not the clock: far with every heave while you're well clear, a little once it's at your heels.
+// Each time it gets you it drains back, further every time, and for a while it only throws you (spare).
+const HEAVE = G / 4, SWELL = .8, KEEP = 7.5, REST = 1.6, SPARE = 3.2;
 function flood(run, y) {
-  if (run.tide) return;
-  run.tide = { y, v: 1.4, max: 163.2, surge: 0, step: run.titan.step, got: 0, ebb: 0 };
-  run.emit('flood', { y }); run.shake(run.p.x, run.p.y, .9);
+  if (run.tide) return; const p = run.p, to = p.y - 3.4;
+  run.tide = { y, v: 0, max: 163.2, surge: 0, step: run.titan.step, got: 0, ebb: 0, line: to, t: HEAVE - 1.1, go: 0, spare: 0, high: y, show: 2, from: p.y, stood: p.y };
+  run.emit('flood', { y }); run.shake(p.x, p.y, .9);
+  // It comes up once before you have to be out of its way. A crab doesn't make it, and you see what it does to one.
+  const F = run.path.face(p.x), f = run.addFoe('mite', F.x0 + (p.y > 100 ? 18.6 : 9.3), p.y + 10, { size: 1 });
+  if (f) { f.keep = true; f.touch = 0; f.ghost = true; f.flees = (r, q, dt) => { q.on = null; q.vx = 0; q.vy = Math.max(q.vy - 30 * dt, -15); q.y += q.vy * dt; }; }
 }
+// How far a heave goes: a little at your heels, more the further behind it is, and never so little that you're rid of it (KEEP).
+function reach(gap) { let g = gap; for (let i = 0; i < 10; i++) { const u = Math.min(1, Math.max(0, (g - 4) / 8)); g -= (.57 + u * 3.4 + Math.max(0, g - 12) * .5) * HEAVE / 10; } return Math.max(gap - g, gap - KEEP); }
 
 function tick(run, dt) {
   const L = run.level, p = run.p, T = run.T, q = run.tide;
   if (!L.began) { L.began = true; run.flags.day = false; run.flags.maw = null; }   // flags outlive a death; this fight starts over
   if (q) {
     if (q.step !== run.titan.step) { q.step = run.titan.step; q.surge = 1; run.emit('surge', { x: p.x, y: q.y }); }
-    q.surge = Math.max(0, q.surge - dt / 1.1);
-    if (p.y === q.y && p.st === 'air' && q.ebb <= 0) { q.got++; q.ebb = 1; run.emit('ebb', { x: p.x, y: q.y }); }   // it has just thrown you
-    const gap = p.y - q.y, u = Math.min(1, Math.max(0, (gap - 4) / 8));
-    q.v = .45 + u * 2.7 + Math.max(0, gap - 12) * .4 + q.surge * (.35 + u * 1.3);
-    if (q.ebb > 0) { q.ebb -= dt; q.v = gap > 18 ? 0 : -6 - 2 * Math.min(4, q.got); }
-    else if (q.y >= q.max) q.v = 0;
+    q.surge = Math.max(0, q.surge - dt / 1.1); q.spare = Math.max(0, q.spare - dt); if (p.on) q.stood = p.y; q.high = Math.max(q.high, q.y);
+    if (p.y === q.y && p.st === 'air' && q.ebb <= 0) { q.got++; q.ebb = 1; q.go = 0; q.line = null; if (!q.spare) q.spare = SPARE; run.emit('ebb', { x: p.x, y: q.y }); }   // it has just thrown you
+    q.v = 0;
+    if (q.ebb > 0) { q.ebb -= dt; q.v = p.y - q.y > 18 ? 0 : -6 - 2 * Math.min(4, q.got); if (q.ebb <= 0) q.t = -REST; }
+    else {
+      q.t += dt; if (q.t >= 0 && q.go <= 0 && q.line === null && q.y < q.max) { q.line = Math.min(q.max, q.y + (q.show > 0 && p.y < q.from + 2 ? .4 : reach(Math.max(q.stood, p.y - 1) - q.y))); q.show--; }
+      if (q.t >= HEAVE - SWELL && q.go <= 0 && q.line !== null) { q.go = SWELL; run.emit('heave', { x: p.x, y: q.y, to: q.line }); }
+      if (q.go > 0) { q.v = Math.max(0, q.line - q.y) / Math.max(dt, q.go); q.go -= dt; if (q.go <= 0) { q.line = null; q.t = 0; } }
+    }
   }
   // Once it's dead there's nothing left to climb down there. Fall, and the line brings you back, no charge.
   if (L.hold && p.y < L.hold.y - 9 && p.st !== 'recover' && p.st !== 'down') { p.safe = { ...L.hold }; p.from = { x: p.x, y: p.y }; Object.assign(p, { st: 'recover', stT: 0, vx: 0, vy: 0, on: null, hurtT: 0 }); run.emit('reel', { x: p.x, y: p.y }); }

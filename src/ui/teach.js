@@ -67,6 +67,8 @@ export class Teach {
     if (e.type === 'fire' && e.quiet) return;
     if (e.type === 'fire' && e.k === 'flak' && Math.sin(e.a) < -.8) this.learnt('kick');
     if (e.type === 'spin' && this.clung) return this.learnt('shake');   // that was the dash key, not a second jump
+    if (e.type === 'spin' || e.type === 'kick') this.learnt('jump');   // off a wall or in mid-air: he has found the key. Only a jump from the floor used to count, and JUMP stayed with him for 15 s at the Face
+    if (e.type === 'spin') this.spun = (this.spun || 0) + 1;   // twice by himself: he knows. Then it only comes back if he keeps falling short
     if (e.type === 'slide') save.told(1); if (e.type === 'rigDive') save.told(2);
     if (e.leap === 'dash') this.learnt('leap');
     if (e.type === 'stomp' && e.side === 0) this.learnt('dive');   // on to something: into the deck proves nothing
@@ -85,22 +87,27 @@ export class Teach {
   // Nor for a key that does nothing here, however long the hint has been up: under a low roof he ducks by himself and can't
   // slide, and a dash at a wall or over an edge is the wrong advice. A newcomer held both keys under RASH's valve, and one dashed off a ledge.
   closed(run, k) {
+    if (run.level.up && k !== 'shake') return true;   // up here the picture says it all: DROP DOWN led into a mouth, DASH had nothing to dash over. Only what sits on his back he can't guess
     if (k === 'fire' && (run.level.first?.st === 'tell' || run.level.first?.st === 'run')) return true;   // the hump settles it
+    if ((run.boss || run.duel) && (k === 'jump' || k === 'spin')) return true;   // in a fight he looks at the other one
     const p = run.p, s = Math.abs(p.vx) > 1 ? Math.sign(p.vx) : p.dir; if (k === 'slide' && p.on) return !level(run.T, p, s, 3) || roofed(run.T, p, s); if (k === 'dash' && p.on) return !level(run.T, p, s, 4.5);
-    if (k === 'move' && p.on && !level(run.T, p, 1, 4.5)) return true;   // nowhere to run: in a small boat above a row of teeth it said D RUN, and a newcomer did
+    // Nowhere to run: in a small boat above a row of teeth it said D RUN, and a newcomer did. Another ran off RASH's first ledge: there JUMP comes first.
+    if (k === 'move' && p.on && (!level(run.T, p, 1, 4.5) || !save.taught.jump && this.gap(run))) return true;
     return FORWARD[k] && this.railing(p, k === 'move' ? 1 : Math.abs(p.vx) > 1 ? Math.sign(p.vx) : p.dir, FORWARD[k]);
   }
+  // He stands there, and the next thing on his way is a jump, close by.
+  gap(run) { const n = this.still > 1.6 && ahead(run, 1)[0]; return !!n && n.kind === 'jump' && Math.abs(n.fx - run.p.x) < 9; }
   // Is this what the way on asks for, right here, and does he keep ending up where he was? One lucky press long
   // ago proves nothing, so this comes even when it counts as learnt. It only takes a little longer then.
   nowhere(run, k) {
-    const p = run.p, S = this.spot, was = save.taught[k]; if (this.k === k) return S.need === k && (!p.on || p.on === S.o);
+    const p = run.p, T = run.T, S = this.spot, was = save.taught[k]; if (this.k === k) return S.need === k && (!p.on || p.on === S.o);
     // Ducking on a floor he could drop through: he's asking. In a ring he's asking for the cell.
     if (k === 'drop' && run.cells.length > 1 && run.pickups.some(c => !c.heal && cells.inReach(p, c))) return false;
     if (k === 'drop' && this.duck > (was ? 1.2 : .6)) { S.need = S.last = k; return true; }
-    S.need = null; if (!p.on || p.on !== S.o || S.asked === p.on || run.boss || run.duel) return false;
-    if (!(was ? S.all > 9 && S.back > 2 || S.t > 9 : S.all > 3 && S.back > 0 || S.t > 4)) return false;
+    S.need = null; if (!p.on || p.on.mv || p.on !== S.o || S.asked === p.on || run.boss || run.duel) return false;   // mv: who rides a wheel or a lift for eight seconds isn't lost
+    if (!(was ? S.all > 9 && S.back > 2 || S.t > 9 && !(k === 'spin' && this.spun > 1) : S.all > 3 && S.back > 0 || S.t > 4)) return false;
     const n = ahead(run, 1)[0]; if (!n || k === 'spin' && Math.abs(n.fx - p.x) > 6) return false;
-    const need = n.kind === 'jump' && (n.y - p.y > 3.6 || n.y - p.y > -1 && Math.max(n.x0 - n.fx, n.fx - n.x1) > 5.5) ? 'spin' : n.y < p.y - 1.2 && thin(run) ? 'drop' : null;
+    const need = n.kind === 'jump' && (n.y - p.y > 3.6 || n.y - p.y > -1 && Math.max(n.x0 - n.fx, n.fx - n.x1) > 5.5) ? 'spin' : n.y < p.y - 1.2 && thin(run) && !upward(T, p) ? 'drop' : null;
     if (need === k) S.need = S.last = k; return need === k;
   }
   // The ghost thumbs are saying it already.
@@ -115,14 +122,14 @@ export class Teach {
       if (run.cells.length < 2 || !(save.taught.fuse > 1) || run.time - (this.fused ?? -99) < 9 || run.boss || run.duel || foes.filter(f => !f.dead && !f.ghost && !f.part && !f.armor && Math.hypot(f.x - p.x, f.y - p.y) < 11 && run.sees(p.x, p.y + 1.2, f.x, f.y + f.h * .5)).length < (this.k === k ? 3 : 5)) return false;
       const c = [...run.cells]; this.toss = cells.spare({ cells: c, adapted: run.adapted }); return true;
     }
-    if (k === 'kick') { // he's had it for a moment, it's quiet, and there's air over him
-      return run.gun.key === 'RB' && !!p.on && !!save.taught.jump && !run.boss && !run.duel && !run.level.hurry && run.time - (this.fused ?? -99) > 2.5 && !foes.some(f => !f.dead && !f.ghost && !f.den && !f.asleep && Math.hypot(f.x - p.x, f.y - p.y) < (this.k === k ? 5 : 7)) && !run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 8) && !T.ray(p.x, p.y + 1, p.x, p.y + 6);
+    if (k === 'kick') { // he's had it for a moment, it's quiet, and there's something up there that only this shot reaches. The level says where
+      const K = run.level.kick; return !!K && p.x > K[0] && p.x < K[1] && Math.abs(p.y - K[2]) < 1 && run.gun.key === 'RB' && !!p.on && !!save.taught.jump && !run.boss && !run.duel && !run.level.hurry && run.time - (this.fused ?? -99) > 2.5 && !foes.some(f => !f.dead && !f.ghost && !f.den && !f.asleep && Math.hypot(f.x - p.x, f.y - p.y) < (this.k === k ? 5 : 7)) && !run.bolts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 8) && !T.ray(p.x, p.y + 1, p.x, p.y + 6);
     }
     if (k === 'rail') return this.lean > 0 && (this.lean > LEAN || this.k === k);
     if (k === 'under') return !save.taught.under && !!run.boss?.low && !!p.on;
     if (k === 'hump') { const H = run.level.first; return this.thrown && !!p.on && H?.st === 'run' && !H.hit && H.at > p.x - .5 && H.at - p.x < 8; }
     if (k === 'flee') return run.level.fall?.stage === 'throw' && !!p.on && this.still > .5;
-    if (k === 'hoop') { const H = run.level.fall?.hoops, b = H?.hits === 1 && H.list[1]; return !!b && (b.st === 'tell' || b.st === 'on'); }
+    if (k === 'hoop') { const H = run.level.fall?.hoops, b = H?.hits < 2 && H.list?.find(h => !h.hit && (h.st === 'tell' || h.st === 'on') && h.x > run.p.x - 1); return !!b && (b.st === 'on' || H.t > .9); }
     if (k === 'move') return this.still > 1.6 && p.on && !run.boss && !run.duel;   // whoever stands still in a fight has a reason
     if (k === 'climb') return p.on && !!ladder(T, p) || p.st === 'rungs';
     if (k === 'wall') { // too tall to jump, right there
@@ -130,10 +137,10 @@ export class Teach {
       for (const s of [d, -d]) { const b = T.solid(p.x + s * 1.3, p.y + 1); if (b && !b.slick && b.y1 + b.py - p.y > 3.8) { this.side = s; return true; } }
       return p.st === 'cling';
     }
-    if (k === 'jump') { if (!p.on) return this.k === k; const gap = !below(T, { x: p.x + d * 1.6, y: p.y + .6 }, 1.6), wall = T.solid(p.x + d * .9, p.y + .5), up = T.ground(p.x, p.y + 4.6, 0); return (this.still > 2.2 && up && up.y > p.y + 1) || (p.wall && wall) || (gap && run.time > 1); }
+    if (k === 'jump') { if (!p.on) return this.k === k; const gap = !below(T, { x: p.x + d * 1.6, y: p.y + .6 }, 1.6), wall = T.solid(p.x + d * .9, p.y + .5), up = T.ground(p.x, p.y + 4.6, 0); return (this.still > 2.2 && up && up.y > p.y + 1) || (p.wall && wall) || (gap && run.time > 1) || this.gap(run); }
     if ((k === 'spin' || k === 'drop') && this.nowhere(run, k)) return true;
     if (k === 'spin') return save.taught.jump && (p.on ? this.fell || high(T, p) : this.k === k);
-    if (k === 'drop') return !(run.cells.length > 1 && run.pickups.some(c => !c.heal && cells.inReach(p, c))) && save.taught.jump && this.nest.t > LINGER && !!p.on && under(run, this.k === k ? 9 : 5);
+    if (k === 'drop') return !(run.cells.length > 1 && run.pickups.some(c => !c.heal && cells.inReach(p, c))) && save.taught.jump && this.nest.t > LINGER && !!p.on && !p.on.mv && under(run, this.k === k ? 9 : 5);
     if (k === 'fire') return foes.some(f => !f.dead && !f.ghost && Math.hypot(f.x - p.x, f.y - p.y) < 13 && run.sees(p.x, p.y + 1.2, f.x, f.y + f.h * .5));
     if (k === 'cell') { const c = this.k === k && run.pickups.includes(this.cap) ? this.cap : run.pickups.find(c => c.cap && !c.heal && !(c.lock && c.lock.t < PUZZLED) && Math.hypot(c.x - p.x, c.y - p.y) < 12); this.cap = c; return !!c && !cells.settled?.(run, c) && !close(this.k === k ? 9 : 17) && Math.hypot(c.x - p.x, c.y - p.y) < 14 && run.sees(p.x, p.y + 1.2, c.x, c.y); }
     if (EXTRA.has(k)) {
@@ -316,6 +323,8 @@ function high(T, p) {
   }
   return far && !T.solid(p.x, p.y + 2.2);
 }
+// Something to jump up to, right here. Then nobody is told to drop, even if the shortest way leads down and round: he wants to go up.
+const upward = (T, p) => { for (let dx = -5; dx <= 5; dx++) { const g = T.ground(p.x + dx, p.y + 5.4, 0); if (g && g.y > p.y + 1.5) return true; } return false; };
 // He could drop through this one, and there's something to land on.
 const thin = run => { const p = run.p, T = run.T; if (!p.on || !T.floors.includes(p.on)) return false; const g = T.ground(p.x, p.y - .4, 0); return !!g && p.y - g.y > 1.2 && p.y - g.y < 9; };
 // Something worth having sits under the floor RIG is standing on.

@@ -75,7 +75,7 @@ const LOOK = {
   flame(D, b, t) { const u = b.t / b.life; D.sprite(SMOKE, b.x, b.y, .22 + u * .6, [.7 * (1 - u) + .1, 1.7 * (1 - u) + .12, .12], .75 * (1 - u * u), .1, t * 3 + b.life * 9, b.x % 1); D.glow(b.x, b.y, .35 + u * .45, [1, 2.2, .2], .55 * (1 - u), .2); },
   ember(D, b, t) { D.glow(b.x, b.y, .5 + Math.sin(t * 30 + b.x) * .08, G1, .8, .15); D.sprite(ORB, b.x, b.y, .22, G1, 1, .2); D.streak(b.x - b.vx * .06, b.y - b.vy * .06, b.x, b.y, .02, .12, G2, .7, .1); },
   // A place that fills up: that's where it lands.
-  mark(D, b, t) { const u = clamp(b.t / b.T, 0, 1), hit = b.t > b.T, r = 1.35; if (hit) return; D.sprite(RING, b.x, b.y, r * 2, G2, .5 + .4 * u, .2, 0, .93); D.sprite(ORB, b.x, b.y, r * 2 * u, G2, .14 + .22 * u, .1); for (let i = 0; i < 3; i++) { const a = t * 5 + i * 2.094; D.sprite(STAR, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, .3 + .3 * u, G1, .9, .3, a); } },
+  mark(D, b, t) { const u = clamp(b.t / b.T, 0, 1), hit = b.t > b.T, r = 1.35; if (hit) return; const n = 1 + .5 * Math.max(0, 1 - b.t / .16); D.sprite(RING, b.x, b.y, r * 2 * n, G2, (.45 + .25 * u) * Math.min(1, b.t / .1), .2, 0, .93); D.sprite(ORB, b.x, b.y, r * 2 * u, G2, .05 + .08 * u, .1); for (let i = 0; i < 3; i++) { const a = t * 5 + i * 2.094; D.sprite(STAR, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, .3 + .3 * u, G1, .9, .3, a); } },
   wisp(D, b, t) { D.sprite(ORB, b.x, b.y, .85 + Math.sin(t * 13) * .06, [.45, 1.3, .4], 1, .2); for (let i = 0; i < 5; i++) { const a = t * 7 + i * 1.257, r = .5 + Math.sin(t * 23 + i * 4) * .16; D.beam(b.x + Math.cos(a) * .2, b.y + Math.sin(a) * .2, b.x + Math.cos(a + .4) * r, b.y + Math.sin(a + .4) * r, .035, [.8, 2.6, 1], .9, .25); } D.glow(b.x, b.y, 1.1, G2, .4, .05); },
   saw(D, b, t, v) { if (b.held > 0) { const k = 1 - b.held / .35; D.glow(b.x, b.y, .8 + k, G1, .3 + .6 * k, .1); D.sprite(RING, b.x, b.y, 2.2 - 1.2 * k, G1, k, .3, 0, .92); } const s = b.look ||= {}; s.x = b.x; s.y = b.y; s.vx = b.vx; s.vy = b.vy; s.t = b.t; s.life = b.life; s.slow = 0; s.o = b.roll ? b : null; s.nx = 0; s.ny = 1; s.tx = 1; s.ty = 0; s.way = Math.sign(b.vx) || 1; drawSaw(D, v.fx, s, t, SAW); },
   nail(D, b, t) {
@@ -111,9 +111,8 @@ when('ktTear', (v, e, run, fx, cam) => {
 });
 // The bolt through all three of them: at once, and gone.
 const claps = [];
-when('ktClap', (v, e, run, fx, cam) => { claps.push({ pts: e.road, t: 0, life: .3, c: .55, a: 0 }); for (const q of e.road.slice(1)) { fx.burst(q.x, q.y, 12, G1, 11, { life: .3 }); fx.flash(fx.at(q.x, q.y, .3), 1.8, G1, .07); } cam.shake(.35, near(run, e)); });
-function drawClaps(v, dt) { for (let i = claps.length - 1; i >= 0; i--) { const s = claps[i]; s.t += dt; if (s.t >= s.life) claps.splice(i, 1); else drawClap(v.draw, v.fx, s, v.t, CLAP); } }
-when('ktMark', (v, e, run, fx) => { fx.ring(fx.at(e.x, e.y, .2), 2.4, 1.3, G1, .14); });
+when('ktClap', (v, e, run, fx, cam) => { claps.push({ pts: e.road, t: 0, life: .34, c: .4, a: 0 }); for (const q of e.road.slice(1)) { fx.burst(q.x, q.y, 12, G1, 11, { life: .3 }); fx.flash(fx.at(q.x, q.y, .3), 1.8, G1, .07); } cam.shake(.35, near(run, e)); });
+function drawClaps(v, dt) { for (let i = claps.length - 1; i >= 0; i--) { const s = claps[i]; s.t += dt; if (s.t >= s.life) claps.splice(i, 1); else { const u = s.t / s.life, t = s.t; s.t = (u < .2 ? u : .3 + (u - .2) * .875) * s.life; drawClap(v.draw, v.fx, s, v.t, CLAP); s.t = t; } } }   // RIG's strikes twice. His only once, without the blink between: his and RIG's together flickered too fast for some people's eyes (strobe.mjs)
 when('ktVent', (v, e, run, fx) => { fx.smoke(e.x, e.y, 5, [.5, .52, .46], 1.6, { vy: 2, w: .35, op: .6, life: .6 }); });
 when('ktThrow', (v, e, run, fx, cam) => { fx.smoke(e.x, e.y - 1.6, 6, DUST, 3, { w: .3, op: .55, life: .45 }); cam.shake(.22); });
 when('ktReel', (v, e, run, fx) => { fx.burst(e.x, e.y + 1.9, 10, G1, 9, { a: 1.57, arc: .3, life: .3 }); fx.smoke(e.x, e.y + .2, 5, DUST, 2, { w: .3, op: .45, life: .5 }); });

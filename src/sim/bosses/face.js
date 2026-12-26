@@ -9,7 +9,7 @@ import { HEAD } from '../../levels/sepsis.js';
 // last eye, hurt already, with nothing to hide it but a hand.
 // run.face keeps the state after the fight, because the view (and the ending)
 // still need to know what its face is doing.
-const CLAMP = 156, EYE = 200, LAST = 340, BAR = [40, 220, 340];   // BAR: what a lamp, an eye and the last eye are worth on the bar. Each act is a third of it
+const CLAMP = 156, EYE = 200, LAST = 340, BAR = [60, 160, 340];   // BAR: what a lamp, an eye and the last eye are worth on the bar, by the time they take. Each act is a third of it
 const MOST = .3;                                                  // of the last eye, in one look: no gun ends this in two
 const BITE = 58, STARE = 2.35;
 const PEACE = 1.5, PEEK = 3.4, SCARE = 1, NAG = 1.5, GAP = 3.2, MERCY = 12, DREGS = .06;    // the hand over the eye: how long it has to be quiet before it looks, how long it dares to, how soon a shot scares it off, how much hammering it takes until it hits back; and the way from one gap between its fingers to the next
@@ -31,7 +31,7 @@ export const face = {
   start(run, o) {
     const stage = o.stage || 1;
     const b = {
-      name: 'THE FACE', stage, st: 'wake', stT: 0, t: 0, hp: 0, max: (3 * BAR[0] + BAR[1]) * 2 + BAR[2], view: 5.5, focus: null, wait: 1.2, turn: 0,
+      name: 'THE FACE', acts: 3, stage, st: 'wake', stT: 0, t: 0, hp: 0, max: (3 * BAR[0] + BAR[1]) * 2 + BAR[2], view: 5.5, focus: null, wait: 1.2, turn: 0,
       eyes: [makeEye(run, 0, stage > 1), makeEye(run, 1, stage > 2), makeEye(run, 2, false)], parts: [], beam: null, jaw: { k: 0, st: '', t: 0, rest: 2 }, breath: { k: 0, st: '', t: 0, x: run.level.head[0] + 22, y: HEAD.lip + 4 },
       tears: [], camp: { s: 0, t: 0 }, broke: {}, hand: { st: '', t: 0, x: 0, y: 0, k: 0, cov: 0, part: 0 }, fear: stage > 1 ? .7 : .35, said: stage > 1,
     };
@@ -51,7 +51,10 @@ export const face = {
     if (b.mine > 0 && (b.mine -= dt) <= 0) run.emit('say', { id: b.own === 1 ? 'face_4' : 'face_5' });   // it noticed
     if (!b.spared) b.hp = left(run, b) * (1 - (b.sunk || 0) / 4 * .94);   // spared: the bar goes as it is, nobody emptied it
     if (!b.pleaded && last && b.hand.slap) { b.pleaded = true; b.fear = 1; run.emit('say', { id: 'face_2' }); run.emit('faceHalf', {}); }
+    b.fightWall = b.st === 'shut' || b.st === 'still' ? undefined : run.path.face(e.x).i;   // the wall this eye is in: seen from the side nobody can read its stare
     b.focus = { x: e.x, y: e.y, k: last ? .45 : .5, ky: last ? .5 : .3 }; b.view = last ? 7 : 5.5; if (b.stage === 2 && below(run, e)) { b.focus.ky = .55; b.view = 13; }   // from down there you have to see who's crying
+    // Down at the lip the first lamps would hang behind its name, half out of the picture.
+    if (b.stage === 1 && e.clamps.every(Boolean) && p.y < e.y - 14) { b.focus.ky = .46; b.view = 9.5; }
     if (!last && e.clamps[2] && !e.clamps[0] && !e.clamps[1]) { b.focus.y += 5; b.focus.ky = .5; b.view = 9; }
     // One left. It looks at it itself, afraid for it, and the picture goes along, once.
     if (b.seek > 0 && !last) { b.seek -= dt; const f = b.parts.find(f => f.clamp !== undefined && !f.dead); if (f) { const dy = Math.abs(f.y - p.y), k = smooth(0, .4, b.seek); b.focus = { x: lerp(e.x, f.x, k), y: lerp(e.y, f.y + 1, k), k: .5, ky: .3 + .35 * k }; b.view = Math.max(b.view, clamp((dy + 8) / .8, 22.5, 42) - 17); if (b.st === 'idle') { e.tx = clamp((f.x - e.x) / 13, -.8, .8); e.ty = clamp((f.y + 1 - e.y) / 13, -.8, .8); } } }

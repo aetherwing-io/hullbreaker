@@ -51,7 +51,9 @@ VIEWS.iris = {
     o.ring.visible = o.eye.visible = f.open > .04;   // behind the lid there's nothing to leak
     for (const p of o.petals) p.rotation.x = f.open * 1.75 + (f.st === 'fire' ? Math.sin(v.t * 50) * .03 : 0);
     if (o.hood) { const d = Math.atan2(Math.sin(f.aim - o.hood.rotation.z), Math.cos(f.aim - o.hood.rotation.z)); o.hood.rotation.z += d * Math.min(1, dt * 14); }
-    o.eye.rotation.set(-s * .34, c * .34, 0); o.eye.position.set(c * .07, s * .07, -1.35 + f.open * 1.36 - o.kick * .25);   // it leans your way, and the iris stays a whole ring if (f.mode === 'fan') o.eye.rotateZ(f.st === 'fire' ? f.stT * 8 : 0);
+    o.eye.rotation.set(-s * .34, c * .34, 0); o.eye.position.set(c * .07, s * .07, -1.35 + f.open * 1.36 - o.kick * .25);   // it leans your way, and the iris stays a whole ring
+    // Three barrels, turning while they fire: five thirds of a turn in the 1.3 s that takes, so it ends looking as it began.
+    if (f.mode === 'fan' && f.st === 'fire') o.eye.rotateZ(f.stT * 8.055);
     flash(o.g, f); if (f.open > .5) resist(v, f, 1.2);
     if (f.open > .04) D.glow(f.x, y, 1.5 * f.open, [.5, 1.3, .1], f.open * (f.st === 'fire' ? .16 : .07), .1);
     if (f.mode === 'beam') {

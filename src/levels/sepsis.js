@@ -40,7 +40,7 @@ export function sepsis() {
     .ledge(6, 14, 17, 17, plate).ledge(18, 25, 16.8).ledge(29, 35, 17)
     .ledge(1, 6, 20.2).ledge(12, 18, 20.4).ledge(23, 31, 20.2)
     .ledge(33, 40, 24.6, 24.6, plate).ledge(26, 31, 24.8).ledge(9, 15, 24.6).ledge(18, 23, 25)
-    .item(3.4, 12, 'A').item(12, 27.4, '?')
+    .item(3.4, 12, 'A').item(12, 27.4, '?').point(21.5, 16.8)
     .wave([10, -2, 40, 8], [['mite', 23, 10], ['mite', 27, 10, { wait: .25 }], ['iris', 21, 6.4]])
     .wave([0, 8.6, 40, 14], [['hound', 24, 17.2], ['iris', 24, 13.4, { mode: 'beam' }], ['platelet', 11, 17.2]])
     .wave([0, 16.4, 40, 26], [['phage', 34, 21.5], ['ywing', 24, 30, { wait: .4 }], ['ywing', 21, 31, { wait: .6 }], ['ywing', 27, 31, { wait: .6 }]]);
@@ -140,7 +140,7 @@ export function sepsis() {
   f.ledge(-1, 9, FLOOR + 22, FLOOR + 22, plate)
     .block(10, FLOOR + 14, 14.4, FLOOR + 23.6, { look: 'tooth' }).block(15.4, FLOOR + 14, 19.8, FLOOR + 24.4, { look: 'tooth' }).block(20.8, FLOOR + 14, 25.2, FLOOR + 25, { look: 'tooth' })
     .block(9, FLOOR + 21, 10, FLOOR + 22, jam).block(14.4, FLOOR + 22.2, 15.4, FLOOR + 23.2, jam).block(19.8, FLOOR + 23, 20.8, FLOOR + 24, jam).block(25.2, FLOOR + 23.6, 26, FLOOR + 24.6, jam)
-    .ledge(26, 38, FLOOR + 26, FLOOR + 26, plate).point(3, FLOOR + 22).item(6, FLOOR + 23.4, null, { heal: 5 }).item(40.6, FLOOR + 28.2, '?')
+    .ledge(26, 38, FLOOR + 26, FLOOR + 26, plate).point(3, FLOOR + 22).item(6, FLOOR + 23.4, null, { heal: 5, after: 'quiet' }).item(40.6, FLOOR + 28.2, '?')
     .wave([5, FLOOR + 21, 33, FLOOR + 36], [['hound', 30, FLOOR + 26.2], ['hound', 34, FLOOR + 26.2, { wait: .3 }], ['phage', 22, FLOOR + 33, { wait: .3 }], ['ywing', 26, FLOOR + 35, { wait: .3 }], ['ywing', 23, FLOOR + 36, { wait: .5 }], ['ywing', 29, FLOOR + 36, { wait: .5 }]], { before: L.points.length })   // what's left of them, in the light. Not again once you've reached the Face
     .wave([34, FLOOR + 24, 40, FLOOR + 60], [], { do: r => { r.director.pending.length = 0; for (const q of r.foes) if (!q.dead && !q.part) { q.points = 1; q.heat = .001; r.slay(q); } } })   // and nobody follows you out to it, or counts for much
     .say([12, FLOOR + 21, 38, FLOOR + 36], 'sepsis_3');
@@ -213,6 +213,8 @@ export function sepsis() {
     return 0;
   };
   L.exit = { x: L.ear.x + 1, y: L.ear.y };
+  // A pillar that ends under a deck, with less than a man's height between: he'd get in there and stand stuck in the deck. Closed, and not to be seen.
+  for (const b of L.blocks.filter(b => b.x1 - b.x0 < 3 && !b.mv && !b.hp && b.look !== 'rail')) { const over = L.floors.filter(f => !f.mv && !f.loose && Math.abs(f.y0 - f.y1) < .5 && f.x0 < b.x1 && f.x1 > b.x0 && f.y0 > b.y1 + .3 && f.y0 < b.y1 + 1.75); if (over.length && Math.min(...over.map(f => f.x0)) <= b.x0 && Math.max(...over.map(f => f.x1)) >= b.x1) L.blocks.push({ x0: b.x0, x1: b.x1, y0: b.y1, y1: Math.min(...over.map(f => Math.min(f.y0, f.y1))) - .02, look: 'none', slick: b.slick }); }
   return L;
 }
 

@@ -142,7 +142,9 @@ kill, crash: (S, e) => {
   throat: (S, e) => { S.play('splat', e, 1, .7); S.play('boom_m', e, .8, 1.12); S.play('screech', e, .35, 1.5); },
   handLetGo: (S, e) => { S.play('ping', e, 1, semi(3 * (e.left - 4)), wide); S.play('hit_shell', e, .6, .7, wide); }, handCloud: ['breath_out', .35, .6, self], handHush: S => { S.lull = true; },
   handPass: S => { S.play('doppler', null, 1, 1.15, self); S.jolt(.8); }, handFlick: ['hand_whoosh', .7, 1.4, wide], handLunge: [['hand_whoosh', 1, 1, wide], ['claw', .8, .9, wide]], handFlinch: ['knuckle', .8, 1.2, wide],
-  hammerSlam: ['hammer', 1, 1, { gap: .08 }], scorch: ['firefly', .3, .7, { gap: .08 }], ktMove: (S, e) => { const m = GAIT[e.move]; if (m) S.play(m[0], e, m[1], m[2], { gap: .05 }); }, ktSmoke: ['steam', .4, 1.2, { gap: .5 }], ktMendEnd: (S, e) => S.play(e.broken ? 'shield_break' : 'ui_ok', e, .6, 1.1), ktPunish: ['cycle', .7, .7], boss: S => S.jolt(.4),
+  hammerSlam: ['hammer', 1, 1, { gap: .08 }], scorch: ['firefly', .3, .7, { gap: .08 }], ktMove: (S, e) => { const m = GAIT[e.move]; if (m) S.play(m[0], e, m[1], m[2], { gap: .05 }); }, ktSmoke: ['steam', .4, 1.2, { gap: .5 }], ktMendEnd: (S, e) => S.play(e.broken ? 'shield_break' : 'ui_ok', e, .6, 1.1), ktPunish: ['cycle', .7, .7], boss: (S, e, run) => { S.jolt(.4); const b = run?.boss; if (b?.k !== 'grip') return;      // BRITTLE: five hands shoot up from under the arm and grab the ring, one after the other (view/arm.js). The same grab as later in the fight, and the last one takes a firm hold
+    // Short, and no two alike: at full length five of them were one ratchet, and in a gunfight a machine gun.
+    S.play('hand_whoosh', null, .8, 1.15, self); b.hooks.forEach((h, i) => S.play('five_bite', h, [.5, .4, .5, .4, .95][i], [1.25, .98, 1.2, .94, .86][i], { ...vast, at: .33 + i * .075, cut: i < 4 ? .07 : 0 })); },
   bossDead: S => { S.lull = false; S.play('sting_up', null, .7, 1.12, self); },
   // ---- the Macrophage
   mawRumble: (S, e) => { S.play('footfall', null, 1, .9, self); S.play('maw_groan', e, .6, .8, vast); }, mawBurst: (S, e) => { S.play('boom_l', e, 1, 1, vast); S.play('maw_groan', e, 1, 1, vast); S.jolt(1); }, mawSpit: ['mast_lob', 1, .8, wide], mawBelch: ['maw_belch', 1, 1, vast],
@@ -410,7 +412,26 @@ Object.assign(CUES, {
   ktMark: ['ping', .6, .8, { gap: .02 }], ktClap: (S, e) => { S.play('rail_fire', e, .7, 1, wide); S.play('tesla', e, .8, .75, wide); S.jolt(.4); }, ktWind: ['strain', .5, 1.3], ktShove: [['land_hard', .9, 1.1], ['latch', .7, .8]],
   fetch: [['hound_pounce', .8, .9], ['gust', .6, 1.2, self]], ktFlat: [['splat', 1, .8, vast], ['dent', .8, .7, vast]], ktFlail: ['spin_jump', .4, .5, { gap: .12 }], ktPuff: ['breath_out', .5, 1.7, { gap: .1 }], ktMake: [['purge_blast', .6, .7], ['splat', .8, .7]], ktCut: (S, e) => { S.shut(.34, .1); S.play('blow_tail', null, 1, 1, { ...self, at: .1, clear: true }); S.play('spin_jump', e, 2.4, .8, { ...vast, at: .14, cut: .13, clear: true }); },   // the late copy hangs in the air, and so does everything else: only the room still rings from the blow (bare silence sounded like a fault), and one more jump that breaks off
   ktDropped: [['doppler', .8, .9], ['doppler', .3, .62, { at: .35 }]],   // nothing to land on: it only gets longer and thinner
-  ktSplat: [['splat', 1, .9], ['land_hard', .9, .7]], ktKick: ['flak', 1, .7, { far: 1.6 }], ktArm: [['rip', .8, 1.2], ['die_part', 1, .9]], ktPlant: ['latch', .8, 1], ktKnock: (S, e) => { S.play('land_hard', e, 1, .5 + e.n * .05, wide); S.play('rib_snap', e, .4 + e.n * .15, .6, wide); }, ktScar: [['rib_snap', 1, .8], ['shell_break', .7, .9]], ktSit: ['plate_in', .4, .7],
+  ktSplat: [['splat', 1, .9], ['land_hard', .9, .7]], ktKick: ['flak', 1, .7, { far: 1.6 }], ktArm: [['rip', .8, 1.2], ['die_part', 1, .9]], ktPlant: ['latch', .8, 1], heave: (S, e) => { if (e.to - e.y > .7) S.play('vent', null, .32, .5, vast); }, scald: (S, e) => { S.play('steam', e, 1, 1.1, wide); S.play('die_burn', e, .7, 1.2, wide); }, ktKnock: (S, e) => { S.play('land_hard', e, 1, .5 + e.n * .05, wide); S.play('rib_snap', e, .4 + e.n * .15, .6, wide); }, ktScar: [['rib_snap', 1, .8], ['shell_break', .7, .9]], ktSit: ['plate_in', .4, .7],
+});
+
+// ---- THE MEAL. A mouth as wide as the sea. Every gulp sounds the same, so that after two of them you hear it coming: for a second and a half
+// it draws breath, everything goes down, and the lips close. Nothing here bangs: it's soft, and it's in no hurry. (bite_...: loaded in this level only)
+Object.assign(CUES, {
+  gulp: (S, e, run) => {
+    // The last time it still has its question to finish: the mouth moves already, but its breath is only heard behind "off?" (across the word, that was understood 4 to 6 of 10)
+    if (e.st === 'draw') S.play('bite_draw', null, run.level.jaw?.asked ? 1 : 1.5, 1, run.level.jaw?.asked ? { ...self, at: .8, cut: .75 } : self);
+    else if (e.st === 'open') { if (e.n === 1) S.play('maw_groan', null, .5, .6, { ...self, cut: 1 }); }      // the first time it opens slowly, so that he sees what it is
+    else if (e.st === 'slide') { S.play('bite_slide', null, 1.3, 1, self); }
+  },
+  jawBite: (S, e, run) => { const last = run.level.jaw?.asked; S.play('bite_shut', e, last ? 1.7 : 1.1, last ? .84 : 1, vast); S.jolt(last ? .8 : .4); },      // the last one closes for good: lower, heavier
+  spineShiver: (S, e, run) => { if (!run.level.sink) S.play('bite_spines', e, run.level.jaw?.asked ? .3 : .9, 1, { ...vast, gap: .5 }); },      // all of them at once, one sound
+  nip: (S, e) => S.play('maw_crunch', e, .8, 1.15, wide), swallowed: ['bite_slide', .8, .8, self], out: ['ebb', .5, 1.25, self],
+  // It looks round and sees what has hold of it. And at the end it asks.
+  fishLook: ['bite_fish', 1.2, 1, { ...self, pick: 0 }], fishAsk: S => { if (!S.man.voice.bite_3) S.play('bite_fish', null, .8, 1.05, { ...self, pick: 1 }); },      // its own throat is in the recording: it draws breath, then it asks
+  // The lice: feet, luggage. No splendour when one is shot, only its suitcase falls open.
+  louseHop: ['bite_hop', 1, 1, { ...wide, gap: .05 }], louseSit: ['bite_sit', .9, 1, { ...wide, gap: .06 }], louseLand: ['bite_sit', 1, .8, { ...self, gap: .06 }],
+  louseDie: ['bite_case', 1.2, 1, wide],
 });
 
 // A level still being built can play anything by name: run.emit('sfx', { n: 'roar', x, y, g, r }).
