@@ -49,10 +49,14 @@ function commit(files, says) {
   for (let k = 0; ; k++) try { git(['add', '--', ...files]); git(['commit', '-q', '--no-gpg-sign', '--only', '-m', says, '--', ...files]); return { id: git(['rev-parse', '--short', 'HEAD']).trim() }; }
     catch (e) { const why = e.code === 'ETIMEDOUT' ? 'git gave no answer for 25 s' : (e.stderr || e.message).trim().split('\n')[0]; if (!/index\.lock|cannot lock ref/.test(e.stderr || '') || k > 20) return { no: why }; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400); }   // somebody else is committing, wait a moment
 }
-// Landings that are in but got no commit then: they get it now, before the next one, so that it isn't mixed into somebody else's.
+// Landings that are in but got no commit, because git was stuck or somebody came with an old safe.mjs: they get it now, before the
+// next one, each its own, so that nothing is mixed into somebody else's. Two in the same file can't be told apart any more: one for both.
 function catchUp() {
-  const L = landings(), from = L.findLastIndex(e => e.late), open = L.slice(from + 1).filter(e => e.commit === null); if (!open.length) return; const files = [...new Set(open.flatMap(e => Object.keys(e.files)))].filter(f => existsSync(join(home, f)) && git(['status', '--porcelain', '--', f]).trim());
-  const done = files.length ? commit(files, open.map(e => `${e.for.join(', ')}: ${e.says}`).join('\n\n')) : { id: 'by somebody' }; if (done.id) { note({ late: open.map(e => e.when), commit: done.id }); say(`First the commit that was still missing: ${open.map(e => e.for.join(', ')).join(', ')} (${done.id})`); }
+  const L = landings(), done = new Set(L.flatMap(e => e.late || [])), dirty = f => existsSync(join(home, f)) && !!git(['status', '--porcelain', '--', f]).trim(); let open = L.filter(e => e.for && !e.commit && !done.has(e.when)).map(e => ({ e, files: Object.keys(e.files).filter(dirty) })).filter(q => q.files.length);
+  while (open.length) {
+    const all = [open.shift()], files = new Set(all[0].files); for (let k; (k = open.findIndex(q => q.files.some(f => files.has(f)))) >= 0; ) { const [q] = open.splice(k, 1); all.push(q); q.files.forEach(f => files.add(f)); }
+    const r = commit([...files], all.map(({ e }) => `${e.for.join(', ')}: ${e.says}`).join('\n\n')); if (!r.id) return; note({ late: all.map(q => q.e.when), commit: r.id }); say(`First the commit that was still missing: ${all.map(q => q.e.for.join(', ')).join(', ')} (${r.id})`);
+  }
 }
 // One landing taken back: each of its files as it was before, with everything that has come in since left standing. What it made anew stays.
 function undo(c) {

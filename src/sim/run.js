@@ -4,6 +4,7 @@ import { Terrain } from './terrain.js';
 import { makePlayer, stepPlayer, reel, eye, TUNE } from './player.js';
 import { stepGun, stepShots, gunKey } from './guns/index.js';
 import { stepFoes, addFoe, stepBolts } from './foes/index.js';
+import { settle } from './foes/settle.js';
 import { stepDirector, makeDirector } from './director.js';
 import { stepCells, dropCell } from './cells.js';
 import { makeLocks, stepLocks } from './lock.js';
@@ -67,6 +68,7 @@ export class Run {
     blow(this, dt);
     if (this.taken || this.won || this.arrival || this.boss?.cup?.on) input = STILL;   // cup: two hands have him
     input = this.level.step?.(this, input, dt) || input;   // a level may run its own machinery, or take the controls
+    settle(this, true);   // who sleeps or lives there has been there all along
     if (this.boss?.still) input = { x: 0, y: 0, aim: input.aim };   // a face-off: hands off until it starts
     if (this.lift) stepLift(this, dt);
     if (this.won) input = leave(this, dt);

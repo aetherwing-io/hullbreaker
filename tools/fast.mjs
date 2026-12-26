@@ -16,13 +16,14 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', 
 // dir: a folder, or what pack() made, straight from memory.
 export async function serve(dir) {
   const asked = new Set(), missing = new Set(), srv = createServer((q, r) => {
+    if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405); return r.end(); }   // as GitHub Pages does
     const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); let f = dir instanceof Map ? p : join(dir, p);
     try {
       if (dir instanceof Map) { f = f.slice(1) || 'index.html'; const b = dir.get(f); if (!b) throw 0; asked.add(p); r.writeHead(200, { 'content-type': T[extname(f)] || 'application/octet-stream', 'content-length': b.length, 'cache-control': 'max-age=600', 'access-control-allow-origin': '*' }); r.end(b); return; }
       if (statSync(f).isDirectory()) f = join(f, 'index.html'); const n = statSync(f).size; asked.add(p); r.writeHead(200, { 'content-type': T[extname(f)] || 'application/octet-stream', 'content-length': n, 'cache-control': 'max-age=600', 'access-control-allow-origin': '*' }); createReadStream(f).pipe(r); }
     catch { missing.add(p); r.writeHead(404); r.end('not found'); }
   });
-  await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); return { url: `http://127.0.0.1:${srv.address().port}/`, asked, missing, close: () => { srv.close(); srv.closeAllConnections?.(); } };
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); return { url: `http://127.0.0.1:${srv.address().port}/`, asked, missing, files: dir, type: f => T[extname(f)] || 'application/octet-stream', close: () => { srv.close(); srv.closeAllConnections?.(); } };
 }
 
 // Nothing here may wait for ever: a page that hangs, a browser that doesn't answer or won't close.
@@ -34,13 +35,13 @@ export const launch = engine => {
 
 // A visitor of his own: empty cache, own storage. Whatever the page complains about lands in `bad`,
 // warnings too: a missing painting or a reset camera is only a warning, but no release.
-export async function visit(browser, url, { save, w = 960, h = 540, query = '', ...ctx } = {}) {
+export async function visit(browser, url, { save, w = 960, h = 540, query = '', before, ...ctx } = {}) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, ...ctx }), p = await c.newPage(), bad = p.bad = new Set();
   p.on('pageerror', e => bad.add('error: ' + e.message.slice(0, 220))); p.on('crash', () => bad.add('the page crashed'));
   p.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/^Failed to load resource/.test(m.text())) bad.add(m.text().slice(0, 220)); });   // which file failed, the answer below says better
-  p.on('response', r => { if (r.status() >= 400) bad.add(r.status() + ' ' + r.url().split('/').slice(-3).join('/')); });
+  p.on('response', r => { if (r.status() >= 400 && r.status() !== 405) bad.add(r.status() + ' ' + r.url().split('/').slice(-3).join('/')); });
   await p.addInitScript(([key, save]) => { if (top === self && save && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(save)); }, [KEY, save]);
-  await p.addInitScript(DRIVER); p.t0 = Date.now(); await p.goto(url + query, { waitUntil: 'commit' });
+  if (before) await before(p); await p.addInitScript(DRIVER); p.t0 = Date.now(); await p.goto(url + query, { waitUntil: 'commit' });
   const up = await p.waitForFunction(() => document.documentElement?.dataset.ready === '1', null, { timeout: 60000 }).then(() => true, () => false);
   if (!up) { bad.add('never became ready'); throw new Error([...bad].join(' | ')); }
   p.load = (Date.now() - p.t0) / 1000; return p;

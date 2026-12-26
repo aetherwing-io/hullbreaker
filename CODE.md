@@ -14,6 +14,8 @@ or clocks: use `run.rng` and `run.time`. `Run` in `run.js` holds everything:
 - `run.foes`, `run.shots` (ours), `run.bolts` (theirs), `run.pickups`, `run.boss`.
 - `run.strike(foe, dmg, els, at)`, `run.hurt(n, x, y, why)`, `run.burst(x, y, r, dmg, els)`,
   `run.landing()` (where RIG will come down), `run.sees(x0, y0, x1, y1)`, `run.shake(x, y, power)`.
+- Whoever is put down where he could be seen comes in by a door: `greet(run, foe)` in `foes/enter.js`, called by the
+  director for waves and visitors. A script that puts one down in the open by itself calls it too, right after `run.addFoe()`.
 - `askToken(run, foe)` / `giveToken(foe)` from `director.js`: hold a token to attack.
 - `run.emit(type, data)` tells the view and the sound something happened.
 - `run.emit('say', { id })`, or `.say(box, id)` in a level, is the titan talking. Always ask for the known line;
@@ -69,8 +71,8 @@ The view reads `run.stay` (where the camera remains), `p.z` (depth) and `p.dim`.
 shows through walls: behind one, he's gone.
 
 RIG is painted, and lit by the place he's in (`view/rig.light.js`): the bright edge round him is the level's key light, on its side
-only, and closes round him the smaller he is on the screen. On walls and rungs he's one whole picture out of eight
-(`art/sprites/rig_climb`), chosen by how high he is, so his holds stay put; with the gun out its arm is a piece of its own and turns
+only, and closes round him the smaller he is on the screen. On walls, rungs and bars he's one whole picture out of eight
+(`art/sprites/rig_climb`), chosen by how high or how far along he is, so his holds stay put; with the gun out its arm is a piece of its own and turns
 to any aim. New moves: pose the dummy in `studio/rig/climb`, have it painted, pack it. Killer T has the old climb and his own outline.
 `src/ui/save.js` keeps progress by name. Change the order of the levels and somebody is in the middle of it: see `moved()`.
 `far` is what's open to him, `here` is where he is. Nobody loses a level he could start.

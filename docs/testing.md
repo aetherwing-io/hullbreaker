@@ -52,7 +52,7 @@ A newcomer is a fresh agent, or a person, who has never seen the game and plays 
 - Change nothing because of a bot's list alone. Let a person climb there first.
 
 ### Marks
-Open the game once with `?playtest` (until `?playtest=off`), press N while playing, click on what's wrong and say it. Marks land in `playtests/` next to `titan/` if the page came from `tools/serve.mjs`; elsewhere they stay in the browser and Options saves them as a file. Nothing is sent by itself.
+Open the game once with `?playtest` (until `?playtest=off`), press N while playing, click on what's wrong and say it. Marks land in `playtests/` next to `titan/` if the page came from `tools/serve.mjs`; on any other address they stay in the browser and Options saves them as a file. From there nothing is sent, not even a question to a server; `ready.mjs` counts it on every release. Whatever breaks in the marks, the game goes on without them.
 
 `node tools/mark.mjs` lists them, `<mark>` says what's under each ring, `--live` relives the moment, `--film` films it, `--with <your copy>` shows it with your change beside it, `--bd` makes a ticket. A mark holds only how that life began and the player's input. So whatever the sim gets from outside goes in through the Run's options before its first step, never later.
 

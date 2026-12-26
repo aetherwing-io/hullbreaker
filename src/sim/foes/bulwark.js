@@ -33,7 +33,7 @@ export const bulwark = {
     const want = Math.sign(s.dx) || f.dir;
     switch (f.st) {
       case 'drop': fall(T, f, dt); if (f.on) { if (!f.asleep) { run.emit('slam', { x: f.x, y: f.y, f, v: 1 }); run.shake(f.x, f.y, .3); } to(f, f.asleep ? 'asleep' : 'march'); } return;
-      case 'asleep': f.vx = 0; stay(T, f, dt); f.cool = .5; if (!f.asleep || s.sees && s.d < (s.dx * f.dir > 0 ? 10 : 2.5) && s.seenT > .25) { f.asleep = 0; run.emit('wake', { x: f.x, y: f.y + 1.4, f }); to(f, s.dx * f.dir < 0 ? 'startled' : 'march'); } return;
+      case 'asleep': f.vx = 0; stay(T, f, dt); f.cool = .5; if (!f.asleep || !(run.fusing > 0) && s.sees && s.d < (s.dx * f.dir > 0 ? 10 : 2.5) && s.seenT > .25) { f.asleep = 0; run.emit('wake', { x: f.x, y: f.y + 1.4, f }); to(f, s.dx * f.dir < 0 ? 'startled' : 'march'); } return;
       case 'startled': f.vx = 0; stay(T, f, dt); if (f.stT > .6) to(f, 'march'); return;   // caught from behind: awake, and still facing the wrong way
 
       // Come round like a door: the shield's edge-on for a moment.

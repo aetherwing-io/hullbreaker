@@ -184,10 +184,12 @@ function gullet(H, put) {
     for (let j = 0; j < n2; j++) {
       const c = x0 + w * (j + .5), h = w / 2 - .06;
       g.at(c, q.y, 0);
-      g.box('bronze', -h + .06, -.8, -7.4, h - .06, .8, -2.7, .2, { tint: 1.7 });
-      g.plate('bronze', [[-h, -.62], [-h + .3, -.95], [h - .3, -.95], [h, -.62], [h, .62], [h - .3, .95], [-h + .3, .95], [-h, .62]], -3.3, -2.35, .22, { tint: 2.3 });
-      g.box('plate_dark', -h * .62, -.5, -2.6, h * .62, .5, -2.18, .1, { tint: 1.3 });
-      for (const s of [-1, 1]) { g.bolt(s * h * .82, .55, -2.36, .11); g.bolt(s * h * .82, -.55, -2.36, .11); }
+      // Open, it rests right behind the floors and level with them. So it has no top to stand on: a dark frame, and teeth.
+      g.box('plate_dark', -h + .06, -.42, -7.4, h - .06, .42, -2.7, .2, { tint: 1.2 });
+      g.plate('plate_dark', [[-h, -.3], [-h + .3, -.6], [h - .3, -.6], [h, -.3], [h, .2], [h - .3, .42], [h * .3, .3], [0, .42], [-h * .3, .3], [-h + .3, .42], [-h, .2]], -3.1, -2.35, .1, { tint: 1.25 });
+      for (const v of [-1, 1]) for (let k = 0; k < 4; k++) { const x = (k - 1.5) * h * .48, l = k % 2 ? .62 : .5; g.at(c + x, q.y + v * .3, -2.7); g.lathe('bone', v > 0 ? [[.42, 0], [.33, l * .4], [.17, l * .78], [0, l]] : [[0, -l], [.17, -l * .78], [.3, -l * .4], [.34, 0]], 6, { axis: 'y', tint: 1.1 }); } g.at(c, q.y, 0);
+      g.box('plate_dark', -h * .62, -.4, -2.6, h * .62, .4, -2.18, .1, { tint: 1.3 });
+      for (const s of [-1, 1]) { g.bolt(s * h * .82, .3, -2.36, .1); g.bolt(s * h * .82, -.3, -2.36, .1); }
       if (j % 2) g.lamp(0, 0, -2.17, .9, .2, WARM, 4);
     }
     g.at(); const o = put('throat', g); return { g: o, i, s: path.span((q.x0 + q.x1) / 2), n: n2, w, x0 };
@@ -432,7 +434,8 @@ function machines(H, set) {
     // Rings, and the bulge that travels with them.
     let top = -1e9, k = 0;
     for (const o of H.rings) {
-      const q = L.rings[o.i], out = q.k * 3.5, s = o.s; o.g.position.set(s.s * out, 0, s.c * out);
+      // At rest deep in the wall, on its warning up to the edge of the floors.
+      const q = L.rings[o.i], up = Math.max(q.k, Math.min(1, q.warn || 0)), out = q.k * 3.5 - 1.7 * (1 - up), s = o.s; o.g.position.set(s.s * out, 0, s.c * out);
       const u = run.time - q.at;
       if (q.warn > 0 && near(p.x, q.y) && p.x > q.x0 && p.x < q.x1) for (let j = 0; j < o.n; j++) { const x = o.x0 + o.w * (j + .5); D().glow(x, q.y, .5 + q.warn * .9, [2.6, .5, .1], .25 + q.warn * .6 * (.6 + .4 * Math.sin(t * 50)), -1.9); }
       if (u > -.3 && u < .9) { const w = 1 - Math.abs(u - .15) / 1.05; if (w > k) { k = w; } top = Math.max(top, u < .3 ? q.y : top); }

@@ -23,6 +23,7 @@ VIEWS.killer = {
     if (!f.of && claps.length) drawClaps(v, dt);
     if (f.omen && f.st !== 'dying') { if (!o.omen) { o.g.add(o.g2 = new THREE.Group()); o.omen = new Twin(o.g2, v.draw); } o.g2.visible = true; const k = f.st === 'know' ? clamp(f.stT / .3, 0, 1) : 1; o.omen.omen(v.run, f.omen, v.cam, dt, .12 + .22 * k + .05 * Math.sin(v.t * 40)); } else if (o.g2) o.g2.visible = false;   // you, a moment from now
     if (S === 'after' && f.mode === 'duel' && f.age < 13) track(D, f, Math.min(1, (13 - f.age) / 3));
+    if (f.mode === 'puffed') lit(v, f, dt);
     const tip = o.twin.tip, up = f.mode === 'under', cx = Math.cos(f.look), sn = Math.sin(f.look); if (f.deep > .3) return; const tx = tip.x, ty = up ? 2 * f.line - tip.y : tip.y;
     if (G.st === 'tell' || S === 'warned' || S === 'aim' || S === 'fire' && up) {
       const k = S === 'warned' ? clamp(f.stT * 2, 0, 1) : G.k || 0, lock = S === 'aim' ? k > .7 : G.lock && G.T - G.t < .2, a = up ? Math.PI / 2 : f.look, x0 = b.x + Math.cos(a) * .3, y0 = up ? 2 * f.line - b.y - .4 : b.y + 1.2 + sn * .3;
@@ -40,6 +41,17 @@ VIEWS.killer = {
 // The first time, you see whose footsteps those are: yours, from him to you.
 function track(D, f, k) {
   let q = null; for (let s = Math.min(f.lag, 1.6); s > .06; s -= .07) { const p = at(f.tape, s), u = 1 - s / Math.max(.2, f.lag); if (q && Math.hypot(p.x - q.x, p.y - q.y) < 3) D.beam(q.x, q.y + .5, p.x, p.y + .5, .05, G2, (.1 + .22 * (1 - u)) * k, -.15, 1); if (p.on) D.glow(p.x, p.y + .08, .3, G2, (.12 + .3 * (1 - u)) * k, -.1); q = p; }
+}
+// Close enough to see what somebody is doing wrong. hold: ours, until it's over (themes have theirs, and leave this one alone).
+function closeup(v, run, a, b, y, least, most) {
+  const cam = v.cam, up = Math.max(0, run.p.y - y), want = clamp(Math.max((Math.abs(a - b) + 6.5) / (innerWidth / innerHeight), (up + .5) / .53), least, most), h = cam.hold?.kt ? cam.hold : cam.hold = { kt: true, k: .92 }; h.run = run; h.view = want; h.x = (a + b) / 2; h.y = y + want * .24;
+}
+const release = v => { if (v.cam.hold?.kt) v.cam.hold = null; };
+when('step', (v, e, run) => { if (v.cam.hold?.kt && v.cam.hold.run !== run) release(v); });   // somebody went back to the last checkpoint in the middle of it
+// At the lift: the picture goes in till the cage goes up, and the lamp in it falls on him.
+function lit(v, f, dt) {
+  const w = v.run.lift; if (f.dead) { release(v); return; } if (w?.st === 'go' || !w && f.st === 'lies') { closeup(v, v.run, f.goal, f.goal, f.deck, 21, 21); return; }
+  closeup(v, v.run, v.run.p.x, f.x, f.deck, 9, 15); if (w && dt > 0) v.fx.light(v.fx.at(f.goal + 2, f.deck + 2.6, 2.2), [1, .74, .42], 46, 11, Math.max(.03, dt * 2.2));
 }
 // What he comes out of, level by level.
 const SKIN = { itch: [.12, .035, .012], rash: [.2, .03, .012], fever: [.2, .15, .1], chills: [.02, .03, .06], sepsis: [.2, .028, .03] };
@@ -136,14 +148,15 @@ BOSS_VIEWS.killer = {
     return {
       update(run, b, dt) {
         if (b.f.dead) { for (const q of all.flat()) if (q.mesh.visible) { q.mesh.position.y += dt * 20; if (q.mesh.position.y > 22) q.mesh.visible = false; } return; }   // it's over: they're drawn up
-        t += dt; const Y = run.level.arena?.y0 ?? 0;
+        if (b.f.st === 'show') { const f = b.f, far = f.goal.x - f.goal.way * 6; if (run.stay) closeup(v, run, far, far, f.goal.y, 7.6, 7.6); else closeup(v, run, run.p.x, far, f.goal.y, 10, 19); } else release(v);
+        t += dt; const Y = run.level.arena?.y0 ?? 0, off = b.phase === 2;   // a mirror has no use for them: they hang there grey
         b.cords.forEach((c, i) => {
-          const tell = c.st === 'touched' ? clamp(c.t / c.wait, 0, 1) : 0, shut = c.st === 'shut'; gap[i] = damp(gap[i], shut ? 0 : c.st === 'touched' ? 1.1 + tell * .25 : c.st === 'slack' ? .7 : .92, shut ? 60 : 7, dt); hot[i] = damp(hot[i], shut ? 1.6 : tell * tell * 1.1, shut ? 60 : 12, dt);
-          for (const q of all[i]) { q.pose(Y, gap[i], c.st === 'touched' ? .015 + .06 * tell : shut ? .03 : .008, c.st === 'slack' ? .1 : .13, t); q.mat.emissive.setRGB(.6 + hot[i] * .7, .11 + hot[i] * .24, .08 - .05 * Math.min(1, hot[i])); q.mat.emissiveIntensity = c.st === 'slack' ? .12 : .42 + hot[i]; }
+          const tell = c.st === 'touched' ? clamp(c.t / c.wait, 0, 1) : 0, shut = c.st === 'shut'; gap[i] = damp(gap[i], shut ? 0 : c.st === 'touched' ? 1.1 + tell * .25 : off ? .5 : c.st === 'slack' ? .7 : .92, shut ? 60 : 7, dt); hot[i] = damp(hot[i], shut ? 1.6 : tell * tell * 1.1, shut ? 60 : 12, dt);
+          for (const q of all[i]) { q.pose(Y, gap[i], c.st === 'touched' ? .015 + .06 * tell : shut ? .03 : .008, c.st === 'slack' ? .1 : .13, t); q.mat.emissive.setRGB(.6 + hot[i] * .7, .11 + hot[i] * .24, .08 - .05 * Math.min(1, hot[i])); q.mat.emissiveIntensity = off ? 0 : c.st === 'slack' ? .12 : .42 + hot[i]; q.mat.color.set(off ? '#6d6660' : '#e06a58'); }
           if (c.st === 'touched' || shut) for (const s of [-1, 1]) v.draw.beam(c.x + s * gap[i], Y + .4, c.x + s * gap[i], Y + 15, .05, [2.4, .9, .15], shut ? .9 : .15 + .5 * tell, .5);
         });
       },
-      dispose() { for (const q of all.flat()) q.free(v); },
+      dispose() { release(v); for (const q of all.flat()) q.free(v); },
     };
   },
 };
@@ -166,3 +179,5 @@ when('ktWind', (v, e, run, fx) => { fx.smoke(e.x, e.y - .9, 4, DUST, 1.2, { w: .
 when('ktShove', (v, e, run, fx, cam) => { fx.flash(fx.at(e.x, e.y, .4), 1.1, [1.6, 1.8, 1.4], .06); fx.smoke(e.x, e.y, 6, DUST, 3, { vx: e.dir * 5, w: .3, op: .5, life: .45 }); cam.shake(.22, 0); });
 // No breath left.
 when('ktPuff', (v, e, run, fx) => { const w = Math.sign(e.x - e.f.b.x) || 1; fx.smoke(e.x, e.y, 5, [.85, .86, .82], 1.1, { vx: w * 2.6, vy: -.4, w: .26, r: .3, op: .75, life: .55 }); });
+// It makes room for them: you're thrown back, and you can see by what.
+when('ktMake', (v, e, run, fx, cam) => { fx.ring(fx.at(e.x, e.y, .3), .5, 7.5, G1, .45); fx.flash(fx.at(e.x, e.y, .4), 2.2, G1, .1); fx.smoke(e.x, e.y - .8, 10, [.42, .1, .09], 5, { w: .5, op: .55, life: .6 }); cam.shake(.45, near(run, e)); });

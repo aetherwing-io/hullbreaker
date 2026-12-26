@@ -27,8 +27,8 @@ function start(id, from, carry) {
   if (q.has('at') && from !== 'next' && !(from === true && run?.checkpoint.i >= 0)) { const [x, y] = q.get('at').split(',').map(Number); keep.from = { x, y, i: -1 }; }
   if (q.has('cells') && !from) keep.cells = q.get('cells').split('');
   if (!carry?.sure) Object.assign(keep, ui.knows());   // sure: a life that's lived again starts from exactly this
-  mark?.life(id, keep); run = new Run(LEVELS[id](), keep);
-  if (carry?.from && !carry.sure && !footing(run, carry.from)) { delete keep.from; mark?.life(id, keep); run = new Run(LEVELS[id](), keep); }
+  aside('life', id, keep); run = new Run(LEVELS[id](), keep);
+  if (carry?.from && !carry.sure && !footing(run, carry.from)) { delete keep.from; aside('life', id, keep); run = new Run(LEVELS[id](), keep); }
   warm(run);   // every enemy's map of the level, worked out before anyone moves
   if (q.has('god')) run.god = true;
   view.enter(run, from !== true && !(mode === 'title' && view.level === id && !spent)); view.fade = 1; ui.enter(run, from !== true, !into && (!q.has('level') || q.has('card'))); sound.enter(run); mode = 'play'; paused = false; acc = 0; wait = 0; entered = performance.now();
@@ -44,7 +44,11 @@ function pass() {
 // A saved spot may be from before the level was changed. Is there still a floor there?
 function footing(run, at) { const g = run.T.ground(at.x, at.y + .6); return !!g && at.y - g.y < 4 && !run.T.solid(at.x, at.y + .9); }
 // ?playtest once, and this browser stays a playtester's until ?playtest=off.
-function playtest() { const K = 'hullbreaker.playtest', v = q.get('playtest'); try { if (v === 'off') localStorage.removeItem(K); else if (v !== null) localStorage.setItem(K, '1'); return localStorage.getItem(K) === '1'; } catch { return v !== null && v !== 'off'; } }
+const PLAYTEST = 'hullbreaker.playtest';
+function playtest() { const v = q.get('playtest'); try { if (v === 'off') localStorage.removeItem(PLAYTEST); else if (v !== null) localStorage.setItem(PLAYTEST, '1'); return localStorage.getItem(PLAYTEST) === '1'; } catch { return v !== null && v !== 'off'; } }
+// What's only for playtesting never stops the game. If it can't be loaded, or breaks on the way, that's said, forgotten, and he plays on.
+function unmark(e) { console.error('playtest marks are off:', e); const m = mark; mark = null; try { localStorage.removeItem(PLAYTEST); } catch { /* then not */ } try { m?.bail(); } catch { /* it's broken, after all */ } }
+const aside = (k, ...a) => { try { return mark?.[k](...a); } catch (e) { unmark(e); } };
 // The title is the first level, already running, with nobody at the controls.
 // But once he has fallen it's the morning after (run.dawn, see view/ending.js), until somebody climbs
 // again: the last picture of the ending stays where it is, and under the name there's a menu.
@@ -80,13 +84,13 @@ function step(dt) {
   if (held()) { view.fade = 0; acc = 0; return; }
   if (run.dawn) return;   // nobody walks any more
   if (into && !into.on) return;   // on the way over
-  const was = told?.(), i = was ? was.i : mode === 'play' ? input.read(view.shoulder(run)) : {}; mark?.hands(i, run);
-  acc += Math.min(steady(dt), .1) * run.slow * (mark ? mark.slow(i, dt) : 1);
+  const was = told?.(), i = was ? was.i : mode === 'play' ? input.read(view.shoulder(run)) : {}; aside('hands', i, run);
+  acc += Math.min(steady(dt), .1) * run.slow * (aside('slow', i, dt) ?? 1);
   let n = 0;
   if (was) { acc = 0; for (const f = run.frame; n < was.n && (run.stop > 0 || run.frame - f < was.m) || run.frame - f < was.m; n++) run.step(i); }
   while (acc >= DT - 1e-6 && n < 14) { run.step(i); acc -= DT; n++; }
   if (n >= 14) acc = 0;
-  mark?.frame(dt, n, run);
+  aside('frame', dt, n, run);
   events();
   if (mode !== 'play') return;
   if (run.ending?.done) { title(); return; }
@@ -94,7 +98,7 @@ function step(dt) {
   if (run.won && !run.ending) { wait += dt; if (run.out?.done && !(ui.talking && wait < 6) || wait > 9) { if (!ORDER.includes(levelId)) { title(); return; } mode = 'done'; ui.results(run); } }   // once he has left, or stood there for a moment
 }
 function frame(now) {
-  requestAnimationFrame(frame); if (mark?.look()) { last = now; return; }
+  requestAnimationFrame(frame); if (aside('look')) { last = now; return; }
   beat(Math.min(.1, (now - last) / 1000 || .016)); last = now;
 }
 function beat(dt) {
@@ -116,7 +120,7 @@ window.HB = {
 await Promise.race([Promise.all(['Hull Heavy', 'Hull Plate', 'Hull Breath'].map(f => document.fonts.load(`20px "${f}"`).catch(() => {}))), new Promise(r => setTimeout(r, 6000))]);
 await view.load();
 await ui.ready();
-if (playtest()) mark = new (await import('./ui/mark.js')).Mark(game);
+if (playtest()) await Promise.race([import('./ui/mark.js').then(m => { mark = new m.Mark(game); }).catch(unmark), new Promise(ok => setTimeout(ok, 4000))]);   // on a bad line it comes later, and the game doesn't wait
 if (q.has('auto') || q.has('level')) { ui.hideTitle(); start(levelId); } else title();
 addEventListener('blur', () => { if (!q.has('level')) pause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });

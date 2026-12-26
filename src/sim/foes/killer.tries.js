@@ -27,7 +27,7 @@ function start(run, f, o) {
 function step(run, f, dt) {
   record(run, f.tape); f.age += dt; f.g.t += f.g.st === 'ready' ? -dt : dt; f.poise = Math.max(0, f.poise - 18 * dt); (TRY[f.mode][f.st] || TRY[f.st])(run, f, dt);
   const b = f.b, u = f.mode === 'under' && f.line !== undefined; b.z = -DEEP * f.deep; f.vx = b.vx; f.vy = u ? -b.vy : b.vy; f.x = b.x; f.h = 1.7; f.y = u ? 2 * f.line - b.y - 1.7 : b.y; f.dir = b.aimDir;   // upside down: his soles are at the top
-  if (f.shy && !f.dead) run.gaze = f;
+  if (f.shy && !f.dead && f.mode !== 'puffed') run.gaze = f;   // the view goes in close for that one
 }
 // One that only runs behind you, for whoever wants it (SHOCK). No mind, no gun, and it can't hurt:
 //   f = addFoe('killer', x, y, { mode: 'body', v: 1 the helmet | 2 the arms | 3 the finished one })
@@ -47,7 +47,7 @@ const TRY = {
   // off the edge, or off the rib, doing his best
   drop(run, f, dt) {
     const b = f.b; f.touch = 0; f.ghost = f.stT > .5; if (f.words && f.stT > .8) { run.emit('say', { id: f.words }); f.words = null; } if (f.stT > .16 && f.stT < .16 + 1.1 && Math.floor(f.stT / .3) !== Math.floor((f.stT - dt) / .3)) run.emit('ktFlail', { f, x: f.x, y: f.y });
-    b.st = 'air'; b.on = null; b.stT = f.stT; b.vx *= 1 - .6 * dt; b.vy = f.mode === 'under' ? Math.min(b.vy + 46 * dt, 40) : Math.max(b.vy - 52 * dt, -34); b.x += b.vx * dt; b.y += b.vy * dt; if (Math.abs(b.y - f.fellAt) > 26 || f.stT > 2.6) gone(f);
+    b.st = 'air'; b.on = null; b.stT = f.stT; b.vx *= 1 - .6 * dt; b.vy = f.mode === 'under' ? Math.min(b.vy + 46 * dt, 40) : Math.max(b.vy - 52 * dt, -34); b.x += b.vx * dt; b.y += b.vy * dt; if (!f.words && Math.abs(b.y - f.fellAt) > 26 || f.stT > 2.6) gone(f);   // not before he has said it
   },
   // At the lift, much too late: over the edge, along, and no breath left. Then the gun, by the wrong end.
   // It's aimed at you, so the shot goes the other way and it goes at the lift. That's shut by now. Nothing here can hurt you.

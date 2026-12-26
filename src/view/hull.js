@@ -461,9 +461,10 @@ function decals(H, m, g) {
 }
 // Shipyard stencils: numbers and names. Somebody serviced this once. An arrow means "go here", so
 // number 2 is never drawn by chance: a theme asks for it where the way really goes up.
+// No words that promise something, either: LIFT stood here, and two newcomers looked for one.
 const PLAIN = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 function ink(H) {
-  if (H.inked) return H.inked; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'), T = ['07', 'A-12', '\u2191\u2191', 'LIFT', '33', 'B-4', 'HOT', 'D-3', '119', 'VENT', 'C-9', '21'], r = new Rng(12);
+  if (H.inked) return H.inked; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'), T = ['07', 'A-12', '\u2191\u2191', '64', '33', 'B-4', 'HOT', 'D-3', '119', 'VENT', 'C-9', '21'], r = new Rng(12);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   T.forEach((t, i) => { const x = (i % 4) * 256 + 128, y = Math.floor(i / 4) * 256 + 128; g.font = '900 150px "Hull Plate", "Arial Black", Impact, sans-serif'; g.save(); g.translate(x, y); g.scale(Math.min(1, 220 / g.measureText(t).width), 1); g.fillText(t, 0, 0); g.restore(); });
   g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = r.range(.2, 1); g.fillRect(r.range(0, 1024), r.range(0, 768), r.range(1, 9), r.range(1, 7)); }

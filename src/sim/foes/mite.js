@@ -48,7 +48,7 @@ export const mite = {
     if (f.st === 'hop') { seat(f); if (f.stT > .13) { const v = f.leap; done(f); launch(run, f, v, 'drop'); run.emit('hop', { x: f.x, y: f.y, f }); } return; }
 
     if (f.den && !(f.scare > 0)) {
-      if (hypot(p.x - f.x, p.y - f.y) < (f.wake || 5.5) && (!f.yard || run.sees(f.x, f.y + .5, p.x, p.y + 1))) f.den = 0;
+      if (!(run.fusing > 0) && hypot(p.x - f.x, p.y - f.y) < (f.wake || 5.5) && (!f.yard || run.sees(f.x, f.y + .5, p.x, p.y + 1))) f.den = 0;
       else { if (f.den === 2 && f.e === 0) { const R = box(T, f.o), k = f.yard || 99, c = f.yardX ??= f.ax; if ((f.cw > 0 ? Math.min(R.x1, c + k) - f.ax : f.ax - Math.max(R.x0, c - k)) < .5) f.cw = -f.cw; } f.dir = f.cw; crawl(run, f, f.speed * .55 * dt * f.cw); f.vx = f.speed * .55 * f.cw * (f.e === 0 ? 1 : f.e === 2 ? -1 : 0); seat(f); return; }
     }
     // Where to?

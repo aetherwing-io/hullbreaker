@@ -59,7 +59,7 @@ export function stepPlayer(run, i, dt) {
   p.recoil = damp(p.recoil, 0, 14, dt);
   if (p.spin > 0) p.spin = Math.max(0, p.spin - dt);
 
-  if (p.st === 'down') { p.vx = approach(p.vx, 0, 20 * dt); p.vy = Math.max(p.vy - K.gravity * dt, -K.fall); move(T, p, dt); return; }
+  if (p.st === 'down') { p.vx = approach(p.vx, 0, 20 * dt); p.vy = Math.max(p.vy - K.gravity * dt, -K.fall); move(T, p, dt, HIM); return; }
   if (p.st === 'recover') return recover(run, p, dt);
   if (p.caught && hanging(run, p, i, dt)) return;
 
@@ -111,7 +111,7 @@ export function stepPlayer(run, i, dt) {
     }
     if (p.buffer > 0 && p.dashT < K.dashTime * .55 && (p.on || p.air > 0)) p.dashT = 0;
     p.h = p.on && (low(p.x + Math.sign(p.dx) * .9) || low(p.x)) ? 1.05 : 1.7;
-    move(T, p, dt); shoved(T, p);
+    move(T, p, dt, HIM); shoved(T, p);
     if (p.on && p.dy <= 0) p.airDash = 1;
     if (p.wall && Math.abs(p.dx) > .5) p.dashT = 0;
     if (p.dashT <= 0) {
@@ -199,7 +199,7 @@ function stepAir(run, p, i, ix, iy, dt, release) {
 
   const fell = p.vy, floor = p.on;
   if (p.vy > 0) nudge(T, p, dt);
-  move(T, p, dt); shoved(T, p);
+  move(T, p, dt, HIM); shoved(T, p);
   if (p.on) {
     if (!floor) {
       p.vy = 0; p.spin = 0;
@@ -227,6 +227,7 @@ function hanging(run, p, i, dt) {
   set(p, 'air'); p.on = null; p.x = x; p.y = y - 1.7; p.h = 1.7; p.crouch = p.cutable = p.dive = false; p.vx = p.vy = p.push = p.slide = p.flat = p.rush = p.spin = p.buffer = p.soon = p.coyote = 0;
   aim(run, p, i, Math.abs(i.x) > .3 ? Math.sign(i.x) : 0, Math.abs(i.y) > .4 ? Math.sign(i.y) : 0, dt); finish(run, p, dt); return true;
 }
+const HIM = { rig: true };   // for body.js
 const none = [], isFloor = (T, o) => !!o && T.floors[o.id] === o;
 
 // Sliding. Downhill it doesn't end, and it gathers speed. Whatever is small and in the way gets both boots.

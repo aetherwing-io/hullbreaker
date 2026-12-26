@@ -54,6 +54,7 @@ VIEWS.platelet = {
 // beads of light running along it: cut the hoop down and you've cut them all.
 // With nothing welded yet, a loose end streams out behind.
 function threads(v, f, x, y, s, t, busy) {
+  if (f.lid) return;   // still squeezing out of the deck
   const D = v.draw; let n = 0;
   for (const b of v.run.T.blocks) if (b.live && b.crust === f.id) {
     const bx = clamp(x, b.x0 + .2, b.x1 - .2), by = clamp(y, b.y0 + .2, b.y1 - .2), d = Math.hypot(bx - x, by - y); if (d > 26 || d < .8) continue; n++;

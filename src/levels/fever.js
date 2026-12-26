@@ -109,6 +109,7 @@ export function fever() {
 
   // 4. Inside the lung.
   f = L.face(62, 60);
+  for (const [x, y] of [[-.9, 84.1], [1.8, 84.1], [59.9, 110.3], [62.5, 110.3]]) f.ledge(x - .6, x + .6, y, y, { look: 'none' });   // the rings of both windpipes: they're there, so they carry
   f.ledge(-1.2, 9, 78, 78, { look: 'none', pad: true, lip: true });
   bellow(f, 10.4, 21, 72, 6.4); bellow(f, 23, 35.4, 73, 7.6);
   pad(f, 38, 45, 82.4); pad(f, 48, 57, 86.8); pad(f, 36.8, 46.4, 91.2); pad(f, 48.4, 57, 95.6); pad(f, 39, 46, 99.6);

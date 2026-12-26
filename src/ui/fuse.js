@@ -15,7 +15,7 @@ export class Fuse {
   get on() { return !!this.box; }
   // e: the event. at(x, y): a point of the level in pixels. u: one rem. said: where the titan's words are, if he's talking.
   start(e, run, at, u, said) {
-    this.stop(); const H = this.hud, bad = run.adapted && run.cells.includes(run.adapted) ? run.adapted : null, home = H.cap.getBoundingClientRect(), W = WIDE * u, h = W * .456, still = calm();
+    this.stop(); this.off = false; this.hits = run.hits; this.pair = run.cells.join(''); const H = this.hud, bad = run.adapted && run.cells.includes(run.adapted) ? run.adapted : null, home = H.cap.getBoundingClientRect(), W = WIDE * u, h = W * .456, still = calm();
     const box = this.box = el('fuse', `<i class="veil"></i><div class="duo">${capsule()}${capsule()}<i class="spark">${'<u></u>'.repeat(10)}</i></div><b></b>`), [veil, duo, name] = box.children, [A, B, spark] = duo.children;
     dose(A, [e.a, e.b], bad); dose(B, [e.a, e.b], bad); A.classList.add('L'); B.classList.add('R'); name.textContent = gunSpec(e.key).name; this.root.append(box);
     // Above him; if there's no room or something is in the way there, beside him or below.
@@ -36,6 +36,11 @@ export class Fuse {
     name.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: HOLD, fill: 'forwards' });
     const last = duo.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: `translate(${hx * .28}px,${hy * .5}px) scale(${1 + (s - 1) * .3})`, offset: .45 }, { transform: corner }], { duration: HOME, delay: HOLD, easing: 'cubic-bezier(.5,0,.75,.6)', fill: 'forwards' });
     last.onfinish = () => { if (this.box !== box) return; this.stop(); H.back(this.run); }; this.run = run;
+  }
+  // It says what he has. Hurt, or one half gone while it's still up: the picture is his again at once.
+  frame(run) {
+    const box = this.box; if (!box || this.off || run.hits === this.hits && run.cells.join('') === this.pair) return;
+    this.off = true; box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: 'forwards' }).onfinish = () => { if (this.box !== box) return; this.stop(); this.hud.back(run); };
   }
   // A new level, a new try, or the next pair already: gone, and the corner is right again.
   stop() { this.box?.remove(); this.box = null; }

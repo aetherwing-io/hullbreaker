@@ -7,26 +7,30 @@ const HOME = new Set(['lodger', 'shoal', 'mast', 'bulwark', 'platelet', 'iris', 
 // Round a corner you look along the next face, so there it's further.
 const SIDE = 27.5, UP = 15.5, DOWN = 14, NEAR = 36, HIGH = 28, ROUND = 40;
 const bend = (run, x) => run.path.bendBetween(run.p.x, x) ? ROUND : 0;
-const seen = (run, x, y) => { const p = run.p; return y - p.y < UP && p.y - y < DOWN && Math.abs(x - p.x) < SIDE + bend(run, x); };
+export const seen = (run, x, y) => { const p = run.p; return y - p.y < UP && p.y - y < DOWN && Math.abs(x - p.x) < SIDE + bend(run, x); };
 // Just over the top edge at x, or null where something solid is in the way.
 export function above(run, x, y = run.p.y) {
   const p = run.p, top = p.y + UP; if (Math.abs(x - p.x) > SIDE + bend(run, x)) return top; for (let h = Math.max(y, p.y - DOWN) + 1.5; h < top + 1; h += 1) if (run.T.solid(x, h)) return null; return top;
 }
-export function settle(run) {
-  const d = run.director, p = run.p;
+// settle(run, true): only who lives there, the sentries who sleep, crabs with a den, masts on a post. Every level gets that much (run.js); the rest come in by enter.js.
+// They stay in their wave until they're in place: if it wakes first they come with it, and if somebody calls it off, so are they.
+export function settle(run, sleepers) {
+  const d = run.director, p = run.p; if (sleepers && d.homes && !d.sleepers) return; if (sleepers) d.sleepers = true;
   if (!d.homes) {
     d.homes = []; d.guests = []; d.far = []; d.safe = [];
     for (const w of d.waves) if (!w.done && !w.boss && w.foes?.length) {
-      const stay = q => (HOME.has(q[0]) || q[3]?.home) && !q[3]?.fall, come = q => GUEST.has(q[0]) || q[3]?.fall;
-      d.homes.push(...w.foes.filter(stay)); const g = w.foes.filter(q => !stay(q) && come(q)); if (g.length) d.guests.push({ box: w.box, foes: g, t: -1 }); w.foes = w.foes.filter(q => !stay(q) && !come(q));
+      const stay = q => sleepers ? (q[3]?.asleep || q[3]?.den || q[3]?.post) && !w.heat : (HOME.has(q[0]) || q[3]?.home) && !q[3]?.fall, come = q => GUEST.has(q[0]) || q[3]?.fall;
+      d.homes.push(...w.foes.filter(stay)); if (sleepers) { for (const q of w.foes) if (stay(q)) (d.waveOf ||= new Map()).set(q, w); continue; } const g = w.foes.filter(q => !stay(q) && come(q)); if (g.length) d.guests.push({ box: w.box, foes: g, t: -1 }); w.foes = w.foes.filter(q => !stay(q) && !come(q));
     }
   }
   const first = run.time < .1;   // the picture is still dark
-  d.homes = d.homes.filter(([k, x, y, o]) => {
+  d.homes = d.homes.filter(q => {
+    const [k, x, y, o] = q, w = d.waveOf?.get(q); if (w?.done) return false;
+    if (w && Math.hypot(x - p.x, y - p.y) < 7) return true;   // he wakes up right here, at a checkpoint: then they come with their wave, by a door
     if (o?.near && bend(run, x)) return true;   // not before he's round that corner himself
     // home: 2 is there from the start: a wide screen sees a long way round some corners.
     if (!(first && o?.home === 2) && (Math.abs(x - p.x) > NEAR + bend(run, x) || y - p.y > HIGH || p.y - y > DOWN + 8 || seen(run, x, y) && !first)) return true;
-    const f = run.addFoe(k, x, y, o); if (f && o?.safe) { f.ghost = true; f.jolt = false; d.safe.push(f); } if (f && !f.keep && Math.abs(x - p.x) > 50) { f.keep = true; d.far.push(f); } return false;   // kept, or it would be dropped as a straggler
+    if (w) w.foes = w.foes.filter(z => z !== q); const f = run.addFoe(k, x, y, o); if (f && o?.safe) { f.ghost = true; f.jolt = false; d.safe.push(f); } if (f && !f.keep && Math.abs(x - p.x) > 50) { f.keep = true; d.far.push(f); } return false;   // kept, or it would be dropped as a straggler
   });
   if (d.far.length) d.far = d.far.filter(f => { if (Math.abs(f.x - p.x) > 50) return !f.dead; f.keep = false; return false; });
   // safe: something up there is going to fall on it, and that's only worth it if you're looking.

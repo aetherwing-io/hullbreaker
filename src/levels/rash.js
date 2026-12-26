@@ -202,7 +202,7 @@ function tick(run, dt) {
   // Out of the top, with the hatch shut on it. The old lift comes down for him. What the thing
   // dropped is his to take first: he has left once he stands at the lift, or after a while by himself.
   if (run.flags.maw === 'dead' && !run.won) {
-    const x = L.liftX, w = run.lift; L.over = (L.over || 0) + dt; if (L.over > .8) { run.far = 21; callLift(run, x, MAW.perch); L.exit = { x, y: MAW.perch, how: 'lift' }; }
+    const x = L.liftX, w = run.lift; L.over = (L.over || 0) + dt; if (L.over > .8) { run.far = L.puffed ? 0 : 21; callLift(run, x, MAW.perch); L.exit = { x, y: MAW.perch, how: 'lift' }; }
     if (run.flags.arms === 'left' && !L.puffed && L.over > .5) { L.puffed = true; run.addFoe('killer', x + 11.6, MAW.perch, { mode: 'puffed', y: MAW.perch - 1.7, to: x }); }   // whom you left behind in the first room. It's late
     L.waits = w?.st === 'here' && w.t > w.T + .8 && p.on && Math.abs(p.x - x) < 1.1 && Math.abs(p.y - MAW.perch) < .4 ? (L.waits || 0) + dt : 0;
     if (L.waits > .3 || w?.st === 'here' && L.over > 9 && p.on && p.y > MAW.lid + 1) run.won = true;

@@ -99,7 +99,7 @@ const PART = {
     if (f.stT < 1.75) return; f.half = half(run, run.p.x); f.g = { st: 'ready', t: f.phase === 2 ? 1.5 : .4, n: 0 }; newGun(run, f, run.gun.key);
     if (f.phase === 2) { run.emit('ktWith', { f, x: f.half.m, y: f.b.y }); leap(f, .4); return; }
     const lost = run.flags.lost?.killer || 0, line = LINE.slice(0, lost > 2 ? 1 : lost > 1 ? 2 : 3);   // lost to it twice? Then not all of them come
-    const N = line.length, S = stage(run, f), AT = [[2.4], [-2.4, 2.4], [-4.8, -2.4, 2.4]][N - 1]; f.from = { x: f.b.x, y: f.b.y }; f.goal = S;   // the last one out is the one with its head on a stalk, between it and you
+    const N = line.length, S = stage(run, f), AT = [[2.4], [-2.4, 2.4], [-4.8, -2.4, 2.4]][N - 1]; f.from = { x: f.b.x, y: f.b.y }; f.goal = S; { const p = run.p; if (hypot(p.x - f.b.x, p.y - f.b.y) < 7 && p.st !== 'down' && p.st !== 'recover') { shove(p, S.way, 11, 7); p.grace = Math.max(p.grace, .5); } run.emit('ktMake', { f, x: f.b.x, y: f.b.y + 1 }); }   // the last one out is the one with its head on a stalk, between it and you
     line.forEach((lag, i) => { const q = run.addFoe('killer', clamp(S.x + AT[i] * S.way, f.box[0] + .8, f.box[2] - .8), S.y, { mode: 'late', of: f, lag, v: N - i, n: i }); q.keep = q.duel = true; }); for (const c of run.boss?.cords || []) c.times = N;
     run.emit('ktLine', { f }); say(run, 'kt_8'); f.beam = f.omen = null; for (const b of run.bolts) if (b.k === 'kt' || b.k === 'kfire') b.gone = true; f.crowT = f.aside = 0; to(f, 'show');
   },
@@ -111,7 +111,7 @@ const PART = {
     if (!f.landed) { f.landed = true; b.x = s.x; b.y = s.y + .02; b.st = 'air'; b.stT = 0; b.vx = 0; b.vy = -2; b.dir = b.aimDir = s.way; f.look = s.way > 0 ? 0 : Math.PI; }
     stepPlayer(f.env, { x: 0, y: 0, aim: dir(f.look) }, dt); inRoom(f); f.b.crow = f.b.on ? 1 : 0; f.cap = f.max * SHARE[2] / 3;
     if (f.stT > SHOW) { f.b.crow = 0; f.ghost = false; next(run, f); }
-  },
+  },   // (the camera: see step(), at the end)
   // ---- before
   roam(run, f, dt) {
     const b = f.b, p = run.p, d = hypot(p.x - b.x, p.y - b.y); f.ghost = b.st === 'dash'; f.touch = 0; look(run, f);
@@ -234,10 +234,13 @@ export const duel = {
     return { f, cords, hp: f.hp, max: f.max, name: 'You', phase: 1, view: 1.5, focus: { x: p.x, y: p.y + 1, k: 0 }, pair: null, still: false, quiet: true, then: o.then, end: 0 };
   },
   step(run, b, dt) {
-    const f = b.f; b.quiet = f.st === 'wall'; const show = f.st === 'show', q = b.row ||= { x: 0, y: 0 }; q.x = f.x - (Math.sign(run.p.x - f.x) || 1) * 1.6; q.y = f.y; b.still = show; b.pair = f.dead || f.st === 'wall' && f.out === undefined ? null : show ? q : f; b.hp = f.dead ? 0 : Math.max(f.hp, .02 * (f.st !== 'dying')); b.phase = f.phase;   // while they come out the camera goes in close
+    const f = b.f; b.quiet = f.st === 'wall'; b.pair = f.dead || f.st === 'show' || f.st === 'wall' && f.out === undefined ? null : f; b.hp = f.dead ? 0 : Math.max(f.hp, .02 * (f.st !== 'dying')); b.phase = f.phase;   // while they come out, the view brings the camera in (never boss.still: that takes the controls away)
     b.focus.x = f.x; b.focus.y = f.y + 1; b.focus.k = f.dead ? 0 : f.st === 'dying' ? .5 : f.st === 'wall' ? 0 : .3;
     if (f.dead || f.st === 'dying') for (const c of b.cords) { c.st = 'slack'; c.t = 0; }
     else { const L = b.bodies ||= []; L.length = 0; for (const q of run.foes) if (q.k === 'killer') L.push(q); stepCords(run, b.cords, dt, L, (q, c) => bitten(run, q, c), f.phase === 1 ? clamp(f.lag - .1, .5, 2.6) : 0, f.phase === 1 ? f.st === 'after' : f.phase === 3 && run.foes.some(q => q.of === f && !q.dead && q.st === 'after')); }
+    // While they come out the picture belongs to them, wherever you are: nothing can happen to you. Before they leap it's back with you.
+    // run.stay: only the camera reads it. b.row: it's ours to take away again.
+    if (f.st === 'show' && f.stT > .2 && f.stT < SHOW - .7 && run.path.face(run.p.x) === run.path.face(f.goal.x)) run.stay = b.row ||= { x: f.goal.x - f.goal.way * 1.2, y: f.goal.y }; else if (b.row && run.stay === b.row) run.stay = null;
     if (f.dead && (b.end += dt) > 1.4) { run.boss = null; b.then?.(run); }
   },
   // What anyone can see coming: whoever walks in your footsteps, the line it has drawn, the

@@ -62,9 +62,11 @@ export function move(T, b, dt, o = {}) {
     if (hit && !(o.fly)) { ny = top; b.on = hit; }
   } else {
     // On his way up, and still a floor can overtake his boots: a steep road he's flung against, a lift that
-    // rises faster than he does. Whoever was above it before this step isn't below it after.
-    if (!o.fly) for (let own = 0, l = T.fb.get(Math.floor(b.x / T.size)) || none; own < 2; own++, l = T.driven.floors) for (const f of l) {
-      if (!f.live || f === b.drop || b.x < f.x0 + f.px || b.x > f.x1 + f.px) continue;
+    // rises faster than he does. Whoever was above it before this step isn't below it after. Only RIG, and only on
+    // the level's own floors: what a boss moves (the Hand's fingers, steep as walls) would snatch him out of a jump.
+    // BRITTLE's plates are a road, even when it bucks.
+    if (o.rig) for (let own = 0, l = T.fb.get(Math.floor(b.x / T.size)) || none; own < 2; own++, l = T.driven.floors) for (const f of l) {
+      if (own && !f.plate || !f.live || f === b.drop || b.x < f.x0 + f.px || b.x > f.x1 + f.px) continue;
       const h = T.height(f, b.x); if (ny < h && py >= T.height(f, x0 + (f.dx || 0)) - (f.dy || 0) - .02) { ny = h; b.on = f; }
     }
     for (const q of near(T, b.x, b.x, b.hw)) {

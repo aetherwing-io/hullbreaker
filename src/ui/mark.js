@@ -7,8 +7,8 @@ import { el } from './dom.js';
 // back slowly, until his hands are.
 // What's kept is not only the picture but the whole life up to there: how it began, and his hands in every frame. Same start
 // and same hands, same game, so tools/mark.mjs can live through the moment again, and see it with changed files.
-// Our own server (tools/serve.mjs) writes marks into a folder. Anywhere else they wait in the browser until he saves them as a
-// file (Options). Nothing is ever sent by itself.
+// Our own server (tools/serve.mjs, on this computer) writes marks into a folder. Anywhere else they wait in the browser until he
+// saves them as a file (Options), and nothing is sent, not even a question.
 const LONG = 8, WAIT = 1.2, RISE = .35, SLOW = .12, AFTER = 2;   // seconds: a life shorter than that brings the one before along; how slowly he gets it back; how much of what came next is kept
 const CSS = `#marksign{position:fixed;left:.7rem;bottom:.5rem;z-index:80;pointer-events:none;font-size:.85rem;letter-spacing:.12em;opacity:.5;text-shadow:0 0 .3em #071218,0 0 .6em #071218}#marksign.new{animation:marknew 1.4s}@keyframes marknew{0%{opacity:1;color:#b9ff3c}70%{opacity:1;color:#b9ff3c}}
 #mark{position:fixed;inset:0;z-index:90;cursor:crosshair;touch-action:none;display:none}#mark.on{display:block}#mark svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#mark .ring{fill:none;stroke:#ff4fd8;stroke-width:max(3px,.22rem);filter:drop-shadow(0 0 2px #071218) drop-shadow(0 0 1px #071218)}
@@ -24,15 +24,16 @@ const find = (root, is, deep = 4) => { const had = new Set(), q = [[root, '', 0]
 const plain = o => Object.fromEntries(Object.entries(o).filter(([, v]) => ['number', 'string', 'boolean'].includes(typeof v) && v !== '' && !(Math.abs(v) > 1e6)).map(([k, v]) => [k, num(v)]));
 
 export class Mark {
-  constructor(game, server = '/playtest') {
-    this.g = game; this.server = server; this.frozen = false; this.rings = []; this.count = 0; this.dts = []; this.wait = []; this.native = Math.random; this.pad = [];
+  constructor(game) {
+    // Only a page from this very computer can have our server behind it. Anywhere else nobody is even asked: nothing is sent.
+    this.g = game; this.server = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? '/playtest' : null; this.frozen = false; this.rings = []; this.count = 0; this.dts = []; this.wait = []; this.native = Math.random; this.pad = [];
     document.head.append(el('', CSS, 'style')); this.sign = el(); this.sign.id = 'marksign'; this.box = el('', '<svg></svg><div class="say"><input maxlength="400" placeholder="Click on it, say what\'s wrong. Enter keeps it, Esc goes on without" spellcheck="false" autocomplete="off"><button class="keep">KEEP</button><button class="drop">GO ON</button></div>'); this.box.id = 'mark'; document.body.append(this.sign, this.box);
     this.svg = this.box.querySelector('svg'); this.field = this.box.querySelector('input'); this.tell();
     // Sound rolls dice too, and how often depends on what has arrived. It gets its own, or the view's would never fall the same way.
     for (const k of ['on', 'frame', 'ui', 'enter']) { const f = game.sound[k]; if (f) game.sound[k] = (...a) => { const mine = Math.random; Math.random = this.native; try { return f.apply(game.sound, a); } finally { Math.random = mine; } }; }
     const wake = game.sound.wake; game.sound.wake = (...a) => (this.frozen ? undefined : wake.apply(game.sound, a));
     // First in line for everything he does. Frozen, nothing gets past here.
-    const on = (types, f) => { for (const t of types) addEventListener(t, f, { capture: true, passive: false }); }, shut = e => e.stopImmediatePropagation();
+    const on = (types, f) => { for (const t of types) addEventListener(t, e => { if (this.gone) return; try { f(e); } catch (x) { console.error('playtest marks are off:', x); this.bail(); } }, { capture: true, passive: false }); }, shut = e => e.stopImmediatePropagation();
     on(['keydown'], e => { if (this.frozen) { shut(e); if (e.isComposing) return; if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); this.keep(); } else if (e.code === 'Escape') { e.preventDefault(); this.go(); } else if (e.code === 'Backspace' && !this.field.value) { this.rings.pop(); this.draw(); } else if (document.activeElement !== this.field) this.field.focus(); return; }
       if (e.code === 'KeyN' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { shut(e); e.preventDefault(); this.freeze(); } });
     on(['keyup', 'keypress', 'wheel', 'contextmenu'], e => { if (this.frozen) { shut(e); if (e.type === 'contextmenu') e.preventDefault(); } });
@@ -41,7 +42,7 @@ export class Mark {
       if (e.type === 'pointerdown' && !q) { this.from = { x: e.clientX, y: e.clientY }; e.preventDefault(); } else if (e.type === 'mousedown' && !q) e.preventDefault();   // the field keeps the keyboard
       else if (e.type === 'pointermove' && this.from) { this.to = Math.hypot(e.clientX - this.from.x, e.clientY - this.from.y) > 14 ? { x: e.clientX, y: e.clientY } : null; this.draw(); } else if (e.type === 'pointerup' && this.from) { const a = this.from, b = this.to; this.from = this.to = null; this.add(a, b); } });
     // Which game is this? Our server remembers it, down to the last file as it is this minute: everybody works on it while he plays.
-    this.hello = this.post({ hello: 1 }).then(r => { this.version = r; this.handOver(); }, async () => { this.server = null; this.version = { id: document.querySelector('script[data-release]')?.dataset.release || 'unknown' }; this.count = (await this.shelf('all').catch(() => [])).length; this.tell(); });
+    this.hello = (this.server ? this.post({ hello: 1 }) : Promise.reject(new Error('not our server'))).then(r => { this.version = r; this.handOver(); }, async () => { this.server = null; this.version = { id: document.querySelector('script[data-release]')?.dataset.release || 'unknown' }; this.count = (await this.shelf('all').catch(() => [])).length; this.tell(); });
   }
   tell(now) { this.sign.textContent = `PLAYTEST${this.count ? ' · ' + this.count : ''}`; if (now) { this.sign.classList.remove('new'); void this.sign.offsetWidth; this.sign.classList.add('new'); } }
 
@@ -86,6 +87,8 @@ export class Mark {
     const low = { top: 'auto', bottom: '1.6rem' }, high = ['1.6rem', '7rem', '12rem', '20rem'].map(top => ({ top, bottom: 'auto' })), tries = matchMedia('(pointer: coarse)').matches ? [...high, low] : [low, ...high];
     for (const t of tries) { Object.assign(line.style, t); const a = line.getBoundingClientRect(); if (!words.some(q => q.left < a.right && q.right > a.left && q.top < a.bottom + 4 && q.bottom > a.top - 4)) return; } Object.assign(line.style, tries[0]);
   }
+  // Something in here broke. Everything he'd be stuck in is let go of; he plays on without marks until he loads the page again.
+  bail() { this.gone = true; this.now = this.was = this.after = this.ease = null; Math.random = this.native; this.box.remove(); this.sign.remove(); if (this.frozen) { this.frozen = false; for (const a of this.still || []) try { a.play(); } catch { /* its element has gone */ } if (this.loud) this.g.sound.ctx.resume(); this.g.input.flush(); } }
   add(a, b) { this.rings.push(b ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) } : { x: a.x, y: a.y, r: Math.max(26, innerHeight * .035) }); this.draw(); }
   shapes(R = this.rings) { return R.map((q, i) => (q.r ? `<circle class="ring" cx="${q.x}" cy="${q.y}" r="${q.r}"/>` : `<rect class="ring" x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}"/>`) + `<text x="${q.r ? q.x + q.r * .8 : q.x + q.w + 6}" y="${q.r ? q.y - q.r * .8 : q.y + 6}">${i + 1}</text>`).join(''); }
   draw() { const c = this.cross, open = this.from && this.to ? [{ x: Math.min(this.from.x, this.to.x), y: Math.min(this.from.y, this.to.y), w: Math.abs(this.from.x - this.to.x), h: Math.abs(this.from.y - this.to.y) }] : []; this.svg.innerHTML = this.shapes([...this.rings, ...open]) + (c ? `<path class="cross" d="M${c.x - 14} ${c.y}h28M${c.x} ${c.y - 14}v28"/>` : ''); }
@@ -141,7 +144,7 @@ export class Mark {
   async handOver() { for (const { after, sent, ...m } of await this.shelf('all').catch(() => [])) if (!sent) { await this.post(m); if (after) await this.post({ id: m.id, after }); await this.shelf('put', { ...m, after, sent: true }); } }
   // Two rows for the options, only where there's no server of ours to write them down.
   rows() {
-    if (this.server || !this.count) return []; const row = (label, note, go) => { const r = { label, note, go: () => go(r).catch(e => { r.el.querySelector('.note').textContent = e.message.slice(0, 40).toUpperCase(); }) }; return r; }, say = (r, t) => { r.el.querySelector('.note').textContent = t; };
+    if (this.gone || this.server || !this.count) return []; const row = (label, note, go) => { const r = { label, note, go: () => go(r).catch(e => { r.el.querySelector('.note').textContent = e.message.slice(0, 40).toUpperCase(); }) }; return r; }, say = (r, t) => { r.el.querySelector('.note').textContent = t; };
     return [row('SAVE MARKS AS A FILE', `${this.count} KEPT`, async r => { const all = await this.shelf('all'), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ marks: all })], { type: 'application/json' })); a.download = `hullbreaker-marks-${all.at(-1).id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); say(r, 'SAVED'); }),
       row('COPY MARKS AS TEXT', '', async r => { const all = await this.shelf('all'); await navigator.clipboard.writeText(all.map(m => `${m.id} ${m.level.toUpperCase()} at ${m.at.x},${m.at.y}, ${m.seconds} s, version ${m.version?.id}: ${m.note || '(no words)'}`).join('\n')); say(r, 'COPIED'); })];
   }

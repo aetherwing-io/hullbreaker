@@ -1,5 +1,6 @@
 import { clamp } from '../core/math.js';
 import { dropCell } from './cells.js';
+import { greet } from './foes/enter.js';
 
 // Hands out the level's authored encounters as RIG reaches them, adds pressure
 // to match the diagnosis, and rations attacks so a crowd stays fair to fight.
@@ -28,7 +29,7 @@ export function stepDirector(run, dt) {
     if (w.do) w.do(run);
     for (const [k, x, y, o] of w.foes || []) if (k !== 'iris' || !run.flags.fell?.[spot(x, y)]) d.pending.push({ t: o?.wait || 0, k, x, y, o });
   }
-  for (const q of d.pending) { q.t -= dt; if (q.t <= 0) { q.gone = true; run.addFoe(q.k, q.x, q.y, q.o); } }
+  for (const q of d.pending) { q.t -= dt; if (q.t <= 0) { q.gone = true; greet(run, run.addFoe(q.k, q.x, q.y, q.o)); } }
   if (d.pending.length) d.pending = d.pending.filter(q => !q.gone);
   for (const q of d.items) if (!q.done && Math.abs(q.x - p.x) < 26 && Math.abs(q.y - p.y) < 20) {
     q.done = true;
@@ -42,7 +43,7 @@ export function stepDirector(run, dt) {
     if (d.ambient <= 0) {
       d.ambient = run.level.ambient.every || 7;
       const cap = 3 + run.diagnosis * 2;
-      if (run.foes.filter(f => !f.dead && f.k !== 'iris').length < cap) run.level.ambient.spawn(run);
+      if (run.foes.filter(f => !f.dead && f.k !== 'iris').length < cap) { const n = run.foes.length; run.level.ambient.spawn(run); for (const f of run.foes.slice(n)) greet(run, f); }
     }
   }
 }
@@ -74,7 +75,7 @@ function underfoot(run, d, q) {
 // By where, not by what: floors lie on blocks and over each other, and nobody sees which one of them he's on.
 const stands = (q, x, y, near) => { if (!q.floor || x < q.floor.x0 || x > q.floor.x1) return false; const h = y - q.top(x); return near ? Math.abs(h) < near : h > -1.5 && h < 4.5; };
 // Where somebody's waiting for you on that floor, it has to be over first: a checkpoint isn't there to skip its own fight.
-const calm = (run, d, q) => !q.waits.length || q.waits.every(w => w.done) && !d.pending.some(e => stands(q, e.x, e.y)) && !run.foes.some(f => !f.dead && f.on && stands(q, f.x, f.y, .35));
+const calm = (run, d, q) => !q.waits.length || q.waits.every(w => w.done) && !d.pending.some(e => stands(q, e.x, e.y)) && !run.foes.some(f => !f.dead && (f.landing ? stands(q, f.landing.x, f.landing.y, .35) : f.on && stands(q, f.x, f.y, .35)));
 // At most N enemies may be mid-attack. The rest reposition and wait their turn.
 export function askToken(run, f, cost = 1) {
   const d = run.director, max = 2 + run.diagnosis;

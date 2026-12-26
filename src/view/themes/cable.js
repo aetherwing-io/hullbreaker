@@ -150,12 +150,18 @@ function rail(H, m, x0, x1, y, r = .24, d = -.6) {
   for (let i = 0; i < xs.length; i++) { const x = xs[i]; if (H.nearBend(x, .3)) continue; m.at(x, y(x), d); m.lathe('bronze', [[r, -.2], [r * 1.45, -.15], [r * 1.45, .15], [r, .2]], 10, { axis: 'x', tint: 1.3 }); if (i % 3 === 1) m.tube('plate_dark', [[0, 0, -.1], [0, .1, -3], [0, .1, -8.6]], r * .7, 6, { hue: [1.1, 1.15, 1.2] }); m.at(); }
   for (const x of [x0, x1]) { m.at(x, y(x), d); m.lathe('bronze', [[0, -.24], [r * 1.5, -.2], [r * 1.5, .2], [0, .24]], 10, { axis: 'x', tint: 1.3 }); m.at(); }
 }
+// Something for one hand: a short grip on two struts, well behind the line he runs on. A long pipe there, left empty, looks like a road.
+export const GRIPS = -2.05;
+function grip(H, m, x, y) {
+  const l = .82, r = .24; m.at(x, y(x), GRIPS); m.tube('plate_dark', [[-l, 0, 0], [0, 0, 0], [l, 0, 0]], r, 9, { hue: [1.7, 1.75, 1.8] });
+  for (const s of [-1, 1]) { m.at(x + s * l, y(x), GRIPS); m.lathe('bronze', [[0, -.16], [r * 1.5, -.13], [r * 1.5, .13], [0, .16]], 10, { axis: 'x', tint: 1.1 }); m.tube('plate_dark', [[0, 0, -.1], [0, .18, -3], [0, .7, -8]], r * .75, 6, { hue: [1.1, 1.15, 1.2] }); } m.at();
+}
 function rails(H) {
   const L = H.level;
-  for (const a of L.arms) for (const [x0, x1, up, o = {}] of a.go) { const m = H.batch(), u = lerp(x0, x1, .28) - 1, v = lerp(x0, x1, .72) + 1, at = d => x => line(x, a.n) + d - 3.95; if (o.numb) rail(H, m, u - .6, v + .6, at(8.2), .3, -3.15); else { if (!o.tip) rail(H, m, u, v, at(0)); rail(H, m, u, v, at(Math.max(0, up))); } H.add(m); }
+  for (const a of L.arms) for (const [x0, x1, up, o = {}] of a.go) { const m = H.batch(), u = lerp(x0, x1, .28) - 1, v = lerp(x0, x1, .72) + 1, at = d => x => line(x, a.n) + d - 3.95; if (o.numb) rail(H, m, u - .6, v + .6, at(8.2), .3, -3.15); else for (const k of [.28, .5, .72]) { const x = lerp(x0, x1, k); if (!o.tip) grip(H, m, x, at(0)); grip(H, m, x, at(Math.max(0, up))); } H.add(m); }
   // Over the last road: the ring they hang on, all five of them.
   const G = L.grip, m = H.batch(), y = G.y + 6.3, x0 = G.x0 - 1, x1 = G.x1 + 1; m.tube('plate_dark', H.cuts(x0, x1, 3).map(x => [x, y, -1.1]), .4, 10, { hue: [1.7, 1.75, 1.8] });
-  m.box('plate_dark', x0 - 2, y + .5, -4.6, x1 + 2, y + 2, -1.9, .2, { tint: 1.7 }); for (const v of [.42, 2]) m.box('bronze', x0 - 2, y + v, -4.4, x1 + 2, y + v + .2, -1.7, .05, { tint: 1.1 });
+  m.box('plate_dark', x0 - 2, y - .95, -4.6, x1 + 2, y + 2, -1.9, .2, { tint: 1.7 }); for (const v of [-1.03, 2]) m.box('bronze', x0 - 2, y + v, -4.4, x1 + 2, y + v + .2, -1.7, .05, { tint: 1.1 });
   for (let x = x0, i = 0; x <= x1 + .1; x += 3, i++) { m.at(x, y, 0); m.box('plate_dark', -.22, -.3, -2.4, .22, 1.2, -.8, .06, { tint: 1.8 }); m.lathe('bronze', [[.4, -.22], [.55, -.17], [.55, .17], [.4, .22]].map(([a, b]) => [a, b]), 10, { axis: 'x' }); m.at(x, y, -1.1); m.lathe('bronze', [[.4, -.25], [.56, -.19], [.56, .19], [.4, .25]], 12, { axis: 'x', tint: 1.2 }); m.at(x + 1.5, y + 1.3, -1.9); m.bolt(-.6, 0, 0, .12); m.bolt(.6, 0, 0, .12); if (i % 2) { m.box('dark', -.4, -.26, 0, .4, .26, .1, .05); m.lamp(0, 0, .11, .62, .34, AMBER, 2.4); H.lights.push([x + 1.5, y + .6, -.8]); } m.at(); }
   for (const x of [x0 + 2, x1 - 2]) { m.at(x, y, 0); m.box('plate_dark', -.6, .6, -12, .6, 1.8, -4, .1, { tint: 1.2 }); m.at(); }
   H.add(m);
@@ -248,6 +254,8 @@ when('flung', (v, e, run, fx, cam) => { if (!mine(run)) return; fx.smoke(e.x, e.
 when('hookBoot', (v, e, run, fx) => { if (!mine(run) || e.done) return; fan(fx, e.x, e.y + 1.8, 16, -1.57); });
 when('ding', (v, e, run, fx) => { if (!mine(run)) return; fx.light(fx.at(e.x, e.y + 3, .6), [1, .62, .26], 120, 26, .8); fan(fx, e.x + 2, e.y + 5, 40, 1.57, 16); });
 when('teaLamp', (v, e, run) => { if (mine(run) && v.hull) v.hull.poke = true; });
+// A shut fist takes no harm: cold sparks, and it grips tighter (arm.js, great).
+when('ping', (v, e, run, fx) => { if (!mine(run) || !e.f?.big || !v.hull) return; const N = v.hull.noes ||= [0, 0, 0, 0, 0], i = e.f.i; if (N[i] < .55) { const s = Math.sign(run.p.x - e.x) || 1; fx.burst(e.x, e.y, 9, [1.5, 1.8, 2.2], 13, { a: Math.PI / 2 - s * .9, arc: .9, life: .28, w: .05, g: 24 }); fx.flash(fx.at(e.x, e.y, .4), .7, [1.6, 1.9, 2.3], .06); } N[i] = 1; });
 when('handSign', (v, e, run, fx) => { if (!mine(run)) return; v.hull.dip?.(); fx.smoke(e.x, e.y - .2, 2, [.4, .37, .32], 1, { w: .2, op: .3, life: .6 }); });      // a finger moves, and the lamp notices
 when('liftGo', (v, e, run, fx) => { if (!mine(run)) return; for (const s of [-1, 1]) { fx.smoke(e.x + s * 1.6, e.y - .2, 10, [.3, .34, .36], 2, { vy: -8, w: .7, op: .5, life: .8 }); fan(fx, e.x + s * 2, e.y + 3.6, 40, -1.57, 24); } });
 

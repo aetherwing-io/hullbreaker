@@ -2,15 +2,17 @@ import { hypot, clamp } from '../core/math.js';
 import { TUNE } from './player.js';
 export const NEXT = { R: 'A', A: 'S', S: 'B', B: 'R' };
 
-const RING = .95, SURE = 3, SOON = .5, AGAIN = .8, HELD = 1.6, WAIT = .2, EARLY = .15, SLOW = .25;
+const RING = .95, SURE = 3, SOON = .5, AGAIN = .8, HELD = 1.6, WAIT = .2, EARLY = .2, SLOW = .25, DARK = .85, LOOK = .5;
 // "This one, now." From three metres off, or half a second before he'd touch it, a cell stays
 // what it is and his shots go straight through it, also those already on their way. It goes
 // on when he has left.
 export const settled = (run, c) => c.hold > 0 || !!c.keep;
 const touches = (p, c, x, y, r) => hypot(c.x - x, c.y - clamp(c.y, y + .3, y + p.h - .1)) < r + p.hw;
-// Close enough for the key. As tall as he stands: the key itself makes him duck, and that mustn't
-// take him out from under it.
-export const inReach = (p, c) => !c.lock && hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + 1.6)) < RING + .3 + p.hw;
+// Close enough for the key, and the arrow and the label show it exactly then. As tall as he stands: the
+// key itself makes him duck, and that mustn't take him out from under it. People stop beside a ring, not
+// in it: standing, he reaches further. On the run he doesn't, or every slide near one would cost him his gun.
+// more: a ring bobs, so the key goes a hand further than what's shown.
+export const inReach = (p, c, more = 0) => !c.lock && hypot(c.x - p.x, c.y - clamp(c.y, p.y + .3, p.y + 1.6)) < RING + (p.on && Math.abs(p.vx) < 3 ? 1 : .3) + p.hw + more;
 function nearly(p, c) {
   const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < SURE || c.hold > 0 && d < SURE + 1) return true;
   // From his first step he counts as running: he will be, before he's there.
@@ -54,7 +56,7 @@ export function stepCells(run, dt) {
     // His body, from boots to helmet, against the ring you see (view/shots.js). Armor he has no
     // room for waits for him. With a free slot, what he touches he takes.
     if (c.heal ? p.hp < TUNE.armor : c.gift || !full(run)) { if (touches(p, c, p.x, p.y, RING)) take(run, c); continue; }
-    if (c.heal || !inReach(p, c)) continue;
+    if (c.heal || !inReach(p, c, .25)) continue;
     const d = hypot(c.x - p.x, c.y - p.y - .9); if (d < bd) { bd = d; at = c; }
   }
   // A full gun gives nothing away by itself. Not in passing, and not while he stands there and
@@ -84,10 +86,12 @@ function take(run, c, asked = false) {
   if (run.cells.length > 2) out = spare(run, run.cells.length - 1);
   run.emit('cell', { x: c.x, y: c.y, el: c.el, out, asked });
   run.regun();
-  // Two halves, one gun. The first few times in his life the world waits for it: half a second.
+  // Two halves, one gun. The first few times in his life the world waits for it: as long as the
+  // big halves darken the picture (ui/fuse.js), or he'd run on blind. While run.fusing counts, nobody asleep
+  // wakes up, and nothing hurts him until it's light and he's had half a second to look.
   if (out) run.emit('half', { x: run.p.x, y: run.p.y + 1.15, el: out, dir: run.p.dir });
   if (run.cells.length > 1) {
-    const [a, b] = run.cells, big = run.lessons > 0 && !run.boss; if (big) { run.lessons--; run.slow = SLOW; run.fusing = .5 * SLOW; run.p.grace = Math.max(run.p.grace, .3); }
+    const [a, b] = run.cells, big = run.lessons > 0 && !run.boss; if (big) { run.lessons--; run.slow = SLOW; run.fusing = DARK * SLOW; run.p.grace = Math.max(run.p.grace, run.fusing + LOOK); }
     run.emit('fuse', { x: c.x, y: c.y, a, b, key: run.gun.key, out, big });
   }
   run.heat = Math.min(3.99, run.heat + .04);

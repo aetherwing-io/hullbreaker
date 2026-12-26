@@ -45,7 +45,11 @@ A fall costs one armor and the line reels him back to his last firm footing. It 
 - **A cell in his line of fire changes before he gets there.** Use `keep` if it has to be this one.
 - **No open end that isn't the way.** Railings come by rule at corners with nothing in reach (`rails()`): don't draw them, give him somewhere to go. Close a deck that ends over a pit.
 - **After a boss, show the way on**: light it, and let the picture go there for a moment. The camera can't look round a corner, so use an arrow there. (Near one it leans up to a quarter of the turn, so a jump round it is never blind.)
-- **Enemies are there before he sees the place.** A wave starts the moment he enters its box, however near that is, so start the box early. `den: 2, yard: 1.2` lets crabs wait as a heap.
+- **Nobody appears out of nothing.** One in four once did, the first crab of the game among them. Now the game sees to most of it (`sim/foes/settle.js`, `enter.js`):
+  - Whoever sleeps (`asleep`), has a `den` or stands on a `post` is in place before RIG can see it, whatever the wave's box says. `den: 2, yard: 1.2` lets crabs wait as a heap. While his first big guns darken the picture (`run.fusing > 0`), nobody asleep wakes up.
+  - Any other crab, hound, platelet, bulwark or mast comes when he enters the box. If he could see the spot, it climbs out from under a plate in the deck or falls in over the top edge, perhaps a few metres beside the number you wrote. A plate needs a deck that holds still: `plate`, `girder`, `rib` or `food`, not one that moves, crumbles or can be shot down.
+  - Phages, flyers, eyes and carriers get no entrance yet. Start their box early.
+  - CHILLS and NAUSEA have a stricter rule of their own: `settle(run)` in the level's step.
 - **Enemies only shoot from inside the picture**: `framed: true`. `seen: .35` is how long an eye must have been in view. Without `seen` it waits until he stands still, and quick players are hardly shot at.
 - **At most about four in ten are crowd** (crabs and flyers), rarely more than six on screen. Everybody else is a small fight with one question.
 - **What you put in, take out elsewhere**, and measure ([testing](testing.md)).

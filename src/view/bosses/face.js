@@ -305,7 +305,7 @@ export class FaceView {
         for (const f of decks(q.x, q.y0, q.y1)) { const a = k * (.6 + .4 * Math.sin(t * 30)), x0 = Math.max(f.x0, q.x - 1.1), x1 = Math.min(f.x1, q.x + 1.1); D.beam(x0, f.y0 + .06, x1, f.y0 + .06, .16, FIRE, a, 1.2, 1); }
         continue;
       }
-      const h = q.head, u = q.tail; if (!q.ran) { q.ran = true; WET.push({ x: q.x, y0: q.y0, y1: q.y1, t: 0, q }); } if (u <= h) continue;
+      const h = Math.max(q.y0, q.head - 3.2 * (1 - smooth(0, .25, q.t))), u = q.tail; if (!q.ran) { q.ran = true; WET.push({ x: q.x, y0: q.y0, y1: q.y1, t: 0, q }); } if (u <= h) continue;
       const cut = q.t > q.on ? 1 : 0, lid = from(q); pour(q.x, lid ? Math.max(h + .2, q.y1 + lid - Math.max(0, q.t - q.on) * 50) : u, h, 2.5, 1, .35, lid ? 1 : cut, h > q.y0 + .05 ? 1 : 0); if (!cut && !lid) hang(q.x, q.y1 - .1, 1.12 + .06 * Math.sin(t * 23), .62, 0);
       for (const f of decks(q.x, Math.max(h, q.y0), u)) { fx.burst(q.x + rnd(-.9, .9), f.y0 + .12, 2, TEAR, 10, { a: Math.PI / 2, arc: 1.5, life: .42, g: 34 }); if (Math.random() < 14 * dt) fx.smoke(q.x + rnd(-1, 1), f.y0 + .4, 1, [.55, .74, .78], 2.2, { w: .7, op: .28, vy: 1 }); }
     }
@@ -315,7 +315,7 @@ export class FaceView {
       const o = Z[l++]; if (!o || k <= 0) continue; put(o, q.x, (q.y0 + top) / 2, -.35); o.scale.set(q.half * 2.1, top - q.y0, 1); const u = o.material.uniforms; u.k.value = k; u.at.value = q.x; u.size.value.set(q.half * 2.1, top - q.y0);
       if (Math.random() < 30 * dt) { const x = q.x + rnd(-.8, .8) * q.half, y = q.y0 + rnd(0, .8) * (top - q.y0); fx.puff(fx.at(x, y, rnd(-1, .3)), fx.dir(x, 0, 19, 0), [.78, .85, .87], .5, .8, 1.7, .2); }
     }
-    for (const q of WET) { if (q.q.t < q.q.on) continue; q.t += dt; const k = 1 - q.t / 3; if (k > 0) { pour(q.x, q.y1 + 1, q.y0, .22 + .3 * k, .75 * k, .1, 1, 0); if (Math.random() < 5 * dt * k) fx.burst(q.x, q.y0 + .1, 2, TEAR, 4, { a: Math.PI / 2, arc: 1, life: .25, g: 30 }); } }
+    for (const q of WET) { if (q.q.t < q.q.on) continue; q.t += dt; const k = 1 - q.t / 3; if (k > 0) { pour(q.x, lerp(q.y1 + (from(q.q) || .4), q.y0, (1 - k) ** 1.6), q.y0, .22 + .3 * k, .75 * k, .1, 1, 0); if (Math.random() < 5 * dt * k) fx.burst(q.x, q.y0 + .1, 2, TEAR, 4, { a: Math.PI / 2, arc: 1, life: .25, g: 30 }); } }
     this.wet = WET.filter(q => q.t < 3); for (; n < W.length; n++) W[n].visible = false; for (; m < S.length; m++) S[m].visible = false; for (; l < Z.length; l++) Z[l].visible = false;
   }
   // What runs down from under the lid.

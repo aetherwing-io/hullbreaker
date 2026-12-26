@@ -451,7 +451,7 @@ function vents(H) {
   }
   const m = H.batch(); for (const q of flags) { m.at(q.x, q.y, -2.5); m.tube('bronze', [[0, -.2, 0], [.04, 1.1, .02], [0, 2.3, 0]], .035, 5, { tint: 1.5 }); m.lathe('bronze', [[.07, 2.26], [.07, 2.36], [0, 2.4]], 6, { axis: 'y' }); m.at(); } H.add(m);
   const a = { x: 0, y: 0 }, K = 9, geo = new THREE.BufferGeometry(), n = flags.length * 2 * (K + 1) * 2, P = new Float32Array(n * 3), C = new Float32Array(n * 3), I = [], v = new V3();
-  for (let f = 0; f < flags.length * 2; f++) for (let i = 0; i <= K; i++) { const o = (f * (K + 1) + i) * 2; for (const j of [0, 1]) C.set(f % 2 ? [.95, .8, .56] : [1, .27, .07], (o + j) * 3); if (i < K) I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  for (let f = 0; f < flags.length * 2; f++) for (let i = 0; i <= K; i++) { const o = (f * (K + 1) + i) * 2; for (const j of [0, 1]) C.set(f % 2 ? [.42, .17, .03] : [.72, .19, .05], (o + j) * 3); if (i < K) I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3)); geo.setIndex(I);
   const cloth = new THREE.Mesh(geo, hook(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9, metalness: 0, emissive: '#5a2410', emissiveIntensity: .5 }))); cloth.frustumCulled = false; H.group.add(cloth);
   H.live.push((run, t, dt, cam) => {

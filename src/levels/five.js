@@ -17,7 +17,7 @@ export function five() {
   const steel = (x0, x1, y, o) => f.ledge(x0, x1, y, y, { look: 'plate', steel: true, ...o });
 
   // 1. THE DOORS. The lift stops because the tip of an arm lies across the shaft.
-  f = L.face(W, 60); f.block(-9, -12, -1, 24, { slick: true }).block(-1, -3, 14, 0, { look: 'armor' }); steel(5, 10, 4.4);
+  f = L.face(W, 60); f.block(-9, -12, -1, 24, { slick: true }).block(-1, -3, 14, 0, { look: 'armor' }); steel(5, 10, 4.4); f.ledge(-.6, 3.6, 4.32, 4.32, { look: 'none' });      // the roof of the lift he came in
   f.item(7.4, 6.4, 'A').wave([6, -1, 16, 6], [['mite', 24, 5], ['mite', 27, 6, { wait: .4 }]]);
   arm(10, 90, 0, [[10, 34, -RISE + 1.2, { tip: true }], [60, 90, RISE]]);
 

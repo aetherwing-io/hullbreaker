@@ -116,14 +116,15 @@ const DRESS = {
   },
 };
 // A rib, as the sheet has it: from the backbone up over the top, and down in front in one long
-// sickle. The pale stretch between the clamps is floor. The rest is dark, and falls away steeply.
+// sickle. The pale stretch between the clamps is floor, a step of its own on top of the rib: that comes up steeply from
+// below and goes on behind the plate, straight back to the spine. Nothing beside the plate is as high as the plate, or it looks as if it carried.
 function sickle(H, m, f) {
   const c = free(), walk = [], y = deck(H, m, f, { k: 'bone', th: .5, back: -3.1, hue: [1.3, 1.26, 1.14], tint: 1.5 }), at = (x, h, d, w, t, dim) => ({ p: H.path.at(x, h, d, new V3()), w, h: t, dim }), n = 5;
   for (let i = 0; i <= n; i++) { const x = lerp(f.x0 + .1, f.x1 - .1, i / n); walk.push(at(x, y(x) - .16, -1.12, 1.9, 1.7, 1)); } walk.forEach(q => { q.up = UP; q.side = new V3(H.path.span(f.x0).s, 0, H.path.span(f.x0).c); }); sweep(c, 'bone', walk, { tint: 1.1, uvk: .8 });
   const arc = K => { const C = new THREE.CatmullRomCurve3(K.map(k => new V3(k[0], k[1], k[2]))), N = 16; return Array.from({ length: N + 1 }, (_, i) => { const u = i / N, v = C.getPointAt(u), j = u * (K.length - 1), a = K[Math.floor(j)], b = K[Math.min(K.length - 1, Math.floor(j) + 1)], e = j % 1; return at(v.x, v.y, v.z, lerp(a[3], b[3], e), lerp(a[4], b[4], e), 1); }); };
   const X = f.x0, Y = f.y0, Z = f.x1, W = f.y1;
-  sweep(c, 'bone', arc([[X - 4.2, Y - 27, .4, .08, .1], [X - 7.2, Y - 20, .6, .55, .7], [X - 8.2, Y - 12, .2, 1, 1.3], [X - 6.4, Y - 5, -.5, 1.35, 1.6], [X - 2.4, Y - 1.5, -1, 1.55, 1.7], [X + 1.4, Y - 1, -1.1, 1.6, 1.4]]), { tint: .5, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
-  if (f.stub) { for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, q = .5 + .5 * Math.sin(i * 2.4); m.at(Z - .3, W - 1 + Math.sin(a) * .45, -1.2 + Math.cos(a) * .5, -.2); m.poly('bone', [[0, -.3, -.2], [.5 + q * .9, 0, 0], [0, .3, .2]], { tint: 1.2 }); } m.at(); } else sweep(c, 'bone', arc([[Z - 1.4, W - 1, -1.2, 1.6, 1.4], [Z + 2.2, W - 1.5, -2.6, 1.5, 1.5], [Z + 5.4, W - 1.6, -6.4, 1.5, 1.6], [Z + 7.4, W - .6, -11.5, 1.7, 1.9]]), { tint: .42, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
+  sweep(c, 'bone', arc([[X - 3.4, Y - 28, .4, .08, .1], [X - 6, Y - 21.5, .6, .55, .7], [X - 6.4, Y - 14, .2, 1, 1.3], [X - 4, Y - 7.8, -.4, 1.35, 1.6], [X - .4, Y - 3.7, -1, 1.5, 1.6], [X + 2.9, Y - 1.2, -1.15, 1.5, 1.3]]), { tint: .36, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
+  if (f.stub) { for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, q = .5 + .5 * Math.sin(i * 2.4); m.at(Z - .3, W - 1 + Math.sin(a) * .45, -1.2 + Math.cos(a) * .5, -.2); m.poly('bone', [[0, -.3, -.2], [.5 + q * .9, 0, 0], [0, .3, .2]], { tint: 1.2 }); } m.at(); } else sweep(c, 'bone', arc([[Z - 3, W - 1.5, -1.6, 1.5, 1.2], [Z - 2.7, W - 2.1, -4.6, 1.5, 1.4], [Z - 1.7, W - 2.2, -8.4, 1.5, 1.6], [Z + .4, W - 1.2, -12.6, 1.7, 1.9]]), { tint: .3, hue: [.7, .86, 1.12], uvk: .8, lift: .6 });
   for (const [x, h] of [[X + .25, y(X) - .1], [Z - .25, y(Z) - .1]]) { m.at(x, h, 0); m.box('bronze', -.26, -1.95, -3.2, .26, .02, 1.04, .1, { tint: 1.3 }); m.bolt(0, -.55, 1.04, .12); m.bolt(0, -1.35, 1.04, .12); m.at(); }
   return c;
 }

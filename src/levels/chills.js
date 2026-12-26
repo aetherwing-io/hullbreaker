@@ -90,7 +90,7 @@ export function chills() {
 
   // 6. The crevasse. Too wide for any leap. One good shiver is enough for both bridges.
   f = lift(L.face(64, 60), 4);
-  snow(f, -1, 14, 133.4); f.point(5, 133.4); rock(f, 2, 108, 14, 133.2); bridge(f, 14, 32, 133.4, 149); snow(f, 32, 47, 133.4); rock(f, 32, 108, 46, 133.2); rock(f, 47, 133.2, 65, 159.55);
+  snow(f, -1, 14, 133.4); f.point(5, 133.4); rock(f, 2, 108, 14, 133.2); bridge(f, 14, 32, 133.4, 146.4); snow(f, 32, 47, 133.4); rock(f, 32, 108, 46, 133.2); rock(f, 47, 133.2, 65, 159.55);
   warm(f, 40.6, 46.4, 136.6); frost(f, [33.4, 38, 139.8]); warm(f, 40.6, 46.4, 143); frost(f, [33.4, 38, 146.2]); snow(f, 40.6, 46.4, 149); snow(f, 32, 38, 149.4);
   bridge(f, 14, 32, 149.4, 167); snow(f, 4, 14, 149.4); f.point(9, 149.4).item(43.5, 145.6, 'S'); warm(f, 5, 10.4, 152.6); frost(f, [9, 14, 155.4]); warm(f, 15.6, 20.4, 157.2); frost(f, [24.8, 29.6, 158.6]); snow(f, 32.6, 47, 160); f.point(35, 160);
   view(f, -1, 128, 33, 146, 25); view(f, 1, 147.5, 44, 171, 24);

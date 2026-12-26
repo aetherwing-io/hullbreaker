@@ -217,7 +217,7 @@ export class Ui {
     const at = (x, y) => this.screen(run, x, y), H = this.hud, thumbs = input.scheme === 'touch' && !!this.touch.ghosts?.on, pic = !!this.loose?.isConnected || this.rattle > 0; this.teach.busy = H.told() || !!H.later || pic || !!this.flag;
     // The row beside a bubble is there whenever he's near one. While his gun has room the hints wait for it; with a full gun he may not want it, and they don't.
     this.teach.row = !!this.offer.c && run.cells.length < 2;
-    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.offer.frame(run, last || hushed(run) || this.fuse.on || pic || !!this.flag, at, dt, this.rem, L?.box); this.game.sound.prompt = !!this.teach.k || this.teach.row || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
+    this.teach.frame(run, dt, view.shoulder(run), at, this.rem); this.fuse.frame(run); this.offer.frame(run, last || hushed(run) || this.fuse.on || pic || !!this.flag, at, dt, this.rem, L?.box); this.game.sound.prompt = !!this.teach.k || this.teach.row || this.teach.busy || thumbs;   // he doesn't chat while somebody is being told something
     // The titan's words come first. A prompt that would sit on them waits, unless it's a wing on his back.
     const said = this.voice.line?.box, u = this.rem, T = this.teach; T.cover(!!said && !!T.k && T.k !== 'shake' && meet(said, T.area(u)));
     this.offer.box.classList.toggle('under', !!this.offer.c && (!!said && meet(said, this.offer.area(u)) || !!T.k && T.k !== 'cell' && meet(T.area(u), this.offer.area(u))));

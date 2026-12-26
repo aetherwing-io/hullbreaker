@@ -28,7 +28,7 @@ const must = (ok, why) => { if (!ok) throw new Error(why); }, clean = p => must(
 const browsers = {}, opened = [], notes = [], get = e => (browsers[e] ||= (q => (opened.push(q), q))(launch(e))), ENGINES = ['chrome', 'webkit'];
 // One visitor, one core. His complaints come first: what the page said explains why he got stuck.
 const guest = (e, o, f) => room(1, async () => {
-  for (let again = false; ; again = true) { let p; try { const b = await within(30, 'the browser', get(e)); p = await within(90, 'the page', visit(b, site.url, o)); const r = await within(500, 'playing', Promise.race([f(p), who.getStore()?.stop || new Promise(() => {})])); clean(p); return r; }
+  for (let again = false; ; again = true) { let p; try { const b = await within(30, 'the browser', get(e)); const { at = site.url, ...how } = o; p = await within(90, 'the page', visit(b, at, how)); const r = await within(500, 'playing', Promise.race([f(p), who.getStore()?.stop || new Promise(() => {})])); clean(p); return r; }
     catch (x) {
       // Now and then a browser just stops answering, whatever it shows. One more try with a new one, and it's said. Errors get no second try.
       if (x.mute && !p?.bad.size && !again) { notes.push(`${e}: ${x.message}, tried again with a new one`); browsers[e] = null; continue; }
@@ -116,6 +116,20 @@ const touch = () => guest('chrome', { w: 1194, h: 834, deviceScaleFactor: 2, has
   await put('touchEnd'); await wait(() => !READ.x && !READ.y && !READ.jump && !READ.dash, 'both thumbs are off and the game still feels them', 3000); return 'tap, run, jump, aim, let go';
 });
 
+// Marks while playtesting, on the site as it's published: switched on in the address, frozen, kept, on he goes; and the next visit without the address.
+// Then with a mark.js that's broken: the game has to start all the same, and the visit after that mustn't know about it any more.
+// It isn't on 127.0.0.1 there, and from such a place nothing may be sent, not even a question: whatever isn't a plain GET of a file of ours is counted.
+const ABROAD = 'http://titan.test/', abroad = sent => async p => { p.context().on('request', q => { if (q.method() !== 'GET' || !/^(http:\/\/titan\.test\/|blob:|data:)/.test(q.url())) sent.push(`${q.method()} ${q.url()} ${(q.postData() || '').slice(0, 60)}`); }); await p.context().route(ABROAD + '**', r => { const f = decodeURIComponent(new URL(r.request().url()).pathname).slice(1) || 'index.html', b = r.request().method() === 'GET' && site.files.get(f); return b ? r.fulfill({ status: 200, contentType: site.type(f), body: b }) : r.fulfill({ status: r.request().method() === 'GET' ? 404 : 405 }); }); };
+const marks = (e, sent = []) => guest(e, { at: ABROAD, before: abroad(sent), query: '?playtest', w: 1280, h: 720 }, async p => {
+  const wait = (p, f, why, ms = 20000) => p.waitForFunction(f, null, { timeout: ms }).catch(() => { throw new Error(why); }), at = p => p.evaluate(() => ({ on: !!HB.ui.game.mark, frozen: !!HB.ui.game.mark?.frozen, kept: HB.ui.game.mark?.count, t: HB.run.time })); await sleep(900); await press(p); await wait(p, () => HB.ui.state === 'play' && HB.run.time > 1, 'with ?playtest Enter does not start the game');
+  await p.keyboard.press('KeyN'); const a = await at(p); await sleep(300); const b = await at(p); must(b.frozen && a.t === b.t, 'N does not freeze the picture'); await p.mouse.click(400, 260); await p.keyboard.type('ready'); await press(p); await wait(p, () => HB.ui.game.mark.count === 1 && !HB.ui.game.mark.frozen, 'Enter does not keep the mark'); await p.evaluate(() => { window.T0 = HB.run.time; }); await wait(p, () => HB.run.time > T0 + .5, 'after a mark the game does not go on');
+  const kept = await wait(p, () => HB.ui.game.mark.shelf('all').then(l => l.length === 1 && l[0].note === 'ready' && l[0].picture.length > 20000 && l[0].life.F.length > 30), 'the mark is not in the browser, or something is missing in it'); clean(p);
+  const q = await p.context().newPage(); await q.goto(ABROAD, { waitUntil: 'commit' }); await wait(q, () => document.documentElement?.dataset.ready === '1' && HB.ui.game.mark?.count === 1, 'the next visit does not start, or has forgotten the marks', 60000); must(!sent.length, `something is sent by itself: ${sent.slice(0, 3).join(' | ')}`);
+  return kept;
+}).then(() => guest(e, { query: '?playtest', w: 640, h: 360, before: p => p.route('**/code.json*', async r => { const f = await r.fetch(), c = await f.json(); c['src/ui/mark.js'] = 'throw new Error("broken on purpose")'; await r.fulfill({ response: f, json: c }); }) }, async p => {
+  await sleep(900); await press(p); must(await p.waitForFunction(() => HB.ui.state === 'play' && HB.run.time > 1, null, { timeout: 20000 }).then(() => true, () => false), 'a broken mark.js stops the game'); must([...p.bad].some(b => /marks are off.*broken on purpose/.test(b)), 'a broken mark.js, and the console does not say so'); must(await p.evaluate(() => localStorage.getItem('hullbreaker.playtest') === null && !HB.ui.game.mark), 'a broken mark.js is tried again on every visit'); p.bad.clear(); return 'kept on the published site, nothing sent, and a broken one does not stop the game';
+}));
+
 // Every kind of save that was ever out there, made from the orders the levels had then. Whatever it let you start, you can still start; a climb goes on where it
 // was; nobody is sent through a level he has done, or told that it's NEW; and whatever is new to him is on his way or marked. (After 68 cases by `finish`.)
 const FOUR = ['itch', 'rash', 'fever', 'sepsis'], SIX = ['itch', 'rash', 'nausea', 'fever', 'chills', 'sepsis'], HANDS = ['itch', 'rash', 'fever', 'chills', 'nausea', 'sepsis'];
@@ -190,7 +204,7 @@ const PARTS = [
   { name: 'whole game, Node', run: full }, { name: 'check.mjs', run: check, quick: true },
   ...ENGINES.map(e => ({ name: 'whole game, ' + e, run: () => game(e), quick: e === 'chrome' })),
   ...ENGINES.map(e => ({ name: 'by hand, ' + e, run: () => real(e), quick: e === 'webkit' })),
-  { name: 'touch', run: touch }, { name: 'saves', run: saves, quick: true }, { name: 'long evening', run: leak },
+  { name: 'touch', run: touch }, ...ENGINES.map(e => ({ name: 'marks, ' + e, run: () => marks(e), quick: e === 'chrome' })), { name: 'saves', run: saves, quick: true }, { name: 'long evening', run: leak },
 ];
 const t0 = Date.now(), tired = [], secs = t => `${((Date.now() - t) / 1000).toFixed(1)} s`.padStart(8), why = [];
 const part = q => who.run({}, async () => {

@@ -21,6 +21,7 @@ import { scrap } from './scrap.js';
 import { rod } from './rod.js';
 import { rider } from './rider.js';
 import { washing } from './flee.js';
+import { comeOut, landed } from './enter.js';
 
 // onLost(run, f): it left without dying (too far off, fell). Take your floors and blocks along.
 // An enemy kind is { hp, w, h, points, heat, touch, init?(run,f,o), step(run,f,dt), ... }.
@@ -53,8 +54,9 @@ export function stepFoes(run, dt) {
     if (f.dead) { if (f.lost && !f.deadT) K.onLost?.(run, f); f.deadT = (f.deadT || 0) + dt; continue; }
     f.t += dt; f.stT += dt; f.flash = Math.max(0, f.flash - dt);
     if (f.stun > 0) f.stun -= dt;
-    if (f.flees) f.flees(run, f, dt); else K.step(run, f, dt);   // flees: a part to play, in place of its own mind (flee.js)
-    if (f.touch && !f.dead && !(f.stun > 0) && overlap(f, p)) run.hurt(f.touch, f.x, f.y, f.k);
+    if (f.lid) comeOut(run, f, dt); else if (f.flees) f.flees(run, f, dt); else K.step(run, f, dt);   // flees: a part to play, in place of its own mind (flee.js)
+    if (f.meek) landed(run, f);
+    if (f.touch && !f.meek && !f.dead && !(f.stun > 0) && overlap(f, p)) run.hurt(f.touch, f.x, f.y, f.k);
     if (run.tide && !run.level.pools && f.y < run.tide.y - .5 && !f.part) run.slay(f);   // a level with pools drowns its own
     // Left far below or behind: gone. The climb never waits for stragglers.
     if (!f.keep && !run.boss && (f.y < p.y - 30 || Math.abs(f.x - p.x) > 60)) f.dead = f.lost = true;

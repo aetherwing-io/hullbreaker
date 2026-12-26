@@ -84,7 +84,8 @@ export function gait(travel, phase, stride, lift, duty = .62) {
 export function flash(g, f) {
   const on = f.flash > 0;
   if (g.userData.on === on) return; g.userData.on = on;
-  g.traverse(o => { if (o.isMesh && o.material) { if (on) { o.userData.m = o.material; o.material = HOT; } else if (o.userData.m) o.material = o.userData.m; } });
+  // Not the light edge (edge.js): it has no normals, and lit without any it comes out black in a huge white glow.
+  g.traverse(o => { if (o.isMesh && o.material && o.geometry.attributes.normal) { if (on) { o.userData.m = o.material; o.material = HOT; } else if (o.userData.m) o.material = o.userData.m; } });
 }
 // Pale and lit, not a white cut-out: you still see what you hit, and RIG stays the
 // brightest thing on screen.

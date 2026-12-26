@@ -128,7 +128,7 @@ The same sign always means the same thing, on every level.
 | The sparks stand still, joined by a broken ring | This one, now: from 3 m off, or half a second before RIG touches it, no shot changes it |
 | A striped gate with a cell in it, a sign over it | The cell is the lock. Shoot it until it shows the sign, and the gate goes up. Any hit on the gate counts, from every gun; after 25 s it opens by itself. The first time in his life he gets the cell by walking on, with a full gun too |
 | Half a capsule tumbling out of the gun | The older half, making room for the new one |
-| An arrow over the ring | RIG's gun is full. Down, and they change places, when he lets go or after .2 s; a jump before that is only the way down through the floor. The arrow is there exactly as long as the key would work. Running through, stopping or resting in it takes nothing. Until he's done it once, the key stands under the gun's name |
+| An arrow over the ring | RIG's gun is full. Down, and they change places, when he lets go or after .2 s; a jump before that is only the way down through the floor. Arrow and key show only where the key works: 2.3 m when he stands, 1.6 m on the run. Running through, stopping or resting in it takes nothing. Until he's done it once, the key stands under the gun's name |
 | A mark that fills on the floor | Something lands there when it's full |
 | Orange glow | About to strike |
 | A door with light in it, a lit cage on a cable | The way out |

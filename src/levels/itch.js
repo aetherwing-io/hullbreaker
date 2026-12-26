@@ -108,7 +108,8 @@ export function itch() {
     .ledge(10, 14, b + 1.4, b + 1.4, { ...loose, lead: 1 }).ledge(16.5, 20, b + 3.4, b + 3.4, loose).ledge(22.5, 26, b + 2, b + 2, loose).ledge(28.5, 32.5, b + 4.4, b + 4.4, loose)
     .ledge(17, 21, b + 8, b + 8, loose).ledge(23.4, 27, b + 10.4, b + 10.4, loose).ledge(11, 14.6, b + 6.2, b + 6.2, loose)
     .ledge(35, 40, b + 6.6).ledge(29.4, 33.4, b + 12.4, b + 12.4, loose).ledge(36, 40, b + 14.6, b + 14.6, loose).block(42, b + 4, 45, b + 19).ledge(41.6, 49, b + 19, b + 19, { look: 'plate' })
-    .ledge(6, 40, b - 9, b - 9, { look: 'plate' }).ledge(8.4, 11, b - 5).ledge(2, 5.6, b - 3.2)   // missed it: climb back
+    .ledge(6, 40, b - 9, b - 9, { look: 'plate' }).ledge(7.8, 11.4, b - 5, b - 5, { look: 'plate' }).ledge(1.6, 6, b - 3.2, b - 3.2, { look: 'plate' })   // missed it: climb back, from light to light
+    .prop('lantern', 10.6, b - .2, { l: .9 }).prop('lantern', 3.8, b - 1.6, { l: .9 })
     .prop('paint', 31, b - 5, { text: '<UP', w: 6, rot: .03, color: '#f2e6c8', lit: 1 }).prop('rope', 38, b + 14, { l: 7 }).prop('suit', 37, b + 6.6)
     .item(24.6, b + 13, '?').item(24, b - 6.6, '?', { heal: 1 })
     .wave([8, b, 26, b + 10], [['mast', 37.4, b + 6.7, { post: 1 }], ['ywing', 26, b + 14]])
